@@ -10,9 +10,10 @@ Whyspace remembers what your team decided and why, so everyone, including their 
 
 Electron 44.11 with electron-vite 6.0, React 19.3, TypeScript 5.9, Vite 8.3, plain CSS, and Supabase (Auth, Postgres, Storage, Edge Functions) through supabase-js 2.119. Ask before substituting anything.
 
-- Screens in `src/renderer/src/screens/`, components in `src/renderer/src/components/` (one per file).
+- Screens in `src/renderer/src/screens/`, components in `src/renderer/src/components/` (one per file). Build screens from those components; they're named like the prototype's design system page (`#/design-system`), props too: `<Button variant="outline">`, `<StatusBadge status="inf">`.
+- The Components screen (`#/dev`, only in `npm run dev`) shows every component in every state. When you add or change a component, add its states there and check it next to the design system page.
 - The Supabase client and every query in `src/renderer/src/lib/` (`supabase.ts`, `data.ts`). Anything only Electron can do goes through `lib/platform.ts`, so screens can run on the web later.
-- Styles in `src/renderer/src/styles/`: `theme.ts` turns `tokens.ts` into CSS variables, and `app.css` uses them.
+- Styles in `src/renderer/src/styles/`: `theme.ts` turns `tokens.ts` into CSS variables, `components.css` styles the components and `app.css` the screens.
 - The database in `supabase/`: migrations, the `join` Edge Function, the seed and the access rule checks.
 
 ## Design
