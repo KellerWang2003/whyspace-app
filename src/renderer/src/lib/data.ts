@@ -177,7 +177,7 @@ export async function attachFiles(
   return failed
 }
 
-export type StoredFile = { name: string; path: string }
+export type StoredFile = { name: string; path: string; size: number | null }
 
 export async function listFiles(projectId: string, decisionId: string): Promise<StoredFile[]> {
   const folder = `${projectId}/${decisionId}`
@@ -185,8 +185,21 @@ export async function listFiles(projectId: string, decisionId: string): Promise<
   fail(error)
   return (data ?? []).map((f) => ({
     name: f.name.replace(/^\d+-/, ''),
-    path: `${folder}/${f.name}`
+    path: `${folder}/${f.name}`,
+    size: typeof f.metadata?.size === 'number' ? f.metadata.size : null
   }))
+}
+
+// False once a decision is deleted, so a decision opened from a list loaded earlier
+// can say it's gone instead of showing what used to be there.
+export async function decisionExists(decisionId: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('decisions')
+    .select('id')
+    .eq('id', decisionId)
+    .maybeSingle()
+  fail(error)
+  return data !== null
 }
 
 // A link that works for 10 minutes, for opening a file in the browser.
