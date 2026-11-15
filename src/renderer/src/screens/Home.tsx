@@ -69,6 +69,11 @@ export default function Home({ userId }: Props): React.JSX.Element {
           >
             Sign out
           </Button>
+          {import.meta.env.DEV && (
+            <a className="dev-link" href="#/dev">
+              Components
+            </a>
+          )}
         </div>
       </aside>
 

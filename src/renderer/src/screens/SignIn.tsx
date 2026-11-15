@@ -78,6 +78,12 @@ export default function SignIn({ onJoin }: Props): React.JSX.Element {
             Join your team
           </Button>
         </p>
+        {/* Only while developing: the Components screen, with every component in every state. */}
+        {import.meta.env.DEV && (
+          <a className="dev-link" href="#/dev">
+            Components
+          </a>
+        )}
       </section>
     </main>
   )

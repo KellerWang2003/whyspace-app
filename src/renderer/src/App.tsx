@@ -1,11 +1,33 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { configProblem, supabase } from './lib/supabase'
 import SignIn from './screens/SignIn'
 import Join from './screens/Join'
 import Home from './screens/Home'
 
+// The Components screen exists only in `npm run dev`. A build leaves it out entirely.
+const Components = import.meta.env.DEV ? lazy(() => import('./screens/Dev')) : null
+
+// The part of the address after #, so #/dev can open the Components screen.
+function useHash(): string {
+  return useSyncExternalStore(
+    (onChange) => {
+      window.addEventListener('hashchange', onChange)
+      return () => window.removeEventListener('hashchange', onChange)
+    },
+    () => window.location.hash
+  )
+}
+
 function App(): React.JSX.Element {
+  const hash = useHash()
+  if (Components && hash === '#/dev') {
+    return (
+      <Suspense fallback={null}>
+        <Components />
+      </Suspense>
+    )
+  }
   if (configProblem) {
     return (
       <main className="auth">

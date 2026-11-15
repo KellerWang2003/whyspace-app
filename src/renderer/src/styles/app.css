@@ -198,7 +198,22 @@ p {
   vertical-align: baseline;
 }
 
-.nav-row:focus-visible {
+/* The Components screen's link, only while developing. */
+.dev-link {
+  color: var(--color-ink-muted);
+  font-family: var(--type-caption-font);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  text-decoration: none;
+}
+
+.dev-link:hover {
+  color: var(--color-ink);
+  text-decoration: underline;
+}
+
+.nav-row:focus-visible,
+.dev-link:focus-visible {
   outline: 2px solid var(--color-leaf);
   outline-offset: 1px;
 }
