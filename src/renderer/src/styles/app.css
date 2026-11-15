@@ -277,21 +277,6 @@ textarea.input {
   color: var(--color-ink);
 }
 
-.pill {
-  display: inline-flex;
-  align-items: center;
-  padding: var(--space-0_5) var(--space-2);
-  border-radius: var(--radius-full);
-  background: var(--color-gray-100);
-  color: var(--color-ink-strong);
-}
-
-.pill-outline {
-  background: none;
-  box-shadow: inset 0 0 0 1px var(--color-gray-300);
-  color: var(--color-gray-600);
-}
-
 /* Sign in and join */
 
 .auth {
@@ -453,10 +438,6 @@ textarea.input {
   color: var(--color-ink-muted);
   text-decoration: line-through;
   text-decoration-color: var(--color-gray-400);
-}
-
-.clash {
-  color: var(--color-rose-ink);
 }
 
 /* A decision and its why: a window over the project (DecisionView.tsx) */

@@ -1,14 +1,9 @@
-import { type DecisionState, type ProjectData } from '../lib/data'
+import { type ProjectData } from '../lib/data'
 import { formatWhen } from '../lib/format'
+import { markOf } from '../lib/marks'
+import DecisionMark from './DecisionMark'
 
 type Props = { data: ProjectData; onOpen: (decisionId: string) => void }
-
-// The same words as the prototype's marks: a confirmed decision needs no label.
-const STATE_LABEL: Record<DecisionState, string | null> = {
-  confirmed: null,
-  open: 'Open',
-  inferred: 'Guess'
-}
 
 // The project's decisions, newest first. Clicking one opens it with its why (DecisionView).
 export default function DecisionList({ data, onOpen }: Props): React.JSX.Element {
@@ -23,9 +18,6 @@ export default function DecisionList({ data, onOpen }: Props): React.JSX.Element
   return (
     <div className="decision-list">
       {data.decisions.map((d) => {
-        const clashes = data.clashes.filter(
-          (c) => c.decision_id === d.id || c.clashes_with_id === d.id
-        )
         const meta = [
           people.get(d.author_id),
           d.thread_id ? threads.get(d.thread_id) : null,
@@ -45,10 +37,7 @@ export default function DecisionList({ data, onOpen }: Props): React.JSX.Element
             >
               <span className="row">
                 <span className="t-section decision-title">{d.title}</span>
-                {STATE_LABEL[d.state] && (
-                  <span className="pill pill-outline t-caption">{STATE_LABEL[d.state]}</span>
-                )}
-                {clashes.length > 0 && <span className="clash t-caption">Clash</span>}
+                <DecisionMark mark={markOf(d, data.clashes)} />
               </span>
               <span className="t-caption muted">{meta.join(' · ')}</span>
             </button>
