@@ -22,10 +22,11 @@ Editorial: a paper sheet on a soft gray layer, Geist Serif titles, Instrument Sa
 ## Rules
 
 - Match the design. When the prototype and Figma differ, the prototype wins.
-- Tokens only: never a raw hex, font size, spacing or radius (1px hairlines and 2px focus rings are the exceptions). A missing size becomes a new token in `tokens.ts`.
+- Tokens only: never a raw hex, font size, spacing or radius (1px hairlines and 2px focus rings are the exceptions). A value the design needs that isn't there yet becomes a new token in `tokens.ts`.
 - Every screen handles empty, loading and error. `docs/states.md` is the source of truth.
 - The database's access rules decide who sees what. Never filter by permission in the app or work around the rules. Showing anything from a project you're not a member of is a bug, not a feature.
-- Words: decisions, never "calls". A thread is a part of a project, never a chat. Knots, never tasks. Everyone is a member. Decision states read Confirmed, From precedent, Guess, Open and Clash. Copy is short, plain and in full sentences.
+- Every decision shows one mark and its word: ● Confirmed, ◉ From precedent, ○ Guess, ○ Open or ▲ Clash. The shape carries the meaning. A clash replaces the mark of the decision that clashes, and only that decision lists what it clashes with.
+- Words: decisions, never "calls". A thread is a part of a project, never a chat. Knots, never tasks. Everyone is a member. Copy is short, plain and in full sentences.
 - Build only what the task asks for. Not in v1: dark mode, a web or phone version, workshops, health scores. Duet and the overlay come later, so ask first.
 - Before you say it's done, `npm run typecheck` and `npm run lint` pass with no errors.
 
