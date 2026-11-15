@@ -80,3 +80,11 @@ export const radius = {
 export const icon = {
   strokeWidth: 1.5, // Lucide
 } as const
+
+// App layout sizes, in px (desktop app, added for the first screens on Nov 15 2026).
+export const layout = {
+  sidebar: 248, // project list on the left
+  content: 760, // reading width of the decisions column
+  authCard: 400, // sign-in and join card
+  control: 40, // height of inputs and buttons
+} as const
