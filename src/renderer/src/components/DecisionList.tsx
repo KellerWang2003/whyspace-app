@@ -15,10 +15,11 @@ import { platform } from '../lib/platform'
 
 type Props = { projectId: string; data: ProjectData }
 
+// The same words as the prototype's marks: a confirmed decision needs no label.
 const STATE_LABEL: Record<DecisionState, string | null> = {
   confirmed: null,
-  open: 'Open question',
-  inferred: 'Inferred by Duet'
+  open: 'Open',
+  inferred: 'Guess'
 }
 
 export default function DecisionList({ projectId, data }: Props): React.JSX.Element {
