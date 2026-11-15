@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { errorText, loadMe, loadProjects, type Profile, type Project } from '../lib/data'
+import Button from '../components/Button'
 import ProjectView from '../components/ProjectView'
 
 type Props = { userId: string }
@@ -61,13 +62,13 @@ export default function Home({ userId }: Props): React.JSX.Element {
             </div>
           )}
           {/* 'local' signs out this computer first, so it works even when offline. */}
-          <button
-            className="link-button"
-            type="button"
+          <Button
+            variant="link"
+            className="inline-link"
             onClick={() => supabase.auth.signOut({ scope: 'local' })}
           >
             Sign out
-          </button>
+          </Button>
         </div>
       </aside>
 
