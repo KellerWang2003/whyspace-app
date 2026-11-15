@@ -17,7 +17,7 @@ Electron 44.11 with electron-vite 6.0, React 19.3, TypeScript 5.9, Vite 8.3, pla
 
 ## Design
 
-Editorial: a paper sheet on a soft gray layer, Geist Serif titles, Instrument Sans text, grays with Forest only on primary actions, round corners, no shadows, Lucide icons at 1.5px. Every value is in `tokens.ts`. The newest design is the prototype in `../whyspace-wireframe` (live at wireframe.whyspace.app). The Figma hi-fi screens are a step behind in places: https://www.figma.com/design/yTmK2BbyS8aArHhbxdrEiP/AI-Studio--Team-8?node-id=8191-522
+Editorial: a paper sheet on a soft gray layer, Geist Serif titles, Instrument Sans text, grays (Forest only on primary actions, checked controls and the ● mark; rose only on deleting and the ▲ mark), round corners, no shadows, Lucide icons at 1.5px. Every value is in `tokens.ts`. The newest design is the prototype in `../whyspace-wireframe` (live at wireframe.whyspace.app). The Figma hi-fi screens are a step behind in places: https://www.figma.com/design/yTmK2BbyS8aArHhbxdrEiP/AI-Studio--Team-8?node-id=8191-522
 
 ## Rules
 
