@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useState } from 'react'
 import { errorText, loadProjectData, type Project, type ProjectData } from '../lib/data'
 import DecisionList from './DecisionList'
+import DecisionView from './DecisionView'
 import InviteSomeone from './InviteSomeone'
 import LogDecision from './LogDecision'
 
 type Props = { project: Project }
 
-// One project: log a decision, see the project's decisions, invite someone.
+// One project: log a decision, see the project's decisions and open one with its why,
+// invite someone.
 export default function ProjectView({ project }: Props): React.JSX.Element {
   const [data, setData] = useState<ProjectData | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [inviting, setInviting] = useState(false)
+  const [openId, setOpenId] = useState<string | null>(null)
 
   const refresh = useCallback(() => {
     loadProjectData(project.id)
@@ -58,8 +61,18 @@ export default function ProjectView({ project }: Props): React.JSX.Element {
             <h2 id="decisions-heading" className="t-heading">
               Decisions <span className="muted">{data.decisions.length}</span>
             </h2>
-            <DecisionList projectId={project.id} data={data} />
+            <DecisionList data={data} onOpen={setOpenId} />
           </section>
+          {openId && (
+            <DecisionView
+              project={project}
+              data={data}
+              decisionId={openId}
+              onOpen={setOpenId}
+              onClose={() => setOpenId(null)}
+              onGone={refresh}
+            />
+          )}
         </>
       ) : (
         !error && <p className="muted">Loading decisions…</p>

@@ -9,6 +9,7 @@ export const colors = {
   leaf: '#6A854C', // focus ring
   roseInk: '#A8486A', // destructive
   layer: '#F0F0EC', // the rail and other layers behind the paper sheet
+  backdrop: '#1616162E', // dims the page behind a window (the prototype's oklch(0.2 0 0 / 0.18))
   badge: '#2B2B27', // count badges and needs-you dots (ink)
 
   // Grays
@@ -65,6 +66,7 @@ export const padding = {
   tileY: 14, // tiles in a list, like a project's threads
   tileX: 16,
   tileGap: 8,
+  window: 60, // inside a window over the page: the prototype's dialog (28) plus its body (32)
 } as const
 
 export const radius = {
@@ -86,5 +88,6 @@ export const layout = {
   sidebar: 248, // project list on the left
   content: 760, // reading width of the decisions column
   authCard: 400, // sign-in and join card
+  window: 672, // a window over the page, like a decision and its why
   control: 40, // height of inputs and buttons
 } as const
