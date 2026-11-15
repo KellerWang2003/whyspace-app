@@ -92,6 +92,8 @@ p {
   line-height: var(--type-title-line);
   letter-spacing: var(--type-title-tracking);
   font-weight: var(--type-title-weight);
+  /* Geist Serif has one weight, so titles get a hairline stroke to read a step heavier. */
+  -webkit-text-stroke: var(--type-title-stroke) currentColor;
 }
 
 .t-heading {
@@ -136,6 +138,10 @@ p {
   line-height: var(--type-caption-line);
 }
 
+.t-strong {
+  font-weight: var(--type-body-strong-weight);
+}
+
 .muted {
   color: var(--color-ink-muted);
 }
@@ -158,6 +164,11 @@ p {
   gap: var(--space-1);
 }
 
+.stack-loose {
+  display: grid;
+  gap: var(--space-6);
+}
+
 .row {
   display: flex;
   align-items: center;
@@ -177,104 +188,34 @@ p {
   list-style: none;
 }
 
-/* Controls */
+/* Links and focus. The components draw their own (components.css). */
 
-.field {
-  display: grid;
-  gap: var(--space-1_5);
-}
-
-.input {
-  width: 100%;
-  height: var(--layout-control);
-  padding: 0 var(--space-3);
-  border: 1px solid var(--color-gray-200);
-  border-radius: var(--radius-md);
-  background: var(--color-white);
-}
-
-textarea.input {
+/* A link button inside a sentence, like "Join your team": it keeps the sentence's line.
+   Two classes, so it beats Button's own height and padding. */
+.button.inline-link {
   height: auto;
-  min-height: calc(var(--layout-control) * 2);
-  padding: var(--space-2_5) var(--space-3);
-  resize: vertical;
+  padding: 0;
+  vertical-align: baseline;
 }
 
-.input:focus-visible,
-.button:focus-visible,
+/* The Components screen's link, only while developing. */
+.dev-link {
+  color: var(--color-ink-muted);
+  font-family: var(--type-caption-font);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  text-decoration: none;
+}
+
+.dev-link:hover {
+  color: var(--color-ink);
+  text-decoration: underline;
+}
+
 .nav-row:focus-visible,
-.decision-head:focus-visible,
-.segmented button:focus-visible,
-.link-button:focus-visible,
-.tile:focus-visible {
+.dev-link:focus-visible {
   outline: 2px solid var(--color-leaf);
   outline-offset: 1px;
-}
-
-.button {
-  height: var(--layout-control);
-  padding: 0 var(--space-4);
-  border: 1px solid var(--color-gray-200);
-  border-radius: var(--radius-button);
-  background: var(--color-paper);
-  font-weight: var(--type-section-weight);
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.button:hover {
-  background: var(--color-gray-100);
-}
-
-.button-primary {
-  border-color: var(--color-forest);
-  background: var(--color-forest);
-  color: var(--color-white);
-}
-
-.button-primary:hover {
-  background: var(--color-forest);
-  opacity: 0.92;
-}
-
-.button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.link-button {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--color-ink-muted);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
-}
-
-.link-button:hover {
-  color: var(--color-ink);
-}
-
-.segmented {
-  display: inline-flex;
-  padding: var(--space-0_5);
-  border-radius: var(--radius-button);
-  background: var(--color-gray-100);
-}
-
-.segmented button {
-  padding: var(--space-1_5) var(--space-3);
-  border: 0;
-  border-radius: var(--radius-button);
-  background: none;
-  color: var(--color-ink-muted);
-  cursor: pointer;
-}
-
-.segmented button[aria-pressed='true'] {
-  background: var(--color-paper);
-  color: var(--color-ink);
 }
 
 /* Sign in and join */
@@ -409,168 +350,15 @@ textarea.input {
   gap: var(--space-3);
 }
 
-.decision-list {
-  display: grid;
-  gap: var(--space-0_5);
+/* Logging a decision: the tabs sit in the card's header row, the form under them. */
+.log-tabs {
+  gap: var(--space-4);
 }
 
-.decision {
-  border-radius: var(--radius-row);
-}
-
-.decision:hover {
-  background: var(--color-gray-50);
-}
-
-.decision-head {
-  width: 100%;
-  display: grid;
-  gap: var(--space-1);
-  padding: var(--padding-tile-y) var(--padding-tile-x);
-  border: 0;
-  border-radius: var(--radius-row);
-  background: none;
-  text-align: left;
-  cursor: pointer;
-}
-
-.decision-replaced .decision-title {
+/* A decision a newer one replaced, in the list. */
+.decision-replaced {
   color: var(--color-ink-muted);
-  text-decoration: line-through;
   text-decoration-color: var(--color-gray-400);
-}
-
-/* A decision and its why: a window over the project (DecisionView.tsx) */
-
-.window {
-  width: var(--layout-window);
-  max-width: calc(100% - var(--space-8));
-  /* As tall as the prototype's window: 85% of the app window, then it scrolls. */
-  max-height: 85vh;
-  padding: var(--padding-window);
-  border: 0;
-  border-radius: var(--radius-card);
-  background: var(--color-paper);
-  color: var(--color-ink);
-  overflow-y: auto;
-}
-
-/* Only while it's open, so a closed window stays hidden. */
-.window[open] {
-  display: grid;
-  align-content: start;
-  gap: var(--space-8);
-}
-
-.window::backdrop {
-  background: var(--color-backdrop);
-}
-
-.window-close {
-  position: absolute;
-  top: var(--space-4);
-  right: var(--space-4);
-}
-
-/* The title takes focus only so a screen reader reads which decision is showing. */
-.window h2:focus {
-  outline: none;
-}
-
-.window-head {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.window-block {
-  display: grid;
-  gap: var(--space-2_5);
-  min-width: 0;
-}
-
-/* Keeps the line breaks someone typed into the why. */
-.why {
-  white-space: pre-line;
-}
-
-.window-gone {
-  display: grid;
-  justify-items: center;
-  gap: var(--space-6);
-  padding: var(--space-12) 0;
-  text-align: center;
-  text-wrap: balance;
-}
-
-.tiles {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-2);
-}
-
-.tile {
-  display: grid;
-  min-width: 0;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-gray-200);
-  border-radius: var(--radius-row);
-  background: none;
-  text-align: left;
-}
-
-button.tile {
-  cursor: pointer;
-}
-
-button.tile:hover {
-  background: var(--color-gray-50);
-}
-
-.tile-label,
-.tile-sub {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* A decision's mark and its word (DecisionMark.tsx). The shape carries the meaning. */
-
-.mark-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1_5);
-  padding: var(--space-0_5) var(--space-2);
-  border: 1px solid var(--color-gray-200);
-  border-radius: var(--radius-full);
-  color: var(--color-ink);
-  white-space: nowrap;
-}
-
-.mark-badge[data-mark='confirmed'] {
-  border-color: transparent;
-  background: var(--color-gray-100);
-  color: var(--color-ink-strong);
-}
-
-.mark {
-  flex: none;
-  width: var(--space-3);
-  height: var(--space-3);
-}
-
-.mark-confirmed {
-  fill: var(--color-forest);
-}
-
-.mark-ring {
-  fill: none;
-  stroke: currentColor;
-}
-
-.mark-clash {
-  fill: var(--color-rose-ink);
-  stroke: var(--color-rose-ink);
-  stroke-linejoin: round;
 }
 
 .invite-code {

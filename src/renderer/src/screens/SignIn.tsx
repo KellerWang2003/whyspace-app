@@ -1,5 +1,8 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import Button from '../components/Button'
+import Field, { FieldError, FieldLabel } from '../components/Field'
+import Input from '../components/Input'
 
 type Props = { onJoin: () => void }
 
@@ -14,6 +17,7 @@ export default function SignIn({ onJoin }: Props): React.JSX.Element {
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const id = useId()
 
   async function submit(event: React.SubmitEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault()
@@ -40,44 +44,46 @@ export default function SignIn({ onJoin }: Props): React.JSX.Element {
         </header>
 
         <form noValidate onSubmit={submit}>
-          <label className="field">
-            <span className="t-label">Email</span>
-            <input
-              className="input"
+          <Field>
+            <FieldLabel htmlFor={`${id}-email`}>Email</FieldLabel>
+            <Input
+              id={`${id}-email`}
               type="email"
               autoComplete="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
-          </label>
-          <label className="field">
-            <span className="t-label">Password</span>
-            <input
-              className="input"
+          </Field>
+          <Field>
+            <FieldLabel htmlFor={`${id}-password`}>Password</FieldLabel>
+            <Input
+              id={`${id}-password`}
               type="password"
               autoComplete="current-password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
-          </label>
-          {error && (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          )}
-          <button className="button button-primary" type="submit" disabled={busy}>
+          </Field>
+          <FieldError>{error}</FieldError>
+          <Button type="submit" disabled={busy}>
             {busy ? 'Signing in…' : 'Sign in'}
-          </button>
+          </Button>
         </form>
 
         <p className="muted">
           Got an invite code?{' '}
-          <button className="link-button" type="button" onClick={onJoin}>
+          <Button variant="link" className="inline-link" onClick={onJoin}>
             Join your team
-          </button>
+          </Button>
         </p>
+        {/* Only while developing: the Components screen, with every component in every state. */}
+        {import.meta.env.DEV && (
+          <a className="dev-link" href="#/dev">
+            Components
+          </a>
+        )}
       </section>
     </main>
   )

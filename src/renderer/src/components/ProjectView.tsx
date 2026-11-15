@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { errorText, loadProjectData, type Project, type ProjectData } from '../lib/data'
+import { useDecisionDetails } from '../lib/useDecisionDetails'
+import Button from './Button'
 import DecisionList from './DecisionList'
-import DecisionView from './DecisionView'
+import DecisionSheet from './DecisionSheet'
 import InviteSomeone from './InviteSomeone'
 import LogDecision from './LogDecision'
 
@@ -26,6 +28,8 @@ export default function ProjectView({ project }: Props): React.JSX.Element {
 
   useEffect(refresh, [refresh])
 
+  const details = useDecisionDetails(project.id, openId, refresh)
+
   return (
     <div className="sheet-inner">
       <header className="stack">
@@ -34,14 +38,13 @@ export default function ProjectView({ project }: Props): React.JSX.Element {
             <p className="t-label muted">{project.workspace}</p>
             <h1 className="t-title">{project.name}</h1>
           </div>
-          <button
-            className="button"
-            type="button"
+          <Button
+            variant="outline"
             aria-expanded={inviting}
             onClick={() => setInviting((open) => !open)}
           >
             Invite someone
-          </button>
+          </Button>
         </div>
         {project.brief && <p className="t-prose muted">{project.brief}</p>}
       </header>
@@ -63,16 +66,17 @@ export default function ProjectView({ project }: Props): React.JSX.Element {
             </h2>
             <DecisionList data={data} onOpen={setOpenId} />
           </section>
-          {openId && (
-            <DecisionView
-              project={project}
-              data={data}
-              decisionId={openId}
-              onOpen={setOpenId}
-              onClose={() => setOpenId(null)}
-              onGone={refresh}
-            />
-          )}
+          <DecisionSheet
+            project={project}
+            data={data}
+            decisionId={openId}
+            files={details.files}
+            fileError={details.fileError}
+            gone={details.gone}
+            onOpen={setOpenId}
+            onOpenFile={details.openFile}
+            onClose={() => setOpenId(null)}
+          />
         </>
       ) : (
         !error && <p className="muted">Loading decisions…</p>

@@ -1,0 +1,898 @@
+/* The components in components/, one section each, in the design system page's order.
+   Every value is a CSS variable made from tokens.ts (see theme.ts). Only hairlines (1px) and
+   focus rings (2px) are raw. The Components screen (#/dev) shows each one in every state. */
+
+/* Lucide draws at 2px; the design thins every icon to 1.5px. */
+.lucide {
+  stroke-width: var(--icon-stroke-width);
+}
+
+/* ---------- Button (Button.tsx) ---------- */
+
+.button {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: var(--layout-control);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-button);
+  background: none;
+  color: var(--color-ink);
+  font-family: var(--type-body-strong-font);
+  font-size: var(--type-body-strong-size);
+  line-height: var(--type-body-strong-line);
+  font-weight: var(--type-body-strong-weight);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 150ms,
+    color 150ms;
+}
+
+.button svg {
+  flex: none;
+  width: var(--space-4);
+  height: var(--space-4);
+  pointer-events: none;
+}
+
+.button:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--color-leaf);
+  outline-offset: 1px;
+}
+
+.button[data-variant='default'] {
+  background: var(--color-forest);
+  color: var(--color-paper);
+}
+
+.button[data-variant='default']:hover {
+  background: color-mix(in oklab, var(--color-forest) 90%, transparent);
+}
+
+.button[data-variant='destructive'] {
+  background: var(--color-rose-ink);
+  color: var(--color-white);
+}
+
+.button[data-variant='destructive']:hover {
+  background: color-mix(in oklab, var(--color-rose-ink) 90%, transparent);
+}
+
+/* Secondary buttons are a soft gray fill, not an outline. The clear border keeps the outline's
+   size. */
+.button[data-variant='outline'] {
+  border: 1px solid transparent;
+  background: var(--color-fill);
+}
+
+.button[data-variant='outline']:hover {
+  background: var(--color-fill-hover);
+}
+
+.button[data-variant='secondary'] {
+  background: var(--color-gray-100);
+  color: var(--color-ink-strong);
+}
+
+.button[data-variant='secondary']:hover {
+  background: color-mix(in oklab, var(--color-gray-100) 80%, transparent);
+}
+
+.button[data-variant='ghost']:hover {
+  background: var(--color-gray-100);
+  color: var(--color-ink-strong);
+}
+
+.button[data-variant='link'] {
+  text-underline-offset: var(--space-1);
+}
+
+.button[data-variant='link']:hover {
+  text-decoration: underline;
+}
+
+.button[data-size='default']:has(> svg) {
+  padding: 0 var(--space-3);
+}
+
+.button[data-size='xs'] {
+  height: var(--layout-control-xs);
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  font-family: var(--type-caption-strong-font);
+  font-size: var(--type-caption-strong-size);
+  line-height: var(--type-caption-strong-line);
+  font-weight: var(--type-caption-strong-weight);
+}
+
+.button[data-size='xs']:has(> svg) {
+  padding: 0 var(--space-1_5);
+}
+
+.button:is([data-size='xs'], [data-size='icon-xs']) svg {
+  width: var(--space-3);
+  height: var(--space-3);
+}
+
+.button[data-size='sm'] {
+  height: var(--layout-control-sm);
+  gap: var(--space-1_5);
+  padding: 0 var(--space-3);
+}
+
+.button[data-size='sm']:has(> svg) {
+  padding: 0 var(--space-2_5);
+}
+
+.button[data-size='lg'] {
+  height: var(--layout-control-lg);
+  padding: 0 var(--space-6);
+}
+
+.button[data-size='lg']:has(> svg) {
+  padding: 0 var(--space-4);
+}
+
+.button[data-size^='icon'] {
+  padding: 0;
+}
+
+.button[data-size='icon-xs'] {
+  width: var(--layout-control-xs);
+  height: var(--layout-control-xs);
+}
+
+.button[data-size='icon-sm'] {
+  width: var(--layout-control-sm);
+  height: var(--layout-control-sm);
+}
+
+.button[data-size='icon'] {
+  width: var(--layout-control);
+  height: var(--layout-control);
+}
+
+.button[data-size='icon-lg'] {
+  width: var(--layout-control-lg);
+  height: var(--layout-control-lg);
+}
+
+/* High-fi draws every labeled primary button at one size: sm and lg match default. Small
+   buttons inside rows (xs) and icon-only buttons keep their own size. */
+.button:is([data-variant='default'], [data-variant='destructive']):is(
+    [data-size='sm'],
+    [data-size='default'],
+    [data-size='lg']
+  ) {
+  height: var(--layout-control);
+  gap: var(--space-1_5);
+  padding: 0 var(--space-4);
+  font-size: var(--type-body-strong-size);
+}
+
+.button:is([data-variant='default'], [data-variant='destructive']):is(
+    [data-size='sm'],
+    [data-size='default'],
+    [data-size='lg']
+  ):has(> svg) {
+  padding: 0 var(--space-4) 0 var(--space-3_5);
+}
+
+/* Buttons beside a primary button (Cancel, a second answer) match its size. */
+:has(> .button[data-variant='default'])
+  > .button:is([data-variant='outline'], [data-variant='secondary'], [data-variant='ghost']):is(
+    [data-size='sm'],
+    [data-size='default'],
+    [data-size='lg']
+  ) {
+  height: var(--layout-control);
+  padding: 0 var(--space-4);
+  font-size: var(--type-body-strong-size);
+}
+
+/* ---------- Badge (Badge.tsx) and StatusBadge (StatusBadge.tsx) ---------- */
+
+.badge {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  width: fit-content;
+  padding: var(--space-0_5) var(--space-2);
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: var(--radius-full);
+  font-family: var(--type-caption-strong-font);
+  font-size: var(--type-caption-strong-size);
+  line-height: var(--type-caption-strong-line);
+  font-weight: var(--type-caption-strong-weight);
+  white-space: nowrap;
+}
+
+.badge > svg {
+  flex: none;
+  width: var(--space-3);
+  height: var(--space-3);
+  pointer-events: none;
+}
+
+.badge[data-variant='default'] {
+  background: var(--color-forest);
+  color: var(--color-paper);
+}
+
+.badge[data-variant='secondary'] {
+  background: var(--color-gray-100);
+  color: var(--color-ink-strong);
+}
+
+.badge[data-variant='outline'] {
+  border-color: var(--color-gray-200);
+  color: var(--color-ink);
+}
+
+.status-badge {
+  gap: var(--space-1_5);
+  font-weight: var(--type-caption-weight);
+}
+
+/* A decision's mark (MarkIcon). The shape carries the meaning; Forest and rose back it. */
+.mark {
+  flex: none;
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
+.mark[data-size='12'] {
+  width: var(--space-3);
+  height: var(--space-3);
+}
+
+.mark[data-size='14'] {
+  width: var(--space-3_5);
+  height: var(--space-3_5);
+}
+
+.mark-filled,
+.mark-core {
+  fill: var(--color-forest);
+}
+
+.mark-ring {
+  fill: none;
+  stroke: currentColor;
+}
+
+.mark-triangle {
+  fill: var(--color-rose-ink);
+  stroke: var(--color-rose-ink);
+  stroke-linejoin: round;
+}
+
+/* ---------- Input (Input.tsx), Textarea (Textarea.tsx) and Select (Select.tsx) ---------- */
+
+/* Paper with a faint ring. Focus draws the ring in leaf with a soft halo. */
+.input,
+.select-control {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: var(--layout-control);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--color-paper);
+  box-shadow: 0 0 0 1px var(--color-field);
+  color: var(--color-ink);
+  font-family: var(--type-body-font);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  outline: none;
+  transition: box-shadow 150ms;
+}
+
+.input::placeholder {
+  color: var(--color-ink-muted);
+}
+
+.input:hover,
+.select-control:hover {
+  box-shadow: 0 0 0 1px var(--color-field-hover);
+}
+
+.input:focus-visible,
+.select-control:focus-visible {
+  box-shadow:
+    0 0 0 1px var(--color-leaf),
+    0 0 0 var(--space-1) var(--color-halo);
+}
+
+.input:disabled,
+.select-control:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.textarea {
+  height: auto;
+  min-height: var(--layout-textarea);
+  padding: var(--space-2_5) var(--space-3);
+  field-sizing: content;
+  resize: vertical;
+}
+
+.select {
+  position: relative;
+  display: inline-grid;
+  min-width: 0;
+}
+
+/* The browser's own select, drawn like a field. Its list opens as a paper menu. */
+.select-control {
+  appearance: none;
+  appearance: base-select;
+  padding: var(--space-2) var(--space-10) var(--space-2) var(--space-3);
+  cursor: pointer;
+}
+
+.select-control::picker-icon {
+  display: none;
+}
+
+.select-icon {
+  position: absolute;
+  top: 50%;
+  right: var(--space-3);
+  width: var(--space-4);
+  height: var(--space-4);
+  color: var(--color-ink-muted);
+  opacity: 0.5;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.select-control::picker(select) {
+  appearance: base-select;
+  margin-block: var(--space-1);
+  padding: var(--space-1_5);
+  border: 0;
+  border-radius: var(--radius-row);
+  background: var(--color-paper);
+  box-shadow: 0 0 0 1px var(--color-hairline);
+}
+
+.select-control option {
+  gap: var(--space-2_5);
+  padding: var(--space-1_5) var(--space-2);
+  border-radius: var(--radius-button);
+  font-family: var(--type-body-font);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+}
+
+.select-control option:is(:hover, :focus-visible) {
+  background: var(--color-fill);
+}
+
+.select-control option::checkmark {
+  order: 1;
+  margin-left: auto;
+}
+
+/* ---------- Field (Field.tsx) ---------- */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.field-label {
+  display: flex;
+  gap: var(--space-2);
+  font-family: var(--type-body-strong-font);
+  font-size: var(--type-body-strong-size);
+  line-height: var(--type-body-strong-line);
+  font-weight: var(--type-body-strong-weight);
+}
+
+.field-description {
+  color: var(--color-ink-muted);
+}
+
+.field-error {
+  color: var(--color-rose-ink);
+}
+
+/* ---------- Tabs (Tabs.tsx) ---------- */
+
+.tabs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.tabs-list {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-0_5);
+  width: fit-content;
+  height: var(--layout-control);
+  color: var(--color-ink-muted);
+}
+
+.tabs-trigger {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1_5);
+  height: 100%;
+  padding: var(--space-1) var(--space-2_5);
+  border: 1px solid transparent;
+  border-radius: var(--radius-button);
+  background: none;
+  font-family: var(--type-body-strong-font);
+  font-size: var(--type-body-strong-size);
+  line-height: var(--type-body-strong-line);
+  font-weight: var(--type-body-strong-weight);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 150ms,
+    color 150ms;
+}
+
+.tabs-trigger svg {
+  flex: none;
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
+.tabs-trigger:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.tabs-trigger:focus-visible {
+  outline: 2px solid var(--color-leaf);
+  outline-offset: 1px;
+}
+
+/* Segmented: the open tab sits on a soft ink tile. */
+.tabs-list[data-variant='default'] .tabs-trigger {
+  color: color-mix(in oklab, var(--color-ink) 60%, transparent);
+}
+
+.tabs-list[data-variant='default'] .tabs-trigger:hover,
+.tabs-list[data-variant='default'] .tabs-trigger[data-state='active'] {
+  color: var(--color-ink);
+}
+
+.tabs-list[data-variant='default'] .tabs-trigger[data-state='active'] {
+  background: var(--color-tile);
+}
+
+/* Line: text, with a hand-drawn Forest marker under the open tab. No rule under the bar. The
+   first label lines up with the text above it, as on the prototype's thread page. */
+.tabs-list[data-variant='line'] {
+  margin-left: calc(var(--space-2) * -1);
+}
+
+.tabs-list[data-variant='line'] .tabs-trigger {
+  padding: var(--space-1) var(--space-2);
+}
+
+.tabs-list[data-variant='line'] .tabs-trigger:hover,
+.tabs-list[data-variant='line'] .tabs-trigger[data-state='active'] {
+  color: var(--color-ink);
+}
+
+.tabs-count {
+  color: var(--color-ink-muted);
+  font-family: var(--type-caption-font);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  font-weight: var(--type-caption-weight);
+}
+
+/* Hangs just under the tab, where the prototype's thread page draws it. */
+.tabs-trigger .tabs-marker {
+  position: absolute;
+  right: var(--space-2);
+  bottom: calc(var(--space-1_5) * -1);
+  left: var(--space-2);
+  width: calc(100% - var(--space-4));
+  height: var(--layout-marker);
+  color: var(--color-forest);
+  opacity: 0;
+  transition: opacity 150ms;
+  pointer-events: none;
+}
+
+.tabs-trigger[data-state='active'] .tabs-marker {
+  opacity: 1;
+}
+
+/* ---------- Dialog (Dialog.tsx) ---------- */
+
+.dialog {
+  width: var(--layout-dialog-lg);
+  max-width: calc(100% - var(--space-8));
+  padding: var(--padding-dialog);
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--color-paper);
+  color: var(--color-ink);
+  overflow-y: auto;
+}
+
+/* Only while it's open, so a closed dialog stays hidden. */
+.dialog[open],
+.dialog[data-inline] {
+  display: grid;
+  align-content: start;
+  gap: var(--space-5);
+}
+
+.dialog[data-inline] {
+  position: relative;
+  max-width: 100%;
+}
+
+.dialog[data-size='md'] {
+  width: var(--layout-dialog-md);
+}
+
+.dialog[data-size='2xl'] {
+  width: var(--layout-window);
+}
+
+.dialog[data-size='2xl']:not([data-inline]) {
+  max-height: 85vh;
+}
+
+.dialog::backdrop {
+  background: var(--color-backdrop);
+}
+
+.dialog[open] {
+  animation: dialog-in 200ms ease-out;
+}
+
+.dialog[open]::backdrop {
+  animation: backdrop-in 200ms ease-out;
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog[open],
+  .dialog[open]::backdrop {
+    animation: none;
+  }
+}
+
+.dialog-close {
+  position: absolute;
+  top: var(--space-4);
+  right: var(--space-4);
+  display: grid;
+  place-items: center;
+  width: var(--space-4);
+  height: var(--space-4);
+  padding: 0;
+  border: 0;
+  border-radius: var(--space-0_5);
+  background: none;
+  opacity: 0.7;
+  cursor: pointer;
+  transition: opacity 150ms;
+}
+
+.dialog-close:hover {
+  opacity: 1;
+}
+
+.dialog-close:focus-visible {
+  outline: 2px solid var(--color-leaf);
+  outline-offset: 2px;
+}
+
+.dialog-close svg {
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
+.dialog-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.dialog-title {
+  font-family: var(--type-heading-font);
+  font-size: var(--type-heading-size);
+  line-height: var(--type-heading-line);
+  letter-spacing: var(--type-heading-tracking);
+  font-weight: var(--type-heading-weight);
+}
+
+.dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* ---------- DecisionSheet (DecisionSheet.tsx) ---------- */
+
+/* The prototype's dialog (28) plus its body (32) around the decision. */
+.decision-sheet.dialog {
+  padding: var(--padding-window);
+  gap: var(--space-8);
+}
+
+/* The title takes focus only so a screen reader reads which decision is showing. */
+.decision-sheet h2:focus {
+  outline: none;
+}
+
+.decision-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.decision-byline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.decision-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2_5);
+  min-width: 0;
+}
+
+/* Keeps the line breaks someone typed into the why. */
+.decision-why {
+  white-space: pre-line;
+}
+
+.decision-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--layout-tile-min), 1fr));
+  gap: var(--space-2);
+}
+
+.decision-tile {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2_5);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-gray-200);
+  border-radius: var(--radius-row);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 150ms;
+}
+
+.decision-tile:disabled {
+  cursor: default;
+}
+
+.decision-tile:enabled:hover {
+  background: color-mix(in oklab, var(--color-gray-100) 50%, transparent);
+}
+
+.decision-tile:focus-visible {
+  outline: 2px solid var(--color-leaf);
+  outline-offset: 1px;
+}
+
+.decision-tile > svg {
+  flex: none;
+  width: var(--space-4);
+  height: var(--space-4);
+  color: var(--color-ink-muted);
+}
+
+.decision-tile-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.decision-tile-label,
+.decision-tile-sub {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.decision-tile-sub {
+  color: var(--color-ink-muted);
+  font-family: var(--type-caption-font);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+}
+
+/* Gone: what happened and a way back, like Something went wrong. */
+.decision-gone {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-6);
+  padding: var(--space-12) 0;
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* ---------- Item and Rows (Item.tsx) ---------- */
+
+/* Paper rows held in the gray layer, rounder at the ends. */
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--padding-tray-gap);
+  margin: 0;
+  padding: var(--padding-tray-inset);
+  border-radius: var(--radius-tray);
+  background: var(--color-layer);
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--padding-item-y) var(--padding-item-x);
+  border-radius: var(--radius-tray-middle);
+  background: var(--color-paper);
+}
+
+.item:first-child {
+  border-top-left-radius: var(--radius-tray-end);
+  border-top-right-radius: var(--radius-tray-end);
+}
+
+.item:last-child {
+  border-bottom-left-radius: var(--radius-tray-end);
+  border-bottom-right-radius: var(--radius-tray-end);
+}
+
+.item-open {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.item-open:disabled {
+  cursor: default;
+}
+
+.item-open:focus-visible {
+  outline: 2px solid var(--color-leaf);
+  outline-offset: 2px;
+}
+
+.item-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1_5);
+}
+
+.item-text {
+  min-width: 0;
+}
+
+.item-text-cut {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item-open:enabled:hover .item-text {
+  text-decoration: underline;
+}
+
+.item-sub {
+  display: block;
+  overflow: hidden;
+  color: var(--color-ink-muted);
+  font-family: var(--type-caption-font);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A face that leads a row: a 24px box with a mark or a picture in it. */
+.item-face {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--space-6);
+  height: var(--space-6);
+}
+
+/* ---------- EmptyStart (EmptyStart.tsx) ---------- */
+
+.empty-start {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-6);
+  padding: var(--space-12);
+  border: 1px dashed var(--color-gray-200);
+  border-radius: var(--radius-row);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.empty-start-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.empty-start-icon {
+  display: grid;
+  place-items: center;
+  width: var(--space-10);
+  height: var(--space-10);
+  margin-bottom: var(--space-2);
+  border-radius: var(--radius-row);
+  background: var(--color-gray-100);
+}
+
+.empty-start-icon svg {
+  width: var(--space-6);
+  height: var(--space-6);
+}
+
+.empty-start-title {
+  font-family: var(--type-heading-font);
+  font-size: var(--type-heading-size);
+  line-height: var(--type-heading-line);
+  font-weight: var(--type-heading-weight);
+}
+
+.empty-start-action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+}

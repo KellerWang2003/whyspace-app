@@ -1,5 +1,8 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { errorText, joinWithInvite, previewInvite, type InvitePreview } from '../lib/data'
+import Button from '../components/Button'
+import Field, { FieldDescription, FieldError, FieldLabel } from '../components/Field'
+import Input from '../components/Input'
 
 type Props = { onSignIn: () => void }
 
@@ -11,6 +14,7 @@ export default function Join({ onSignIn }: Props): React.JSX.Element {
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const id = useId()
 
   async function checkCode(event: React.SubmitEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault()
@@ -85,51 +89,50 @@ export default function Join({ onSignIn }: Props): React.JSX.Element {
               </p>
             </div>
             {!invite.has_account && (
-              <label className="field">
-                <span className="t-label">Your name</span>
-                <input
-                  className="input"
+              <Field>
+                <FieldLabel htmlFor={`${id}-name`}>Your name</FieldLabel>
+                <Input
+                  id={`${id}-name`}
                   autoComplete="name"
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                 />
-              </label>
+              </Field>
             )}
-            <label className="field">
-              <span className="t-label">
+            <Field>
+              <FieldLabel htmlFor={`${id}-password`}>
                 {invite.has_account ? 'Password' : 'Choose a password'}
-              </span>
-              <input
-                className="input"
+              </FieldLabel>
+              <Input
+                id={`${id}-password`}
                 type="password"
                 autoComplete={invite.has_account ? 'current-password' : 'new-password'}
+                aria-describedby={invite.has_account ? undefined : `${id}-password-note`}
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
               {!invite.has_account && (
-                <span className="t-caption muted">At least 8 characters.</span>
+                <FieldDescription id={`${id}-password-note`}>
+                  At least 8 characters.
+                </FieldDescription>
               )}
-            </label>
-            {error && (
-              <p className="error" role="alert">
-                {error}
-              </p>
-            )}
-            <button className="button button-primary" type="submit" disabled={busy}>
+            </Field>
+            <FieldError>{error}</FieldError>
+            <Button type="submit" disabled={busy}>
               {busy ? 'Joining…' : `Join ${invite.project_name}`}
-            </button>
-            <button className="link-button" type="button" onClick={tryAnotherCode}>
+            </Button>
+            <Button variant="link" className="inline-link" onClick={tryAnotherCode}>
               Use a different code
-            </button>
+            </Button>
           </form>
         ) : (
           <form noValidate onSubmit={checkCode}>
-            <label className="field">
-              <span className="t-label">Invite code</span>
-              <input
-                className="input"
+            <Field>
+              <FieldLabel htmlFor={`${id}-code`}>Invite code</FieldLabel>
+              <Input
+                id={`${id}-code`}
                 placeholder="ABCD-2345"
                 autoComplete="off"
                 spellCheck={false}
@@ -137,23 +140,19 @@ export default function Join({ onSignIn }: Props): React.JSX.Element {
                 value={code}
                 onChange={(e) => setCode(e.target.value.toUpperCase())}
               />
-            </label>
-            {error && (
-              <p className="error" role="alert">
-                {error}
-              </p>
-            )}
-            <button className="button button-primary" type="submit" disabled={busy}>
+            </Field>
+            <FieldError>{error}</FieldError>
+            <Button type="submit" disabled={busy}>
               {busy ? 'Checking…' : 'Continue'}
-            </button>
+            </Button>
           </form>
         )}
 
         <p className="muted">
           Already have an account?{' '}
-          <button className="link-button" type="button" onClick={onSignIn}>
+          <Button variant="link" className="inline-link" onClick={onSignIn}>
             Sign in
-          </button>
+          </Button>
         </p>
       </section>
     </main>

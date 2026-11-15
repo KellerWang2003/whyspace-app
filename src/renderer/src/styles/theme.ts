@@ -1,7 +1,7 @@
 // Turns tokens.ts into CSS variables on <html>, so the stylesheet never holds a
 // raw color, font size, spacing or radius. Change a value in tokens.ts and the
 // whole app follows.
-import { colors, fonts, type, space, padding, radius, layout } from '@tokens'
+import { colors, fonts, type, space, padding, radius, layout, icon } from '@tokens'
 
 const kebab = (name: string): string =>
   name
@@ -24,12 +24,15 @@ export function themeVariables(): Record<string, string> {
   for (const [name, value] of Object.entries(colors)) vars[`--color-${kebab(name)}`] = value
   for (const [name, value] of Object.entries(fontStacks)) vars[`--font-${name}`] = value
 
-  for (const [role, t] of Object.entries(type)) {
+  for (const [name, t] of Object.entries(type)) {
+    const role = kebab(name)
     vars[`--type-${role}-font`] = stackFor(t.font)
     vars[`--type-${role}-size`] = `${t.size}px`
     vars[`--type-${role}-line`] = `${t.lineHeight}px`
     vars[`--type-${role}-tracking`] = `${t.letterSpacing}px`
     vars[`--type-${role}-weight`] = String(t.weight)
+    // Geist Serif has one weight, so titles get a hairline stroke to read a step heavier.
+    vars[`--type-${role}-stroke`] = 'stroke' in t ? `${t.stroke}px` : '0px'
   }
 
   for (const [step, value] of Object.entries(space)) vars[`--space-${kebab(step)}`] = `${value}px`
@@ -37,6 +40,7 @@ export function themeVariables(): Record<string, string> {
     vars[`--padding-${kebab(name)}`] = `${value}px`
   for (const [name, value] of Object.entries(radius)) vars[`--radius-${kebab(name)}`] = `${value}px`
   for (const [name, value] of Object.entries(layout)) vars[`--layout-${kebab(name)}`] = `${value}px`
+  vars['--icon-stroke-width'] = `${icon.strokeWidth}px`
 
   return vars
 }

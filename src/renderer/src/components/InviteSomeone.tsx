@@ -1,5 +1,9 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
+import { X } from 'lucide-react'
 import { createInvite, errorText, type Project } from '../lib/data'
+import Button from './Button'
+import Field, { FieldError, FieldLabel } from './Field'
+import Input from './Input'
 
 type Props = { project: Project; onClose: () => void }
 
@@ -10,6 +14,7 @@ export default function InviteSomeone({ project, onClose }: Props): React.JSX.El
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const id = useId()
 
   async function submit(event: React.SubmitEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault()
@@ -46,14 +51,14 @@ export default function InviteSomeone({ project, onClose }: Props): React.JSX.El
   }
 
   return (
-    <section className="card" aria-labelledby="invite-heading">
+    <section className="card" aria-labelledby={`${id}-heading`}>
       <div className="row row-between">
-        <h2 id="invite-heading" className="t-heading">
+        <h2 id={`${id}-heading`} className="t-heading">
           Invite someone to {project.name}
         </h2>
-        <button className="link-button" type="button" onClick={onClose}>
-          Close
-        </button>
+        <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={onClose}>
+          <X />
+        </Button>
       </div>
 
       {invite ? (
@@ -63,43 +68,39 @@ export default function InviteSomeone({ project, onClose }: Props): React.JSX.El
           </p>
           <div className="row">
             <span className="invite-code">{invite.code}</span>
-            <button className="button" type="button" onClick={() => copy(invite.code)}>
+            <Button variant="outline" onClick={() => copy(invite.code)}>
               {copied ? 'Copied' : 'Copy code'}
-            </button>
+            </Button>
           </div>
           <p className="t-caption muted">
             You won&rsquo;t see this code again after you close this.
           </p>
           <div>
-            <button className="link-button" type="button" onClick={inviteAnother}>
+            <Button variant="link" className="inline-link" onClick={inviteAnother}>
               Invite someone else
-            </button>
+            </Button>
           </div>
         </div>
       ) : (
         <form className="invite-form" noValidate onSubmit={submit}>
-          <label className="field">
-            <span className="t-label">Their email</span>
-            <input
-              className="input"
+          <Field>
+            <FieldLabel htmlFor={`${id}-email`}>Their email</FieldLabel>
+            <Input
+              id={`${id}-email`}
               type="email"
               autoComplete="off"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
-          </label>
-          <button className="button button-primary" type="submit" disabled={busy}>
+          </Field>
+          <Button type="submit" disabled={busy}>
             {busy ? 'Creating…' : 'Create invite code'}
-          </button>
+          </Button>
         </form>
       )}
 
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
+      <FieldError>{error}</FieldError>
     </section>
   )
 }
