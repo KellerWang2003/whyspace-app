@@ -41,13 +41,14 @@ export function WentWrong({ title = 'Something went wrong' }: { title?: string }
   )
 }
 
-// Opening Whyspace: the ribbon being drawn while your workspace loads.
-export function Opening() {
+// Opening Whyspace: the ribbon being drawn while your workspace loads. The allow page waits on a
+// tool's request the same way, with its own label.
+export function Opening({ label = 'Opening Whyspace' }: { label?: string }) {
   return (
     <div
       className="flex h-svh items-center justify-center bg-background"
       role="status"
-      aria-label="Opening Whyspace"
+      aria-label={label}
     >
       <LoadingRibbon className="w-64" />
     </div>
@@ -95,7 +96,7 @@ export function NotOnATeam({ onSignOut }: { onSignOut: () => void }) {
   )
 }
 
-function Rare({
+export function Rare({
   art,
   title,
   description,

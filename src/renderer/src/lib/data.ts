@@ -833,13 +833,72 @@ export async function saveSettings(profileId: string, patch: SettingsPatch): Pro
   fail(error)
 }
 
+// The signed-in person's name and photo, for a page that shows before the workspace loads (the
+// allow page). Null when no workspace has this account yet.
+export async function myAccount(userId: string): Promise<{ name: string; photo?: string } | null> {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('name, avatar_path')
+    .eq('user_id', userId)
+    .limit(1)
+  fail(error)
+  const me = data?.[0]
+  if (!me) return null
+  // A photo that can't be linked right now falls back to their initials.
+  const links = me.avatar_path
+    ? await signedLinks('avatars', [me.avatar_path]).catch(() => ({}))
+    : {}
+  return { name: me.name, photo: me.avatar_path ? links[me.avatar_path] : undefined }
+}
+
+// ---- AI tools -----------------------------------------------------------------
+
 export type ConnectedTool = Database['public']['Functions']['my_connected_tools']['Returns'][number]
 
-// The AI tools you connected to Whyspace, like Claude or ChatGPT. Disconnecting happens in the tool.
+// The AI tools you connected to Whyspace, like Claude or ChatGPT, under the names the database
+// checked (private.tool_name).
 export async function connectedTools(): Promise<ConnectedTool[]> {
   const { data, error } = await supabase.rpc('my_connected_tools')
   fail(error)
   return data ?? []
+}
+
+// Disconnects a tool. Supabase forgets that you allowed it and ends its sign-in, so the connector
+// turns it away from its next request on. Connecting it again starts at the allow page.
+export async function disconnectTool(clientId: string): Promise<void> {
+  const { error } = await supabase.auth.oauth.revokeGrant({ clientId })
+  fail(error)
+}
+
+// What an AI tool asks for when it sends someone to the allow page (screens/allow-tool.tsx).
+export type ToolRequest = {
+  // The name the tool registered under. Anyone can register under any name, so lib/tools.ts goes
+  // by `backTo` to say who is asking.
+  name: string
+  // Where the tool takes the person next, with their answer.
+  backTo: string
+}
+
+// Reads a tool's request from Supabase's sign-in server, as the signed-in person. `goTo` instead of
+// a request means they already allowed this tool: Supabase said yes again, and that is where the
+// tool is waiting. This and the answer below throw Supabase's own error, which says whether trying
+// again can help (isAuthRetryableFetchError).
+export async function toolRequest(id: string): Promise<ToolRequest | { goTo: string }> {
+  const { data, error } = await supabase.auth.oauth.getAuthorizationDetails(id)
+  if (error) throw error
+  if (!('authorization_id' in data)) return { goTo: data.redirect_url }
+  return { name: data.client?.name ?? '', backTo: data.redirect_uri }
+}
+
+// Allows or refuses the request, and returns where the tool is waiting for the answer. Supabase
+// would send the browser there by itself: the allow page checks the address first.
+export async function answerToolRequest(id: string, answer: 'allow' | 'refuse'): Promise<string> {
+  const { data, error } =
+    answer === 'allow'
+      ? await supabase.auth.oauth.approveAuthorization(id, { skipBrowserRedirect: true })
+      : await supabase.auth.oauth.denyAuthorization(id, { skipBrowserRedirect: true })
+  if (error) throw error
+  return data.redirect_url
 }
 
 export async function renameWorkspace(id: string, name: string): Promise<void> {
