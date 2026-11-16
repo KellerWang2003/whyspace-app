@@ -82,7 +82,7 @@ import { ViewPills } from '@/app/view-pills'
 import { useSavedViews, type SavedView } from '@/lib/saved-views'
 import { useStore } from '@/lib/store'
 import { useTasks } from '@/lib/work'
-import { ComingSoon } from '@/screens/account'
+import { ComingSoon, PhotoField } from '@/screens/account'
 import {
   ARTIFACTS,
   DECISIONS,
@@ -654,6 +654,14 @@ export function PeopleSection() {
           </Row>
         </Group>
       )}
+      <Group
+        title="Your photo"
+        note="Settings › Profile. A photo saves as soon as it's picked, and removing it brings your initials back."
+      >
+        <Specimen name="PhotoField">
+          <PhotoField />
+        </Specimen>
+      </Group>
       <Group title="Together">
         <Row>
           <Specimen name="MiniStack" note="On a knot">
