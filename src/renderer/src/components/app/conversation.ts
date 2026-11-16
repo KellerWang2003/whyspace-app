@@ -3,6 +3,7 @@ import { CircleCheck, History } from 'lucide-react'
 import { onAskWhyspace } from '@/lib/ask'
 import { asSentence } from '@/lib/format'
 import { DECISIONS } from '@/lib/workspace'
+import { isEmpty, useCaught } from '@/app/caught-model'
 import {
   askDuet,
   useDuetChats,
@@ -25,15 +26,26 @@ export type Conversation = {
   // Resolves to whether your question saved.
   send: (q: string) => Promise<boolean>
   jumpstarts: Jumpstart[]
+  // The two things your Duet can show, to tap after a question it couldn't answer.
+  suggestions: Jumpstart[]
 }
 
-// What your Duet says to a question it can't answer yet.
+// What your Duet says to a question it can't answer yet. The two things it names follow as rows to
+// tap (app/duet-page.tsx), so the chat never ends on a dead end.
 export const CANT_ANSWER =
   'I can’t answer that yet. For now I can show what happened while you were away and which decisions need you.'
 const AWAY = 'What happened while I was away?'
 const NEEDS = 'Which decisions need me?'
-const CAUGHT = /\b(catch|caught|missed|away)\b/i
+// Other ways of asking those two: "catch me up", "what did I miss", "what's new"; "what needs me",
+// "anything waiting on me".
+const ASKS_AWAY = /\b(catch|caught|miss(ed)?|away)\b|\bwhat(['’]?s| is) new\b/i
+const ASKS_NEEDS = /\bneeds?\s+(me|my)\b|\bwait(s|ing)?\s+(on|for)\s+me\b/i
 const WHY = /^why\s+(.+)$/i
+// The two things your Duet can show, as rows to tap.
+export const SUGGESTIONS: Jumpstart[] = [
+  { icon: History, label: AWAY },
+  { icon: CircleCheck, label: NEEDS }
+]
 const bare = (words: string) =>
   words
     .trim()
@@ -45,9 +57,13 @@ const bare = (words: string) =>
 // and the list from While you were away. To anything else it says it can't answer yet.
 function useAnswer(): { answerOf: (q: string) => DuetAnswer; needs: number } {
   const waiting = useTodayRows().flatMap((r) => (r.kind === 'decide' ? [r.decision.id] : []))
+  const nothingNew = isEmpty(useCaught())
   const answerOf = (q: string): DuetAnswer => {
-    const asked = bare(q)
-    if (asked === bare(NEEDS))
+    const title = bare(q).match(WHY)?.[1]
+    const d = title ? DECISIONS.find((x) => bare(x.title) === title) : undefined
+    if (d)
+      return { text: d.why ? asSentence(d.why) : 'This decision has no reason yet.', refs: [d.id] }
+    if (ASKS_NEEDS.test(q))
       return waiting.length
         ? {
             text:
@@ -57,11 +73,11 @@ function useAnswer(): { answerOf: (q: string) => DuetAnswer; needs: number } {
             refs: waiting
           }
         : { text: 'No decisions need you right now.' }
-    const title = asked.match(WHY)?.[1]
-    const d = title ? DECISIONS.find((x) => bare(x.title) === title) : undefined
-    if (d)
-      return { text: d.why ? asSentence(d.why) : 'This decision has no reason yet.', refs: [d.id] }
-    if (CAUGHT.test(q)) return { text: 'Here’s what happened while you were away.', caught: {} }
+    // With nothing to list, it says so instead of showing an empty list.
+    if (ASKS_AWAY.test(q))
+      return nothingNew
+        ? { text: 'Nothing happened while you were away.' }
+        : { text: 'Here’s what happened while you were away.', caught: {} }
     return { text: CANT_ANSWER }
   }
   return { answerOf, needs: waiting.length }
@@ -81,10 +97,8 @@ export function useConversation(chatId?: string): Conversation {
     busy: msgs.some((m) => m.thinking),
     send: (q) => askDuet(chatId, q, answerOf(q)),
     // Starting points: what you missed, and what needs you.
-    jumpstarts: [
-      { icon: History, label: AWAY },
-      ...(needs ? [{ icon: CircleCheck, label: NEEDS }] : [])
-    ]
+    jumpstarts: needs ? SUGGESTIONS : SUGGESTIONS.slice(0, 1),
+    suggestions: SUGGESTIONS
   }
 }
 

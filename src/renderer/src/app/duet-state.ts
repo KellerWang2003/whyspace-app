@@ -1,10 +1,19 @@
 import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
-import { addDuetMessage, errorText, loadDuetRows, startDuetChat, type DuetRows } from '@/lib/data'
+import {
+  addDuetMessage,
+  deleteDuetChat as deleteDuetChatRow,
+  errorText,
+  loadDuetRows,
+  renameDuetChat as saveDuetChatTitle,
+  startDuetChat,
+  type DuetRows
+} from '@/lib/data'
 import { navigate } from '@/lib/router'
 import { ME, PEOPLE, SETTINGS, decisionById, projectName, useDataVersion } from '@/lib/workspace'
 import { useStore } from '@/lib/store'
 import { duetOf, sureOf, type DuetLine, type Sure } from './duet'
+import { UNDO_MS } from './work'
 
 export const first = (id: string) => PEOPLE[id]?.name.split(' ')[0] ?? id
 
@@ -88,6 +97,7 @@ export function useReply(): string | null {
 // Your chats with your Duet, listed in the Duet tab. They are saved (lib/data.ts) and only you see
 // them. Until the Duet's AI is built the app writes the Duet's side too
 // (components/app/conversation.ts), so asking saves your question and the answer to it.
+// A chat can be renamed and deleted. Deleting waits a few seconds, so Undo can take it back.
 
 export type DuetMsg = {
   id: string
@@ -114,17 +124,20 @@ export function titleOf(c: Pick<DuetChat, 'title' | 'msgs'>) {
   return !m ? 'New chat' : m.who === 'ai' && m.caught ? 'While you were away' : m.text
 }
 
-// What was loaded, the messages still saving (by chat, with NEW for a chat that has no id yet), and
-// the chat open last.
+// What was loaded, the messages still saving (by chat, with NEW for a chat that has no id yet), the
+// names you just gave, the chats you're deleting (`gone`, hidden while Undo can still take them
+// back), and the chat open last.
 const NEW = 'new'
 export type DuetChatsState = {
   status: 'idle' | 'loading' | 'ready' | 'error'
   error?: string
   rows: DuetRows | null
   sending: Record<string, DuetMsg[]>
+  titles: Record<string, string>
+  gone: string[]
   last?: string
 }
-const NO_CHATS: DuetChatsState = { status: 'idle', rows: null, sending: {} }
+const NO_CHATS: DuetChatsState = { status: 'idle', rows: null, sending: {}, titles: {}, gone: [] }
 let chats: DuetChatsState = NO_CHATS
 const chatListeners = new Set<() => void>()
 const setChats = (patch: Partial<DuetChatsState>) => {
@@ -183,12 +196,14 @@ const group = <T, K extends keyof T>(rows: T[], key: K) => {
   return out
 }
 
-// Latest first. A chat you just wrote in moves to the top at once.
+// Latest first, by what was said last. A chat you just wrote in moves to the top at once, and one
+// you rename stays where it is.
 function shape(s: DuetChatsState): DuetChat[] {
   if (!s.rows) return []
   const messagesOf = group(s.rows.messages, 'chat_id')
   const refsOf = group(s.rows.refs, 'message_id')
   return s.rows.chats
+    .filter((c) => !s.gone.includes(c.id))
     .map((c) => {
       const saved: DuetMsg[] = (messagesOf.get(c.id) ?? []).map((m) => ({
         id: m.id,
@@ -201,20 +216,26 @@ function shape(s: DuetChatsState): DuetChat[] {
       const sending = s.sending[c.id] ?? []
       return {
         id: c.id,
-        title: c.title ?? undefined,
+        title: s.titles[c.id] ?? c.title ?? undefined,
         msgs: [...saved, ...sending],
-        at: sending.at(-1)?.at ?? c.updated_at
+        at: sending.at(-1)?.at ?? saved.at(-1)?.at ?? c.updated_at
       }
     })
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
 }
 
 // The list keeps its identity until the chats change, so screens can compare it.
-let shaped: { rows: DuetRows | null; sending: DuetChatsState['sending']; list: DuetChat[] } | null =
-  null
+let shaped: { from: DuetChatsState; list: DuetChat[] } | null = null
 const chatsOf = (s: DuetChatsState): DuetChat[] => {
-  if (!shaped || shaped.rows !== s.rows || shaped.sending !== s.sending)
-    shaped = { rows: s.rows, sending: s.sending, list: shape(s) }
+  const from = shaped?.from
+  if (
+    !shaped ||
+    from?.rows !== s.rows ||
+    from?.sending !== s.sending ||
+    from?.titles !== s.titles ||
+    from?.gone !== s.gone
+  )
+    shaped = { from: s, list: shape(s) }
   return shaped.list
 }
 export const useDuetChats = (): DuetChat[] => chatsOf(useDuetChatsState())
@@ -317,4 +338,66 @@ export async function openCaught(projectId?: string): Promise<void> {
   } catch (e) {
     toast.error(errorText(e))
   }
+}
+
+// A chat's new name, in place of its first question. It shows at once and saves; the saved one takes
+// over once no other rename of it is on its way.
+const renaming: Record<string, number> = {}
+export function renameDuetChat(chat: DuetChat, title: string) {
+  const next = title.trim()
+  if (!next || next === titleOf(chat)) return
+  const who = person
+  setChats({ titles: { ...chats.titles, [chat.id]: next } })
+  renaming[chat.id] = (renaming[chat.id] ?? 0) + 1
+  void saveDuetChatTitle(chat.id, next)
+    .catch((e) => toast.error(errorText(e)))
+    .then(() => {
+      renaming[chat.id] -= 1
+      if (who !== person) return
+      return loadChats(() =>
+        renaming[chat.id] ? {} : { titles: withoutKey(chats.titles, chat.id) }
+      )
+    })
+}
+
+// Deletes a chat with your Duet, with everything said in it. It's hidden now and deleted for real
+// once Undo's time has passed; it stays hidden until a load shows it's gone. If you had it open, the
+// tab goes to a new chat, and Undo brings you back. Undo leaves with its time, so it's never offered
+// for a chat that's already deleted.
+export function deleteDuetChat(chat: DuetChat) {
+  const who = person
+  const back = () => ({ gone: chats.gone.filter((g) => g !== chat.id) })
+  const open = hashNow() === `#/duet/${chat.id}`
+  setChats({ gone: [...chats.gone, chat.id] })
+  if (open) window.location.replace('#/duet')
+  // Undone, or its time has passed.
+  let settled = false
+  const later = window.setTimeout(() => {
+    toast.dismiss(shown)
+    if (who !== person || settled) return
+    settled = true
+    void deleteDuetChatRow(chat.id).then(
+      async () => {
+        await loadChats()
+        if (who === person && !chats.rows?.chats.some((c) => c.id === chat.id)) setChats(back())
+      },
+      (e) => {
+        toast.error(errorText(e))
+        if (who === person) setChats(back())
+      }
+    )
+  }, UNDO_MS)
+  const shown = toast('Chat deleted', {
+    action: {
+      label: 'Undo',
+      onClick: () => {
+        if (who !== person || settled) return
+        settled = true
+        window.clearTimeout(later)
+        setChats(back())
+        if (open) navigate(`/duet/${chat.id}`)
+      }
+    },
+    duration: UNDO_MS
+  })
 }

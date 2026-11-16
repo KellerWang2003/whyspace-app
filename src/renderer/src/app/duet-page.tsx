@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { MessageCircleCheck, MoreHorizontal, Plus, Smile } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactElement } from 'react'
+import { MessageCircleCheck, MoreHorizontal, Pencil, Plus, Smile, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -24,8 +24,9 @@ import {
 import { SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem } from '@/components/ui/sidebar'
 import { AppShell } from '@/components/app/app-shell'
 import { Composer, Greeting, Jumpstarts, Messages } from '@/components/app/ask-whyspace'
-import { useAsked, useConversation } from '@/components/app/conversation'
+import { CANT_ANSWER, useAsked, useConversation } from '@/components/app/conversation'
 import { PersonAvatar } from '@/components/app/person'
+import { RenameDialog } from '@/components/app/rename-dialog'
 import { Illo } from '@/components/brand/illo/pieces'
 import { navigate, useRoute } from '@/lib/router'
 import { ME } from '@/lib/workspace'
@@ -33,18 +34,21 @@ import { DuetFaceMaker } from './duet-avatar'
 import { PIGMENT_HEX, useDuetFace } from './duet-face'
 import { DuetDecided } from './duet-lines'
 import {
+  deleteDuetChat,
   lastDuetChat,
   loadDuetChats,
   refreshDuetChats,
+  renameDuetChat,
   setLastDuetChat,
   titleOf,
   useDuetChats,
-  useDuetChatsState
+  useDuetChatsState,
+  type DuetChat as Chat
 } from './duet-state'
 
 // The Duet tab, a tab of its own: your chats with your Duet, listed beside the rail with Decided for
-// you (#/duet/decided) pinned on top. #/duet is a new chat and #/duet/<id> one you've had. The
-// settings sit at the bottom of the list. Questions your Duet couldn't answer wait in Today, the one
+// you (#/duet/decided) pinned on top. #/duet is a new chat and #/duet/<id> one you've had; each can
+// be renamed and deleted from its ⋯. Questions your Duet couldn't answer wait in Today, the one
 // place for what needs you, so #/duet/waiting goes there.
 const PAGES = ['decided', 'waiting']
 
@@ -75,15 +79,20 @@ function DuetChat({ id }: { id?: string }) {
   // Every new chat opens on your Duet, wearing its face color.
   const face = useDuetFace(ME.id)
   const scrollRef = useRef<HTMLDivElement>(null)
-  // A chat opens on its newest message, then follows each new one.
-  const opened = useRef(false)
   const count = convo.msgs.length
+  // After a question it couldn't answer, the two things it can show are a tap away.
+  const lastSaid = convo.msgs[count - 1]
+  const stuck = lastSaid?.who === 'ai' && lastSaid.text === CANT_ANSWER
+  // A chat opens on its newest message, then follows each new one, and the answer that takes the
+  // place of "Thinking".
+  const opened = useRef(false)
+  const answered = !lastSaid?.thinking
   useEffect(() => {
     const el = scrollRef.current
     if (!el || !count) return
     el.scrollTo({ top: el.scrollHeight, behavior: opened.current ? 'smooth' : 'auto' })
     opened.current = true
-  }, [count])
+  }, [count, answered])
 
   if (id && !chat) {
     if (!s.rows && s.status !== 'error')
@@ -130,6 +139,21 @@ function DuetChat({ id }: { id?: string }) {
           <h1 className="min-w-0 flex-1 truncate text-sm font-medium">
             {titleOf(chat ?? { msgs: convo.msgs })}
           </h1>
+          {chat && (
+            <ChatMenu
+              chat={chat}
+              trigger={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="shrink-0 text-muted-foreground"
+                  aria-label="Chat options"
+                >
+                  <MoreHorizontal />
+                </Button>
+              }
+            />
+          )}
         </header>
       )}
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
@@ -137,6 +161,13 @@ function DuetChat({ id }: { id?: string }) {
           {convo.hasMsgs ? (
             <div className="space-y-5" aria-live="polite">
               <Messages msgs={convo.msgs} />
+              {stuck && (
+                <Jumpstarts
+                  jumpstarts={convo.suggestions}
+                  onSend={(q) => void convo.send(q)}
+                  className="-mx-2.5 -mt-3"
+                />
+              )}
             </div>
           ) : (
             <>
@@ -208,8 +239,24 @@ export function DuetPanel({ route }: { route: string[] }) {
               className="h-8"
               render={
                 <a href={`#/duet/${c.id}`}>
-                  <span className="min-w-0 flex-1 truncate">{titleOf(c)}</span>
+                  {/* The name makes room for the ⋯ that shows on the row. */}
+                  <span className="min-w-0 flex-1 truncate group-focus-within/menu-sub-item:pr-5 group-hover/menu-sub-item:pr-5 group-has-[[data-popup-open]]/menu-sub-item:pr-5">
+                    {titleOf(c)}
+                  </span>
                 </a>
+              }
+            />
+            <ChatMenu
+              chat={c}
+              side="right"
+              trigger={
+                <button
+                  type="button"
+                  aria-label={`${titleOf(c)} options`}
+                  className="absolute top-1.5 right-1.5 flex size-5 items-center justify-center rounded-md text-sidebar-foreground opacity-0 group-hover/menu-sub-item:opacity-100 hover:bg-sidebar-accent focus-visible:opacity-100 data-popup-open:opacity-100"
+                >
+                  <MoreHorizontal className="size-3.5" />
+                </button>
               }
             />
           </SidebarMenuSubItem>
@@ -229,6 +276,45 @@ export function DuetPanel({ route }: { route: string[] }) {
           </p>
         ))}
     </div>
+  )
+}
+
+// A chat's ⋯ menu, on its row in the list and in its header: rename it, or delete it.
+function ChatMenu({
+  chat,
+  trigger,
+  side
+}: {
+  chat: Chat
+  trigger: ReactElement
+  side?: 'right' | 'bottom'
+}) {
+  const [renaming, setRenaming] = useState(false)
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger render={trigger} />
+        <DropdownMenuContent side={side} align={side ? 'start' : 'end'} className="w-40">
+          <DropdownMenuItem onClick={() => setRenaming(true)}>
+            <Pencil />
+            Rename
+          </DropdownMenuItem>
+          <DropdownMenuItem variant="destructive" onClick={() => deleteDuetChat(chat)}>
+            <Trash2 />
+            Delete
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {renaming && (
+        <RenameDialog
+          title="Rename chat"
+          name={titleOf(chat)}
+          maxLength={120}
+          onSave={(title) => renameDuetChat(chat, title)}
+          onClose={() => setRenaming(false)}
+        />
+      )}
+    </>
   )
 }
 
