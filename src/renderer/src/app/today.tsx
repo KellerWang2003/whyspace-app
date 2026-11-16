@@ -30,7 +30,7 @@ import { useStatusOf } from '@/lib/work'
 import { KIND_ICON } from '@/components/app/artifact-icon'
 import { fmtDay } from '@/components/app/calendar/events'
 import { ChatSummaries } from './chat-summary'
-import { useChatSummaries } from './chat-summary-model'
+import { useChatSummaries, useToolNews } from './chat-summary-model'
 import { ComingUp } from './coming-up'
 import { NeedsFocus, Skipped } from './needs-focus'
 import { WorkingByProject } from './people-cards'
@@ -66,6 +66,7 @@ export function Today() {
   const rows = useTodayRows()
   const lines = useHandledLines()
   const tasks = useAllTasks()
+  useToolNews()
   const summaries = useChatSummaries()
   // A guess on a summary card is confirmed there, so Needs you doesn't ask for it too. It joins the
   // stack once its card is put away, or right away when a teammate is waiting on it.

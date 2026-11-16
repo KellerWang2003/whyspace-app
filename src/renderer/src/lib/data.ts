@@ -906,6 +906,23 @@ export async function disconnectTool(clientId: string): Promise<void> {
   fail(error)
 }
 
+// Your chats with AI tools and when each last logged, as one string. Today asks for it to tell
+// whether a tool logged something since it last loaded (app/chat-summary-model.ts).
+type ChatStamp = Pick<Tables<'tool_chats'>, 'id' | 'last_logged_at' | 'reviewed_at'>
+export const toolNews = (chats: ChatStamp[]): string =>
+  chats
+    .map((c) => `${c.id} ${c.last_logged_at} ${c.reviewed_at ?? ''}`)
+    .sort()
+    .join('\n')
+
+export async function toolChatNews(): Promise<string> {
+  const { data, error } = await supabase
+    .from('tool_chats')
+    .select('id, last_logged_at, reviewed_at')
+  fail(error)
+  return toolNews(data ?? [])
+}
+
 // Puts a chat's summary card away (app/chat-summary.tsx). The database brings it back when the
 // same chat logs another decision.
 export async function reviewToolChat(id: string): Promise<void> {

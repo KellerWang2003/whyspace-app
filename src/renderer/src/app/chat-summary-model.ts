@@ -1,7 +1,20 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { DECISIONS, TOOL_CHATS, change, useDataVersion, type Decision } from '@/lib/workspace'
-import { restoreDecision, reviewToolChat, withdrawDecision } from '@/lib/data'
+import {
+  DECISIONS,
+  TOOL_CHATS,
+  change,
+  loadWorkspace,
+  useDataVersion,
+  type Decision
+} from '@/lib/workspace'
+import {
+  restoreDecision,
+  reviewToolChat,
+  toolChatNews,
+  toolNews,
+  withdrawDecision
+} from '@/lib/data'
 import { daysAgo } from '@/lib/format'
 
 // The summary cards: what you decided in each chat with an AI tool, to confirm (chat-summary.tsx).
@@ -49,6 +62,42 @@ export function chatSummaries(reviewed = false): ChatSummary[] {
     }))
     .filter((c) => c.decisions.length > 0)
     .sort((a, b) => b.at.localeCompare(a.at))
+}
+
+// A tool logs while you're in another window, so Today looks for news by itself: when you come
+// back to Whyspace, and every few seconds while it's in view. It asks one small thing, your chats
+// and when each last logged, and loads everything again only when that answer is new.
+const NEWS_MS = 15_000
+
+export function useToolNews(): void {
+  useEffect(() => {
+    let live = true
+    let looking = false
+    // The last answer acted on, so one piece of news loads everything once.
+    let seen = ''
+    const look = async (): Promise<void> => {
+      if (looking || document.visibilityState !== 'visible') return
+      looking = true
+      try {
+        const news = await toolChatNews()
+        if (live && news !== seen && news !== toolNews(TOOL_CHATS)) await loadWorkspace()
+        seen = news
+      } catch {
+        // The next look asks again.
+      }
+      looking = false
+    }
+    const back = (): void => void look()
+    const every = window.setInterval(back, NEWS_MS)
+    window.addEventListener('focus', back)
+    document.addEventListener('visibilitychange', back)
+    return () => {
+      live = false
+      window.clearInterval(every)
+      window.removeEventListener('focus', back)
+      document.removeEventListener('visibilitychange', back)
+    }
+  }, [])
 }
 
 // The cards on Today, with what you just did to them shown at once: a card you finished and a
