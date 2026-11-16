@@ -48,7 +48,15 @@ export type Person = {
 // people in and can hand it to someone else. Everyone else is a member.
 export type Workspace = { id: string; name: string; ownerId: string; joinCode: string }
 // Someone who opened the join link and asked to join. Only the owner sees these.
-export type Ask = { id: string; person: string; name: string; email: string; at: string }
+export type Ask = {
+  id: string
+  // The workspace they asked to join.
+  workspace: string
+  person: string
+  name: string
+  email: string
+  at: string
+}
 // An invite that was emailed and hasn't been used yet.
 export type Invite = {
   id: string
@@ -377,6 +385,8 @@ export let NEW_EMAIL = ''
 // Who asked to join the workspace (for its owner), and the invites still waiting.
 export let ASKS: Ask[] = []
 export let INVITES: Invite[] = []
+// Who asked to join any workspace you own, the ones the app isn't showing too.
+export let ALL_ASKS: Ask[] = []
 export let PROJECTS: Project[] = []
 // The projects you're in. The access rules only return those, so it's the same list.
 export let MY_PROJECTS: Project[] = []
@@ -521,6 +531,29 @@ export function chooseWorkspace(id: string): void {
     // Without storage the choice holds until the app closes.
   }
 }
+// The workspace you last picked, created or joined yourself.
+export const chosenWorkspace = (): string | null => chosen
+
+// What you're taking yourself out of: a workspace you leave or delete, or a project you leave.
+// When it goes, that isn't news to you (lib/use-workspace-news.ts). An empty id takes it back,
+// when leaving didn't work.
+let leaving = ''
+export function leavingOnPurpose(id: string): void {
+  leaving = id
+}
+// Whether what's gone is what you took yourself out of. Answers yes once.
+export function leftOnPurpose(id: string): boolean {
+  if (leaving !== id) return false
+  leaving = ''
+  return true
+}
+
+// The project you just made. You're in it without anyone adding you, so that isn't news either.
+let made = ''
+export function madeProject(id: string): void {
+  made = id
+}
+export const madeMyself = (id: string): boolean => made === id
 
 // Everything loaded is something you may see, in every workspace you're in. The app shows one
 // workspace at a time, so this keeps the rows of that one and leaves the rest out.
@@ -686,12 +719,22 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
   ME = me ? PEOPLE[me.id] : { id: '', name: '', email: '', role: '' }
   MEMBERS = rows.workspaceMembers.filter((m) => !m.left_at).map((m) => m.profile_id)
   // Someone who asked isn't in the workspace yet, so their name comes from everyone you can see.
-  ASKS = rows.joinRequests.flatMap((r) => {
+  ALL_ASKS = all.joinRequests.flatMap((r) => {
     const asker = all.profiles.find((p) => p.id === r.profile_id)
     // Your own asks are for workspaces you're not in: the access rules hand you those too.
     if (!asker || asker.id === me?.id) return []
-    return [{ id: r.id, person: asker.id, name: asker.name, email: asker.email, at: r.created_at }]
+    return [
+      {
+        id: r.id,
+        workspace: r.workspace_id,
+        person: asker.id,
+        name: asker.name,
+        email: asker.email,
+        at: r.created_at
+      }
+    ]
   })
+  ASKS = ALL_ASKS.filter((a) => a.workspace === WORKSPACE.id)
   // An invite has nothing left to do once they got in another way (the join link, or a teammate
   // added them), so it isn't waiting anymore.
   const memberWith = new Map(

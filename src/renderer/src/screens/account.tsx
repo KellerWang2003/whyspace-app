@@ -44,6 +44,7 @@ import {
   pictureProblem,
   pictureTypes,
   saveSettings,
+  sendResetLink,
   updateProfile,
   uploadPhoto,
   type ConnectedTool,
@@ -64,8 +65,9 @@ import { Illo } from '@/components/brand/illo/pieces'
 
 // Your own settings: Profile, Connectors and Notifications (Duet's are in app/duet-settings.tsx).
 
-// Your name, photo and the email you sign in with. A new email only counts once you open the
-// link we send there, so until then the field goes back to the one that still works.
+// Your name, photo, the email you sign in with and your password. A new email only counts once
+// you open the link we send there, so until then the field goes back to the one that still works.
+// A new password goes the same way as a forgotten one: a link in your email, to choose it.
 export function Profile() {
   useDataVersion()
   const [name, setName] = useState(ME.name)
@@ -110,6 +112,17 @@ export function Profile() {
     setUploading(true)
     await change(() => uploadPhoto(ME.id, picked), 'Photo changed')
     setUploading(false)
+  }
+  const [sending, setSending] = useState(false)
+  const sendLink = async () => {
+    setSending(true)
+    try {
+      await sendResetLink(ACCOUNT_EMAIL)
+      toast(`We sent a link to ${ACCOUNT_EMAIL}. Open it to choose a new password.`)
+    } catch (e) {
+      toast.error(accountProblem(e).text)
+    }
+    setSending(false)
   }
   return (
     <FieldSet className="max-w-xl">
@@ -162,6 +175,15 @@ export function Profile() {
                 : 'You sign in with this email.'}
             </FieldDescription>
           )}
+        </Field>
+        <Field>
+          <FieldLabel>Password</FieldLabel>
+          {/* A field stretches what's in it, and a button keeps its own width. */}
+          <div>
+            <Button variant="outline" size="sm" disabled={sending} onClick={() => void sendLink()}>
+              {sending ? 'Sending…' : 'Email me a link to change it'}
+            </Button>
+          </div>
         </Field>
         <Field orientation="horizontal">
           <Button

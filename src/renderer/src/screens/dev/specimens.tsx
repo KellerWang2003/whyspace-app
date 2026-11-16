@@ -67,6 +67,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { CountBadge, NeedsDot } from '@/components/app/count-badge'
 import { PersonAvatar } from '@/components/app/person'
 import { ProjectCover } from '@/components/app/project-cover'
+import { ProjectField } from '@/components/app/project-field'
 import { MARK_COLORS } from '@/components/app/project-icon'
 import { ProjectIconButton } from '@/components/app/project-icon-picker'
 import { MarkTile, ProjectLabel, ProjectMark } from '@/components/app/project-mark'
@@ -85,7 +86,7 @@ import { Count } from '@/app/home'
 import { NeedsFocus, Skipped } from '@/app/needs-focus'
 import { useNeedsItems, useNeedsQueue } from '@/app/needs-model'
 import { ProjectSearch } from '@/app/project-search'
-import { AddRow, CoverField } from '@/app/project-settings'
+import { AddRow, CoverField, MemberRow } from '@/app/project-settings'
 import { Bubble, DuetNote } from '@/app/reply-dialog'
 import { TaskList } from '@/app/task-list'
 import { ThreadIcon, ThreadTag } from '@/app/thread-ui'
@@ -96,7 +97,7 @@ import { useSavedViews, type SavedView } from '@/lib/saved-views'
 import { useStore } from '@/lib/store'
 import { useTasks } from '@/lib/work'
 import { ComingSoon } from '@/screens/account'
-import { AskRow, InviteRow } from '@/screens/settings'
+import { AskRow, InviteRow, LetIn, RoleSelect } from '@/screens/settings'
 import {
   ARTIFACTS,
   DECISIONS,
@@ -105,6 +106,7 @@ import {
   PROJECTS,
   TASKS,
   TASK_STATUS_LABEL,
+  type Ask,
   type Project,
   type Status,
   type TaskStatus
@@ -297,6 +299,8 @@ export function InputsSection() {
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState<TaskStatus>('prog')
   const project = pilotProject()
+  const [joins, setJoins] = useState(project?.id ?? '')
+  const teammate = Object.values(PEOPLE).find((p) => p.id !== ME.id)
   return (
     <>
       <Group title="Text">
@@ -350,6 +354,28 @@ export function InputsSection() {
             </SelectContent>
           </Select>
         </Specimen>
+      </Group>
+      {teammate && (
+        <Group
+          title="Select that acts"
+          note="Settings › Members, for the owner. It always reads Member: Owner hands the workspace over and Remove takes them out, each after asking."
+        >
+          <Specimen name="RoleSelect">
+            <RoleSelect
+              person={{ ...teammate, signedIn: true }}
+              onOwner={() => toast(`${first(teammate.id)} now owns the workspace`)}
+              onRemove={() => toast(`${first(teammate.id)} removed`)}
+            />
+          </Specimen>
+        </Group>
+      )}
+      <Group
+        title="Project to join"
+        note="Invite people, and letting in someone who asked. People only see the projects they're in."
+      >
+        <div className="max-w-sm">
+          <ProjectField value={joins} onChange={setJoins} />
+        </div>
       </Group>
       <Group title="Copy a line" note="Settings › Connectors and the testing page">
         <StandingInstructions className="max-w-xl" />
@@ -607,6 +633,29 @@ function Overlays({ project }: { project: Project }) {
               </AlertDialogContent>
             </AlertDialog>
           </Specimen>
+          <Specimen name="AlertDialog, removing" note="Rose only where something is taken away">
+            <AlertDialog>
+              <AlertDialogTrigger
+                render={
+                  <Button variant="outline" size="sm">
+                    Remove from project
+                  </Button>
+                }
+              />
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Remove them from {project.name}?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    They stop seeing this project. What they decided stays.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                  <AlertDialogAction variant="destructive">Remove</AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          </Specimen>
           {decision && (
             <Specimen name="Decision sheet">
               <Button variant="outline" size="sm" onClick={() => openDecision(decision.id)}>
@@ -629,11 +678,27 @@ function Overlays({ project }: { project: Project }) {
         </Row>
       </Group>
       <Group title="Toast">
-        <Specimen name="toast">
-          <Button variant="outline" size="sm" onClick={() => toast('Decision confirmed')}>
-            Show a toast
-          </Button>
-        </Specimen>
+        <Row>
+          <Specimen name="toast">
+            <Button variant="outline" size="sm" onClick={() => toast('Decision confirmed')}>
+              Show a toast
+            </Button>
+          </Specimen>
+          <Specimen name="toast with an action" note="Someone asked to join a workspace you own">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                toast('Someone asked to join your workspace', {
+                  duration: 10_000,
+                  action: { label: 'See who asked', onClick: () => undefined }
+                })
+              }
+            >
+              Show a toast
+            </Button>
+          </Specimen>
+        </Row>
       </Group>
     </>
   )
@@ -843,6 +908,17 @@ const SAMPLE_ENDS = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(
 function Rows({ project }: { project: Project }) {
   // A teammate stands in for someone who asked to join, and for someone to add to the project.
   const teammate = Object.values(PEOPLE).find((p) => p.id !== ME.id)
+  const ask: Ask | null = teammate
+    ? {
+        id: 'ds-ask',
+        workspace: '',
+        person: teammate.id,
+        name: teammate.name,
+        email: teammate.email,
+        at: SAMPLE_SENT
+      }
+    : null
+  const [letting, setLetting] = useState<Ask | null>(null)
   return (
     <>
       <Group title="While you were away" note="A project's home">
@@ -861,23 +937,13 @@ function Rows({ project }: { project: Project }) {
           <ComingSoon />
         </ItemGroup>
       </Group>
-      {teammate && (
+      {teammate && ask && (
         <Group
           title="Waiting to join"
-          note="Settings › Members. Someone who asked through the join link, for the owner to answer, and an emailed invite nobody has used yet."
+          note="Settings › Members. Someone who asked through the join link: Let in asks which project they join too. Then an emailed invite nobody has used yet, as its sender sees it, while it sends again, and as everyone else sees it."
         >
           <ItemGroup className="max-w-2xl">
-            <AskRow
-              ask={{
-                id: 'ds-ask',
-                person: teammate.id,
-                name: teammate.name,
-                email: teammate.email,
-                at: SAMPLE_SENT
-              }}
-              onDecline={() => toast('Declined')}
-              onLetIn={() => toast(`${first(teammate.id)} is in`)}
-            />
+            <AskRow ask={ask} onDecline={() => toast('Declined')} onLetIn={() => setLetting(ask)} />
             <Separator />
             <InviteRow
               invite={{
@@ -888,17 +954,56 @@ function Rows({ project }: { project: Project }) {
                 at: SAMPLE_SENT,
                 expires: SAMPLE_ENDS
               }}
+              onSendAgain={() => toast('Invite sent again')}
               onCancel={() => toast('Invite cancelled')}
             />
+            <Separator />
+            <InviteRow
+              invite={{
+                id: 'ds-invite-sending',
+                email: 'sending.again@whiskr.example',
+                by: ME.id,
+                at: SAMPLE_SENT,
+                expires: SAMPLE_ENDS
+              }}
+              sending
+              disabled
+              onSendAgain={() => undefined}
+              onCancel={() => undefined}
+            />
+            <Separator />
+            <InviteRow
+              invite={{
+                id: 'ds-invite-theirs',
+                email: 'someone.elses@whiskr.example',
+                by: teammate.id,
+                at: SAMPLE_SENT,
+                expires: SAMPLE_ENDS
+              }}
+            />
           </ItemGroup>
+          <LetIn
+            ask={letting}
+            onClose={() => setLetting(null)}
+            onLetIn={() => {
+              toast(`${first(teammate.id)} is in`)
+              setLetting(null)
+            }}
+          />
         </Group>
       )}
       {teammate && (
         <Group
-          title="Add to a project"
-          note="Project settings › People. Someone in the workspace who isn't in the project yet."
+          title="In a project"
+          note="Project settings › People. Someone in the project, with the menu that takes them out of it, then you, who can leave, and the only member, who can't. Under them, someone in the workspace who isn't in the project yet."
         >
           <ItemGroup className="max-w-2xl">
+            <MemberRow id={teammate.id} onRemove={() => toast(`${first(teammate.id)} removed`)} />
+            <Separator />
+            <MemberRow id={ME.id} onRemove={() => toast(`You left ${project.name}`)} />
+            <Separator />
+            <MemberRow id={ME.id} />
+            <Separator />
             <AddRow id={teammate.id} onAdd={() => toast(`${first(teammate.id)} added`)} />
           </ItemGroup>
         </Group>

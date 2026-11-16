@@ -2409,7 +2409,7 @@ export type Database = {
       }
       leave_workspace: { Args: { p_workspace_id: string }; Returns: undefined }
       let_in: {
-        Args: { p_request_id: string }
+        Args: { p_project_id?: string; p_request_id: string }
         Returns: {
           profile_id: string
           workspace_id: string
@@ -2444,6 +2444,14 @@ export type Database = {
           workspace_id: string
           workspace_name: string
         }[]
+      }
+      remove_member: {
+        Args: { p_profile_id: string; p_workspace_id: string }
+        Returns: undefined
+      }
+      remove_project_member: {
+        Args: { p_profile_id: string; p_project_id: string }
+        Returns: undefined
       }
       reset_join_link: { Args: { p_workspace_id: string }; Returns: string }
       search_all: {

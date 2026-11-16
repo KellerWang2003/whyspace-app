@@ -1,7 +1,23 @@
 import { useRef, useState } from 'react'
-import { Archive, ArchiveRestore, UserPlus } from 'lucide-react'
+import { Archive, ArchiveRestore, MoreHorizontal, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle
+} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
 import { Field, FieldDescription, FieldGroup, FieldLabel, FieldSet } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import {
@@ -24,6 +40,7 @@ import {
   pictureProblem,
   pictureTypes,
   removeCover,
+  removeProjectMember,
   updateProject,
   uploadCover
 } from '@/lib/data'
@@ -33,11 +50,13 @@ import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import {
   DECISIONS,
+  ME,
   MEMBERS,
   PEOPLE,
   TIMELINE,
   change,
   firstName,
+  leavingOnPurpose,
   type Project
 } from '@/lib/workspace'
 
@@ -155,10 +174,35 @@ export function ProjectSettings({ project, tab: asked }: { project: Project; tab
 }
 
 // Who's in the project and, under them, who's in the workspace but not in this project yet.
-// Anyone in the project can add them: someone let in through the join link starts with no project.
+// Everyone in a project has the same say, so anyone in it can add someone, take someone out of
+// it or leave it. A project needs someone in it, so its last member can't leave.
 function People({ project }: { project: Project }) {
   const { setInviteOpen } = useStore()
   const [adding, setAdding] = useState<string | null>(null)
+  // The member about to be taken out of the project: someone else, or you, leaving.
+  const [leaver, setLeaver] = useState<string | null>(null)
+  // Kept while the dialog closes, so its words don't blank on the way out.
+  const [shown, setShown] = useState<string | null>(null)
+  if (leaver && leaver !== shown) setShown(leaver)
+  const leaving = shown === ME.id
+  const [removing, setRemoving] = useState(false)
+  const remove = async () => {
+    if (!leaver) return
+    const me = leaver === ME.id
+    setRemoving(true)
+    if (me) leavingOnPurpose(project.id)
+    const ok = await change(
+      async () => {
+        await removeProjectMember(project.id, leaver)
+        // You no longer see a project you left, so its page closes before the lists catch up.
+        if (me) navigate('/projects')
+      },
+      me ? `You left ${project.name}` : `${firstName(leaver)} removed`
+    )
+    if (me && !ok) leavingOnPurpose('')
+    setRemoving(false)
+    setLeaver(null)
+  }
   const others = MEMBERS.filter((m) => PEOPLE[m] && !project.members.includes(m)).sort((a, b) =>
     PEOPLE[a].name.localeCompare(PEOPLE[b].name)
   )
@@ -181,27 +225,46 @@ function People({ project }: { project: Project }) {
           {project.members.map((m, i) => (
             <div key={m}>
               {i > 0 && <Separator />}
-              <Item size="sm">
-                <ItemMedia>
-                  <PersonAvatar id={m} className="size-8" />
-                </ItemMedia>
-                <ItemContent>
-                  <ItemTitle>{PEOPLE[m]?.name}</ItemTitle>
-                  <ItemDescription>{PEOPLE[m]?.email}</ItemDescription>
-                </ItemContent>
-                <ItemActions>
-                  {toolsOf(m).map((t) => (
-                    <ToolLogo key={t} tool={t} className="size-3.5" />
-                  ))}
-                  {PEOPLE[m]?.role && (
-                    <span className="ml-2 text-sm text-muted-foreground">{PEOPLE[m].role}</span>
-                  )}
-                </ItemActions>
-              </Item>
+              <MemberRow
+                id={m}
+                onRemove={project.members.length > 1 ? () => setLeaver(m) : undefined}
+              />
             </div>
           ))}
         </ItemGroup>
       </section>
+      <AlertDialog open={!!leaver} onOpenChange={(o) => !o && setLeaver(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {leaving
+                ? `Leave ${project.name}?`
+                : `Remove ${shown ? PEOPLE[shown]?.name : ''} from ${project.name}?`}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {leaving
+                ? 'You stop seeing this project. What you decided stays.'
+                : 'They stop seeing this project. What they decided stays.'}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={removing}
+              onClick={() => void remove()}
+            >
+              {removing
+                ? leaving
+                  ? 'Leaving…'
+                  : 'Removing…'
+                : leaving
+                  ? 'Leave project'
+                  : 'Remove'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {others.length > 0 && (
         <section className="space-y-2">
           <h2 className="type-section">Not in this project yet</h2>
@@ -216,6 +279,50 @@ function People({ project }: { project: Project }) {
         </section>
       )}
     </div>
+  )
+}
+
+// Someone in the project: the AI tools they work in, what they do, and a menu to take them out of
+// the project (or, on your own row, to leave it). The last member has no menu: they can't leave.
+export function MemberRow({ id, onRemove }: { id: string; onRemove?: () => void }) {
+  const person = PEOPLE[id]
+  return (
+    <Item size="sm">
+      <ItemMedia>
+        <PersonAvatar id={id} className="size-8" />
+      </ItemMedia>
+      <ItemContent>
+        <ItemTitle>{person?.name}</ItemTitle>
+        <ItemDescription>{person?.email}</ItemDescription>
+      </ItemContent>
+      <ItemActions>
+        {toolsOf(id).map((t) => (
+          <ToolLogo key={t} tool={t} className="size-3.5" />
+        ))}
+        {person?.role && <span className="ml-2 text-sm text-muted-foreground">{person.role}</span>}
+        {onRemove && (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  className="text-muted-foreground"
+                  aria-label={`More for ${person?.name}`}
+                >
+                  <MoreHorizontal />
+                </Button>
+              }
+            />
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem variant="destructive" onClick={onRemove}>
+                {id === ME.id ? 'Leave project' : 'Remove from project'}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </ItemActions>
+    </Item>
   )
 }
 

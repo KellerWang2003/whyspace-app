@@ -13,23 +13,17 @@ import {
 } from '@/components/ui/dialog'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { copyLink } from '@/lib/copy-link'
 import { createProject, errorText, sendInvites, type InviteResult } from '@/lib/data'
-import { MY_PROJECTS, change, loadWorkspace, projectName } from '@/lib/workspace'
+import { MY_PROJECTS, change, loadWorkspace, madeProject, projectName } from '@/lib/workspace'
 import { linkTo, navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { ReplyDialog } from '@/app/reply-dialog'
 import { SearchPanel } from '@/app/search'
 import { SpotArt } from '@/components/brand/spot-art'
+import { ProjectField } from '@/components/app/project-field'
 import { NewProjectIconButton } from '@/components/app/project-icon-picker'
 import { defaultIcon, type ProjectIcon } from '@/components/app/project-icon'
 import { WorkspaceDialog } from '@/screens/welcome'
@@ -68,6 +62,7 @@ function NewProjectDialog() {
     let id = ''
     const ok = await change(async () => {
       id = await createProject(current.id, name, brief, icon.icon ?? 'star', icon.color)
+      madeProject(id)
     }, 'Project created')
     setBusy(false)
     if (!ok) return
@@ -136,9 +131,6 @@ function NewProjectDialog() {
   )
 }
 
-// What an invite can also do: let them into one of your projects. NONE is the workspace only.
-const NONE = 'none'
-
 // Any member invites people by email. Each address gets an email with a link that lets them
 // straight into the workspace, and into the project picked here. The wireframe has a Role field in
 // that place, but everyone is a member, and people only see the projects they're in. Copy link
@@ -147,8 +139,9 @@ function InviteDialog() {
   const { inviteOpen, setInviteOpen, current } = useStore()
   const [first, second] = useRoute()
   const here = first === 'p' && MY_PROJECTS.some((p) => p.id === second) ? second : undefined
+  // The project they join too. Empty is the workspace only.
   const [picked, setPicked] = useState<string | null>(null)
-  const projectId = picked ?? here ?? MY_PROJECTS[0]?.id ?? NONE
+  const projectId = picked ?? here ?? MY_PROJECTS[0]?.id ?? ''
   const [emails, setEmails] = useState('')
   const [results, setResults] = useState<InviteResult[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -181,7 +174,7 @@ function InviteDialog() {
     setBusy(true)
     setError(null)
     try {
-      const sent = await sendInvites(current.id, list, projectId === NONE ? null : projectId)
+      const sent = await sendInvites(current.id, list, projectId || null)
       // The invites that went out are on the Members page, and anyone added is in the project.
       await loadWorkspace().catch(() => undefined)
       if (sent.every((r) => r.status === 'sent')) {
@@ -193,11 +186,6 @@ function InviteDialog() {
     }
     setBusy(false)
   }
-
-  const projects = [
-    { value: NONE, label: 'No project' },
-    ...MY_PROJECTS.map((p) => ({ value: p.id, label: p.name }))
-  ]
 
   return (
     <Dialog open={inviteOpen} onOpenChange={(o) => (o ? setInviteOpen(true) : close())}>
@@ -254,32 +242,7 @@ function InviteDialog() {
                 />
                 <FieldDescription>Everyone you invite joins as a member.</FieldDescription>
               </Field>
-              {MY_PROJECTS.length > 0 && (
-                <Field>
-                  <FieldLabel>Project</FieldLabel>
-                  <Select
-                    items={projects}
-                    value={projectId}
-                    onValueChange={(v) => v !== null && setPicked(v)}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {projects.map((p) => (
-                        <SelectItem key={p.value} value={p.value}>
-                          {p.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FieldDescription>
-                    {projectId === NONE
-                      ? 'They join the workspace only.'
-                      : 'They join this project too.'}
-                  </FieldDescription>
-                </Field>
-              )}
+              {MY_PROJECTS.length > 0 && <ProjectField value={projectId} onChange={setPicked} />}
               {error && <FieldError>{error}</FieldError>}
             </FieldGroup>
             <DialogFooter className="mt-6">

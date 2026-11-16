@@ -947,6 +947,15 @@ export async function leaveWorkspace(workspaceId: string): Promise<void> {
   fail(error)
 }
 
+// The owner removes someone from the workspace and all its projects. What they decided stays.
+export async function removeMember(workspaceId: string, profileId: string): Promise<void> {
+  const { error } = await supabase.rpc('remove_member', {
+    p_workspace_id: workspaceId,
+    p_profile_id: profileId
+  })
+  fail(error)
+}
+
 // The owner hands the workspace to another member, who becomes its owner and gets an email.
 export async function handOverWorkspace(workspaceId: string, profileId: string): Promise<void> {
   await callFunction('workspace', {
@@ -965,6 +974,16 @@ export async function deleteWorkspace(workspaceId: string): Promise<void> {
 // Any member of a project adds someone from its workspace to it.
 export async function addProjectMember(projectId: string, profileId: string): Promise<void> {
   const { error } = await supabase.rpc('add_project_member', {
+    p_project_id: projectId,
+    p_profile_id: profileId
+  })
+  fail(error)
+}
+
+// Any member of a project removes someone from it, or leaves it themselves. What they decided
+// stays, and the last person in a project can't leave it.
+export async function removeProjectMember(projectId: string, profileId: string): Promise<void> {
+  const { error } = await supabase.rpc('remove_project_member', {
     p_project_id: projectId,
     p_profile_id: profileId
   })
@@ -1096,9 +1115,14 @@ export async function myJoinRequests(): Promise<MyJoinRequest[]> {
   return data ?? []
 }
 
-// The owner lets someone who asked into the workspace. They get an email.
-export async function letIn(requestId: string): Promise<void> {
-  await callFunction('workspace', { action: 'let-in', request_id: requestId })
+// The owner lets someone who asked into the workspace, and into one of the owner's projects when
+// one is picked, so the workspace isn't empty when they open it. They get an email.
+export async function letIn(requestId: string, projectId: string | null = null): Promise<void> {
+  await callFunction('workspace', {
+    action: 'let-in',
+    request_id: requestId,
+    project_id: projectId
+  })
 }
 
 // The owner declines someone who asked, or you take back your own ask.

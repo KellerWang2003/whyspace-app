@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
+import { toast } from 'sonner'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -35,6 +36,7 @@ import {
   Select,
   SelectContent,
   SelectItem,
+  SelectSeparator,
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
@@ -42,16 +44,20 @@ import { Separator } from '@/components/ui/separator'
 import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/components/ui/table'
 import { SortableHead } from '@/components/app/sortable-table'
 import { PersonAvatar } from '@/components/app/person'
+import { ProjectField } from '@/components/app/project-field'
 import { copyLink } from '@/lib/copy-link'
 import {
   cancelInvite,
   deleteWorkspace,
   dropJoinRequest,
+  errorText,
   handOverWorkspace,
   leaveWorkspace,
   letIn,
+  removeMember,
   renameWorkspace,
-  resetJoinLink
+  resetJoinLink,
+  sendInvites
 } from '@/lib/data'
 import { formatDate } from '@/lib/format'
 import { linkTo, navigate } from '@/lib/router'
@@ -60,10 +66,13 @@ import {
   INVITES,
   ME,
   MEMBERS,
+  MY_PROJECTS,
   PEOPLE,
   WORKSPACE,
   change,
   firstName,
+  leavingOnPurpose,
+  loadWorkspace,
   projectName,
   useDataVersion,
   type Ask,
@@ -82,6 +91,21 @@ const first = (name: string) => name.split(' ')[0]
 // Who the owner could hand the workspace to: members who have signed in.
 const heirs = () =>
   MEMBERS.flatMap((id) => (id !== ME.id && PEOPLE[id]?.signedIn ? [PEOPLE[id]] : []))
+
+// What a dialog is about, kept while it closes so its words don't blank on the way out.
+function useLast<T>(value: T | null): T | null {
+  const [last, setLast] = useState(value)
+  if (value && value !== last) setLast(value)
+  return value ?? last
+}
+
+// Leaving or deleting a workspace yourself, so the app doesn't also tell you it's gone.
+async function goFrom(id: string, work: () => Promise<unknown>, done: string): Promise<boolean> {
+  leavingOnPurpose(id)
+  const ok = await change(work, done)
+  if (!ok) leavingOnPurpose('')
+  return ok
+}
 
 export function General() {
   useDataVersion()
@@ -200,7 +224,7 @@ function Leave({ open, onClose }: Asked) {
   const leave = async () => {
     const { id, name } = WORKSPACE
     setBusy(true)
-    const ok = await change(() => leaveWorkspace(id), `You left ${name}`)
+    const ok = await goFrom(id, () => leaveWorkspace(id), `You left ${name}`)
     setBusy(false)
     if (!ok) return
     onClose()
@@ -237,10 +261,14 @@ function HandOverAndLeave({ open, onClose }: Asked) {
     if (!next) return
     const { id, name } = WORKSPACE
     setBusy(true)
-    const ok = await change(async () => {
-      await handOverWorkspace(id, next.id)
-      await leaveWorkspace(id)
-    }, `You left ${name}`)
+    const ok = await goFrom(
+      id,
+      async () => {
+        await handOverWorkspace(id, next.id)
+        await leaveWorkspace(id)
+      },
+      `You left ${name}`
+    )
     setBusy(false)
     if (!ok) return
     onClose()
@@ -302,7 +330,7 @@ function DeleteWorkspace({ open, onClose }: Asked) {
   const remove = async () => {
     const { id, name } = WORKSPACE
     setBusy(true)
-    const ok = await change(() => deleteWorkspace(id), `${name} was deleted`)
+    const ok = await goFrom(id, () => deleteWorkspace(id), `${name} was deleted`)
     setBusy(false)
     if (!ok) return
     close()
@@ -356,10 +384,48 @@ function DeleteWorkspace({ open, onClose }: Asked) {
   )
 }
 
-const ROLES = [
-  { value: 'member', label: 'Member' },
-  { value: 'owner', label: 'Owner' }
-]
+const MEMBER = { value: 'member', label: 'Member' }
+const OWNER = { value: 'owner', label: 'Owner' }
+const REMOVE = { value: 'remove', label: 'Remove from workspace' }
+
+// The owner's Role select on someone else's row. It always reads Member: picking Owner hands the
+// workspace to them, and picking Remove takes them out of it, each after asking. Someone who
+// hasn't signed in can't own the workspace, so they have no Owner to pick.
+export function RoleSelect({
+  person,
+  onOwner,
+  onRemove
+}: {
+  person: Person
+  onOwner: () => void
+  onRemove: () => void
+}) {
+  return (
+    <Select
+      items={person.signedIn ? [MEMBER, OWNER, REMOVE] : [MEMBER, REMOVE]}
+      value={MEMBER.value}
+      onValueChange={(v) => {
+        if (v === OWNER.value) onOwner()
+        if (v === REMOVE.value) onRemove()
+      }}
+    >
+      <SelectTrigger size="sm" className="w-32" aria-label={`${person.name}’s role`}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent align="end" alignItemWithTrigger={false}>
+        <SelectItem value={MEMBER.value}>{MEMBER.label}</SelectItem>
+        {person.signedIn && <SelectItem value={OWNER.value}>{OWNER.label}</SelectItem>}
+        <SelectSeparator />
+        <SelectItem
+          value={REMOVE.value}
+          className="text-destructive data-highlighted:bg-destructive/10 data-highlighted:text-destructive"
+        >
+          {REMOVE.label}
+        </SelectItem>
+      </SelectContent>
+    </Select>
+  )
+}
 
 // Someone who asked to join through the join link, with the owner's two answers.
 export function AskRow({
@@ -402,14 +468,19 @@ export function AskRow({
   )
 }
 
-// An emailed invite nobody has used yet. Its sender and the owner can cancel it.
+// An emailed invite nobody has used yet. Its sender and the owner can send it again, with a new
+// link that works for another 14 days, or cancel it.
 export function InviteRow({
   invite,
+  sending,
   disabled,
+  onSendAgain,
   onCancel
 }: {
   invite: Invite
+  sending?: boolean
   disabled?: boolean
+  onSendAgain?: () => void
   onCancel?: () => void
 }) {
   return (
@@ -426,17 +497,24 @@ export function InviteRow({
             .join(' · ')}
         </ItemDescription>
       </ItemContent>
-      {onCancel && (
+      {(onSendAgain || onCancel) && (
         <ItemActions>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="text-muted-foreground"
-            disabled={disabled}
-            onClick={onCancel}
-          >
-            Cancel invite
-          </Button>
+          {onSendAgain && (
+            <Button size="sm" variant="ghost" disabled={disabled} onClick={onSendAgain}>
+              {sending ? 'Sending…' : 'Send again'}
+            </Button>
+          )}
+          {onCancel && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="text-muted-foreground"
+              disabled={disabled}
+              onClick={onCancel}
+            >
+              Cancel invite
+            </Button>
+          )}
         </ItemActions>
       )}
     </Item>
@@ -456,15 +534,42 @@ export function Members() {
     email: (p) => p.email,
     role: (p) => roleOf(p.id)
   })
-  // The member the owner is about to hand the workspace to.
+  // The member the owner is about to hand the workspace to, or take out of it.
   const [heir, setHeir] = useState<Person | null>(null)
-  // The ask or invite being answered.
+  const [leaver, setLeaver] = useState<Person | null>(null)
+  const heirShown = useLast(heir)
+  const leaverShown = useLast(leaver)
+  // The person who asked that the owner is letting in.
+  const [letting, setLetting] = useState<Ask | null>(null)
+  // The ask, invite or member being answered. Declining is the one answer with no words of its
+  // own on the button, so it's told apart from letting in.
   const [busy, setBusy] = useState<string | null>(null)
+  const [declining, setDeclining] = useState(false)
   const answer = async (id: string, work: () => Promise<unknown>, done: string) => {
     setBusy(id)
-    await change(work, done)
+    const ok = await change(work, done)
     setBusy(null)
+    return ok
   }
+  // The same invite again: a new email with a new link, and the old link stops working.
+  const [sending, setSending] = useState<string | null>(null)
+  const sendAgain = async (invite: Invite) => {
+    setSending(invite.id)
+    try {
+      const [sent] = await sendInvites(WORKSPACE.id, [invite.email], invite.project ?? null)
+      await loadWorkspace().catch(() => undefined)
+      if (sent?.status === 'failed') toast.error(sent.error ?? 'The email couldn’t be sent.')
+      else toast(sent?.status === 'added' ? 'They’re already in' : 'Invite sent again')
+    } catch (e) {
+      toast.error(errorText(e))
+    }
+    setSending(null)
+  }
+  // Whoever sent an invite, and the owner, can send it again or cancel it. Sending it again to a
+  // project takes being in that project.
+  const mine = (invite: Invite) => owner || invite.by === ME.id
+  const canResend = (invite: Invite) =>
+    mine(invite) && (!invite.project || MY_PROJECTS.some((p) => p.id === invite.project))
   return (
     <div className="space-y-8">
       <div className="space-y-4">
@@ -502,23 +607,12 @@ export function Members() {
                 </TableCell>
                 <TableCell className="text-muted-foreground">{p.email}</TableCell>
                 <TableCell>
-                  {owner && p.id !== ME.id && p.signedIn ? (
-                    <Select
-                      items={ROLES}
-                      value="member"
-                      onValueChange={(v) => v === 'owner' && setHeir(p)}
-                    >
-                      <SelectTrigger size="sm" className="w-32" aria-label={`${p.name}’s role`}>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {ROLES.map((r) => (
-                          <SelectItem key={r.value} value={r.value}>
-                            {r.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                  {owner && p.id !== ME.id ? (
+                    <RoleSelect
+                      person={p}
+                      onOwner={() => setHeir(p)}
+                      onRemove={() => setLeaver(p)}
+                    />
                   ) : (
                     <span className="flex h-8 items-center text-muted-foreground">
                       {roleOf(p.id)}
@@ -540,10 +634,20 @@ export function Members() {
                 {i > 0 && <Separator />}
                 <AskRow
                   ask={a}
-                  busy={busy === a.id}
+                  busy={busy === a.id && !declining}
                   disabled={!!busy}
-                  onDecline={() => void answer(a.id, () => dropJoinRequest(a.id), 'Declined')}
-                  onLetIn={() => void answer(a.id, () => letIn(a.id), `${first(a.name)} is in`)}
+                  onDecline={() => {
+                    setDeclining(true)
+                    void answer(a.id, () => dropJoinRequest(a.id), 'Declined').then(() =>
+                      setDeclining(false)
+                    )
+                  }}
+                  onLetIn={() =>
+                    // With a project to offer, the owner picks one first.
+                    MY_PROJECTS.length
+                      ? setLetting(a)
+                      : void answer(a.id, () => letIn(a.id), `${first(a.name)} is in`)
+                  }
                 />
               </div>
             ))}
@@ -560,9 +664,11 @@ export function Members() {
                 {i > 0 && <Separator />}
                 <InviteRow
                   invite={invite}
-                  disabled={!!busy}
+                  sending={sending === invite.id}
+                  disabled={!!busy || !!sending}
+                  onSendAgain={canResend(invite) ? () => void sendAgain(invite) : undefined}
                   onCancel={
-                    owner || invite.by === ME.id
+                    mine(invite)
                       ? () =>
                           void answer(invite.id, () => cancelInvite(invite.id), 'Invite cancelled')
                       : undefined
@@ -577,10 +683,10 @@ export function Members() {
       <AlertDialog open={!!heir} onOpenChange={(o) => !o && setHeir(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Make {heir?.name} the owner?</AlertDialogTitle>
+            <AlertDialogTitle>Make {heirShown?.name} the owner?</AlertDialogTitle>
             <AlertDialogDescription>
-              {heir && first(heir.name)} can rename and delete {WORKSPACE.name} and let people in.
-              You become a member.
+              {heirShown && first(heirShown.name)} can rename and delete {WORKSPACE.name} and let
+              people in. You become a member.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -602,6 +708,93 @@ export function Members() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <AlertDialog open={!!leaver} onOpenChange={(o) => !o && setLeaver(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Remove {leaverShown?.name} from {WORKSPACE.name}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {leaverShown && first(leaverShown.name)} leaves all its projects. What they decided
+              stays.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={!!busy}
+              onClick={() => {
+                if (!leaver) return
+                const gone = leaver
+                void answer(
+                  gone.id,
+                  () => removeMember(WORKSPACE.id, gone.id),
+                  `${first(gone.name)} removed`
+                ).then(() => setLeaver(null))
+              }}
+            >
+              {busy && busy === leaver?.id ? 'Removing…' : 'Remove'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <LetIn
+        ask={letting}
+        busy={!!letting && busy === letting.id}
+        onClose={() => setLetting(null)}
+        onLetIn={(projectId) => {
+          if (!letting) return
+          const asked = letting
+          // Done or not, the list behind is fresh: someone already answered is gone from it.
+          void answer(
+            asked.id,
+            () => letIn(asked.id, projectId),
+            `${first(asked.name)} is in`
+          ).then(() => setLetting(null))
+        }}
+      />
     </div>
+  )
+}
+
+// The owner lets someone in and picks which of their own projects the person joins too, so the
+// workspace isn't empty when they open it. With no projects to offer, Let in doesn't ask.
+export function LetIn({
+  ask,
+  busy,
+  onClose,
+  onLetIn
+}: {
+  ask: Ask | null
+  busy?: boolean
+  onClose: () => void
+  onLetIn: (projectId: string | null) => void
+}) {
+  const shown = useLast(ask)
+  // The project they join too, picked for this person. Empty is the workspace only.
+  const [picked, setPicked] = useState<{ ask: string; project: string } | null>(null)
+  const projectId = picked && picked.ask === shown?.id ? picked.project : (MY_PROJECTS[0]?.id ?? '')
+  return (
+    <Dialog open={!!ask} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Let {shown && first(shown.name)} in</DialogTitle>
+          <DialogDescription>{shown?.email}</DialogDescription>
+        </DialogHeader>
+        <ProjectField
+          value={projectId}
+          onChange={(project) => shown && setPicked({ ask: shown.id, project })}
+        />
+        <DialogFooter>
+          <DialogClose render={<Button variant="outline">Cancel</Button>} />
+          <Button disabled={busy} onClick={() => onLetIn(projectId || null)}>
+            {busy ? 'Letting in…' : 'Let in'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
