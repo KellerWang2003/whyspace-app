@@ -1,10 +1,15 @@
 import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import {
+  addChatMembers,
   answerDuetQuestion,
+  deleteChatMessage,
+  editChatMessage,
   errorText,
+  leaveChat as leaveChatRow,
   loadChatRows,
   markChatRead,
+  renameChat as saveChatName,
   sendChatMessage,
   setChatThread,
   startChat,
@@ -28,6 +33,7 @@ import {
 } from '@/lib/workspace'
 import { first, openReply, useDuetActivity } from './duet-state'
 import { threadsNow } from './threads'
+import { UNDO_MS } from './work'
 
 // Chats: Whyspace's own chat, a tab of its own in the rail. Chat belongs to people, not projects:
 // DMs, plus groups anyone makes and links to the threads they talk about. Your Duet has its own tab,
@@ -38,6 +44,8 @@ import { threadsNow } from './threads'
 // from their confirmed decisions.
 // Chats are saved (lib/data.ts) and load beside the workspace. A message you send saves at once;
 // one a teammate sends shows the next time the app loads, which coming back to the window does.
+// What's yours you can change: a message's words, a group's name and who is in it. Deleting a
+// message and leaving a group wait a few seconds, so Undo can take them back.
 
 export type ChatMsg = {
   id: string
@@ -67,6 +75,8 @@ export type ChatMsg = {
   sure?: Sure
   // Yours, still saving.
   sending?: boolean
+  // Its words were changed after it was sent.
+  edited?: boolean
 }
 
 // A thread a chat talks about.
@@ -78,6 +88,8 @@ export type Chat = {
   name: string
   // Everyone in it, you included.
   members: string[]
+  // Who started it.
+  by?: string
   links: Link[]
   msgs: ChatMsg[]
   // When you last read it.
@@ -87,7 +99,8 @@ export type Chat = {
 }
 
 // What was loaded, and what changes here before it's saved: messages on their way, chats you just
-// read, links you just changed, and the chat open last.
+// read, links, names and words you just changed, what you're deleting or leaving (`gone`, by id,
+// hidden while Undo can still take it back), and the chat open last.
 export type ChatsState = {
   status: 'idle' | 'loading' | 'ready' | 'error'
   error?: string
@@ -95,9 +108,21 @@ export type ChatsState = {
   sending: Record<string, ChatMsg[]>
   read: Record<string, string>
   links: Record<string, Link[]>
+  names: Record<string, string>
+  edits: Record<string, string>
+  gone: string[]
   last?: string
 }
-const EMPTY: ChatsState = { status: 'idle', rows: null, sending: {}, read: {}, links: {} }
+const EMPTY: ChatsState = {
+  status: 'idle',
+  rows: null,
+  sending: {},
+  read: {},
+  links: {},
+  names: {},
+  edits: {},
+  gone: []
+}
 let state: ChatsState = EMPTY
 const listeners = new Set<() => void>()
 const set = (patch: Partial<ChatsState>) => {
@@ -121,6 +146,17 @@ let started = 0
 let landed = 0
 let startedAt = 0
 
+// Why each thing in `gone` is still hidden: Infinity while it's being removed or Undo can still take
+// it back, then the number of the last load that started before it was removed. A later load knows
+// what's true, so it ends the hiding, and a group you left shows again when someone adds you back.
+const hiddenUntil = new Map<string, number>()
+function hiddenAfter(n: number): string[] {
+  const still = state.gone.filter((id) => n <= (hiddenUntil.get(id) ?? 0))
+  if (still.length === state.gone.length) return state.gone
+  for (const id of state.gone) if (!still.includes(id)) hiddenUntil.delete(id)
+  return still
+}
+
 // `then`: what else to change in the same step, like dropping a message that's now saved.
 async function load(then?: () => Partial<ChatsState>): Promise<void> {
   const n = ++started
@@ -132,7 +168,7 @@ async function load(then?: () => Partial<ChatsState>): Promise<void> {
     if (who !== person) return
     if (n > landed) {
       landed = n
-      set({ status: 'ready', rows, error: undefined, ...then?.() })
+      set({ status: 'ready', rows, error: undefined, ...then?.(), gone: hiddenAfter(n) })
     } else if (then) set(then())
   } catch (e) {
     if (who !== person) return
@@ -149,6 +185,7 @@ export function resetChats() {
   person += 1
   state = EMPTY
   cache = null
+  hiddenUntil.clear()
   listeners.forEach((l) => l())
 }
 
@@ -174,17 +211,20 @@ function shape(s: ChatsState): Chat[] {
   const threadsOf = byKey(rows.threads, 'chat_id')
   const messagesOf = byKey(rows.messages, 'chat_id')
   const cardsOf = byKey(rows.cards, 'message_id')
-  return rows.chats.map((c) => {
+  const here = rows.chats.filter((c) => !s.gone.includes(c.id))
+  return here.map((c) => {
     const members = membersOf.get(c.id) ?? []
     const people = members
       .map((m) => m.profile_id)
       .sort((a, b) => (PEOPLE[a]?.name ?? '').localeCompare(PEOPLE[b]?.name ?? ''))
     const others = people.filter((p) => p !== ME.id)
-    const saved: ChatMsg[] = (messagesOf.get(c.id) ?? []).map((m) => ({
+    const kept = (messagesOf.get(c.id) ?? []).filter((m) => !s.gone.includes(m.id))
+    const saved: ChatMsg[] = kept.map((m) => ({
       id: m.id,
       who: m.author_id,
       duet: m.by_duet || undefined,
-      text: m.body,
+      text: s.edits[m.id] ?? m.body,
+      edited: !!m.edited_at || m.id in s.edits || undefined,
       at: m.created_at,
       quote: m.quote_id ?? undefined,
       cards: cardsOf.get(m.id)?.map((x) => x.decision_id),
@@ -203,8 +243,9 @@ function shape(s: ChatsState): Chat[] {
       name:
         c.kind === 'dm'
           ? (PEOPLE[others[0]]?.name ?? 'Someone')
-          : (c.name ?? others.map(first).join(', ')),
+          : (s.names[c.id] ?? c.name ?? others.map(first).join(', ')),
       members: people,
+      by: c.created_by ?? undefined,
       links:
         s.links[c.id] ??
         (threadsOf.get(c.id) ?? []).flatMap((t) => {
@@ -228,7 +269,10 @@ const chatsOf = (s: ChatsState): Chat[] => {
     cache.state.rows !== s.rows ||
     cache.state.sending !== s.sending ||
     cache.state.read !== s.read ||
-    cache.state.links !== s.links
+    cache.state.links !== s.links ||
+    cache.state.names !== s.names ||
+    cache.state.edits !== s.edits ||
+    cache.state.gone !== s.gone
   )
     cache = { state: s, version, chats: shape(s) }
   return cache.chats
@@ -241,11 +285,16 @@ export function useChats(): Chat[] {
 export const chatById = (id?: string) => chatsOf(state).find((c) => c.id === id)
 export const activityOf = (chat: Chat) => Date.parse(chat.at)
 
+// What the list shows. A DM someone else opened and never wrote in isn't a conversation yet, so it
+// waits until something is said, or until you open it yourself.
+export const isListed = (chat: Chat, openId?: string) =>
+  chat.kind === 'group' || chat.msgs.length > 0 || chat.by === ME.id || chat.id === openId
+
 // The chat the rail opens: the one open last, else the latest.
 export const lastChat = () => {
   const chats = chatsOf(state)
   if (chats.some((c) => c.id === state.last)) return state.last
-  return [...chats].sort((a, b) => activityOf(b) - activityOf(a))[0]?.id
+  return chats.filter((c) => isListed(c)).sort((a, b) => activityOf(b) - activityOf(a))[0]?.id
 }
 export const setLastChat = (id: string) => {
   if (state.last !== id) set({ last: id })
@@ -456,6 +505,132 @@ export const linkOptions = (): (Link & { name: string })[] =>
   MY_PROJECTS.flatMap((p) =>
     threadsNow(p.id).map((t) => ({ project: p.id, part: t.part, name: t.name }))
   )
+
+// ---- Changing what's yours --------------------------------------------------------
+
+// Who you can chat with: everyone in your projects.
+export const teammates = (): string[] =>
+  [...new Set(MY_PROJECTS.flatMap((p) => p.members))]
+    .filter((id) => id !== ME.id && PEOPLE[id])
+    .sort((a, b) => PEOPLE[a].name.localeCompare(PEOPLE[b].name))
+
+// A change that shows at once and saves. The saved one takes over once nothing else is on its way
+// for the same thing; if saving failed, a toast says why and the old one is back.
+const saving: Record<string, number> = {}
+async function saveOver(
+  key: 'names' | 'edits',
+  id: string,
+  value: string,
+  work: () => Promise<void>
+): Promise<void> {
+  const who = person
+  set({ [key]: { ...state[key], [id]: value } })
+  saving[id] = (saving[id] ?? 0) + 1
+  await work().catch((e) => toast.error(errorText(e)))
+  saving[id] -= 1
+  if (who !== person) return
+  await load(() => (saving[id] ? {} : { [key]: withoutKey(state[key], id) }))
+}
+
+// A group's new name. A DM has none of its own.
+export function renameChat(chat: Chat, name: string) {
+  const next = name.trim()
+  if (chat.kind !== 'group' || !next || next === chat.name) return
+  void saveOver('names', chat.id, next, () => saveChatName(chat.id, next))
+}
+
+// New words for a message of yours.
+export function editMessage(m: ChatMsg, text: string) {
+  const words = text.trim()
+  if (!words || words === m.text) return
+  void saveOver('edits', m.id, words, () => editChatMessage(m.id, words))
+}
+
+// More people in a group. Resolves to whether they're in. If it didn't work, who is in the group
+// loads again, since a teammate may have added one of them first.
+export async function addToChat(chat: Chat, people: string[]): Promise<boolean> {
+  const added = people.filter((p) => !chat.members.includes(p))
+  if (!added.length) return false
+  try {
+    await addChatMembers(chat.id, added)
+  } catch (e) {
+    const taken = e instanceof Error && /duplicate key/i.test(e.message)
+    toast.error(taken ? 'Someone else just added one of them. Try again.' : errorText(e))
+    void load()
+    return false
+  }
+  await load()
+  toast(`${listOf(added.map(first))} added`)
+  return true
+}
+const listOf = (names: string[]) =>
+  names.length < 3
+    ? names.join(' and ')
+    : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+
+// Hides something now and removes it for real once Undo's time has passed. It stays hidden until
+// a load shows what's true; if removing failed, a toast says why and it's back. Undo leaves with
+// its time, so it's never offered for something already removed.
+function removeLater(id: string, said: string, work: () => Promise<void>, onUndo?: () => void) {
+  const who = person
+  const back = () => {
+    hiddenUntil.delete(id)
+    set({ gone: state.gone.filter((g) => g !== id) })
+  }
+  hiddenUntil.set(id, Infinity)
+  set({ gone: [...state.gone, id] })
+  // Undone, or its time has passed.
+  let settled = false
+  const later = window.setTimeout(() => {
+    toast.dismiss(shown)
+    if (who !== person || settled) return
+    settled = true
+    void work().then(
+      () => {
+        if (who !== person) return
+        hiddenUntil.set(id, started)
+        return load()
+      },
+      (e) => {
+        toast.error(errorText(e))
+        if (who === person) back()
+      }
+    )
+  }, UNDO_MS)
+  const shown = toast(said, {
+    action: {
+      label: 'Undo',
+      onClick: () => {
+        if (who !== person || settled) return
+        settled = true
+        window.clearTimeout(later)
+        back()
+        onUndo?.()
+      }
+    },
+    duration: UNDO_MS
+  })
+}
+
+// You leave a group. What you said there stays, and the others can add you again.
+export function leaveChat(chat: Chat) {
+  if (chat.kind !== 'group') return
+  const me = ME.id
+  const here = window.location.hash.startsWith(`#/chats/${chat.id}`)
+  removeLater(
+    chat.id,
+    `You left ${chat.name}`,
+    () => leaveChatRow(chat.id, me),
+    () => navigate(`/chats/${chat.id}`)
+  )
+  // Chats opens on another chat. This one's page leaves the history with it.
+  if (here) window.location.replace('#/chats')
+}
+
+// Deletes a message of yours.
+export function deleteMessage(m: ChatMsg) {
+  removeLater(m.id, 'Message deleted', () => deleteChatMessage(m.id))
+}
 
 // Duet replies fold under the questions they answer: `shown` is the chat without them, `replyOf`
 // finds a question's reply (the latest, when a Duet first passed it on and answered later).

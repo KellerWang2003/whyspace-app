@@ -1,14 +1,27 @@
-import { Fragment, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import {
+  Fragment,
+  useEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+  type RefObject
+} from 'react'
 import {
   ArrowLeft,
   ArrowUp,
   CircleCheck,
   FolderOpen,
   Link2,
+  LogOut,
   Mail,
+  MoreHorizontal,
   PanelRight,
+  Pencil,
   Plus,
   Reply,
+  Trash2,
+  UserPlus,
   Users,
   X
 } from 'lucide-react'
@@ -25,6 +38,7 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger
@@ -44,6 +58,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { AppShell } from '@/components/app/app-shell'
 import { CountBadge } from '@/components/app/count-badge'
 import { PersonAvatar } from '@/components/app/person'
+import { RenameDialog } from '@/components/app/rename-dialog'
 import { StatusIcon } from '@/components/app/status-badge'
 import { PIGMENT, handPath } from '@/components/brand/hand'
 import { Illo } from '@/components/brand/illo/pieces'
@@ -73,18 +88,25 @@ import { answerSuggestion, saveAnswer, settleTogether, settlingOf, suggestionOf 
 import { useArtifactsOf } from './work'
 import {
   activityOf,
+  addToChat,
   chatById,
   chatFor,
+  deleteMessage,
+  editMessage,
   foldReplies,
+  isListed,
   lastChat,
+  leaveChat,
   linkOptions,
   loadChats,
   makeChat,
   markRead,
   refreshChats,
+  renameChat,
   sendChat,
   setLastChat,
   setLink,
+  teammates,
   useChats,
   useChatsState,
   usePending,
@@ -106,6 +128,10 @@ const others = (chat: Chat) => chat.members.filter((p) => p !== ME.id)
 // A decision that still stands. One that was withdrawn has left every list, and leaves chats too.
 const standing = (id?: string) => DECISIONS.find((d) => d.id === id)
 const dayOf = (at: string) => toDay(new Date(at))
+// What you can change or delete: a plain message of yours. A question a Duet holds or answered, and
+// your answer to one, stay as they were said, since Today and the Duet's reply go by them.
+const canChange = (m: ChatMsg, quoted?: ChatMsg, reply?: ChatMsg) =>
+  m.who === ME.id && !m.duet && !m.sending && !m.ask && !quoted?.ask && !reply
 
 // The list, in the panel beside the rail: DMs and groups, latest first.
 // A chat is bold, with a count, while something there waits on you or is new.
@@ -118,7 +144,9 @@ export function ChatsPanel({ route }: { route: string[] }) {
   useEffect(() => {
     if (openId) setLastChat(openId)
   }, [openId])
-  const sorted = [...chats].sort((a, b) => activityOf(b) - activityOf(a))
+  const sorted = chats
+    .filter((c) => isListed(c, openId))
+    .sort((a, b) => activityOf(b) - activityOf(a))
   const sections = [
     { title: 'Groups', chats: sorted.filter((c) => c.kind === 'group') },
     { title: 'Direct messages', chats: sorted.filter((c) => c.kind === 'dm') }
@@ -273,13 +301,11 @@ export function ChatsPage({ id, item }: { id?: string; item?: string }) {
                   />
                   <EmptyTitle>{id ? 'This chat isn’t here anymore' : 'No chats yet'}</EmptyTitle>
                 </EmptyHeader>
-                {!id && (
-                  <EmptyContent>
-                    <Button variant="outline" size="sm" onClick={() => setMaking(true)}>
-                      New chat
-                    </Button>
-                  </EmptyContent>
-                )}
+                <EmptyContent>
+                  <Button variant="outline" size="sm" onClick={() => setMaking(true)}>
+                    New chat
+                  </Button>
+                </EmptyContent>
               </>
             )}
           </Empty>
@@ -363,12 +389,22 @@ function ChatView({ chat, item }: { chat: Chat; item?: string }) {
   const [quote, setQuote] = useState<string | null | undefined>(undefined)
   const quoteId = quote === undefined ? waiting[waiting.length - 1]?.id : (quote ?? undefined)
   const quoted = msgs.find((m) => m.id === quoteId)
+  const quotedBy = (m: ChatMsg) => msgs.find((x) => x.id === m.quote)
+  // The message of yours you're changing. When you're done, you're back in the box.
+  const [editing, setEditing] = useState<string | null>(null)
+  const boxRef = useRef<HTMLTextAreaElement>(null)
+  const stopEditing = () => {
+    setEditing(null)
+    boxRef.current?.focus()
+  }
   const side = sideOf(item)
   const open = (to?: string) => navigate(`/chats/${chat.id}${to ? `/${to}` : ''}`)
+  // The chat follows its newest message. Deleting an older one leaves the view where it is.
   const scrollRef = useRef<HTMLDivElement>(null)
+  const newest = msgs[msgs.length - 1]?.id
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight })
-  }, [msgs.length])
+  }, [newest])
   // You're looking at it, so it's read.
   useEffect(() => markRead(chat), [chat])
   // Quoting a question that waits on you answers it: Today and the reply window see it too.
@@ -376,7 +412,7 @@ function ChatView({ chat, item }: { chat: Chat; item?: string }) {
     const ask = quoted?.ask && waiting.some((m) => m.id === quoted.id) ? quoted.ask : undefined
     setQuote(undefined)
     if (ask) setAnswered((all) => [...all, ask])
-    const ok = await sendChat(chat, text, quoteId, ask)
+    const ok = await sendChat(chat, text, quoted?.id, ask)
     if (!ok && ask) setAnswered((all) => all.filter((x) => x !== ask))
     return ok
   }
@@ -415,11 +451,22 @@ function ChatView({ chat, item }: { chat: Chat; item?: string }) {
                   <Message
                     m={m}
                     reply={replyOf(m.id)}
-                    quoted={msgs.find((x) => x.id === m.quote)}
+                    quoted={quotedBy(m)}
                     grouped={grouped}
                     waiting={waiting.some((p) => p.id === m.id && !!m.ask)}
-                    onQuote={() => setQuote(m.id)}
+                    onQuote={() => {
+                      setQuote(m.id)
+                      boxRef.current?.focus()
+                    }}
                     onOpen={open}
+                    editing={editing === m.id}
+                    onEdit={() => setEditing(m.id)}
+                    onSave={(text) => {
+                      editMessage(m, text)
+                      stopEditing()
+                    }}
+                    onCancel={stopEditing}
+                    onDelete={() => deleteMessage(m)}
                   />
                 </Fragment>
               )
@@ -440,6 +487,11 @@ function ChatView({ chat, item }: { chat: Chat; item?: string }) {
             quoted={quoted}
             onClearQuote={() => setQuote(null)}
             onSend={send}
+            onEditLast={() => {
+              const last = shown.filter((m) => canChange(m, quotedBy(m), replyOf(m.id))).pop()
+              if (last) setEditing(last.id)
+            }}
+            inputRef={boxRef}
           />
         </div>
       </section>
@@ -449,6 +501,8 @@ function ChatView({ chat, item }: { chat: Chat; item?: string }) {
 }
 
 function ChatHeader({ chat, open, onToggle }: { chat: Chat; open: boolean; onToggle: () => void }) {
+  // A group's windows: its name, and who else to bring in.
+  const [doing, setDoing] = useState<'rename' | 'add' | null>(null)
   const other = chat.kind === 'dm' ? others(chat)[0] : undefined
   const sub = other
     ? PEOPLE[other]?.role
@@ -475,12 +529,170 @@ function ChatHeader({ chat, open, onToggle }: { chat: Chat; open: boolean; onTog
             {who}
           </PersonCard>
         ) : (
-          <MembersCard chat={chat}>{who}</MembersCard>
+          <MembersCard chat={chat} onAdd={() => setDoing('add')}>
+            {who}
+          </MembersCard>
         )}
       </div>
-      {chat.kind === 'group' && <LinkMenu chat={chat} />}
+      {chat.kind === 'group' && (
+        <>
+          <LinkMenu chat={chat} />
+          <GroupMenu
+            chat={chat}
+            onRename={() => setDoing('rename')}
+            onAdd={() => setDoing('add')}
+          />
+        </>
+      )}
       <PanelToggle open={open} onToggle={onToggle} />
+      {doing === 'rename' && (
+        <RenameDialog
+          title="Rename group"
+          name={chat.name}
+          maxLength={80}
+          onSave={(name) => renameChat(chat, name)}
+          onClose={() => setDoing(null)}
+        />
+      )}
+      {doing === 'add' && <AddPeopleDialog chat={chat} onClose={() => setDoing(null)} />}
     </header>
+  )
+}
+
+// A group's ⋯ menu: rename it, add people, or leave. A DM has none: it's you and one person.
+function GroupMenu({
+  chat,
+  onRename,
+  onAdd
+}: {
+  chat: Chat
+  onRename: () => void
+  onAdd: () => void
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="shrink-0 text-muted-foreground"
+            aria-label={`${chat.name} options`}
+          >
+            <MoreHorizontal />
+          </Button>
+        }
+      />
+      <DropdownMenuContent align="end" className="w-44">
+        <DropdownMenuItem onClick={onRename}>
+          <Pencil />
+          Rename
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={onAdd}>
+          <UserPlus />
+          Add people
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => leaveChat(chat)}>
+          <LogOut />
+          Leave group
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+// Add people to a group: anyone in your projects who isn't in it yet.
+function AddPeopleDialog({ chat, onClose }: { chat: Chat; onClose: () => void }) {
+  useDataVersion()
+  const { setInviteOpen } = useStore()
+  // Who is in the group may have changed since the chat loaded.
+  useEffect(() => refreshChats(), [])
+  const people = teammates().filter((id) => !chat.members.includes(id))
+  const [picked, setPicked] = useState<string[]>([])
+  // Someone you picked may have been added by a teammate meanwhile.
+  const chosen = picked.filter((id) => people.includes(id))
+  const [adding, setAdding] = useState(false)
+  const add = async () => {
+    setAdding(true)
+    const ok = await addToChat(chat, chosen)
+    setAdding(false)
+    if (ok) onClose()
+  }
+  return (
+    <Dialog
+      open
+      onOpenChange={(o) => {
+        if (!o) onClose()
+      }}
+    >
+      <DialogContent className="flex flex-col gap-4 sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Add people</DialogTitle>
+        </DialogHeader>
+        {people.length ? (
+          <PeopleList
+            people={people}
+            picked={chosen}
+            onPick={setPicked}
+            className="max-h-72 overflow-y-auto"
+          />
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Everyone in your projects is already here.
+          </p>
+        )}
+        <DialogFooter>
+          {people.length ? (
+            <Button disabled={!chosen.length || adding} onClick={() => void add()}>
+              {adding ? 'Adding…' : 'Add'}
+            </Button>
+          ) : (
+            <Button
+              variant="outline"
+              onClick={() => {
+                onClose()
+                setInviteOpen(true)
+              }}
+            >
+              Invite people
+            </Button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// People to pick from, each with a checkbox.
+function PeopleList({
+  people,
+  picked,
+  onPick,
+  className
+}: {
+  people: string[]
+  picked: string[]
+  onPick: (picked: string[]) => void
+  className?: string
+}) {
+  return (
+    <ul aria-label="People" className={cn('flex flex-col gap-0.5', className)}>
+      {people.map((id) => (
+        <li key={id}>
+          <label className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-1.5 hover:bg-muted/60">
+            <Checkbox
+              checked={picked.includes(id)}
+              onCheckedChange={(on) =>
+                onPick(on ? [...picked, id] : picked.filter((x) => x !== id))
+              }
+            />
+            <PersonAvatar id={id} className="size-6" />
+            <span className="min-w-0 flex-1 truncate text-sm">{personName(id)}</span>
+          </label>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -609,7 +821,8 @@ const WAVE =
 
 // One message, flat: face, name and time, the quote it replies to, the text, and its cards.
 // Clicking the face or name opens that person's card. `reply`: a Duet's reply to it, folded under it;
-// an answered question gets a check.
+// an answered question gets a check. With `onEdit` and `onDelete`, a message of yours gets a ⋯ menu;
+// `editing` puts its words in a box in place.
 export function Message({
   m,
   reply,
@@ -617,7 +830,12 @@ export function Message({
   grouped,
   waiting,
   onQuote,
-  onOpen
+  onOpen,
+  editing,
+  onEdit,
+  onSave,
+  onCancel,
+  onDelete
 }: {
   m: ChatMsg
   reply?: ChatMsg
@@ -626,7 +844,13 @@ export function Message({
   waiting: boolean
   onQuote: () => void
   onOpen: (to: string) => void
+  editing?: boolean
+  onEdit?: () => void
+  onSave?: (text: string) => void
+  onCancel?: () => void
+  onDelete?: () => void
 }) {
+  const mine = !!onEdit && !!onDelete && canChange(m, quoted, reply)
   return (
     <div
       className={cn(
@@ -670,9 +894,14 @@ export function Message({
             <span className="line-clamp-1">{quoted.text}</span>
           </div>
         )}
-        <p className="max-w-full text-sm leading-relaxed whitespace-pre-wrap">
-          {withMentions(m.text)}
-        </p>
+        {editing && onSave && onCancel ? (
+          <EditMessage text={m.text} onSave={onSave} onCancel={onCancel} />
+        ) : (
+          <p className="max-w-full text-sm leading-relaxed whitespace-pre-wrap">
+            {withMentions(m.text)}
+            {m.edited && <span className="ml-1.5 text-xs text-muted-foreground">Edited</span>}
+          </p>
+        )}
         {m.cards?.map((id) => (
           <DecisionCard key={id} id={id} onOpen={onOpen} />
         ))}
@@ -687,17 +916,111 @@ export function Message({
           </span>
         )}
       </div>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        className="absolute top-1 right-1 hidden bg-background text-muted-foreground group-hover/msg:flex focus-visible:flex"
-        aria-label={`Quote ${nameOf(m)}`}
-        title="Quote"
-        onClick={onQuote}
-      >
-        <Reply />
-      </Button>
+      {!editing && (
+        <div className="absolute top-1 right-1 hidden gap-0.5 rounded-md bg-background group-hover/msg:flex focus-within:flex has-[[data-popup-open]]:flex">
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className="text-muted-foreground"
+            aria-label={`Quote ${nameOf(m)}`}
+            title="Quote"
+            onClick={onQuote}
+          >
+            <Reply />
+          </Button>
+          {mine && (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    className="text-muted-foreground"
+                    aria-label="Message options"
+                    title="More"
+                  >
+                    <MoreHorizontal />
+                  </Button>
+                }
+              />
+              <DropdownMenuContent align="end" className="w-36">
+                <DropdownMenuItem onClick={onEdit}>
+                  <Pencil />
+                  Edit
+                </DropdownMenuItem>
+                <DropdownMenuItem variant="destructive" onClick={onDelete}>
+                  <Trash2 />
+                  Delete
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </div>
+      )}
     </div>
+  )
+}
+
+// A message's words in a box, in place. Enter saves, Shift and Enter make a new line, Esc cancels.
+function EditMessage({
+  text,
+  onSave,
+  onCancel
+}: {
+  text: string
+  onSave: (text: string) => void
+  onCancel: () => void
+}) {
+  const [words, setWords] = useState(text)
+  const ref = useRef<HTMLTextAreaElement>(null)
+  // Opens with the cursor after the last word, wherever the message is in the chat.
+  useEffect(() => {
+    const box = ref.current
+    if (!box) return
+    box.focus()
+    box.setSelectionRange(box.value.length, box.value.length)
+    box.scrollIntoView({ block: 'nearest' })
+  }, [])
+  const save = () => {
+    const next = words.trim()
+    if (!next) return
+    if (next === text) onCancel()
+    else onSave(next)
+  }
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        save()
+      }}
+      className="flex w-full flex-col gap-1 rounded-lg border bg-background p-1.5 transition-colors focus-within:border-ring/50"
+    >
+      <Textarea
+        ref={ref}
+        rows={1}
+        value={words}
+        onChange={(e) => setWords(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.preventDefault()
+            onCancel()
+          } else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault()
+            save()
+          }
+        }}
+        aria-label="Edit message"
+        className="max-h-40 min-h-8 resize-none border-0 bg-transparent px-1.5 py-1.5 shadow-none focus-visible:shadow-none! focus-visible:ring-0"
+      />
+      <div className="flex justify-end gap-1.5">
+        <Button type="button" variant="ghost" size="xs" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" size="xs" disabled={!words.trim()}>
+          Save
+        </Button>
+      </div>
+    </form>
   )
 }
 
@@ -911,16 +1234,21 @@ function SaveAsDecision({
   )
 }
 
+// `onEditLast`: Up in an empty box changes the last thing you said.
 function Composer({
   chat,
   quoted,
   onClearQuote,
-  onSend
+  onSend,
+  onEditLast,
+  inputRef
 }: {
   chat: Chat
   quoted?: ChatMsg
   onClearQuote: () => void
   onSend: (text: string) => Promise<boolean>
+  onEditLast: () => void
+  inputRef: RefObject<HTMLTextAreaElement | null>
 }) {
   const [text, setText] = useState('')
   const other = others(chat)[0]
@@ -961,6 +1289,7 @@ function Composer({
       )}
       <div className="flex items-end gap-2">
         <Textarea
+          ref={inputRef}
           rows={1}
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -968,11 +1297,14 @@ function Composer({
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault()
               send()
+            } else if (e.key === 'ArrowUp' && !text) {
+              e.preventDefault()
+              onEditLast()
             }
           }}
           placeholder={`Message ${to}`}
           aria-label={`Message ${to}`}
-          className="max-h-40 min-h-9 resize-none border-0 bg-transparent px-1.5 py-2 shadow-none focus-visible:ring-0"
+          className="max-h-40 min-h-9 resize-none border-0 bg-transparent px-1.5 py-2 shadow-none focus-visible:shadow-none! focus-visible:ring-0"
         />
         <Button
           type="submit"
@@ -1140,12 +1472,24 @@ function PersonCard({
   )
 }
 
-// A group's members, from its name in the header. Each opens their card in place.
-function MembersCard({ chat, children }: { chat: Chat; children: ReactElement }) {
+// A group's members, from its name in the header. Each opens their card in place, and Add people
+// opens its window.
+function MembersCard({
+  chat,
+  onAdd,
+  children
+}: {
+  chat: Chat
+  onAdd: () => void
+  children: ReactElement
+}) {
+  const [open, setOpen] = useState(false)
   const [person, setPerson] = useState<string | null>(null)
   return (
     <Popover
+      open={open}
       onOpenChange={(o) => {
+        setOpen(o)
         if (!o) setPerson(null)
       }}
     >
@@ -1154,7 +1498,14 @@ function MembersCard({ chat, children }: { chat: Chat; children: ReactElement })
         {person ? (
           <Profile id={person} onBack={() => setPerson(null)} />
         ) : (
-          <Members chat={chat} onPerson={setPerson} />
+          <Members
+            chat={chat}
+            onPerson={setPerson}
+            onAdd={() => {
+              setOpen(false)
+              onAdd()
+            }}
+          />
         )}
       </PopoverContent>
     </Popover>
@@ -1218,7 +1569,15 @@ function Profile({ id, onBack }: { id: string; onBack?: () => void }) {
   )
 }
 
-function Members({ chat, onPerson }: { chat: Chat; onPerson: (id: string) => void }) {
+function Members({
+  chat,
+  onPerson,
+  onAdd
+}: {
+  chat: Chat
+  onPerson: (id: string) => void
+  onAdd: () => void
+}) {
   const sorted = [...chat.members].sort((a, b) => (a === ME.id ? 1 : b === ME.id ? -1 : 0))
   return (
     <ul className="flex flex-col p-2">
@@ -1242,6 +1601,18 @@ function Members({ chat, onPerson }: { chat: Chat; onPerson: (id: string) => voi
           </button>
         </li>
       ))}
+      <li>
+        <button
+          type="button"
+          onClick={onAdd}
+          className="flex w-full items-center gap-3 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted/60"
+        >
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+            <UserPlus className="size-4" />
+          </span>
+          Add people
+        </button>
+      </li>
     </ul>
   )
 }
@@ -1321,9 +1692,15 @@ function NewChatDialog({
   onOpenChange: (open: boolean) => void
 }) {
   useDataVersion()
-  const people = [...new Set(MY_PROJECTS.flatMap((p) => p.members))]
-    .filter((id) => id !== ME.id && PEOPLE[id])
-    .sort((a, b) => PEOPLE[a].name.localeCompare(PEOPLE[b].name))
+  const { current, setInviteOpen, setNewProjectOpen } = useStore()
+  const people = teammates()
+  // With no one to pick, the way to someone to chat with: people in a project of yours, or a
+  // project to bring them into.
+  const next = MY_PROJECTS.length
+    ? { label: 'Invite people', open: () => setInviteOpen(true) }
+    : current
+      ? { label: 'New project', open: () => setNewProjectOpen(true) }
+      : undefined
   const [picked, setPicked] = useState<string[]>([])
   const [name, setName] = useState('')
   const [links, setPickedLinks] = useState<Link[]>([])
@@ -1362,58 +1739,70 @@ function NewChatDialog({
         <DialogHeader>
           <DialogTitle>New chat</DialogTitle>
         </DialogHeader>
-        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto">
-          <ul aria-label="People" className="flex flex-col gap-0.5">
-            {people.map((id) => (
-              <li key={id}>
-                <label className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-1.5 hover:bg-muted/60">
-                  <Checkbox
-                    checked={picked.includes(id)}
-                    onCheckedChange={(on) =>
-                      setPicked(on ? [...picked, id] : picked.filter((x) => x !== id))
-                    }
-                  />
-                  <PersonAvatar id={id} className="size-6" />
-                  <span className="min-w-0 flex-1 truncate text-sm">{PEOPLE[id].name}</span>
-                </label>
-              </li>
-            ))}
-          </ul>
-          {picked.length > 0 && (
-            <>
-              <Input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={picked.length > 1 ? picked.map(first).join(', ') : 'Name'}
-                aria-label="Group name"
-              />
-              <section aria-label="Link to threads" className="flex flex-col gap-1">
-                <h3 className="px-2 type-label text-muted-foreground">Link to threads</h3>
-                {[...new Set(options.map((o) => o.project))].map((p) => (
-                  <div key={p} className="flex flex-col">
-                    <span className="px-2 pt-1 text-xs text-muted-foreground">{shortName(p)}</span>
-                    {options
-                      .filter((o) => o.project === p)
-                      .map((o) => (
-                        <label
-                          key={o.part}
-                          className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-1 hover:bg-muted/60"
-                        >
-                          <Checkbox checked={has(o)} onCheckedChange={() => toggleLink(o)} />
-                          <span className="text-sm">{o.name}</span>
-                        </label>
-                      ))}
-                  </div>
-                ))}
-              </section>
-            </>
-          )}
-        </div>
-        <DialogFooter>
-          <Button disabled={!picked.length || starting} onClick={() => void start()}>
-            {starting ? 'Starting…' : 'Start chat'}
-          </Button>
-        </DialogFooter>
+        {people.length === 0 ? (
+          <Empty className="py-4">
+            <EmptyHeader>
+              <Illo name="no-chats" className="mb-3 h-28" />
+              <EmptyTitle>No one to chat with yet</EmptyTitle>
+              <EmptyDescription>You can chat with people in your projects.</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : (
+          <div className="flex min-h-0 flex-col gap-4 overflow-y-auto">
+            <PeopleList people={people} picked={picked} onPick={setPicked} />
+            {picked.length > 0 && (
+              <>
+                <Input
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder={picked.length > 1 ? picked.map(first).join(', ') : 'Name'}
+                  aria-label="Group name"
+                />
+                <section aria-label="Link to threads" className="flex flex-col gap-1">
+                  <h3 className="px-2 type-label text-muted-foreground">Link to threads</h3>
+                  {[...new Set(options.map((o) => o.project))].map((p) => (
+                    <div key={p} className="flex flex-col">
+                      <span className="px-2 pt-1 text-xs text-muted-foreground">
+                        {shortName(p)}
+                      </span>
+                      {options
+                        .filter((o) => o.project === p)
+                        .map((o) => (
+                          <label
+                            key={o.part}
+                            className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-1 hover:bg-muted/60"
+                          >
+                            <Checkbox checked={has(o)} onCheckedChange={() => toggleLink(o)} />
+                            <span className="text-sm">{o.name}</span>
+                          </label>
+                        ))}
+                    </div>
+                  ))}
+                </section>
+              </>
+            )}
+          </div>
+        )}
+        {people.length > 0 ? (
+          <DialogFooter>
+            <Button disabled={!picked.length || starting} onClick={() => void start()}>
+              {starting ? 'Starting…' : 'Start chat'}
+            </Button>
+          </DialogFooter>
+        ) : (
+          next && (
+            <DialogFooter>
+              <Button
+                onClick={() => {
+                  close(false)
+                  next.open()
+                }}
+              >
+                {next.label}
+              </Button>
+            </DialogFooter>
+          )
+        )}
       </DialogContent>
     </Dialog>
   )

@@ -785,13 +785,13 @@ export async function markAnswerSaved(id: string, decisionId: string): Promise<v
 // Only a chat's members see it, and a note to yourself comes back only to you.
 export async function loadChatRows() {
   const q = await Promise.all([
-    supabase.from('chats').select('id, kind, name, created_at').order('created_at'),
+    supabase.from('chats').select('id, kind, name, created_by, created_at').order('created_at'),
     supabase.from('chat_members').select('chat_id, profile_id, joined_at, last_read_at'),
     supabase.from('chat_threads').select('chat_id, thread_id, linked_at').order('linked_at'),
     supabase
       .from('chat_messages')
       .select(
-        'id, chat_id, author_id, by_duet, body, quote_id, reply_to_id, answered_from_id, sure, caught_decision_id, clash_id, duet_action_id, only_for_author, created_at'
+        'id, chat_id, author_id, by_duet, body, quote_id, reply_to_id, answered_from_id, sure, caught_decision_id, clash_id, duet_action_id, only_for_author, created_at, edited_at'
       )
       .order('created_at'),
     supabase
@@ -900,6 +900,42 @@ export async function setChatThread(
   fail(error)
 }
 
+// A group's new name. A DM has none of its own: it's named after the other person.
+export async function renameChat(chatId: string, name: string): Promise<void> {
+  const { error } = await supabase.from('chats').update({ name: name.trim() }).eq('id', chatId)
+  fail(error)
+}
+
+// Adds people to a group you're in. The access rules take only people you share a project with.
+export async function addChatMembers(chatId: string, people: string[]): Promise<void> {
+  const { error } = await supabase
+    .from('chat_members')
+    .insert(people.map((profile_id) => ({ chat_id: chatId, profile_id })))
+  fail(error)
+}
+
+// You leave a group. What you said there stays.
+export async function leaveChat(chatId: string, meId: string): Promise<void> {
+  const { error } = await supabase
+    .from('chat_members')
+    .delete()
+    .eq('chat_id', chatId)
+    .eq('profile_id', meId)
+  fail(error)
+}
+
+// Changes what one of your messages says. The database marks it as edited.
+export async function editChatMessage(id: string, body: string): Promise<void> {
+  const { error } = await supabase.from('chat_messages').update({ body: body.trim() }).eq('id', id)
+  fail(error)
+}
+
+// Deletes one of your messages.
+export async function deleteChatMessage(id: string): Promise<void> {
+  const { error } = await supabase.from('chat_messages').delete().eq('id', id)
+  fail(error)
+}
+
 // ---- Duet ---------------------------------------------------------------------
 
 // Your chats with your Duet, latest first, and what each answer cites. Only you see them.
@@ -977,6 +1013,18 @@ export async function addDuetMessage(input: NewDuetMessage): Promise<string> {
     .eq('id', input.chatId)
   fail(touched)
   return data!.id
+}
+
+// Names a chat with your Duet, in place of its first question.
+export async function renameDuetChat(id: string, title: string): Promise<void> {
+  const { error } = await supabase.from('duet_chats').update({ title: title.trim() }).eq('id', id)
+  fail(error)
+}
+
+// Deletes a chat with your Duet, with everything said in it.
+export async function deleteDuetChat(id: string): Promise<void> {
+  const { error } = await supabase.from('duet_chats').delete().eq('id', id)
+  fail(error)
 }
 
 // ---- Saved views --------------------------------------------------------------
