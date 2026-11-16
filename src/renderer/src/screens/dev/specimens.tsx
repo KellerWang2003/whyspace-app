@@ -96,7 +96,7 @@ import { ViewPills } from '@/app/view-pills'
 import { useSavedViews, type SavedView } from '@/lib/saved-views'
 import { useStore } from '@/lib/store'
 import { useTasks } from '@/lib/work'
-import { ComingSoon } from '@/screens/account'
+import { ComingSoon, PhotoField } from '@/screens/account'
 import { AskRow, InviteRow, LetIn, RoleSelect } from '@/screens/settings'
 import {
   ARTIFACTS,
@@ -501,7 +501,7 @@ function Tabbed({ project }: { project: Project }) {
           </div>
         </Tabs>
       </Group>
-      <Group title="Saved views">
+      <Group title="Saved views" note="Deleting one says so in a toast, with Undo.">
         <ViewPills v={views} />
       </Group>
     </>
@@ -677,14 +677,28 @@ function Overlays({ project }: { project: Project }) {
           </Specimen>
         </Row>
       </Group>
-      <Group title="Toast">
+      <Group
+        title="Toast"
+        note="Deleting something says so in a toast that can take it back. News about your workspaces comes with where to go."
+      >
         <Row>
           <Specimen name="toast">
             <Button variant="outline" size="sm" onClick={() => toast('Decision confirmed')}>
               Show a toast
             </Button>
           </Specimen>
-          <Specimen name="toast with an action" note="Someone asked to join a workspace you own">
+          <Specimen name="With Undo">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                toast('View deleted', { action: { label: 'Undo', onClick: () => undefined } })
+              }
+            >
+              Show a toast with Undo
+            </Button>
+          </Specimen>
+          <Specimen name="With where to go" note="Someone asked to join a workspace you own">
             <Button
               variant="outline"
               size="sm"
@@ -695,7 +709,16 @@ function Overlays({ project }: { project: Project }) {
                 })
               }
             >
-              Show a toast
+              Show a toast with an action
+            </Button>
+          </Specimen>
+          <Specimen name="toast.error">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => toast.error("Can't reach Whyspace. Check your internet connection.")}
+            >
+              Show a change that failed
             </Button>
           </Specimen>
         </Row>
@@ -768,6 +791,14 @@ export function PeopleSection() {
           </Row>
         </Group>
       )}
+      <Group
+        title="Your photo"
+        note="Settings › Profile. A photo saves as soon as it's picked, and removing it brings your initials back."
+      >
+        <Specimen name="PhotoField">
+          <PhotoField />
+        </Specimen>
+      </Group>
       <Group title="Together">
         <Row>
           <Specimen name="MiniStack" note="On a knot">

@@ -43,6 +43,7 @@ import {
   errorText,
   pictureProblem,
   pictureTypes,
+  removePhoto,
   saveSettings,
   sendResetLink,
   updateProfile,
@@ -55,6 +56,7 @@ import {
   ACCOUNT_EMAIL,
   ME,
   NEW_EMAIL,
+  PEOPLE,
   SETTINGS,
   change,
   loadWorkspace,
@@ -74,7 +76,6 @@ export function Profile() {
   const [typed, setTyped] = useState<string | null>(null)
   const [problem, setProblem] = useState<Problem | null>(null)
   const [busy, setBusy] = useState(false)
-  const file = useRef<HTMLInputElement>(null)
   const email = typed ?? ACCOUNT_EMAIL
   const newName = name.trim()
   const newEmail = email.trim()
@@ -104,15 +105,6 @@ export function Profile() {
     } else if (nameChanged && !emailChanged) toast('Saved')
     setBusy(false)
   }
-  const [uploading, setUploading] = useState(false)
-  const upload = async (picked: File | undefined) => {
-    if (!picked) return
-    const problem = pictureProblem('avatars', picked)
-    if (problem) return void toast.error(problem)
-    setUploading(true)
-    await change(() => uploadPhoto(ME.id, picked), 'Photo changed')
-    setUploading(false)
-  }
   const [sending, setSending] = useState(false)
   const sendLink = async () => {
     setSending(true)
@@ -127,28 +119,7 @@ export function Profile() {
   return (
     <FieldSet className="max-w-xl">
       <FieldGroup>
-        <div className="flex items-center gap-4">
-          <PersonAvatar id={ME.id} className="size-14 [&_[data-slot=avatar-fallback]]:text-base" />
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={uploading}
-            onClick={() => file.current?.click()}
-          >
-            {uploading ? 'Uploading…' : 'Change photo'}
-          </Button>
-          <input
-            ref={file}
-            type="file"
-            accept={pictureTypes('avatars')}
-            aria-label="Your photo"
-            className="hidden"
-            onChange={(e) => {
-              void upload(e.target.files?.[0])
-              e.target.value = ''
-            }}
-          />
-        </div>
+        <PhotoField />
         <Field>
           <FieldLabel htmlFor="pf-name">Full name</FieldLabel>
           <Input id="pf-name" value={name} onChange={(e) => setName(e.target.value)} />
@@ -195,6 +166,60 @@ export function Profile() {
         </Field>
       </FieldGroup>
     </FieldSet>
+  )
+}
+
+// Your photo, as the people you work with see it: your initials until you add one. A photo saves
+// as soon as it's picked, and "Remove photo" brings the initials back.
+export function PhotoField() {
+  useDataVersion()
+  const hasPhoto = !!PEOPLE[ME.id]?.photo
+  const [busy, setBusy] = useState<'uploading' | 'removing' | null>(null)
+  const file = useRef<HTMLInputElement>(null)
+  const upload = async (picked: File | undefined) => {
+    if (!picked) return
+    const problem = pictureProblem('avatars', picked)
+    if (problem) return void toast.error(problem)
+    setBusy('uploading')
+    await change(() => uploadPhoto(ME.id, picked), 'Photo changed')
+    setBusy(null)
+  }
+  const remove = async () => {
+    setBusy('removing')
+    await change(() => removePhoto(ME.id), 'Photo removed')
+    setBusy(null)
+  }
+  return (
+    <div className="flex items-center gap-4">
+      <PersonAvatar id={ME.id} className="size-14 [&_[data-slot=avatar-fallback]]:text-base" />
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="outline" size="sm" disabled={!!busy} onClick={() => file.current?.click()}>
+          {busy === 'uploading' ? 'Uploading…' : hasPhoto ? 'Change photo' : 'Upload a photo'}
+        </Button>
+        {hasPhoto && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-muted-foreground"
+            disabled={!!busy}
+            onClick={() => void remove()}
+          >
+            {busy === 'removing' ? 'Removing…' : 'Remove photo'}
+          </Button>
+        )}
+      </div>
+      <input
+        ref={file}
+        type="file"
+        accept={pictureTypes('avatars')}
+        aria-label="Your photo"
+        className="hidden"
+        onChange={(e) => {
+          void upload(e.target.files?.[0])
+          e.target.value = ''
+        }}
+      />
+    </div>
   )
 }
 

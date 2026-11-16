@@ -1,4 +1,5 @@
 import { Check, Globe, Hand, LogOut, Plus, Settings, UserPlus } from 'lucide-react'
+import { toast } from 'sonner'
 import { CountBadge } from '@/components/app/count-badge'
 import {
   DropdownMenuContent,
@@ -6,7 +7,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
-import { signOut } from '@/lib/data'
+import { errorText, signOut } from '@/lib/data'
 import { platform } from '@/lib/platform'
 import { navigate } from '@/lib/router'
 import { useStore } from '@/lib/store'
@@ -15,6 +16,14 @@ import { ACCOUNT_EMAIL, ASKS, MEMBERS, switchWorkspace } from '@/lib/workspace'
 
 // Whyspace's own site, which "Home page" opens in the browser.
 const HOME_PAGE = 'https://whyspace.app'
+
+// Logging out leaves the page behind too. Whoever signs in next starts on Today, not on a page
+// that may not be theirs to see. If logging out doesn't work, a toast says why.
+const logOut = (): void =>
+  void signOut().then(
+    () => navigate('/today'),
+    (e) => toast.error(errorText(e))
+  )
 
 // The account menu under your photo: the workspace you're in, Settings and inviting people, then
 // your workspaces to switch between and a new one, then the home page and logging out. When people
@@ -85,7 +94,7 @@ export function AccountMenuContent({
         <Globe />
         Home page
       </DropdownMenuItem>
-      <DropdownMenuItem onClick={() => void signOut()}>
+      <DropdownMenuItem onClick={logOut}>
         <LogOut />
         Log out
       </DropdownMenuItem>

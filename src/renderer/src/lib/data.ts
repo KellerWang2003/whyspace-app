@@ -823,12 +823,7 @@ export async function updateProfile(
 // Your photo goes in your own folder of the avatars store; the people you work with see it.
 // You keep one: the photo it replaces is removed.
 export async function uploadPhoto(profileId: string, file: File): Promise<void> {
-  const { data: before, error: unread } = await supabase
-    .from('profiles')
-    .select('avatar_path')
-    .eq('id', profileId)
-    .maybeSingle()
-  fail(unread)
+  const before = await photoPath(profileId)
   const path = await storePicture('avatars', profileId, file)
   try {
     await updateProfile(profileId, { avatar_path: path })
@@ -836,7 +831,24 @@ export async function uploadPhoto(profileId: string, file: File): Promise<void> 
     await dropPicture('avatars', path)
     throw e
   }
-  await dropPicture('avatars', before?.avatar_path)
+  await dropPicture('avatars', before)
+}
+
+// Back to your initials.
+export async function removePhoto(profileId: string): Promise<void> {
+  const before = await photoPath(profileId)
+  await updateProfile(profileId, { avatar_path: null })
+  await dropPicture('avatars', before)
+}
+
+async function photoPath(profileId: string): Promise<string | null> {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('avatar_path')
+    .eq('id', profileId)
+    .maybeSingle()
+  fail(error)
+  return data?.avatar_path ?? null
 }
 
 export type SettingsPatch = Partial<
