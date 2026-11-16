@@ -325,6 +325,13 @@ begin
   exception when others then
     r := r || E'\nFAIL Whiskr member: couldn''t confirm their guess (' || sqlerrm || ')';
   end;
+  begin
+    update public.decisions set state = 'confirmed' where author_id = w_profile and title = 'A guess with no why yet';
+    get diagnostics n = row_count;
+    r := r || format(E'\n%s Whiskr member: confirms a guess before its why (%s row changed)', case when n = 1 then 'ok  ' else 'FAIL' end, n);
+  exception when others then
+    r := r || E'\nFAIL Whiskr member: couldn''t confirm a guess without a why (' || sqlerrm || ')';
+  end;
   select count(*) into n from public.tool_chats;
   r := r || format(E'\n%s Whiskr member: doesn''t see anyone else''s AI chats (saw %s)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
   begin
