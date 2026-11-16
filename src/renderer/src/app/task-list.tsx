@@ -32,7 +32,14 @@ import { FilterMenu, ViewActions, ViewSegments } from '@/components/app/view-tab
 import { ThreadToolbar } from './thread-toolbar'
 import { SortableHead } from '@/components/app/sortable-table'
 import { MiniStack, TaskSheet, TaskStatusIcon, assigneesOf, namesOf } from '@/components/app/tasks'
-import { ME, PEOPLE, TASK_STATUS_LABEL, type Task, type TaskStatus } from '@/lib/workspace'
+import {
+  ME,
+  PEOPLE,
+  STATUS_BOARD,
+  TASK_STATUS_LABEL,
+  type Task,
+  type TaskStatus
+} from '@/lib/workspace'
 import { useSavedViews, type SavedView } from '@/lib/saved-views'
 import { useStore } from '@/lib/store'
 import { useSort, type Sort } from '@/lib/use-sort'
@@ -462,8 +469,8 @@ export function TaskList({
               </TableBody>
             </Table>
           ) : (
-            <div className="grid grid-cols-4 gap-3">
-              {(['todo', 'prog', 'review', 'done'] as TaskStatus[]).map((st) => {
+            <div className="grid grid-cols-3 gap-3">
+              {STATUS_BOARD.map((st) => {
                 const col = sorted.filter((t) => t.status === st)
                 return (
                   <div key={st} className="flex min-h-40 flex-col gap-2 rounded-xl bg-muted/60 p-2">

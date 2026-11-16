@@ -143,6 +143,8 @@ export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
   prog: 'In progress',
   done: 'Tied'
 }
+// A board's columns: one for each state a knot can be in, in the order it moves through them.
+export const STATUS_BOARD: TaskStatus[] = ['todo', 'prog', 'done']
 export const PRIORITY_LABEL: Record<Priority, string> = {
   urgent: 'Urgent',
   high: 'High',

@@ -77,6 +77,7 @@ import {
   ME,
   PROJECTS,
   SESSIONS,
+  STATUS_BOARD,
   TASK_STATUS_LABEL,
   projectName,
   threadById,
@@ -148,7 +149,6 @@ const SEED: SavedView<TaskFilters>[] = [
   { id: 'done', name: 'Tied', filters: { ...BLANK, status: 'done' }, sort: null }
 ]
 const STATUS_ICON = { todo: Circle, prog: CircleDotDashed, done: CircleCheckBig }
-const STATUS_BOARD: TaskStatus[] = ['todo', 'prog', 'done']
 const PROJECTS_MEMBERS = (projectId: string) =>
   PROJECTS.find((p) => p.id === projectId)?.members ?? []
 
