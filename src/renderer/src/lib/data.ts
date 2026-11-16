@@ -24,7 +24,6 @@ export function errorText(e: unknown): string {
     if (/failed to fetch|network/i.test(e.message)) {
       return "Can't reach Whyspace. Check your internet connection."
     }
-    if (/confirmed_need_a_why/.test(e.message)) return 'Add the why before you confirm it.'
     if (/row-level security|permission denied/i.test(e.message)) {
       return "You can't change that. Only the person it belongs to can."
     }

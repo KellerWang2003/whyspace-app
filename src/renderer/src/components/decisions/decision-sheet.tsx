@@ -241,14 +241,6 @@ function DecisionBody({
   const clashWith = d.status === 'flag' ? decisionById(d.clashes) : undefined
   const settled = clashes[d.id]
   const [reason, setReason] = useState('')
-  // A confirmed decision needs a why, so confirming one without it asks for it first.
-  const [askWhy, setAskWhy] = useState(false)
-  const [why, setWhy] = useState('')
-  const confirm = (because?: string) => {
-    confirmDecision(d.id, because)
-    setAskWhy(false)
-    toast('Decision confirmed')
-  }
   const reach = useReach(d.id)
   const [reply, setReply] = useState('')
   const project = PROJECTS.find((p) => p.id === d.project)
@@ -307,42 +299,20 @@ function DecisionBody({
             {who}
             {d.when ? ` · ${d.when}` : d.due ? ` · due ${d.due}` : ''}
           </span>
-          {d.status === 'inf' && status !== 'conf' && d.owner === ME.id && !askWhy && (
+          {d.status === 'inf' && status !== 'conf' && d.owner === ME.id && (
             <Button
               size="sm"
               className="ml-auto"
-              onClick={() => (d.why ? confirm() : setAskWhy(true))}
+              onClick={() => {
+                confirmDecision(d.id)
+                toast('Decision confirmed')
+              }}
             >
               <Check />
               Confirm
             </Button>
           )}
         </div>
-        {askWhy && (
-          <form
-            className="flex flex-wrap items-center gap-2"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (why.trim()) confirm(why.trim())
-            }}
-          >
-            <Input
-              value={why}
-              onChange={(e) => setWhy(e.target.value)}
-              placeholder="Why? It’s the part people forget first."
-              aria-label="Why"
-              className="h-8 min-w-0 flex-1 text-sm"
-              autoFocus
-            />
-            <Button type="submit" size="sm" disabled={!why.trim()}>
-              <Check />
-              Confirm
-            </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => setAskWhy(false)}>
-              Cancel
-            </Button>
-          </form>
-        )}
       </header>
 
       <Block title="Why">

@@ -3,7 +3,6 @@ import { Check, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
-import { Input } from '@/components/ui/input'
 import {
   Table,
   TableBody,
@@ -197,16 +196,13 @@ function WeekCounts({ now }: { now: number }) {
 
 // One logged decision: its mark, where it lives, the tool that logged it, its why, and "Decided by"
 // until it's "Confirmed by". Confirm stays here until the summary card exists. Only the member a
-// decision belongs to can confirm it, and a confirmed decision needs its why.
+// decision belongs to can confirm it, with or without its why.
 function LoggedRow({ decision: d, now }: { decision: Decision; now: number }) {
   const { openDecision, confirmDecision, confirmed } = useStore()
   const statusOf = useStatusOf()
   const status = statusOf(d)
-  const [askWhy, setAskWhy] = useState(false)
-  const [why, setWhy] = useState('')
-  const confirm = (because?: string) => {
-    confirmDecision(d.id, because)
-    setAskWhy(false)
+  const confirm = () => {
+    confirmDecision(d.id)
     toast('Decision confirmed')
   }
   const thread = threadById(d.part)?.name
@@ -217,7 +213,7 @@ function LoggedRow({ decision: d, now }: { decision: Decision; now: number }) {
       : confirmedBy
         ? `Confirmed by ${firstName(confirmedBy)}`
         : `Decided by ${firstName(d.owner)}`
-  const canConfirm = d.status === 'inf' && status !== 'conf' && d.owner === ME.id && !askWhy
+  const canConfirm = d.status === 'inf' && status !== 'conf' && d.owner === ME.id
 
   return (
     <li className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:gap-4">
@@ -248,36 +244,11 @@ function LoggedRow({ decision: d, now }: { decision: Decision; now: number }) {
           {d.title}
         </button>
         <p className="text-sm leading-relaxed text-muted-foreground">{d.why ?? 'No why yet.'}</p>
-        {askWhy && (
-          <form
-            className="flex flex-wrap items-center gap-2 pt-1"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (why.trim()) confirm(why.trim())
-            }}
-          >
-            <Input
-              value={why}
-              onChange={(e) => setWhy(e.target.value)}
-              placeholder="Why? It’s the part people forget first."
-              aria-label="Why"
-              className="h-8 min-w-0 flex-1 text-sm"
-              autoFocus
-            />
-            <Button type="submit" size="sm" disabled={!why.trim()}>
-              <Check />
-              Confirm
-            </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => setAskWhy(false)}>
-              Cancel
-            </Button>
-          </form>
-        )}
       </div>
       <div className="flex shrink-0 items-center gap-3 text-xs text-muted-foreground sm:flex-col sm:items-end sm:gap-2">
         <span>{by}</span>
         {canConfirm && (
-          <Button size="sm" onClick={() => (d.why ? confirm() : setAskWhy(true))}>
+          <Button size="sm" onClick={confirm}>
             <Check />
             Confirm
           </Button>

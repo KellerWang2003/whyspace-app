@@ -110,21 +110,15 @@ function Conversation({ ask }: { ask: DuetLine }) {
           {offer && !sent && (
             <div className="flex flex-col items-start gap-2 rounded-lg border bg-background px-3 py-2 text-foreground">
               <p className="text-sm">{offer.title}</p>
-              {offer.why ? (
-                <Button
-                  size="xs"
-                  onClick={() => {
-                    confirmDecision(offer.id)
-                    send(offer.title)
-                  }}
-                >
-                  Confirm and send
-                </Button>
-              ) : (
-                <p className="text-xs text-muted-foreground">
-                  It needs a why before you can confirm it.
-                </p>
-              )}
+              <Button
+                size="xs"
+                onClick={() => {
+                  confirmDecision(offer.id)
+                  send(offer.title)
+                }}
+              >
+                Confirm and send
+              </Button>
             </div>
           )}
         </DuetNote>
@@ -264,7 +258,7 @@ function SaveAsDecision({
           size="sm"
           variant="outline"
           className="bg-background"
-          disabled={!title.trim() || !why.trim()}
+          disabled={!title.trim()}
         >
           Save as decision
         </Button>

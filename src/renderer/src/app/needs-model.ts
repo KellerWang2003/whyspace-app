@@ -36,14 +36,8 @@ export type Answer = {
   primary?: boolean
   icon?: AnswerIcon
   run?: () => void
-  // Answers you write yourself: a changed guess, an open question decided. `why` asks for the reason
-  // too, when the decision has none yet: a confirmed decision needs one.
-  input?: {
-    placeholder: string
-    why?: string
-    save: string
-    run: (text: string, why?: string) => void
-  }
+  // Answers you write yourself: a changed guess, an open question decided.
+  input?: { placeholder: string; save: string; run: (text: string) => void }
 }
 // Where the item comes from: who raised it and how ("Your Duet" "caught this in", tool "Claude").
 export type Source = { face: string; agent?: boolean; who: string; what: string; tool?: string }
@@ -102,7 +96,6 @@ const names = (ids: string[]) => {
     ? `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}`
     : (all[0] ?? '')
 }
-const WHY = 'Why? It’s the part people forget first.'
 
 const duet = (): Pick<Source, 'face' | 'agent' | 'who'> => ({
   face: ME.id,
@@ -137,21 +130,15 @@ const sourceName = (source: string) =>
 export function useNeedsItems(rows: Row[]): NeedsItem[] {
   const { confirmDecision, openDecision, patchTask, setInboxDone, setInviteResponse, settleClash } =
     useStore()
-  const confirm = (d: Decision, item?: InboxItem, why?: string) => {
-    confirmDecision(d.id, why)
+  const confirm = (d: Decision, item?: InboxItem) => {
+    confirmDecision(d.id)
     if (item) setInboxDone(item.id, true)
   }
   // Saves new words for a decision of yours and confirms it.
-  const decide = (
-    d: Decision,
-    text: string,
-    why: string | undefined,
-    done: string,
-    item?: InboxItem
-  ) => {
+  const decide = (d: Decision, text: string, done: string, item?: InboxItem) => {
     void change(async () => {
       await updateDecision(d.id, { title: upper(text.trim()) })
-      await saveConfirm(d.id, why)
+      await saveConfirm(d.id)
     }, done)
     if (item) setInboxDone(item.id, true)
   }
@@ -249,44 +236,23 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
                 : [])
             ],
             answers: [
-              d.why
-                ? {
-                    label: yes,
-                    primary: true,
-                    icon: 'done',
-                    run: () => {
-                      confirm(d, r.item)
-                      toast(told)
-                    }
-                  }
-                : {
-                    label: yes,
-                    primary: true,
-                    icon: 'done',
-                    input: {
-                      placeholder: WHY,
-                      save: who ? `Confirm and tell ${who}` : 'Confirm',
-                      run: (why) => {
-                        confirm(d, r.item, sentence(why))
-                        toast(told)
-                      }
-                    }
-                  },
+              {
+                label: yes,
+                primary: true,
+                icon: 'done',
+                run: () => {
+                  confirm(d, r.item)
+                  toast(told)
+                }
+              },
               {
                 label: 'Change',
                 icon: 'write',
                 input: {
                   placeholder: 'What did you decide?',
-                  why: d.why ? undefined : WHY,
                   save: who ? `Save and tell ${who}` : 'Save',
-                  run: (text, why) =>
-                    decide(
-                      d,
-                      text,
-                      why && sentence(why),
-                      who ? `Saved and told ${who}` : 'Decision saved',
-                      r.item
-                    )
+                  run: (text) =>
+                    decide(d, text, who ? `Saved and told ${who}` : 'Decision saved', r.item)
                 }
               }
             ]
@@ -412,9 +378,8 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
               icon: 'write',
               input: {
                 placeholder: 'What did you decide?',
-                why: d.why ? undefined : WHY,
                 save: 'Save decision',
-                run: (text, why) => decide(d, text, why && sentence(why), 'Decision saved')
+                run: (text) => decide(d, text, 'Decision saved')
               }
             }
           ]

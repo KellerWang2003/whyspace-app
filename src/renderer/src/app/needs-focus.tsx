@@ -210,7 +210,6 @@ export function NeedsFocus({
   const { queue: list, current: it, skip } = queue
   const [typing, setTyping] = useState<{ id: string; answer: number } | null>(null)
   const [text, setText] = useState('')
-  const [why, setWhy] = useState('')
   const hifiLook = true
   // Picked Nov 11: two painted pieces peek out below and on the right, and the next card rises from behind.
   const look = { behind: 'two', motion: 'rise' } as const
@@ -255,9 +254,7 @@ export function NeedsFocus({
   const stop = () => {
     setTyping(null)
     setText('')
-    setWhy('')
   }
-  const ready = !!text.trim() && (!writing?.why || !!why.trim())
   const size = compact ? 'xs' : 'sm'
   // High-fi: the queue is a stack of cards, the next ones painted pieces tucked behind, each in its thread's pigment.
   const hifi = hifiLook && !compact
@@ -377,39 +374,26 @@ export function NeedsFocus({
 
           {writing ? (
             <form
-              className="mt-5 flex flex-wrap items-start gap-2"
+              className="mt-5 flex flex-wrap gap-2"
               onSubmit={(e) => {
                 e.preventDefault()
-                if (!ready) return
+                if (!text.trim()) return
                 const value = text
-                const reason = writing.why ? why : undefined
                 finish(() => {
-                  writing.run(value, reason)
+                  writing.run(value)
                   stop()
                 })
               }}
             >
-              {/* A confirmed decision needs its why, so a decision without one asks for it here too. */}
-              <div className="flex min-w-0 flex-1 basis-56 flex-col gap-2">
-                <Input
-                  autoFocus
-                  value={text}
-                  onChange={(e) => setText(e.target.value)}
-                  placeholder={writing.placeholder}
-                  aria-label={writing.placeholder}
-                  className={cn('text-sm', compact ? 'h-7' : 'h-8')}
-                />
-                {writing.why && (
-                  <Input
-                    value={why}
-                    onChange={(e) => setWhy(e.target.value)}
-                    placeholder={writing.why}
-                    aria-label={writing.why}
-                    className={cn('text-sm', compact ? 'h-7' : 'h-8')}
-                  />
-                )}
-              </div>
-              <Button type="submit" size={size} disabled={!ready}>
+              <Input
+                autoFocus
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder={writing.placeholder}
+                aria-label={writing.placeholder}
+                className={cn('min-w-0 flex-1 basis-56 text-sm', compact ? 'h-7' : 'h-8')}
+              />
+              <Button type="submit" size={size} disabled={!text.trim()}>
                 {writing.save}
               </Button>
               <Button
@@ -443,7 +427,7 @@ export function NeedsFocus({
               }
               pick={(a, i) =>
                 a.input
-                  ? (setTyping({ id: it.id, answer: i }), setText(''), setWhy(''))
+                  ? (setTyping({ id: it.id, answer: i }), setText(''))
                   : finish(() => a.run?.())
               }
             />
