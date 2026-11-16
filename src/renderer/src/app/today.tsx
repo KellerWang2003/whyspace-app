@@ -1,17 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
-import {
-  Bell,
-  BellOff,
-  CalendarDays,
-  Check,
-  ChevronRight,
-  Copy,
-  Mail,
-  MailOpen,
-  RotateCcw,
-  X
-} from 'lucide-react'
+import { CalendarDays, Check, ChevronRight, Copy, Mail, MailOpen, RotateCcw, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -256,8 +245,6 @@ function ItemPeek({
     setInviteResponse,
     openDecision,
     patchTask,
-    reminders,
-    setReminder,
     confirmDecision
   } = useStore()
   const tasks = useAllTasks()
@@ -295,21 +282,9 @@ function ItemPeek({
                 </p>
               )}
             </header>
+            {/* The prototype's "Remind me when I open it" comes back with the floating overlay,
+                which is what notices the file opening. */}
             <div className="flex flex-wrap items-center gap-2">
-              {item.relatedArtifacts.length > 0 && !item.meeting && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-pressed={!!reminders[item.id]}
-                  onClick={() => {
-                    setReminder(item.id, !reminders[item.id])
-                    toast(reminders[item.id] ? 'Reminder off' : 'Reminder set')
-                  }}
-                >
-                  {reminders[item.id] ? <BellOff /> : <Bell />}
-                  {reminders[item.id] ? 'Reminder on' : 'Remind me when I open it'}
-                </Button>
-              )}
               <Button variant="ghost" size="sm" onClick={() => setInboxRead(item.id, unread)}>
                 {unread ? <MailOpen /> : <Mail />}
                 {unread ? 'Mark read' : 'Mark unread'}

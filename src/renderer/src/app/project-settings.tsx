@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Archive, ArchiveRestore, UserPlus } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldGroup, FieldLabel, FieldSet } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -16,16 +17,17 @@ import { Separator } from '@/components/ui/separator'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { PersonAvatar } from '@/components/app/person'
+import { ProjectCover } from '@/components/app/project-cover'
 import { AI_TOOLS as TOOL_LOGOS, ToolLogo } from '@/components/app/tool-logo'
-import { updateProject } from '@/lib/data'
+import { pictureProblem, pictureTypes, removeCover, updateProject, uploadCover } from '@/lib/data'
 import { PROJECT_TABS } from '@/lib/project-tabs'
 import { navigate } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { DECISIONS, PEOPLE, TIMELINE, change, type Project } from '@/lib/workspace'
 
-// Project settings, reached from the project's ⋯ in the sidebar: its name and brief, and who's in it.
-// Everyone in a project is a member; nobody leads it.
+// Project settings, reached from the project's ⋯ in the sidebar: its name, brief and cover, and
+// who's in it. Everyone in a project is a member; nobody leads it.
 
 // The AI tools each member works in, from the decisions they logged.
 const toolsOf = (person: string) =>
@@ -88,6 +90,7 @@ export function ProjectSettings({ project, tab: asked }: { project: Project; tab
               />
               <FieldDescription>AI tools read this.</FieldDescription>
             </Field>
+            <CoverField project={project} />
             {timeline.length > 0 && (
               <Field>
                 <FieldLabel>Milestones</FieldLabel>
@@ -168,5 +171,73 @@ export function ProjectSettings({ project, tab: asked }: { project: Project; tab
         </div>
       )}
     </div>
+  )
+}
+
+// The project's cover, as its card in All projects shows it: the painted one every project starts
+// with, or a picture anyone in the project uploads. A picture saves as soon as it's picked. There's
+// no helper text under it: the picker only offers what a cover takes, and a toast says why a file
+// can't be used.
+export function CoverField({ project }: { project: Project }) {
+  const [busy, setBusy] = useState<'uploading' | 'removing' | null>(null)
+  const file = useRef<HTMLInputElement>(null)
+  const upload = async (picked: File | undefined) => {
+    if (!picked) return
+    const problem = pictureProblem('project-covers', picked)
+    if (problem) return void toast.error(problem)
+    setBusy('uploading')
+    await change(() => uploadCover(project.id, picked), 'Cover changed')
+    setBusy(null)
+  }
+  const remove = async () => {
+    setBusy('removing')
+    await change(() => removeCover(project.id), 'Picture removed')
+    setBusy(null)
+  }
+  return (
+    <Field>
+      <FieldLabel>Cover</FieldLabel>
+      <div className="flex flex-wrap items-center gap-4">
+        <div className="w-60 shrink-0 overflow-hidden rounded-lg border bg-muted">
+          <ProjectCover id={project.id} name={project.name} className="h-22" />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!!busy}
+            onClick={() => file.current?.click()}
+          >
+            {busy === 'uploading'
+              ? 'Uploading…'
+              : project.cover
+                ? 'Change picture'
+                : 'Upload a picture'}
+          </Button>
+          {project.cover && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-muted-foreground"
+              disabled={!!busy}
+              onClick={() => void remove()}
+            >
+              {busy === 'removing' ? 'Removing…' : 'Remove picture'}
+            </Button>
+          )}
+        </div>
+        <input
+          ref={file}
+          type="file"
+          accept={pictureTypes('project-covers')}
+          aria-label="Cover picture"
+          className="hidden"
+          onChange={(e) => {
+            void upload(e.target.files?.[0])
+            e.target.value = ''
+          }}
+        />
+      </div>
+    </Field>
   )
 }

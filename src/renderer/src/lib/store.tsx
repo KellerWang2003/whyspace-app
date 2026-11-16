@@ -43,7 +43,9 @@ type Store = {
   settleClash: (id: string, choice: 'theirs' | 'mine', reason?: string) => void
   replies: Record<string, Reply[]>
   addReply: (decisionId: string, reply: Reply) => void
-  // Notices to bring back in the overlay when you open the file they touch.
+  // Notices to bring back in the overlay when you open the file they touch. Nothing sets one
+  // yet: Today's "Remind me when I open it" waits for the floating overlay, and a reminder
+  // has to be saved in the database before it can outlast a reload.
   reminders: Record<string, boolean>
   setReminder: (id: string, on: boolean) => void
   // The decision sheet, opened from anywhere. It remembers the page it was opened on,

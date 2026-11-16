@@ -2,8 +2,9 @@
 // what comes back, so these queries never filter by "is this person allowed".
 import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js'
 import { platform } from './platform'
+import { WEB_APP_URL } from './router'
 import { supabase } from './supabase'
-import type { Database, Json, Tables } from './database.types'
+import type { Database, Tables } from './database.types'
 
 type Enums = Database['public']['Enums']
 export type DecisionState = Enums['decision_state']
@@ -223,6 +224,61 @@ export async function signedLinks(
   const links: Record<string, string> = {}
   for (const item of data ?? []) if (item.path && item.signedUrl) links[item.path] = item.signedUrl
   return links
+}
+
+// What each picture store takes (supabase/migrations: the avatars and project-covers stores
+// refuse anything else). Checking before the upload saves the wait and says it in plain words.
+const PICTURES = {
+  avatars: { types: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'], megabytes: 5 },
+  'project-covers': { types: ['image/png', 'image/jpeg', 'image/webp'], megabytes: 10 }
+} as const
+type PictureStore = keyof typeof PICTURES
+
+// The `accept` of a file field for a store, so the file picker only offers what it takes.
+export const pictureTypes = (store: PictureStore): string => PICTURES[store].types.join(',')
+
+const TYPE_NAMES: Record<string, string> = {
+  'image/png': 'PNG',
+  'image/jpeg': 'JPEG',
+  'image/webp': 'WebP',
+  'image/gif': 'GIF'
+}
+// The kinds of picture a store takes, as people say them: "PNG, JPEG or WebP".
+function pictureKinds(store: PictureStore): string {
+  const names = PICTURES[store].types.map((t) => TYPE_NAMES[t])
+  return `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`
+}
+
+// Why a picked file can't go in a store, or null when it can.
+export function pictureProblem(store: PictureStore, file: File): string | null {
+  const { types, megabytes } = PICTURES[store]
+  if (!(types as readonly string[]).includes(file.type))
+    return `Whyspace can’t use that file. Pick a ${pictureKinds(store)}.`
+  if (file.size > megabytes * 1024 * 1024)
+    return `That picture is over ${megabytes} MB. Pick a smaller one.`
+  return null
+}
+
+// Puts a picture in a store under its owner's folder and gives back its path.
+async function storePicture(store: PictureStore, folder: string, file: File): Promise<string> {
+  const problem = pictureProblem(store, file)
+  if (problem) throw new Error(problem)
+  const path = `${folder}/${Date.now()}-${file.name.replace(/[^\w.-]+/g, '-')}`
+  const { error } = await supabase.storage
+    .from(store)
+    .upload(path, file, { contentType: file.type })
+  fail(error)
+  return path
+}
+
+// Takes a picture nothing points at any more out of its store. The change it follows has
+// already been saved, so if this doesn't work the file just stays behind, unseen.
+async function dropPicture(store: PictureStore, path: string | null | undefined): Promise<void> {
+  if (!path) return
+  await supabase.storage
+    .from(store)
+    .remove([path])
+    .catch(() => undefined)
 }
 
 // ---- Decisions ----------------------------------------------------------------
@@ -508,6 +564,36 @@ export async function updateProject(
   fail(error)
 }
 
+// A project's cover, the picture on its card in All projects. It goes in the project's folder of
+// the project-covers store, where everyone in the project sees it and can change it. A project
+// keeps one: the picture it replaces is removed.
+export async function uploadCover(projectId: string, file: File): Promise<void> {
+  const before = await coverPath(projectId)
+  const path = await storePicture('project-covers', projectId, file)
+  const { error } = await supabase.from('projects').update({ cover_path: path }).eq('id', projectId)
+  if (error) await dropPicture('project-covers', path)
+  fail(error)
+  await dropPicture('project-covers', before)
+}
+
+// Back to the painted cover.
+export async function removeCover(projectId: string): Promise<void> {
+  const before = await coverPath(projectId)
+  const { error } = await supabase.from('projects').update({ cover_path: null }).eq('id', projectId)
+  fail(error)
+  await dropPicture('project-covers', before)
+}
+
+async function coverPath(projectId: string): Promise<string | null> {
+  const { data, error } = await supabase
+    .from('projects')
+    .select('cover_path')
+    .eq('id', projectId)
+    .maybeSingle()
+  fail(error)
+  return data?.cover_path ?? null
+}
+
 // Your own pin and last visit; nobody else's.
 export async function setProjectPinned(
   projectId: string,
@@ -670,34 +756,31 @@ export async function answerMeeting(
 
 // ---- Saved views --------------------------------------------------------------
 
-export async function saveView(input: {
-  projectId: string | null
-  page: ViewsPage
-  name: string
-  filters: Json
-  sortKey: string | null
-  sortDesc: boolean
-  position: number
-}): Promise<string> {
-  const { data, error } = await supabase
-    .from('saved_views')
-    .insert({
-      project_id: input.projectId,
-      page: input.page,
-      name: input.name,
-      filters: input.filters,
-      sort_key: input.sortKey,
-      sort_desc: input.sortDesc,
-      position: input.position
-    })
-    .select('id')
-    .single()
+// A saved view as the app keeps it. Whose it is stays with the database, which fills it in.
+export type SavedViewRow = Pick<
+  Tables<'saved_views'>,
+  | 'id'
+  | 'project_id'
+  | 'page'
+  | 'name'
+  | 'filters'
+  | 'sort_key'
+  | 'sort_desc'
+  | 'locked'
+  | 'position'
+>
+
+// Saves your views in one go: a new id adds a view, a known one replaces it (lib/saved-views.ts
+// makes the ids).
+export async function saveViews(rows: SavedViewRow[]): Promise<void> {
+  if (!rows.length) return
+  const { error } = await supabase.from('saved_views').upsert(rows, { onConflict: 'id' })
   fail(error)
-  return data!.id
 }
 
-export async function deleteView(id: string): Promise<void> {
-  const { error } = await supabase.from('saved_views').delete().eq('id', id)
+export async function deleteViews(ids: string[]): Promise<void> {
+  if (!ids.length) return
+  const { error } = await supabase.from('saved_views').delete().in('id', ids)
   fail(error)
 }
 
@@ -712,13 +795,22 @@ export async function updateProfile(
 }
 
 // Your photo goes in your own folder of the avatars store; the people you work with see it.
+// You keep one: the photo it replaces is removed.
 export async function uploadPhoto(profileId: string, file: File): Promise<void> {
-  const path = `${profileId}/${Date.now()}-${file.name.replace(/[^\w.-]+/g, '-')}`
-  const { error } = await supabase.storage
-    .from('avatars')
-    .upload(path, file, { contentType: file.type })
-  fail(error)
-  await updateProfile(profileId, { avatar_path: path })
+  const { data: before, error: unread } = await supabase
+    .from('profiles')
+    .select('avatar_path')
+    .eq('id', profileId)
+    .maybeSingle()
+  fail(unread)
+  const path = await storePicture('avatars', profileId, file)
+  try {
+    await updateProfile(profileId, { avatar_path: path })
+  } catch (e) {
+    await dropPicture('avatars', path)
+    throw e
+  }
+  await dropPicture('avatars', before?.avatar_path)
 }
 
 export type SettingsPatch = Partial<
@@ -828,8 +920,6 @@ export async function signOut(): Promise<void> {
 // password. A link only lands where Supabase allows it: its Site URL, https://app.whyspace.app,
 // and anything in its Redirect URLs. Otherwise Supabase sends it to the Site URL. These throw
 // Supabase's own error, whose code says what went wrong.
-const WEB_APP_URL = 'https://app.whyspace.app'
-
 export async function sendResetLink(email: string): Promise<void> {
   const redirectTo = platform.kind === 'web' ? window.location.origin : WEB_APP_URL
   const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo })
