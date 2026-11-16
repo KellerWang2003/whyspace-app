@@ -18,8 +18,417 @@ export type Database = {
   }
   public: {
     Tables: {
+      activity: {
+        Row: {
+          artifact_id: string | null
+          doing: string
+          id: string
+          profile_id: string
+          project_id: string
+          started_at: string
+          state: Database["public"]["Enums"]["activity_state"]
+          thread_id: string | null
+          tool: string | null
+          tool_doing: string | null
+          updated_at: string
+        }
+        Insert: {
+          artifact_id?: string | null
+          doing: string
+          id?: string
+          profile_id?: string
+          project_id: string
+          started_at?: string
+          state?: Database["public"]["Enums"]["activity_state"]
+          thread_id?: string | null
+          tool?: string | null
+          tool_doing?: string | null
+          updated_at?: string
+        }
+        Update: {
+          artifact_id?: string | null
+          doing?: string
+          id?: string
+          profile_id?: string
+          project_id?: string
+          started_at?: string
+          state?: Database["public"]["Enums"]["activity_state"]
+          thread_id?: string | null
+          tool?: string | null
+          tool_doing?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "activity_artifact_fkey"
+            columns: ["artifact_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "artifacts"
+            referencedColumns: ["id", "project_id"]
+          },
+          {
+            foreignKeyName: "activity_member_fkey"
+            columns: ["project_id", "profile_id"]
+            isOneToOne: false
+            referencedRelation: "project_members"
+            referencedColumns: ["project_id", "profile_id"]
+          },
+          {
+            foreignKeyName: "activity_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "activity_thread_fkey"
+            columns: ["thread_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "threads"
+            referencedColumns: ["id", "project_id"]
+          },
+        ]
+      }
+      artifacts: {
+        Row: {
+          added_by: string | null
+          body: string | null
+          created_at: string
+          file_path: string | null
+          id: string
+          kind: Database["public"]["Enums"]["artifact_kind"]
+          location: string | null
+          name: string
+          owner_id: string | null
+          project_id: string
+          search: unknown
+          source: string
+          summary: string | null
+          thread_id: string | null
+          updated_at: string
+          url: string | null
+          version: string | null
+        }
+        Insert: {
+          added_by?: string | null
+          body?: string | null
+          created_at?: string
+          file_path?: string | null
+          id?: string
+          kind?: Database["public"]["Enums"]["artifact_kind"]
+          location?: string | null
+          name: string
+          owner_id?: string | null
+          project_id: string
+          search?: unknown
+          source?: string
+          summary?: string | null
+          thread_id?: string | null
+          updated_at?: string
+          url?: string | null
+          version?: string | null
+        }
+        Update: {
+          added_by?: string | null
+          body?: string | null
+          created_at?: string
+          file_path?: string | null
+          id?: string
+          kind?: Database["public"]["Enums"]["artifact_kind"]
+          location?: string | null
+          name?: string
+          owner_id?: string | null
+          project_id?: string
+          search?: unknown
+          source?: string
+          summary?: string | null
+          thread_id?: string | null
+          updated_at?: string
+          url?: string | null
+          version?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "artifacts_added_by_fkey"
+            columns: ["added_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "artifacts_owner_fkey"
+            columns: ["project_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "project_members"
+            referencedColumns: ["project_id", "profile_id"]
+          },
+          {
+            foreignKeyName: "artifacts_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "artifacts_thread_fkey"
+            columns: ["thread_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "threads"
+            referencedColumns: ["id", "project_id"]
+          },
+        ]
+      }
+      chat_members: {
+        Row: {
+          chat_id: string
+          joined_at: string
+          last_read_at: string | null
+          profile_id: string
+        }
+        Insert: {
+          chat_id: string
+          joined_at?: string
+          last_read_at?: string | null
+          profile_id: string
+        }
+        Update: {
+          chat_id?: string
+          joined_at?: string
+          last_read_at?: string | null
+          profile_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_members_chat_id_fkey"
+            columns: ["chat_id"]
+            isOneToOne: false
+            referencedRelation: "chats"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_members_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      chat_message_decisions: {
+        Row: {
+          decision_id: string
+          message_id: string
+          position: number
+        }
+        Insert: {
+          decision_id: string
+          message_id: string
+          position?: number
+        }
+        Update: {
+          decision_id?: string
+          message_id?: string
+          position?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_message_decisions_decision_id_fkey"
+            columns: ["decision_id"]
+            isOneToOne: false
+            referencedRelation: "decisions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_message_decisions_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "chat_messages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      chat_messages: {
+        Row: {
+          answered_from_id: string | null
+          author_id: string
+          body: string
+          by_duet: boolean
+          caught_decision_id: string | null
+          chat_id: string
+          clash_id: string | null
+          created_at: string
+          duet_action_id: string | null
+          edited_at: string | null
+          id: string
+          only_for_author: boolean
+          quote_id: string | null
+          reply_to_id: string | null
+          sure: Database["public"]["Enums"]["duet_sure"] | null
+        }
+        Insert: {
+          answered_from_id?: string | null
+          author_id?: string
+          body: string
+          by_duet?: boolean
+          caught_decision_id?: string | null
+          chat_id: string
+          clash_id?: string | null
+          created_at?: string
+          duet_action_id?: string | null
+          edited_at?: string | null
+          id?: string
+          only_for_author?: boolean
+          quote_id?: string | null
+          reply_to_id?: string | null
+          sure?: Database["public"]["Enums"]["duet_sure"] | null
+        }
+        Update: {
+          answered_from_id?: string | null
+          author_id?: string
+          body?: string
+          by_duet?: boolean
+          caught_decision_id?: string | null
+          chat_id?: string
+          clash_id?: string | null
+          created_at?: string
+          duet_action_id?: string | null
+          edited_at?: string | null
+          id?: string
+          only_for_author?: boolean
+          quote_id?: string | null
+          reply_to_id?: string | null
+          sure?: Database["public"]["Enums"]["duet_sure"] | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_messages_answered_from_id_fkey"
+            columns: ["answered_from_id"]
+            isOneToOne: false
+            referencedRelation: "decisions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_messages_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_messages_caught_decision_id_fkey"
+            columns: ["caught_decision_id"]
+            isOneToOne: false
+            referencedRelation: "decisions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_messages_chat_id_fkey"
+            columns: ["chat_id"]
+            isOneToOne: false
+            referencedRelation: "chats"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_messages_clash_id_fkey"
+            columns: ["clash_id"]
+            isOneToOne: false
+            referencedRelation: "clashes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_messages_duet_action_fkey"
+            columns: ["duet_action_id"]
+            isOneToOne: false
+            referencedRelation: "duet_actions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_messages_quote_fkey"
+            columns: ["quote_id", "chat_id"]
+            isOneToOne: false
+            referencedRelation: "chat_messages"
+            referencedColumns: ["id", "chat_id"]
+          },
+          {
+            foreignKeyName: "chat_messages_reply_fkey"
+            columns: ["reply_to_id", "chat_id"]
+            isOneToOne: false
+            referencedRelation: "chat_messages"
+            referencedColumns: ["id", "chat_id"]
+          },
+        ]
+      }
+      chat_threads: {
+        Row: {
+          chat_id: string
+          linked_at: string
+          thread_id: string
+        }
+        Insert: {
+          chat_id: string
+          linked_at?: string
+          thread_id: string
+        }
+        Update: {
+          chat_id?: string
+          linked_at?: string
+          thread_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_threads_chat_id_fkey"
+            columns: ["chat_id"]
+            isOneToOne: false
+            referencedRelation: "chats"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_threads_thread_id_fkey"
+            columns: ["thread_id"]
+            isOneToOne: false
+            referencedRelation: "threads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      chats: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          kind: Database["public"]["Enums"]["chat_kind"]
+          name: string | null
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          kind: Database["public"]["Enums"]["chat_kind"]
+          name?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          kind?: Database["public"]["Enums"]["chat_kind"]
+          name?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chats_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       clashes: {
         Row: {
+          answer: Database["public"]["Enums"]["clash_answer"] | null
+          answer_note: string | null
+          answered_at: string | null
+          answered_by: string | null
           clashes_with_id: string
           created_at: string
           decision_id: string
@@ -32,6 +441,10 @@ export type Database = {
           state: Database["public"]["Enums"]["clash_state"]
         }
         Insert: {
+          answer?: Database["public"]["Enums"]["clash_answer"] | null
+          answer_note?: string | null
+          answered_at?: string | null
+          answered_by?: string | null
           clashes_with_id: string
           created_at?: string
           decision_id: string
@@ -44,6 +457,10 @@ export type Database = {
           state?: Database["public"]["Enums"]["clash_state"]
         }
         Update: {
+          answer?: Database["public"]["Enums"]["clash_answer"] | null
+          answer_note?: string | null
+          answered_at?: string | null
+          answered_by?: string | null
           clashes_with_id?: string
           created_at?: string
           decision_id?: string
@@ -56,6 +473,13 @@ export type Database = {
           state?: Database["public"]["Enums"]["clash_state"]
         }
         Relationships: [
+          {
+            foreignKeyName: "clashes_answered_by_fkey"
+            columns: ["answered_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "clashes_decision_fkey"
             columns: ["decision_id", "project_id"]
@@ -93,8 +517,202 @@ export type Database = {
           },
         ]
       }
+      decision_artifacts: {
+        Row: {
+          artifact_id: string
+          created_at: string
+          decision_id: string
+          knot_id: string | null
+          project_id: string
+        }
+        Insert: {
+          artifact_id: string
+          created_at?: string
+          decision_id: string
+          knot_id?: string | null
+          project_id: string
+        }
+        Update: {
+          artifact_id?: string
+          created_at?: string
+          decision_id?: string
+          knot_id?: string | null
+          project_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "decision_artifacts_artifact_fkey"
+            columns: ["artifact_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "artifacts"
+            referencedColumns: ["id", "project_id"]
+          },
+          {
+            foreignKeyName: "decision_artifacts_decision_fkey"
+            columns: ["decision_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "decisions"
+            referencedColumns: ["id", "project_id"]
+          },
+          {
+            foreignKeyName: "decision_artifacts_knot_fkey"
+            columns: ["knot_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "knots"
+            referencedColumns: ["id", "project_id"]
+          },
+        ]
+      }
+      decision_deciders: {
+        Row: {
+          decision_id: string
+          profile_id: string
+          project_id: string
+        }
+        Insert: {
+          decision_id: string
+          profile_id: string
+          project_id: string
+        }
+        Update: {
+          decision_id?: string
+          profile_id?: string
+          project_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "decision_deciders_decision_fkey"
+            columns: ["decision_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "decisions"
+            referencedColumns: ["id", "project_id"]
+          },
+          {
+            foreignKeyName: "decision_deciders_member_fkey"
+            columns: ["project_id", "profile_id"]
+            isOneToOne: false
+            referencedRelation: "project_members"
+            referencedColumns: ["project_id", "profile_id"]
+          },
+        ]
+      }
+      decision_links: {
+        Row: {
+          created_at: string
+          decision_id: string
+          follows_id: string
+          project_id: string
+        }
+        Insert: {
+          created_at?: string
+          decision_id: string
+          follows_id: string
+          project_id: string
+        }
+        Update: {
+          created_at?: string
+          decision_id?: string
+          follows_id?: string
+          project_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "decision_links_decision_fkey"
+            columns: ["decision_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "decisions"
+            referencedColumns: ["id", "project_id"]
+          },
+          {
+            foreignKeyName: "decision_links_follows_fkey"
+            columns: ["follows_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "decisions"
+            referencedColumns: ["id", "project_id"]
+          },
+        ]
+      }
+      decision_options: {
+        Row: {
+          created_at: string
+          decision_id: string
+          id: string
+          position: number
+          title: string
+          why_not: string | null
+        }
+        Insert: {
+          created_at?: string
+          decision_id: string
+          id?: string
+          position?: number
+          title: string
+          why_not?: string | null
+        }
+        Update: {
+          created_at?: string
+          decision_id?: string
+          id?: string
+          position?: number
+          title?: string
+          why_not?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "decision_options_decision_id_fkey"
+            columns: ["decision_id"]
+            isOneToOne: false
+            referencedRelation: "decisions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      decision_replies: {
+        Row: {
+          author_id: string
+          body: string
+          created_at: string
+          decision_id: string
+          id: string
+          updated_at: string
+        }
+        Insert: {
+          author_id?: string
+          body: string
+          created_at?: string
+          decision_id: string
+          id?: string
+          updated_at?: string
+        }
+        Update: {
+          author_id?: string
+          body?: string
+          created_at?: string
+          decision_id?: string
+          id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "decision_replies_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "decision_replies_decision_id_fkey"
+            columns: ["decision_id"]
+            isOneToOne: false
+            referencedRelation: "decisions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       decision_sources: {
         Row: {
+          artifact_id: string | null
+          chat_message_id: string | null
           created_at: string
           decision_id: string
           id: string
@@ -105,6 +723,8 @@ export type Database = {
           url: string | null
         }
         Insert: {
+          artifact_id?: string | null
+          chat_message_id?: string | null
           created_at?: string
           decision_id: string
           id?: string
@@ -115,6 +735,8 @@ export type Database = {
           url?: string | null
         }
         Update: {
+          artifact_id?: string | null
+          chat_message_id?: string | null
           created_at?: string
           decision_id?: string
           id?: string
@@ -125,6 +747,20 @@ export type Database = {
           url?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "decision_sources_artifact_id_fkey"
+            columns: ["artifact_id"]
+            isOneToOne: false
+            referencedRelation: "artifacts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "decision_sources_chat_message_id_fkey"
+            columns: ["chat_message_id"]
+            isOneToOne: false
+            referencedRelation: "chat_messages"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "decision_sources_decision_id_fkey"
             columns: ["decision_id"]
@@ -137,47 +773,75 @@ export type Database = {
       decisions: {
         Row: {
           author_id: string
+          confirmed_at: string | null
+          confirmed_by: string | null
           created_at: string
+          decide_by: string | null
           decided_at: string
           id: string
+          logged_by_tool: string | null
           project_id: string
           replaces_id: string | null
+          search: unknown
           state: Database["public"]["Enums"]["decision_state"]
           thread_id: string | null
           title: string
+          tool_chat_id: string | null
           updated_at: string
           why: string | null
+          withdrawn_at: string | null
         }
         Insert: {
           author_id?: string
+          confirmed_at?: string | null
+          confirmed_by?: string | null
           created_at?: string
+          decide_by?: string | null
           decided_at?: string
           id?: string
+          logged_by_tool?: string | null
           project_id: string
           replaces_id?: string | null
+          search?: unknown
           state?: Database["public"]["Enums"]["decision_state"]
           thread_id?: string | null
           title: string
+          tool_chat_id?: string | null
           updated_at?: string
           why?: string | null
+          withdrawn_at?: string | null
         }
         Update: {
           author_id?: string
+          confirmed_at?: string | null
+          confirmed_by?: string | null
           created_at?: string
+          decide_by?: string | null
           decided_at?: string
           id?: string
+          logged_by_tool?: string | null
           project_id?: string
           replaces_id?: string | null
+          search?: unknown
           state?: Database["public"]["Enums"]["decision_state"]
           thread_id?: string | null
           title?: string
+          tool_chat_id?: string | null
           updated_at?: string
           why?: string | null
+          withdrawn_at?: string | null
         }
         Relationships: [
           {
             foreignKeyName: "decisions_author_id_fkey"
             columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "decisions_confirmed_by_fkey"
+            columns: ["confirmed_by"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
@@ -202,6 +866,279 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "threads"
             referencedColumns: ["id", "project_id"]
+          },
+          {
+            foreignKeyName: "decisions_tool_chat_id_fkey"
+            columns: ["tool_chat_id"]
+            isOneToOne: false
+            referencedRelation: "tool_chats"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      duet_actions: {
+        Row: {
+          answer: string | null
+          answered_at: string | null
+          decision_id: string | null
+          happened_at: string
+          id: string
+          kind: Database["public"]["Enums"]["duet_action_kind"]
+          owner_id: string
+          project_id: string
+          question: string | null
+          save_as: string | null
+          saved_decision_id: string | null
+          summary: string
+          sure: Database["public"]["Enums"]["duet_sure"] | null
+          teammate_id: string | null
+          thread_id: string | null
+          touches_decision_id: string | null
+          where_said: string | null
+        }
+        Insert: {
+          answer?: string | null
+          answered_at?: string | null
+          decision_id?: string | null
+          happened_at?: string
+          id?: string
+          kind: Database["public"]["Enums"]["duet_action_kind"]
+          owner_id: string
+          project_id: string
+          question?: string | null
+          save_as?: string | null
+          saved_decision_id?: string | null
+          summary: string
+          sure?: Database["public"]["Enums"]["duet_sure"] | null
+          teammate_id?: string | null
+          thread_id?: string | null
+          touches_decision_id?: string | null
+          where_said?: string | null
+        }
+        Update: {
+          answer?: string | null
+          answered_at?: string | null
+          decision_id?: string | null
+          happened_at?: string
+          id?: string
+          kind?: Database["public"]["Enums"]["duet_action_kind"]
+          owner_id?: string
+          project_id?: string
+          question?: string | null
+          save_as?: string | null
+          saved_decision_id?: string | null
+          summary?: string
+          sure?: Database["public"]["Enums"]["duet_sure"] | null
+          teammate_id?: string | null
+          thread_id?: string | null
+          touches_decision_id?: string | null
+          where_said?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "duet_actions_decision_fkey"
+            columns: ["decision_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "decisions"
+            referencedColumns: ["id", "project_id"]
+          },
+          {
+            foreignKeyName: "duet_actions_owner_fkey"
+            columns: ["project_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "project_members"
+            referencedColumns: ["project_id", "profile_id"]
+          },
+          {
+            foreignKeyName: "duet_actions_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "duet_actions_saved_fkey"
+            columns: ["saved_decision_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "decisions"
+            referencedColumns: ["id", "project_id"]
+          },
+          {
+            foreignKeyName: "duet_actions_teammate_fkey"
+            columns: ["project_id", "teammate_id"]
+            isOneToOne: false
+            referencedRelation: "project_members"
+            referencedColumns: ["project_id", "profile_id"]
+          },
+          {
+            foreignKeyName: "duet_actions_thread_fkey"
+            columns: ["thread_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "threads"
+            referencedColumns: ["id", "project_id"]
+          },
+          {
+            foreignKeyName: "duet_actions_touches_fkey"
+            columns: ["touches_decision_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "decisions"
+            referencedColumns: ["id", "project_id"]
+          },
+        ]
+      }
+      duet_chats: {
+        Row: {
+          created_at: string
+          id: string
+          profile_id: string
+          title: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          profile_id?: string
+          title?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          profile_id?: string
+          title?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "duet_chats_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      duet_message_refs: {
+        Row: {
+          artifact_id: string | null
+          decision_id: string | null
+          id: string
+          message_id: string
+          position: number
+        }
+        Insert: {
+          artifact_id?: string | null
+          decision_id?: string | null
+          id?: string
+          message_id: string
+          position?: number
+        }
+        Update: {
+          artifact_id?: string | null
+          decision_id?: string | null
+          id?: string
+          message_id?: string
+          position?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "duet_message_refs_artifact_id_fkey"
+            columns: ["artifact_id"]
+            isOneToOne: false
+            referencedRelation: "artifacts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "duet_message_refs_decision_id_fkey"
+            columns: ["decision_id"]
+            isOneToOne: false
+            referencedRelation: "decisions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "duet_message_refs_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "duet_messages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      duet_messages: {
+        Row: {
+          body: string
+          caught: boolean
+          caught_project_id: string | null
+          chat_id: string
+          created_at: string
+          id: string
+          role: Database["public"]["Enums"]["duet_role"]
+        }
+        Insert: {
+          body: string
+          caught?: boolean
+          caught_project_id?: string | null
+          chat_id: string
+          created_at?: string
+          id?: string
+          role: Database["public"]["Enums"]["duet_role"]
+        }
+        Update: {
+          body?: string
+          caught?: boolean
+          caught_project_id?: string | null
+          chat_id?: string
+          created_at?: string
+          id?: string
+          role?: Database["public"]["Enums"]["duet_role"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "duet_messages_caught_project_id_fkey"
+            columns: ["caught_project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "duet_messages_chat_id_fkey"
+            columns: ["chat_id"]
+            isOneToOne: false
+            referencedRelation: "duet_chats"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      hidden_threads: {
+        Row: {
+          hidden_at: string
+          profile_id: string
+          thread_id: string
+        }
+        Insert: {
+          hidden_at?: string
+          profile_id?: string
+          thread_id: string
+        }
+        Update: {
+          hidden_at?: string
+          profile_id?: string
+          thread_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "hidden_threads_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "hidden_threads_thread_id_fkey"
+            columns: ["thread_id"]
+            isOneToOne: false
+            referencedRelation: "threads"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -263,18 +1200,162 @@ export type Database = {
           },
         ]
       }
+      knot_assignees: {
+        Row: {
+          added_at: string
+          knot_id: string
+          profile_id: string
+          project_id: string
+        }
+        Insert: {
+          added_at?: string
+          knot_id: string
+          profile_id: string
+          project_id: string
+        }
+        Update: {
+          added_at?: string
+          knot_id?: string
+          profile_id?: string
+          project_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "knot_assignees_knot_fkey"
+            columns: ["knot_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "knots"
+            referencedColumns: ["id", "project_id"]
+          },
+          {
+            foreignKeyName: "knot_assignees_member_fkey"
+            columns: ["project_id", "profile_id"]
+            isOneToOne: false
+            referencedRelation: "project_members"
+            referencedColumns: ["project_id", "profile_id"]
+          },
+        ]
+      }
+      knot_comments: {
+        Row: {
+          author_id: string
+          body: string
+          created_at: string
+          id: string
+          knot_id: string
+          updated_at: string
+        }
+        Insert: {
+          author_id?: string
+          body: string
+          created_at?: string
+          id?: string
+          knot_id: string
+          updated_at?: string
+        }
+        Update: {
+          author_id?: string
+          body?: string
+          created_at?: string
+          id?: string
+          knot_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "knot_comments_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "knot_comments_knot_id_fkey"
+            columns: ["knot_id"]
+            isOneToOne: false
+            referencedRelation: "knots"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      knot_links: {
+        Row: {
+          artifact_id: string | null
+          created_at: string
+          decision_id: string | null
+          id: string
+          knot_id: string
+          meeting_id: string | null
+          project_id: string
+        }
+        Insert: {
+          artifact_id?: string | null
+          created_at?: string
+          decision_id?: string | null
+          id?: string
+          knot_id: string
+          meeting_id?: string | null
+          project_id: string
+        }
+        Update: {
+          artifact_id?: string | null
+          created_at?: string
+          decision_id?: string | null
+          id?: string
+          knot_id?: string
+          meeting_id?: string | null
+          project_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "knot_links_artifact_fkey"
+            columns: ["artifact_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "artifacts"
+            referencedColumns: ["id", "project_id"]
+          },
+          {
+            foreignKeyName: "knot_links_decision_fkey"
+            columns: ["decision_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "decisions"
+            referencedColumns: ["id", "project_id"]
+          },
+          {
+            foreignKeyName: "knot_links_knot_fkey"
+            columns: ["knot_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "knots"
+            referencedColumns: ["id", "project_id"]
+          },
+          {
+            foreignKeyName: "knot_links_meeting_fkey"
+            columns: ["meeting_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "meetings"
+            referencedColumns: ["id", "project_id"]
+          },
+        ]
+      }
       knots: {
         Row: {
           assignee_id: string | null
           created_at: string
           created_by: string
           decision_id: string | null
+          description: string | null
           due_on: string | null
           id: string
+          is_update: boolean
+          priority: Database["public"]["Enums"]["knot_priority"]
           project_id: string
+          prompt: string | null
+          search: unknown
           state: Database["public"]["Enums"]["knot_state"]
+          thread_id: string | null
           tied_at: string | null
           title: string
+          tool: string | null
           updated_at: string
         }
         Insert: {
@@ -282,12 +1363,19 @@ export type Database = {
           created_at?: string
           created_by?: string
           decision_id?: string | null
+          description?: string | null
           due_on?: string | null
           id?: string
+          is_update?: boolean
+          priority?: Database["public"]["Enums"]["knot_priority"]
           project_id: string
+          prompt?: string | null
+          search?: unknown
           state?: Database["public"]["Enums"]["knot_state"]
+          thread_id?: string | null
           tied_at?: string | null
           title: string
+          tool?: string | null
           updated_at?: string
         }
         Update: {
@@ -295,12 +1383,19 @@ export type Database = {
           created_at?: string
           created_by?: string
           decision_id?: string | null
+          description?: string | null
           due_on?: string | null
           id?: string
+          is_update?: boolean
+          priority?: Database["public"]["Enums"]["knot_priority"]
           project_id?: string
+          prompt?: string | null
+          search?: unknown
           state?: Database["public"]["Enums"]["knot_state"]
+          thread_id?: string | null
           tied_at?: string | null
           title?: string
+          tool?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -332,10 +1427,355 @@ export type Database = {
             referencedRelation: "projects"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "knots_thread_fkey"
+            columns: ["thread_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "threads"
+            referencedColumns: ["id", "project_id"]
+          },
+        ]
+      }
+      meeting_attendees: {
+        Row: {
+          meeting_id: string
+          profile_id: string
+          project_id: string
+          responded_at: string | null
+          response: Database["public"]["Enums"]["meeting_response"]
+        }
+        Insert: {
+          meeting_id: string
+          profile_id: string
+          project_id: string
+          responded_at?: string | null
+          response?: Database["public"]["Enums"]["meeting_response"]
+        }
+        Update: {
+          meeting_id?: string
+          profile_id?: string
+          project_id?: string
+          responded_at?: string | null
+          response?: Database["public"]["Enums"]["meeting_response"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "meeting_attendees_meeting_fkey"
+            columns: ["meeting_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "meetings"
+            referencedColumns: ["id", "project_id"]
+          },
+          {
+            foreignKeyName: "meeting_attendees_member_fkey"
+            columns: ["project_id", "profile_id"]
+            isOneToOne: false
+            referencedRelation: "project_members"
+            referencedColumns: ["project_id", "profile_id"]
+          },
+        ]
+      }
+      meetings: {
+        Row: {
+          agenda: string | null
+          created_at: string
+          created_by: string | null
+          ends_at: string
+          host_id: string | null
+          id: string
+          project_id: string
+          repeats: string | null
+          starts_at: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          agenda?: string | null
+          created_at?: string
+          created_by?: string | null
+          ends_at: string
+          host_id?: string | null
+          id?: string
+          project_id: string
+          repeats?: string | null
+          starts_at: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          agenda?: string | null
+          created_at?: string
+          created_by?: string | null
+          ends_at?: string
+          host_id?: string | null
+          id?: string
+          project_id?: string
+          repeats?: string | null
+          starts_at?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "meetings_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "meetings_host_fkey"
+            columns: ["project_id", "host_id"]
+            isOneToOne: false
+            referencedRelation: "project_members"
+            referencedColumns: ["project_id", "profile_id"]
+          },
+          {
+            foreignKeyName: "meetings_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      member_settings: {
+        Row: {
+          duet_answers_in_slack: boolean
+          duet_level: Database["public"]["Enums"]["duet_level"]
+          email_clashes: boolean
+          email_decisions_to_confirm: boolean
+          email_meeting_invites: boolean
+          email_mentions: boolean
+          email_updates_to_make: boolean
+          profile_id: string
+          updated_at: string
+        }
+        Insert: {
+          duet_answers_in_slack?: boolean
+          duet_level?: Database["public"]["Enums"]["duet_level"]
+          email_clashes?: boolean
+          email_decisions_to_confirm?: boolean
+          email_meeting_invites?: boolean
+          email_mentions?: boolean
+          email_updates_to_make?: boolean
+          profile_id?: string
+          updated_at?: string
+        }
+        Update: {
+          duet_answers_in_slack?: boolean
+          duet_level?: Database["public"]["Enums"]["duet_level"]
+          email_clashes?: boolean
+          email_decisions_to_confirm?: boolean
+          email_meeting_invites?: boolean
+          email_mentions?: boolean
+          email_updates_to_make?: boolean
+          profile_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "member_settings_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      milestones: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          done_at: string | null
+          due_on: string
+          id: string
+          name: string
+          project_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          done_at?: string | null
+          due_on: string
+          id?: string
+          name: string
+          project_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          done_at?: string | null
+          due_on?: string
+          id?: string
+          name?: string
+          project_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "milestones_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "milestones_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      notice_artifacts: {
+        Row: {
+          artifact_id: string
+          context: string | null
+          notice_id: string
+          position: number
+          project_id: string
+        }
+        Insert: {
+          artifact_id: string
+          context?: string | null
+          notice_id: string
+          position?: number
+          project_id: string
+        }
+        Update: {
+          artifact_id?: string
+          context?: string | null
+          notice_id?: string
+          position?: number
+          project_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notice_artifacts_artifact_fkey"
+            columns: ["artifact_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "artifacts"
+            referencedColumns: ["id", "project_id"]
+          },
+          {
+            foreignKeyName: "notice_artifacts_notice_fkey"
+            columns: ["notice_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "notices"
+            referencedColumns: ["id", "project_id"]
+          },
+        ]
+      }
+      notices: {
+        Row: {
+          body: string | null
+          by_whyspace: boolean
+          choices: Json | null
+          created_at: string
+          decision_id: string | null
+          done_at: string | null
+          id: string
+          kind: Database["public"]["Enums"]["notice_kind"]
+          knot_id: string | null
+          meeting_id: string | null
+          need: Database["public"]["Enums"]["notice_need"] | null
+          project_id: string
+          read_at: string | null
+          recipient_id: string
+          sender_id: string | null
+          source: string | null
+          summary: string
+          touches: string | null
+        }
+        Insert: {
+          body?: string | null
+          by_whyspace?: boolean
+          choices?: Json | null
+          created_at?: string
+          decision_id?: string | null
+          done_at?: string | null
+          id?: string
+          kind: Database["public"]["Enums"]["notice_kind"]
+          knot_id?: string | null
+          meeting_id?: string | null
+          need?: Database["public"]["Enums"]["notice_need"] | null
+          project_id: string
+          read_at?: string | null
+          recipient_id: string
+          sender_id?: string | null
+          source?: string | null
+          summary: string
+          touches?: string | null
+        }
+        Update: {
+          body?: string | null
+          by_whyspace?: boolean
+          choices?: Json | null
+          created_at?: string
+          decision_id?: string | null
+          done_at?: string | null
+          id?: string
+          kind?: Database["public"]["Enums"]["notice_kind"]
+          knot_id?: string | null
+          meeting_id?: string | null
+          need?: Database["public"]["Enums"]["notice_need"] | null
+          project_id?: string
+          read_at?: string | null
+          recipient_id?: string
+          sender_id?: string | null
+          source?: string | null
+          summary?: string
+          touches?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notices_decision_fkey"
+            columns: ["decision_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "decisions"
+            referencedColumns: ["id", "project_id"]
+          },
+          {
+            foreignKeyName: "notices_knot_fkey"
+            columns: ["knot_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "knots"
+            referencedColumns: ["id", "project_id"]
+          },
+          {
+            foreignKeyName: "notices_meeting_fkey"
+            columns: ["meeting_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "meetings"
+            referencedColumns: ["id", "project_id"]
+          },
+          {
+            foreignKeyName: "notices_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notices_recipient_fkey"
+            columns: ["project_id", "recipient_id"]
+            isOneToOne: false
+            referencedRelation: "project_members"
+            referencedColumns: ["project_id", "profile_id"]
+          },
+          {
+            foreignKeyName: "notices_sender_fkey"
+            columns: ["project_id", "sender_id"]
+            isOneToOne: false
+            referencedRelation: "project_members"
+            referencedColumns: ["project_id", "profile_id"]
+          },
         ]
       }
       profiles: {
         Row: {
+          avatar_path: string | null
           created_at: string
           email: string
           id: string
@@ -344,6 +1784,7 @@ export type Database = {
           user_id: string | null
         }
         Insert: {
+          avatar_path?: string | null
           created_at?: string
           email: string
           id?: string
@@ -352,6 +1793,7 @@ export type Database = {
           user_id?: string | null
         }
         Update: {
+          avatar_path?: string | null
           created_at?: string
           email?: string
           id?: string
@@ -364,16 +1806,22 @@ export type Database = {
       project_members: {
         Row: {
           joined_at: string
+          last_seen_at: string | null
+          pinned: boolean
           profile_id: string
           project_id: string
         }
         Insert: {
           joined_at?: string
+          last_seen_at?: string | null
+          pinned?: boolean
           profile_id: string
           project_id: string
         }
         Update: {
           joined_at?: string
+          last_seen_at?: string | null
+          pinned?: boolean
           profile_id?: string
           project_id?: string
         }
@@ -396,27 +1844,52 @@ export type Database = {
       }
       projects: {
         Row: {
+          archived_at: string | null
           brief: string | null
+          color: Database["public"]["Enums"]["mark_color"]
+          cover_path: string | null
           created_at: string
+          created_by: string | null
+          icon: string
           id: string
           name: string
+          search: unknown
           workspace_id: string
         }
         Insert: {
+          archived_at?: string | null
           brief?: string | null
+          color?: Database["public"]["Enums"]["mark_color"]
+          cover_path?: string | null
           created_at?: string
+          created_by?: string | null
+          icon?: string
           id?: string
           name: string
+          search?: unknown
           workspace_id: string
         }
         Update: {
+          archived_at?: string | null
           brief?: string | null
+          color?: Database["public"]["Enums"]["mark_color"]
+          cover_path?: string | null
           created_at?: string
+          created_by?: string | null
+          icon?: string
           id?: string
           name?: string
+          search?: unknown
           workspace_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "projects_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "projects_workspace_id_fkey"
             columns: ["workspace_id"]
@@ -426,34 +1899,281 @@ export type Database = {
           },
         ]
       }
-      threads: {
+      saved_views: {
         Row: {
           created_at: string
+          filters: Json
           id: string
+          locked: boolean
           name: string
+          page: Database["public"]["Enums"]["views_page"]
           position: number
-          project_id: string
+          profile_id: string
+          project_id: string | null
+          sort_desc: boolean
+          sort_key: string | null
+          updated_at: string
         }
         Insert: {
           created_at?: string
+          filters?: Json
           id?: string
+          locked?: boolean
           name: string
+          page: Database["public"]["Enums"]["views_page"]
           position?: number
-          project_id: string
+          profile_id?: string
+          project_id?: string | null
+          sort_desc?: boolean
+          sort_key?: string | null
+          updated_at?: string
         }
         Update: {
           created_at?: string
+          filters?: Json
           id?: string
+          locked?: boolean
+          name?: string
+          page?: Database["public"]["Enums"]["views_page"]
+          position?: number
+          profile_id?: string
+          project_id?: string | null
+          sort_desc?: boolean
+          sort_key?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "saved_views_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "saved_views_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      skipped_needs: {
+        Row: {
+          decision_id: string | null
+          duet_action_id: string | null
+          id: string
+          knot_id: string | null
+          notice_id: string | null
+          profile_id: string
+          skipped_at: string
+        }
+        Insert: {
+          decision_id?: string | null
+          duet_action_id?: string | null
+          id?: string
+          knot_id?: string | null
+          notice_id?: string | null
+          profile_id?: string
+          skipped_at?: string
+        }
+        Update: {
+          decision_id?: string | null
+          duet_action_id?: string | null
+          id?: string
+          knot_id?: string | null
+          notice_id?: string | null
+          profile_id?: string
+          skipped_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "skipped_needs_decision_id_fkey"
+            columns: ["decision_id"]
+            isOneToOne: false
+            referencedRelation: "decisions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "skipped_needs_duet_action_id_fkey"
+            columns: ["duet_action_id"]
+            isOneToOne: false
+            referencedRelation: "duet_actions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "skipped_needs_knot_id_fkey"
+            columns: ["knot_id"]
+            isOneToOne: false
+            referencedRelation: "knots"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "skipped_needs_notice_id_fkey"
+            columns: ["notice_id"]
+            isOneToOne: false
+            referencedRelation: "notices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "skipped_needs_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      summaries: {
+        Row: {
+          body: string
+          id: string
+          kind: Database["public"]["Enums"]["summary_kind"]
+          profile_id: string | null
+          project_id: string
+          thread_id: string | null
+          written_at: string
+        }
+        Insert: {
+          body: string
+          id?: string
+          kind: Database["public"]["Enums"]["summary_kind"]
+          profile_id?: string | null
+          project_id: string
+          thread_id?: string | null
+          written_at?: string
+        }
+        Update: {
+          body?: string
+          id?: string
+          kind?: Database["public"]["Enums"]["summary_kind"]
+          profile_id?: string | null
+          project_id?: string
+          thread_id?: string | null
+          written_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "summaries_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "summaries_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "summaries_thread_fkey"
+            columns: ["thread_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "threads"
+            referencedColumns: ["id", "project_id"]
+          },
+        ]
+      }
+      threads: {
+        Row: {
+          archived_at: string | null
+          color: Database["public"]["Enums"]["thread_color"]
+          created_at: string
+          created_by: string | null
+          icon: string
+          id: string
+          intent: string | null
+          name: string
+          position: number
+          project_id: string
+          search: unknown
+        }
+        Insert: {
+          archived_at?: string | null
+          color?: Database["public"]["Enums"]["thread_color"]
+          created_at?: string
+          created_by?: string | null
+          icon?: string
+          id?: string
+          intent?: string | null
+          name: string
+          position?: number
+          project_id: string
+          search?: unknown
+        }
+        Update: {
+          archived_at?: string | null
+          color?: Database["public"]["Enums"]["thread_color"]
+          created_at?: string
+          created_by?: string | null
+          icon?: string
+          id?: string
+          intent?: string | null
           name?: string
           position?: number
           project_id?: string
+          search?: unknown
         }
         Relationships: [
+          {
+            foreignKeyName: "threads_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "threads_project_id_fkey"
             columns: ["project_id"]
             isOneToOne: false
             referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tool_chats: {
+        Row: {
+          external_id: string | null
+          id: string
+          last_logged_at: string
+          oauth_client_id: string | null
+          profile_id: string
+          reviewed_at: string | null
+          started_at: string
+          title: string | null
+          tool: string
+        }
+        Insert: {
+          external_id?: string | null
+          id?: string
+          last_logged_at?: string
+          oauth_client_id?: string | null
+          profile_id?: string
+          reviewed_at?: string | null
+          started_at?: string
+          title?: string | null
+          tool: string
+        }
+        Update: {
+          external_id?: string | null
+          id?: string
+          last_logged_at?: string
+          oauth_client_id?: string | null
+          profile_id?: string
+          reviewed_at?: string | null
+          started_at?: string
+          title?: string | null
+          tool?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tool_chats_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -485,8 +2205,26 @@ export type Database = {
         Args: { p_code: string; p_name: string; p_user_id: string }
         Returns: string
       }
+      answer_clash: {
+        Args: {
+          p_answer: Database["public"]["Enums"]["clash_answer"]
+          p_clash_id: string
+          p_note?: string
+        }
+        Returns: undefined
+      }
       create_invite: {
         Args: { p_email: string; p_project_id: string }
+        Returns: string
+      }
+      create_project: {
+        Args: {
+          p_brief?: string
+          p_color?: Database["public"]["Enums"]["mark_color"]
+          p_icon?: string
+          p_name: string
+          p_workspace_id: string
+        }
         Returns: string
       }
       invite_preview: {
@@ -502,12 +2240,78 @@ export type Database = {
           workspace_name: string
         }[]
       }
+      my_connected_tools: {
+        Args: never
+        Returns: {
+          client_id: string
+          client_uri: string
+          connected_at: string
+          logo_uri: string
+          name: string
+          scopes: string
+        }[]
+      }
+      search_all: {
+        Args: { p_limit?: number; p_query: string }
+        Returns: {
+          detail: string
+          id: string
+          kind: string
+          project_id: string
+          rank: number
+          state: string
+          thread_id: string
+          title: string
+        }[]
+      }
+      start_chat: {
+        Args: { p_name?: string; p_people: string[]; p_thread_ids?: string[] }
+        Returns: string
+      }
     }
     Enums: {
+      activity_state: "active" | "idle"
+      artifact_kind:
+        | "prototype"
+        | "design"
+        | "repo"
+        | "doc"
+        | "ai_output"
+        | "sheet"
+        | "video"
+      chat_kind: "dm" | "group"
+      clash_answer: "took_theirs" | "kept_mine" | "settled_together"
       clash_state: "open" | "resolved"
       decision_state: "open" | "inferred" | "confirmed"
+      duet_action_kind: "answered" | "precedent" | "asked"
+      duet_level: "answer" | "draft" | "off"
+      duet_role: "member" | "duet"
+      duet_sure: "sure" | "fairly" | "unsure"
+      knot_priority: "urgent" | "high" | "medium" | "low" | "none"
       knot_state: "open" | "in_progress" | "tied"
-      source_kind: "chat" | "meeting" | "doc" | "research" | "test"
+      mark_color: "apricot" | "rose" | "sky" | "leaf" | "forest" | "gray"
+      meeting_response: "invited" | "accepted" | "declined"
+      notice_kind: "review" | "change" | "alert" | "invite" | "mention"
+      notice_need: "decide" | "do"
+      source_kind:
+        | "chat"
+        | "meeting"
+        | "doc"
+        | "research"
+        | "test"
+        | "clip"
+        | "feedback"
+      summary_kind: "standing" | "week"
+      thread_color:
+        | "orange"
+        | "blue"
+        | "yellow"
+        | "green"
+        | "purple"
+        | "pink"
+        | "teal"
+        | "gray"
+      views_page: "decisions" | "knots"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -635,10 +2439,51 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
+      activity_state: ["active", "idle"],
+      artifact_kind: [
+        "prototype",
+        "design",
+        "repo",
+        "doc",
+        "ai_output",
+        "sheet",
+        "video",
+      ],
+      chat_kind: ["dm", "group"],
+      clash_answer: ["took_theirs", "kept_mine", "settled_together"],
       clash_state: ["open", "resolved"],
       decision_state: ["open", "inferred", "confirmed"],
+      duet_action_kind: ["answered", "precedent", "asked"],
+      duet_level: ["answer", "draft", "off"],
+      duet_role: ["member", "duet"],
+      duet_sure: ["sure", "fairly", "unsure"],
+      knot_priority: ["urgent", "high", "medium", "low", "none"],
       knot_state: ["open", "in_progress", "tied"],
-      source_kind: ["chat", "meeting", "doc", "research", "test"],
+      mark_color: ["apricot", "rose", "sky", "leaf", "forest", "gray"],
+      meeting_response: ["invited", "accepted", "declined"],
+      notice_kind: ["review", "change", "alert", "invite", "mention"],
+      notice_need: ["decide", "do"],
+      source_kind: [
+        "chat",
+        "meeting",
+        "doc",
+        "research",
+        "test",
+        "clip",
+        "feedback",
+      ],
+      summary_kind: ["standing", "week"],
+      thread_color: [
+        "orange",
+        "blue",
+        "yellow",
+        "green",
+        "purple",
+        "pink",
+        "teal",
+        "gray",
+      ],
+      views_page: ["decisions", "knots"],
     },
   },
 } as const

@@ -22,12 +22,12 @@ Join with the invite code a teammate sent you, or sign in if you already have an
 
 Everything for Supabase lives in `supabase/`:
 
-- `migrations/`: the tables, the access rules, invites and file storage, in the order they were applied.
+- `migrations/`: the tables, the access rules, invites and file storage, in the order they were applied. The ones named `app_*` add what every screen needs: project and thread looks, pins and settings, artifacts, meetings, milestones, knot and decision details, the AI chats decisions came from, chats, Duet, Today's notices and summaries, saved views, photo, cover and upload stores, word search and connected AI tools.
 - `functions/join/`: the Edge Function that checks and accepts invite codes. It is the only code that holds the secret key, and it runs on Supabase's servers, not in the app.
-- `seed.sql`: Litterbox Labs, with the Whiskr and Recall projects and four weeks of decisions.
-- `tests/access_rules_check.sql`: checks the access rules as different people. Paste it into the SQL editor. It undoes everything it changes.
+- `seed.sql`: Litterbox Labs, with the Whiskr and Recall projects. Part 1 is four weeks of decisions and knots. Part 2 fills every other screen with mock data. Running it again skips what's already in.
+- `tests/access_rules_check.sql` and `tests/access_rules_check_app.sql`: check the access rules as different people. Paste each into the SQL editor, the first one first. They undo everything they change.
 
-The access rules: members see and add things in their own projects, nobody outside a project sees anything in it, and only the person who logged a decision can edit or delete it.
+The access rules: members see and add things in their own projects, nobody outside a project sees anything in it, and only the person who logged a decision can edit or delete it. Your settings, your AI chats, your Duet and your notices are yours alone, and chats belong to the people in them. A guess an AI tool logs can wait for its why; a confirmed decision needs one.
 
 The app only ever has the publishable key. The secret key never goes in this repo or in `.env.local`.
 

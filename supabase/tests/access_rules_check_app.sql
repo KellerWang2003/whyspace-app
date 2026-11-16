@@ -1,4 +1,4 @@
--- Access rule checks for the app build (migrations 20261116000001 to 08).
+-- Access rule checks for the app build (the migrations named app_*, from 20261116011342).
 -- Paste into the Supabase SQL editor and run it on a database with the seed,
 -- after access_rules_check.sql. Like that one, it makes up people inside one
 -- transaction (two Whiskr members, a Recall member and someone in no project),
