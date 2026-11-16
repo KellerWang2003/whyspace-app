@@ -11,9 +11,9 @@ import { Today } from '@/app/today'
 import { errorText, signOut } from '@/lib/data'
 import { useRoute } from '@/lib/router'
 import { StoreProvider } from '@/lib/store'
-import { configProblem, supabase } from '@/lib/supabase'
+import { configProblem, resetLink, supabase } from '@/lib/supabase'
 import { ME, loadWorkspace } from '@/lib/workspace'
-import { Join, ResetPassword, SignIn } from '@/screens/auth'
+import { Join, NewPassword, ResetPassword, SignIn } from '@/screens/auth'
 import { Projects } from '@/screens/projects'
 import { SettingsPage } from '@/screens/settings-page'
 
@@ -59,28 +59,42 @@ function SessionGate(): React.JSX.Element {
   // undefined until the saved session has loaded, so sign-in never flashes.
   const [session, setSession] = useState<Session | null | undefined>(undefined)
   // The way in that shows when no one is signed in, and the email typed so far, which carries
-  // between signing in and resetting your password.
-  const [door, setDoor] = useState<'sign-in' | 'join' | 'reset'>('sign-in')
+  // between signing in and resetting your password. A reset link that was used or has expired
+  // opens on resetting your password, to send a new one.
+  const [door, setDoor] = useState<'sign-in' | 'join' | 'reset'>(
+    resetLink === 'expired' ? 'reset' : 'sign-in'
+  )
   const [email, setEmail] = useState('')
+  const [linkExpired, setLinkExpired] = useState(resetLink === 'expired')
+  // A reset link that works signs you in on the web app, to choose a new password before the app
+  // opens. Supabase also says so with PASSWORD_RECOVERY, and it tells the app's other tabs too.
+  const [choosing, setChoosing] = useState(resetLink === 'open')
 
   useEffect(() => {
-    const { data } = supabase.auth.onAuthStateChange((_event, next) => {
+    const { data } = supabase.auth.onAuthStateChange((event, next) => {
       setSession(next)
       // After joining or a reset, signing out later lands on sign in.
       if (next) setDoor('sign-in')
+      if (event === 'PASSWORD_RECOVERY') setChoosing(true)
+      // Saving the new password, here or in another tab, or signing out ends choosing one.
+      if (event === 'USER_UPDATED' || !next) setChoosing(false)
     })
     return () => data.subscription.unsubscribe()
   }, [])
 
   const go = (to: typeof door) => (typed?: string) => {
     if (typed !== undefined) setEmail(typed)
+    setLinkExpired(false)
     setDoor(to)
   }
 
   if (session === undefined) return <div className="h-svh bg-background" aria-busy="true" />
+  if (session && choosing)
+    return <NewPassword email={session.user.email} onDone={() => setChoosing(false)} />
   if (session) return <Workspace key={session.user.id} />
   if (door === 'join') return <Join onSignIn={go('sign-in')} />
-  if (door === 'reset') return <ResetPassword email={email} onSignIn={go('sign-in')} />
+  if (door === 'reset')
+    return <ResetPassword email={email} expired={linkExpired} onSignIn={go('sign-in')} />
   return <SignIn email={email} onJoin={go('join')} onForgot={go('reset')} />
 }
 

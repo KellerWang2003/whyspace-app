@@ -34,6 +34,24 @@ export const configProblem: string | null =
       ? `That is the secret key. Put the publishable key (sb_publishable_...) in ${onVercel ? "the Vercel project's environment variables" : '.env.local'} instead, and keep the secret key out of the app.`
       : null
 
+// A password reset link from the email opens the web app with the result in the address:
+// #access_token=…&type=recovery when it works, or #error_code=otp_expired&… when it was used or has
+// expired. Read here, before the client below takes the tokens out of the address. App.tsx then
+// shows "Choose a new password", or the reset screen to send a new link.
+function readResetLink(): 'open' | 'expired' | null {
+  if (platform.kind !== 'web') return null
+  const params = new URLSearchParams(window.location.hash.slice(1))
+  if (params.get('type') === 'recovery' && params.get('access_token')) return 'open'
+  if (params.get('error_code') || params.get('error_description')) {
+    // Takes the error out of the address, so it doesn't read as a page link (lib/router.ts).
+    history.replaceState(history.state, '', window.location.pathname + window.location.search)
+    return 'expired'
+  }
+  return null
+}
+
+export const resetLink = readResetLink()
+
 export const supabase = createClient<Database>(
   configProblem ? 'http://localhost' : url,
   configProblem ? 'not-configured' : publishableKey,
@@ -41,25 +59,9 @@ export const supabase = createClient<Database>(
     auth: {
       persistSession: true,
       autoRefreshToken: true,
-      // No sign-in links or OAuth redirects: a password reset uses a code from the email.
-      detectSessionInUrl: false
+      // Only the web app opens from a link: a password reset link signs in there to choose a new
+      // password. The desktop app never does, so it ignores its address.
+      detectSessionInUrl: platform.kind === 'web'
     }
   }
 )
-
-// A client that keeps its session in memory only, for a password reset. The emailed code signs in
-// here just to set the new password, so the app never opens on that session, and closing the app
-// halfway through changes nothing. Made once, the first time someone resets their password.
-let reset: ReturnType<typeof createClient<Database>> | undefined
-
-export function resetClient() {
-  reset ??= createClient<Database>(url, publishableKey, {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-      detectSessionInUrl: false,
-      storageKey: 'whyspace-password-reset'
-    }
-  })
-  return reset
-}

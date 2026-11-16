@@ -10,11 +10,12 @@ import {
   errorText,
   joinWithInvite,
   previewInvite,
-  resetPassword,
-  sendResetCode,
+  sendResetLink,
+  setNewPassword,
   signIn,
   type InvitePreview
 } from '@/lib/data'
+import { platform } from '@/lib/platform'
 import { cn } from '@/lib/utils'
 
 // Signing in, joining with an invite and resetting your password (Keller's pick, Nov 11: "Bunting on
@@ -291,13 +292,11 @@ export function Join({ onSignIn }: { onSignIn: () => void }) {
 
 // What went wrong with a reset, and which field it's about. Supabase's error codes first, with its
 // English messages as a fallback.
-type Problem = { text: string; field?: 'email' | 'code' | 'password' }
+type Problem = { text: string; field?: 'email' | 'password' | 'confirm' }
 
 function resetProblem(e: unknown): Problem {
   const code = e && typeof e === 'object' && 'code' in e ? e.code : undefined
   const message = e instanceof Error ? e.message : ''
-  if (code === 'otp_expired' || /expired or is invalid/i.test(message))
-    return { text: 'That code doesn’t work. It may be wrong or expired.', field: 'code' }
   if (code === 'same_password' || /different from the old password/i.test(message))
     return { text: 'Use a different password from your old one.', field: 'password' }
   if (code === 'weak_password') return { text: errorText(e), field: 'password' }
@@ -310,23 +309,28 @@ function resetProblem(e: unknown): Problem {
   return { text: errorText(e) }
 }
 
-// Forgot your password: your email, then the code Supabase emails you and a new password. A code,
-// not a link, so the whole reset happens right here, in the desktop app or the web app. Saving signs
-// you in with the new password.
+const LINK_EXPIRED: Problem = {
+  text: 'That link doesn’t work anymore. It may be used or expired. Send yourself a new one.'
+}
+
+// Forgot your password: your email, then Supabase emails a link. The link opens the web app, where
+// you choose the new password (NewPassword, below). From the desktop app it opens in the browser,
+// and then you come back and sign in with the new password. A link that was used or has expired
+// opens here, to send a new one.
 export function ResetPassword({
   email: typed,
+  expired = false,
   onSignIn
 }: {
   email: string
+  expired?: boolean
   onSignIn: (email: string) => void
 }) {
   const id = useId()
   const [email, setEmail] = useState(typed)
   const [sent, setSent] = useState(false)
-  const [code, setCode] = useState('')
-  const [password, setPassword] = useState('')
-  const [busy, setBusy] = useState<'send' | 'again' | 'save' | null>(null)
-  const [problem, setProblem] = useState<Problem | null>(null)
+  const [busy, setBusy] = useState<'send' | 'again' | null>(null)
+  const [problem, setProblem] = useState<Problem | null>(expired ? LINK_EXPIRED : null)
 
   async function send(e: FormEvent) {
     e.preventDefault()
@@ -334,7 +338,7 @@ export function ResetPassword({
     setBusy('send')
     setProblem(null)
     try {
-      await sendResetCode(email)
+      await sendResetLink(email)
       setSent(true)
     } catch (err) {
       setProblem(resetProblem(err))
@@ -347,9 +351,8 @@ export function ResetPassword({
     setBusy('again')
     setProblem(null)
     try {
-      await sendResetCode(email)
-      setCode('')
-      toast('New code sent')
+      await sendResetLink(email)
+      toast('New link sent')
     } catch (err) {
       setProblem(resetProblem(err))
     } finally {
@@ -357,76 +360,33 @@ export function ResetPassword({
     }
   }
 
-  async function save(e: FormEvent) {
-    e.preventDefault()
-    if (!code.trim()) return setProblem({ text: 'Enter the code from the email.', field: 'code' })
-    if (password.length < 8)
-      return setProblem({ text: 'Use at least 8 characters for your password.', field: 'password' })
-    setBusy('save')
-    setProblem(null)
-    try {
-      // Saving signs in with the new password, which switches the app to Today.
-      await resetPassword(email, code, password)
-      toast('Password changed')
-    } catch (err) {
-      setProblem(resetProblem(err))
-      setBusy(null)
-    }
-  }
-
   function otherEmail() {
     setSent(false)
-    setCode('')
-    setPassword('')
     setProblem(null)
   }
 
   return (
     <AuthSplit art={<WelcomeArt />}>
       {sent ? (
-        <form noValidate onSubmit={save} className={FORM}>
+        <div className={FORM}>
           <div className="space-y-2">
             <h1 className="type-display">Check your email</h1>
             <p className="text-sm text-muted-foreground">
-              If {email.trim()} has a Whyspace account, we sent it a code. Enter the code and a new
-              password.
+              If {email.trim()} has a Whyspace account, we sent it a link to choose a new password.
+              {platform.kind === 'desktop' &&
+                ' It opens in your browser. Then come back and sign in here with the new password.'}
             </p>
           </div>
           <FieldGroup className="gap-5">
-            <Field data-invalid={problem?.field === 'code' || undefined}>
-              <FieldLabel htmlFor={`${id}-code`}>Code</FieldLabel>
-              <Input
-                id={`${id}-code`}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                spellCheck={false}
-                maxLength={10}
-                className="h-10"
-                value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-              />
-            </Field>
-            <Field data-invalid={problem?.field === 'password' || undefined}>
-              <FieldLabel htmlFor={`${id}-pw`}>New password</FieldLabel>
-              <Input
-                id={`${id}-pw`}
-                type="password"
-                autoComplete="new-password"
-                className="h-10"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-              <FieldDescription>At least 8 characters.</FieldDescription>
-            </Field>
             <FieldError>{problem?.text}</FieldError>
-            <Button type="submit" className="h-10" disabled={!!busy}>
-              {busy === 'save' ? 'Saving…' : 'Reset password'}
+            <Button type="button" className="h-10" onClick={() => onSignIn(email)}>
+              Back to sign in
             </Button>
           </FieldGroup>
           <p className="text-sm text-muted-foreground">
             Didn’t get it?{' '}
             <button type="button" onClick={sendAgain} disabled={!!busy} className={LINK}>
-              {busy === 'again' ? 'Sending…' : 'Send a new code'}
+              {busy === 'again' ? 'Sending…' : 'Send it again'}
             </button>{' '}
             or{' '}
             <button type="button" onClick={otherEmail} disabled={!!busy} className={LINK}>
@@ -434,13 +394,13 @@ export function ResetPassword({
             </button>
             .
           </p>
-        </form>
+        </div>
       ) : (
         <form noValidate onSubmit={send} className={FORM}>
           <div className="space-y-2">
             <h1 className="type-display">Reset your password</h1>
             <p className="text-sm text-muted-foreground">
-              Enter your email, and we’ll send you a code to choose a new password.
+              Enter your email, and we’ll send you a link to choose a new password.
             </p>
           </div>
           <FieldGroup className="gap-5">
@@ -457,7 +417,7 @@ export function ResetPassword({
             </Field>
             <FieldError>{problem?.text}</FieldError>
             <Button type="submit" className="h-10" disabled={!!busy}>
-              {busy ? 'Sending…' : 'Send code'}
+              {busy ? 'Sending…' : 'Send link'}
             </Button>
           </FieldGroup>
           <p className="text-sm text-muted-foreground">
@@ -468,6 +428,74 @@ export function ResetPassword({
           </p>
         </form>
       )}
+    </AuthSplit>
+  )
+}
+
+// The reset link opens the web app signed in, on this screen: the new password, twice. Saving opens
+// the app.
+export function NewPassword({ email, onDone }: { email?: string; onDone: () => void }) {
+  const id = useId()
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<Problem | null>(null)
+
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    if (password.length < 8)
+      return setProblem({ text: 'Use at least 8 characters for your password.', field: 'password' })
+    if (confirm !== password)
+      return setProblem({ text: 'Those passwords don’t match.', field: 'confirm' })
+    setBusy(true)
+    setProblem(null)
+    try {
+      await setNewPassword(password)
+      toast('Password changed')
+      onDone()
+    } catch (err) {
+      setProblem(resetProblem(err))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <AuthSplit art={<WelcomeArt />}>
+      <form noValidate onSubmit={save} className={FORM}>
+        <div className="space-y-2">
+          <h1 className="type-display">Choose a new password</h1>
+          {email && <p className="text-sm text-muted-foreground">For {email}.</p>}
+        </div>
+        <FieldGroup className="gap-5">
+          <Field data-invalid={problem?.field === 'password' || undefined}>
+            <FieldLabel htmlFor={`${id}-pw`}>New password</FieldLabel>
+            <Input
+              id={`${id}-pw`}
+              type="password"
+              autoComplete="new-password"
+              className="h-10"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <FieldDescription>At least 8 characters.</FieldDescription>
+          </Field>
+          <Field data-invalid={problem?.field === 'confirm' || undefined}>
+            <FieldLabel htmlFor={`${id}-confirm`}>Confirm new password</FieldLabel>
+            <Input
+              id={`${id}-confirm`}
+              type="password"
+              autoComplete="new-password"
+              className="h-10"
+              value={confirm}
+              onChange={(e) => setConfirm(e.target.value)}
+            />
+          </Field>
+          <FieldError>{problem?.text}</FieldError>
+          <Button type="submit" className="h-10" disabled={busy}>
+            {busy ? 'Saving…' : 'Save password'}
+          </Button>
+        </FieldGroup>
+      </form>
     </AuthSplit>
   )
 }

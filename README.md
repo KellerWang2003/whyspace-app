@@ -21,7 +21,7 @@ Join with the invite code a teammate sent you, or sign in if you already have an
 
 In `npm run dev` there are two more pages: `#/dev` shows every component in every state, and `#/test` shows the decisions AI tools logged through the connector. A build leaves both out.
 
-Forgot your password? Sign in has "Forgot?": Supabase emails a code, and the code and a new password sign you back in, in the app. For that, Supabase's Reset password email shows `{{ .Token }}` instead of a link.
+Forgot your password? Sign in has "Forgot?": Supabase emails a link that opens the web app, where you type a new password twice and save it. From the desktop app the link opens in your browser, then you sign in on the desktop with the new password. For that, Supabase's Site URL (Authentication › URL Configuration) is `https://app.whyspace.app`. Supabase only sends a link to its Site URL or its Redirect URLs, so to try it on `npm run dev:web`, add `http://localhost:5173` to the Redirect URLs.
 
 ## Web app
 
