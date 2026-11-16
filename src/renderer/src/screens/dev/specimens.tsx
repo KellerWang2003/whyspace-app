@@ -50,6 +50,8 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Greeting, Messages as DuetMessages } from '@/components/app/ask-whyspace'
+import { CANT_ANSWER } from '@/components/app/conversation'
 import { CountBadge, NeedsDot } from '@/components/app/count-badge'
 import { PersonAvatar } from '@/components/app/person'
 import { MARK_COLORS } from '@/components/app/project-icon'
@@ -61,6 +63,8 @@ import { MiniStack } from '@/components/app/tasks'
 import { DecisionCard } from '@/app/card'
 import { decisionsOf } from '@/app/card-model'
 import { CaughtForYou, CaughtList } from '@/app/caught'
+import { Message } from '@/app/chats'
+import { foldReplies, useChats } from '@/app/chats-model'
 import { ConfirmedCount, ThreadCount } from '@/app/confirmed'
 import { DuetFaceMaker } from '@/app/duet-avatar'
 import { DuetSettings, LEVELS } from '@/app/duet-settings'
@@ -76,6 +80,7 @@ import { ThreadIcon, ThreadTag } from '@/app/thread-ui'
 import { intentOf, summaryOf, useThreads } from '@/app/threads'
 import { useTodayRows } from '@/app/today-model'
 import { ViewPills } from '@/app/view-pills'
+import { asSentence } from '@/lib/format'
 import { useSavedViews, type SavedView } from '@/lib/saved-views'
 import { useStore } from '@/lib/store'
 import { useTasks } from '@/lib/work'
@@ -841,21 +846,84 @@ function Messages({ project }: { project: Project }) {
     (d) => d.project === project.id && d.status === 'conf' && d.owner !== ME.id
   )
   const teammate = Object.values(PEOPLE).find((p) => p.id !== ME.id && p.id !== decision?.owner)
+  // Questions a Duet answered in your chats.
+  const answered = useChats()
+    .flatMap((c) => {
+      const { shown, replyOf } = foldReplies(c.msgs)
+      return shown.flatMap((m) => {
+        const reply = replyOf(m.id)
+        return reply ? [{ m, reply }] : []
+      })
+    })
+    .slice(0, 2)
   if (!decision || !teammate) return <NoData />
+  const title = decision.title.replace(/\.$/, '')
   return (
-    <Group title="Reply" note="Answering a teammate's question to your Duet">
-      <div className="flex max-w-xl flex-col gap-3">
-        <Bubble who={teammate.id} name={teammate.name} when="9:30">
-          Is this still the plan: {decision.title.replace(/\.$/, '')}?
-        </Bubble>
-        <DuetNote>
-          {first(decision.owner)}’s decision answers this: “{decision.title}”.
-        </DuetNote>
-        <Bubble who={ME.id} mine when="9:31">
-          Yes, that’s still the plan.
-        </Bubble>
-      </div>
-    </Group>
+    <>
+      <Group title="Chats" note="A Duet’s answer folds under the question">
+        {answered.length ? (
+          <div className="flex max-w-2xl flex-col">
+            {answered.map(({ m, reply }) => (
+              <Message
+                key={m.id}
+                m={m}
+                reply={reply}
+                grouped={false}
+                waiting={false}
+                onQuote={() => {}}
+                onOpen={() => {}}
+              />
+            ))}
+          </div>
+        ) : (
+          <NoData />
+        )}
+      </Group>
+      <Group title="Your Duet" note="The greeting, then the conversation">
+        <div className="flex max-w-2xl flex-col gap-8">
+          <Specimen name="Greeting">
+            <Greeting />
+          </Specimen>
+          <div className="flex w-full flex-col gap-5">
+            <DuetMessages
+              msgs={[
+                {
+                  id: 'why',
+                  who: 'me',
+                  text: `Why ${title.charAt(0).toLowerCase()}${title.slice(1)}?`,
+                  at: decision.at
+                },
+                {
+                  id: 'reason',
+                  who: 'ai',
+                  text: decision.why
+                    ? asSentence(decision.why)
+                    : 'This decision has no reason yet.',
+                  refs: [decision.id],
+                  at: decision.at
+                },
+                { id: 'next', who: 'me', text: 'What should we decide next?', at: decision.at },
+                { id: 'cant', who: 'ai', text: CANT_ANSWER, at: decision.at },
+                { id: 'thinking', who: 'ai', text: '', thinking: true, at: decision.at }
+              ]}
+            />
+          </div>
+        </div>
+      </Group>
+      <Group title="Reply" note="Answering a teammate's question to your Duet">
+        <div className="flex max-w-xl flex-col gap-3">
+          <Bubble who={teammate.id} name={teammate.name} when="9:30">
+            Is this still the plan: {title}?
+          </Bubble>
+          <DuetNote>
+            {first(decision.owner)}’s decision answers this: “{decision.title}”.
+          </DuetNote>
+          <Bubble who={ME.id} mine when="9:31">
+            Yes, that’s still the plan.
+          </Bubble>
+        </div>
+      </Group>
+    </>
   )
 }
 export const MessagesSection = () => <WithPilot body={Messages} />

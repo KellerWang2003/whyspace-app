@@ -12,15 +12,10 @@ import {
   type Decision,
   type InboxItem
 } from '@/lib/workspace'
-import {
-  addKnot,
-  answerDuetQuestion,
-  confirmDecision as saveConfirm,
-  logDecision,
-  updateDecision
-} from '@/lib/data'
+import { addKnot, confirmDecision as saveConfirm, logDecision, updateDecision } from '@/lib/data'
 import { toDay } from '@/lib/format'
 import { useStore } from '@/lib/store'
+import { chatFor, replyTo, talkOver } from './chats-model'
 import { first, type Row } from './today-model'
 import { skipNeed, unskipNeed, useSkipped } from './needs-skip'
 
@@ -75,8 +70,8 @@ const sentence = (s: string) => {
   const t = s.trim()
   return upper(t) + (/[.!?]$/.test(t) ? '' : '.')
 }
-const quoted = (s: string) => `“${s.replace(/^["“]+|["”]+$/g, '')}”`
-const dayOf = (when?: string) =>
+export const quoted = (s: string) => `“${s.replace(/^["“]+|["”]+$/g, '')}”`
+export const dayOf = (when?: string) =>
   when === 'Today' || when === 'Yesterday' ? lower(when) : (when ?? '')
 const threadName = (part: string) => threadById(part)?.name ?? 'No thread'
 // "today in Claude": when a decision of yours was said, and where.
@@ -90,7 +85,7 @@ const ago = (time: string) => {
   if (time.endsWith('h')) return `${n} hour${n === 1 ? '' : 's'} ago`
   return n === 1 ? 'yesterday' : `${n} days ago`
 }
-const names = (ids: string[]) => {
+export const names = (ids: string[]) => {
   const all = [...new Set(ids)].map(first)
   return all.length > 1
     ? `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}`
@@ -104,18 +99,19 @@ const duet = (): Pick<Source, 'face' | 'agent' | 'who'> => ({
 })
 
 // A clash, in the same words wherever it shows: the clash's own note, and the answers Keller set on
-// Nov 13: use theirs, use mine, add a knot.
+// Nov 13: use theirs, use mine, add a knot, ask them why.
 export const clashTitle = (d: Decision, other: Decision) =>
   CLASHES.find((c) => c.open && c.decision === d.id)?.note ||
   `Your decision clashes with ${first(other.owner)}’s.`
 // "Add a knot" turns the clash into work: a knot to settle it with them, due today. While it's open,
 // the clash waits in the knot instead of in a card of its own.
-const clashKnot = (d: Decision, other: Decision) => {
+export const clashKnotTitle = (other: Decision) => `Settle your clash with ${first(other.owner)}`
+export const clashKnot = (d: Decision, other: Decision) => {
   const name = first(other.owner)
   return addKnot({
     projectId: d.project,
     threadId: d.part || null,
-    title: `Settle your clash with ${name}`,
+    title: clashKnotTitle(other),
     description: `Yours: ${d.title}. ${name}’s: ${other.title}. Agree on one, then use it.`,
     assigneeId: ME.id,
     dueOn: toDay(new Date()),
@@ -196,7 +192,9 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
                 label: 'Add a knot',
                 icon: 'task',
                 run: () => void change(() => clashKnot(d, other), 'Knot added for today')
-              }
+              },
+              // Your Duet brings you both into one conversation in Chats, with each decision and why.
+              { label: `Ask ${name} why`, icon: 'talk', run: () => void talkOver(d, other) }
             ]
           }
         ]
@@ -301,6 +299,12 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
                   setInboxDone(item.id, true)
                   toast('Reviewed')
                 }
+              },
+              // Your chat with them, with the decision beside it.
+              {
+                label: `Talk with ${from}`,
+                icon: 'talk',
+                run: () => void chatFor(undefined, item.from, d.id)
               }
             ]
         const source: Source = {
@@ -388,8 +392,9 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
     }
 
     if (r.kind === 'asked') {
-      // A teammate's question no decision of yours covers. Your answer goes back to them, and when
-      // it touches someone else's decision, that decision shows beside it.
+      // A teammate's question no decision of yours covers. Replying opens your conversation with
+      // them, where your answer can be saved as a decision. When it touches someone else's decision,
+      // that decision shows beside it.
       const l = r.line
       const theirs = decisionById(l.touches)
       const who = first(l.who)
@@ -410,7 +415,7 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
             {
               label: 'Your decisions',
               text: 'None covers this yet.',
-              note: 'Your answer goes to them.'
+              note: 'You can save your answer as one.'
             },
             ...(theirs
               ? [
@@ -423,17 +428,7 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
               : [])
           ],
           answers: [
-            {
-              label: `Reply to ${who}`,
-              primary: true,
-              icon: 'talk',
-              input: {
-                placeholder: `Your answer for ${who}`,
-                save: `Send to ${who}`,
-                run: (text) =>
-                  void change(() => answerDuetQuestion(l.id, sentence(text)), `Sent to ${who}`)
-              }
-            }
+            { label: `Reply to ${who}`, primary: true, icon: 'talk', run: () => void replyTo(l) }
           ]
         }
       ]

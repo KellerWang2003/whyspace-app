@@ -1,6 +1,7 @@
 // Everything the screens read and write. The database's access rules decide
 // what comes back, so these queries never filter by "is this person allowed".
 import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js'
+import { asSentence } from './format'
 import { platform } from './platform'
 import { supabase } from './supabase'
 import type { Database, Json, Tables } from './database.types'
@@ -35,7 +36,7 @@ export function errorText(e: unknown): string {
 
 // Everything the app shows, in one go. Every query is scoped by the access rules:
 // projects you're a member of, the people in them, and what's in those projects.
-// Duet and chats load on their own pages.
+// Chats and your chats with your Duet load beside it (loadChatRows, loadDuetRows).
 export async function loadWorkspaceRows() {
   const q = await Promise.all([
     supabase.from('workspaces').select('id, name'),
@@ -233,6 +234,14 @@ export type NewDecision = {
   title: string
   why: string
   state: DecisionState
+  // The earlier decision it changes, like the one you withdrew to settle a clash.
+  replacesId?: string | null
+  // An earlier decision it builds on.
+  followsId?: string | null
+  // Where it was said, like the chat it was settled in.
+  source?: { label: string; quote?: string; chatMessageId?: string }
+  // Others who decided it with you.
+  deciders?: string[]
 }
 
 // Logs a decision as the signed-in person (the database fills in the author).
@@ -244,12 +253,40 @@ export async function logDecision(input: NewDecision): Promise<string> {
       thread_id: input.threadId,
       title: input.title.trim(),
       why: input.why.trim() || null,
-      state: input.state
+      state: input.state,
+      ...(input.replacesId && { replaces_id: input.replacesId })
     })
     .select('id')
     .single()
   fail(error)
-  return data!.id
+  const id = data!.id
+  if (input.deciders?.length) {
+    const { error: decided } = await supabase.from('decision_deciders').insert(
+      input.deciders.map((profile_id) => ({
+        decision_id: id,
+        project_id: input.projectId,
+        profile_id
+      }))
+    )
+    fail(decided)
+  }
+  if (input.followsId) {
+    const { error: linked } = await supabase
+      .from('decision_links')
+      .insert({ project_id: input.projectId, decision_id: id, follows_id: input.followsId })
+    fail(linked)
+  }
+  if (input.source) {
+    const { error: sourced } = await supabase.from('decision_sources').insert({
+      decision_id: id,
+      kind: 'chat',
+      label: input.source.label,
+      quote: input.source.quote?.trim() || null,
+      chat_message_id: input.source.chatMessageId ?? null
+    })
+    fail(sourced)
+  }
+  return id
 }
 
 // Only the person a decision belongs to can change or confirm it. A confirmed decision needs its why,
@@ -260,6 +297,53 @@ export async function confirmDecision(id: string, why?: string): Promise<void> {
     .update({ state: 'confirmed', ...(why?.trim() && { why: why.trim() }) })
     .eq('id', id)
   fail(error)
+  await tellAskers(id)
+}
+
+// Teammates who asked your Duet something this decision answers hear it once you confirm it: your
+// Duet replies under their question, in the chat they asked in. A question asked outside Whyspace
+// has no chat here. Until the Duet runs on its own, the app writes this reply for it.
+async function tellAskers(decisionId: string): Promise<void> {
+  const waiting = await supabase
+    .from('duet_actions')
+    .select('id')
+    .eq('kind', 'asked')
+    .eq('decision_id', decisionId)
+    .is('answer', null)
+  fail(waiting.error)
+  const asks = (waiting.data ?? []).map((a) => a.id)
+  if (!asks.length) return
+  const [decision, asked] = await Promise.all([
+    supabase.from('decisions').select('id, title, state').eq('id', decisionId),
+    supabase.from('chat_messages').select('id, chat_id').in('duet_action_id', asks)
+  ])
+  fail(decision.error)
+  fail(asked.error)
+  const d = decision.data?.[0]
+  const questions = asked.data ?? []
+  if (!d || d.state !== 'confirmed' || !questions.length) return
+  const told = await supabase
+    .from('chat_messages')
+    .select('reply_to_id')
+    .eq('answered_from_id', decisionId)
+    .in(
+      'reply_to_id',
+      questions.map((q) => q.id)
+    )
+  fail(told.error)
+  const done = new Set((told.data ?? []).map((m) => m.reply_to_id))
+  for (const q of questions) {
+    if (done.has(q.id)) continue
+    await sendChatMessage({
+      chatId: q.chat_id,
+      body: asSentence(d.title),
+      byDuet: true,
+      replyToId: q.id,
+      answeredFromId: decisionId,
+      sure: 'sure',
+      cards: [decisionId]
+    })
+  }
 }
 
 export async function unconfirmDecision(id: string): Promise<void> {
@@ -596,13 +680,31 @@ export async function unskipNeed(id: string): Promise<void> {
   fail(error)
 }
 
-// Your answer to a question a teammate asked your Duet. Only you see your Duet's questions.
+// Marks a question a teammate asked your Duet as answered by you. Only you see your Duet's
+// questions, so the teammate hears the answer in a chat (answerAsk).
 export async function answerDuetQuestion(id: string, answer: string): Promise<void> {
   const { error } = await supabase
     .from('duet_actions')
     .update({ answer: answer.trim() })
     .eq('id', id)
   fail(error)
+}
+
+// Your answer to a question a teammate asked your Duet. It goes to them in the chat they asked in,
+// quoting their question, and your Duet stops holding it. A question asked outside Whyspace has no
+// chat here, so only the answer is kept.
+export async function answerAsk(id: string, answer: string): Promise<void> {
+  const asked = await supabase
+    .from('chat_messages')
+    .select('id, chat_id')
+    .eq('duet_action_id', id)
+    .order('created_at')
+    .limit(1)
+  fail(asked.error)
+  const question = asked.data?.[0]
+  if (question)
+    await sendChatMessage({ chatId: question.chat_id, body: answer, quoteId: question.id })
+  await answerDuetQuestion(id, answer)
 }
 
 export type NewMeeting = {
@@ -666,6 +768,215 @@ export async function answerMeeting(
     .eq('meeting_id', meetingId)
     .eq('profile_id', meId)
   fail(error)
+}
+
+// Records the decision an answer was saved as, so the question stops offering to save it.
+export async function markAnswerSaved(id: string, decisionId: string): Promise<void> {
+  const { error } = await supabase
+    .from('duet_actions')
+    .update({ saved_decision_id: decisionId })
+    .eq('id', id)
+  fail(error)
+}
+
+// ---- Chats --------------------------------------------------------------------
+
+// Your chats: DMs and groups, who is in them, the threads they talk about and what was said.
+// Only a chat's members see it, and a note to yourself comes back only to you.
+export async function loadChatRows() {
+  const q = await Promise.all([
+    supabase.from('chats').select('id, kind, name, created_at').order('created_at'),
+    supabase.from('chat_members').select('chat_id, profile_id, joined_at, last_read_at'),
+    supabase.from('chat_threads').select('chat_id, thread_id, linked_at').order('linked_at'),
+    supabase
+      .from('chat_messages')
+      .select(
+        'id, chat_id, author_id, by_duet, body, quote_id, reply_to_id, answered_from_id, sure, caught_decision_id, clash_id, duet_action_id, only_for_author, created_at'
+      )
+      .order('created_at'),
+    supabase
+      .from('chat_message_decisions')
+      .select('message_id, decision_id, position')
+      .order('position')
+  ])
+  for (const r of q) fail(r.error)
+  const [chats, members, threads, messages, cards] = q
+  return {
+    chats: chats.data ?? [],
+    members: members.data ?? [],
+    threads: threads.data ?? [],
+    messages: messages.data ?? [],
+    cards: cards.data ?? []
+  }
+}
+
+export type ChatRows = Awaited<ReturnType<typeof loadChatRows>>
+
+export type NewChatMessage = {
+  chatId: string
+  body: string
+  // The message it quotes, in the same chat.
+  quoteId?: string | null
+  // Decision cards under it.
+  cards?: string[]
+  // Your Duet says it for you, like the note that an answer was saved.
+  byDuet?: boolean
+  // A note only you see.
+  onlyForAuthor?: boolean
+  // A Duet's reply: the question it answers, the decision it answers from, and how sure it is.
+  replyToId?: string | null
+  answeredFromId?: string | null
+  sure?: Enums['duet_sure'] | null
+  // The clash your Duet brings both people in for.
+  clashId?: string | null
+}
+
+// Says something in a chat as the signed-in person (the database fills in the author).
+export async function sendChatMessage(input: NewChatMessage): Promise<string> {
+  const { data, error } = await supabase
+    .from('chat_messages')
+    .insert({
+      chat_id: input.chatId,
+      body: input.body.trim(),
+      quote_id: input.quoteId ?? null,
+      by_duet: input.byDuet ?? false,
+      only_for_author: input.onlyForAuthor ?? false,
+      reply_to_id: input.replyToId ?? null,
+      answered_from_id: input.answeredFromId ?? null,
+      sure: input.sure ?? null,
+      clash_id: input.clashId ?? null
+    })
+    .select('id')
+    .single()
+  fail(error)
+  if (input.cards?.length) {
+    const { error: carded } = await supabase.from('chat_message_decisions').insert(
+      input.cards.map((decision_id, position) => ({
+        message_id: data!.id,
+        decision_id,
+        position
+      }))
+    )
+    fail(carded)
+  }
+  return data!.id
+}
+
+// You've read a chat up to `at`.
+export async function markChatRead(chatId: string, meId: string, at: string): Promise<void> {
+  const { error } = await supabase
+    .from('chat_members')
+    .update({ last_read_at: at })
+    .eq('chat_id', chatId)
+    .eq('profile_id', meId)
+  fail(error)
+}
+
+// One person and no name opens your DM with them (the one you have, if any). Anything else
+// starts a group, linked to the threads it talks about. Returns the chat's id.
+export async function startChat(
+  people: string[],
+  name?: string,
+  threadIds?: string[]
+): Promise<string> {
+  const { data, error } = await supabase.rpc('start_chat', {
+    p_people: people,
+    ...(name?.trim() ? { p_name: name.trim() } : {}),
+    ...(threadIds?.length ? { p_thread_ids: threadIds } : {})
+  })
+  fail(error)
+  return data!
+}
+
+// Links a chat to a thread it talks about, or takes the link away.
+export async function setChatThread(
+  chatId: string,
+  threadId: string,
+  linked: boolean
+): Promise<void> {
+  const { error } = linked
+    ? await supabase.from('chat_threads').insert({ chat_id: chatId, thread_id: threadId })
+    : await supabase.from('chat_threads').delete().eq('chat_id', chatId).eq('thread_id', threadId)
+  fail(error)
+}
+
+// ---- Duet ---------------------------------------------------------------------
+
+// Your chats with your Duet, latest first, and what each answer cites. Only you see them.
+export async function loadDuetRows() {
+  const q = await Promise.all([
+    supabase
+      .from('duet_chats')
+      .select('id, title, created_at, updated_at')
+      .order('updated_at', { ascending: false }),
+    supabase
+      .from('duet_messages')
+      .select('id, chat_id, role, body, caught, caught_project_id, created_at')
+      .order('created_at'),
+    supabase
+      .from('duet_message_refs')
+      .select('id, message_id, decision_id, artifact_id, position')
+      .order('position')
+  ])
+  for (const r of q) fail(r.error)
+  const [chats, messages, refs] = q
+  return { chats: chats.data ?? [], messages: messages.data ?? [], refs: refs.data ?? [] }
+}
+
+export type DuetRows = Awaited<ReturnType<typeof loadDuetRows>>
+
+// A new chat with your Duet. It has no title of its own: it's named by its first question.
+export async function startDuetChat(): Promise<string> {
+  const { data, error } = await supabase
+    .from('duet_chats')
+    .insert({ title: null })
+    .select('id')
+    .single()
+  fail(error)
+  return data!.id
+}
+
+export type NewDuetMessage = {
+  chatId: string
+  role: Enums['duet_role']
+  body: string
+  // The answer shows While you were away, for one project or all of them.
+  caught?: boolean
+  caughtProjectId?: string | null
+  // The decisions the answer cites.
+  decisions?: string[]
+}
+
+// One message in a chat with your Duet. The chat moves to the top of your list.
+export async function addDuetMessage(input: NewDuetMessage): Promise<string> {
+  const { data, error } = await supabase
+    .from('duet_messages')
+    .insert({
+      chat_id: input.chatId,
+      role: input.role,
+      body: input.body.trim(),
+      caught: input.caught ?? false,
+      caught_project_id: input.caughtProjectId ?? null
+    })
+    .select('id')
+    .single()
+  fail(error)
+  if (input.decisions?.length) {
+    const { error: cited } = await supabase.from('duet_message_refs').insert(
+      input.decisions.map((decision_id, position) => ({
+        message_id: data!.id,
+        decision_id,
+        position
+      }))
+    )
+    fail(cited)
+  }
+  const { error: touched } = await supabase
+    .from('duet_chats')
+    .update({ updated_at: new Date().toISOString() })
+    .eq('id', input.chatId)
+  fail(touched)
+  return data!.id
 }
 
 // ---- Saved views --------------------------------------------------------------

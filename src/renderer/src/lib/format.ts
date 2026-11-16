@@ -109,3 +109,20 @@ export function lengthLabel(startsAt: string, endsAt: string): string {
   const m = minutes % 60
   return m ? `${h} h ${m} min` : `${h} h`
 }
+
+const clockFormat = new Intl.DateTimeFormat('en-US', {
+  hour: 'numeric',
+  minute: '2-digit',
+  hourCycle: 'h23'
+})
+
+// "9:05", "14:30": the time of day something was said.
+export function clockLabel(iso: string): string {
+  return clockFormat.format(new Date(iso))
+}
+
+// "Posters go blue" reads as a sentence when a Duet says it: "Posters go blue."
+export function asSentence(words: string): string {
+  const t = words.trim()
+  return t.charAt(0).toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.')
+}

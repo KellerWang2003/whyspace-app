@@ -79,7 +79,7 @@ const PARTS: Part[] = [
   { id: 'rows', label: 'Rows', group: 'Components', render: () => <RowsSection /> },
   { id: 'card', label: 'Decision card', group: 'Components', render: () => <CardSection /> },
   { id: 'needs', label: 'Needs you', group: 'Components', render: () => <NeedsSection /> },
-  { id: 'messages', label: 'Replies', group: 'Components', render: () => <MessagesSection /> },
+  { id: 'messages', label: 'Messages', group: 'Components', render: () => <MessagesSection /> },
   { id: 'table', label: 'Knot table', group: 'Components', render: () => <TableSection /> },
   { id: 'empty', label: 'Empty states', group: 'Components', render: () => <EmptySection /> }
 ]
