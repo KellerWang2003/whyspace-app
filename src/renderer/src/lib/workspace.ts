@@ -374,6 +374,12 @@ let REACH: Record<string, { artifact: string; task?: string }[]> = {}
 
 let version = 0
 let loaded = false
+// Loads are numbered as they start, and LOADED is the number of the load the lists came from.
+// A load that comes back after a later one is dropped, so the lists never go back in time, and
+// a change shown before it was saved (lib/saved-views.ts) can tell when the lists hold it.
+let loads = 0
+export let LOADED = 0
+export const loadsStarted = (): number => loads
 const listeners = new Set<() => void>()
 
 export const subscribeData = (l: () => void): (() => void) => {
@@ -451,6 +457,7 @@ const group = <T, K extends string>(rows: T[], key: (r: T) => K | null): Record<
 
 // Loads (or reloads) everything for the signed-in person.
 export async function loadWorkspace(): Promise<void> {
+  const turn = ++loads
   const [rows, { data: auth }] = await Promise.all([loadWorkspaceRows(), supabase.auth.getUser()])
   const userId = auth.user?.id
   const now = new Date()
@@ -463,6 +470,8 @@ export async function loadWorkspace(): Promise<void> {
     'project-covers',
     rows.projects.flatMap((p) => (p.cover_path ? [p.cover_path] : []))
   ).catch(() => ({}) as Record<string, string>)
+  // A load that started later is already in the lists, and its rows are newer than these.
+  if (turn < LOADED) return
 
   const name = (id: string | null | undefined): string =>
     (id && rows.profiles.find((p) => p.id === id)?.name) || ''
@@ -820,6 +829,7 @@ export async function loadWorkspace(): Promise<void> {
   SETTINGS = rows.settings.find((s) => s.profile_id === ME.id) ?? null
   TOOL_CHATS = rows.toolChats
 
+  LOADED = turn
   loaded = true
   bump()
 }

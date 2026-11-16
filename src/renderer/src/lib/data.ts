@@ -4,7 +4,7 @@ import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js'
 import { platform } from './platform'
 import { WEB_APP_URL } from './router'
 import { supabase } from './supabase'
-import type { Database, Json, Tables } from './database.types'
+import type { Database, Tables } from './database.types'
 
 type Enums = Database['public']['Enums']
 export type DecisionState = Enums['decision_state']
@@ -756,34 +756,31 @@ export async function answerMeeting(
 
 // ---- Saved views --------------------------------------------------------------
 
-export async function saveView(input: {
-  projectId: string | null
-  page: ViewsPage
-  name: string
-  filters: Json
-  sortKey: string | null
-  sortDesc: boolean
-  position: number
-}): Promise<string> {
-  const { data, error } = await supabase
-    .from('saved_views')
-    .insert({
-      project_id: input.projectId,
-      page: input.page,
-      name: input.name,
-      filters: input.filters,
-      sort_key: input.sortKey,
-      sort_desc: input.sortDesc,
-      position: input.position
-    })
-    .select('id')
-    .single()
+// A saved view as the app keeps it. Whose it is stays with the database, which fills it in.
+export type SavedViewRow = Pick<
+  Tables<'saved_views'>,
+  | 'id'
+  | 'project_id'
+  | 'page'
+  | 'name'
+  | 'filters'
+  | 'sort_key'
+  | 'sort_desc'
+  | 'locked'
+  | 'position'
+>
+
+// Saves your views in one go: a new id adds a view, a known one replaces it (lib/saved-views.ts
+// makes the ids).
+export async function saveViews(rows: SavedViewRow[]): Promise<void> {
+  if (!rows.length) return
+  const { error } = await supabase.from('saved_views').upsert(rows, { onConflict: 'id' })
   fail(error)
-  return data!.id
 }
 
-export async function deleteView(id: string): Promise<void> {
-  const { error } = await supabase.from('saved_views').delete().eq('id', id)
+export async function deleteViews(ids: string[]): Promise<void> {
+  if (!ids.length) return
+  const { error } = await supabase.from('saved_views').delete().in('id', ids)
   fail(error)
 }
 

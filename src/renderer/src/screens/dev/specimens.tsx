@@ -405,7 +405,8 @@ export function ChoicesSection() {
 
 /* ---------- Tabs ---------- */
 
-// The saved views a knot list starts with. These are the page's own copies, kept apart from Home's.
+// The saved views a knot list starts with. These are the page's own copies, kept for this visit
+// and never saved, so trying them here leaves your real views alone.
 type NoFilters = Record<string, never>
 const VIEW_SEED: SavedView<NoFilters>[] = [
   { id: 'all', name: 'All', filters: {}, sort: null, locked: true },
@@ -414,7 +415,7 @@ const VIEW_SEED: SavedView<NoFilters>[] = [
 ]
 
 function Tabbed({ project }: { project: Project }) {
-  const views = useSavedViews<NoFilters>('components-screen', VIEW_SEED, {})
+  const views = useSavedViews<NoFilters>(null, VIEW_SEED, {})
   const threads = useThreads(project.id)
   const thread = threads.find((t) => t.name === 'Marketing') ?? threads[0]
   const part = thread?.part ?? ''

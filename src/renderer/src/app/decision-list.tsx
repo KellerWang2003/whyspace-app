@@ -59,7 +59,8 @@ const GROUPS: [MapGroup, string][] = [
   ['person', 'Decided by'],
   ['none', 'None']
 ]
-const SEED: SavedView<Filters>[] = [
+// The views everyone starts with.
+const BUILT_IN: SavedView<Filters>[] = [
   { id: 'all', name: 'All', filters: BLANK, sort: null, locked: true },
   { id: 'confirm', name: 'To confirm', filters: { ...BLANK, state: 'empty' }, sort: null },
   { id: 'update', name: 'Needs update', filters: { ...BLANK, update: true }, sort: null }
@@ -88,7 +89,7 @@ export function DecisionList({
   thread?: Thread
   search?: string
 }) {
-  const views = useSavedViews<Filters>(`b-decisions-marks:${projectId}`, SEED, BLANK)
+  const views = useSavedViews<Filters>({ page: 'decisions', projectId }, BUILT_IN, BLANK)
   const [local, setLocal] = useState<Filters>(BLANK)
   const [renaming, setRenaming] = useState<string | null>(null)
   const [localSort, setLocalSort] = useState<Sort<SortKey>>(null)
@@ -152,7 +153,7 @@ export function DecisionList({
     filters.state !== 'all' ||
     filters.update ||
     filters.week
-  const seed = SEED.find((x) => x.id === views.active.id)?.filters ?? BLANK
+  const seed = views.start
   const changed = thread
     ? filtering
     : JSON.stringify({ ...filters, layout: seed.layout, group: seed.group }) !==
@@ -268,7 +269,7 @@ export function DecisionList({
                   onClick={() =>
                     thread
                       ? setLocal({ ...BLANK, layout: filters.layout, group: filters.group })
-                      : views.resetFilters()
+                      : views.resetFilters({ layout: filters.layout, group: filters.group })
                   }
                 >
                   Clear filters

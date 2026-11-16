@@ -132,7 +132,9 @@ const SORTS: [string, string][] = [
   ['due', 'Due date'],
   ['thread', 'Thread']
 ]
-const SEED: SavedView<TaskFilters>[] = [
+// The views everyone starts with. They're made when the page draws, not when this file loads,
+// because "My open knots" needs to know who is signed in.
+const builtInViews = (): SavedView<TaskFilters>[] => [
   { id: 'all', name: 'All', filters: BLANK, sort: null, locked: true },
   {
     id: 'mine',
@@ -190,9 +192,14 @@ export function TasksView({
   const [openId, setOpenId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
 
+  // Your knots across projects keep their views with no project; a single project's are its own.
   const v = useSavedViews<TaskFilters>(
-    showProject ? 'tasks:mine' : `tasks:${defaultProject}`,
-    SEED,
+    showProject
+      ? { page: 'knots', projectId: null }
+      : defaultProject
+        ? { page: 'knots', projectId: defaultProject }
+        : null,
+    builtInViews(),
     BLANK
   )
   const { thread, status, owner, due, layout } = v.active.filters
@@ -252,7 +259,7 @@ export function TasksView({
       : [...new Set(rows.map(keyOf))]
           .sort((a, b) => a.localeCompare(b))
           .map((key) => ({ key, rows: rows.filter((t) => keyOf(t) === key) }))
-  const seed = SEED.find((x) => x.id === v.active.id)?.filters ?? BLANK
+  const seed = v.start
   const changed =
     JSON.stringify({ ...v.active.filters, layout: seed.layout, group: seed.group }) !==
     JSON.stringify(seed)
@@ -363,7 +370,11 @@ export function TasksView({
           {changed && (
             <>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={v.resetFilters}>Clear filters</DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => v.resetFilters({ layout, group: v.active.filters.group })}
+              >
+                Clear filters
+              </DropdownMenuItem>
             </>
           )}
         </DropdownMenuSubContent>
