@@ -18,6 +18,7 @@ The app loads everything you can see when it opens (`loadWorkspace` in `lib/work
 | Something went wrong | "Something went wrong" and "Back to Today".                                                                                                                              |
 | Gone                 | A link to a deleted decision: the toast "This decision isn’t here anymore" over the list it was in. A deleted thread: "This thread isn’t here anymore" and "Go to Home". |
 | Copying failed       | A toast: "Copying didn’t work. Select the text and copy it yourself." ("Select the address" for the connector address, "Copy the link from here." for a link.)           |
+| Logging out          | The sign-in page, and the address goes back to Today, so whoever signs in next starts there. If logging out doesn’t work, a change that failed.                          |
 
 ## Screens
 
