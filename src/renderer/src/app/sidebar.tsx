@@ -53,24 +53,28 @@ export function ProjectNavList({
     <>
       <SidebarMenuSub className={cn('mr-0 pr-0', className)}>
         <SidebarMenuSubItem>
-          <SidebarMenuSubButton asChild isActive={section === 'home'}>
-            <a href={`#/p/${id}/home`}>
-              Home
-              {needs.length > 0 && (
-                <span className="ml-auto text-xs tabular-nums text-muted-foreground">
-                  {needs.length}
-                </span>
-              )}
-            </a>
-          </SidebarMenuSubButton>
+          <SidebarMenuSubButton
+            isActive={section === 'home'}
+            render={
+              <a href={`#/p/${id}/home`}>
+                Home
+                {needs.length > 0 && (
+                  <span className="ml-auto text-xs tabular-nums text-muted-foreground">
+                    {needs.length}
+                  </span>
+                )}
+              </a>
+            }
+          />
         </SidebarMenuSubItem>
         {/* Where people actively work first (Knots), then the reference shelves they
             visit now and then (Artifacts, Decisions). Decisions mostly surface elsewhere. */}
         {(['tasks', 'artifacts', 'decisions'] as const).map((key) => (
           <SidebarMenuSubItem key={key}>
-            <SidebarMenuSubButton asChild isActive={section === key}>
-              <a href={`#/p/${id}/${key}`}>{SECTION_LABEL[key]}</a>
-            </SidebarMenuSubButton>
+            <SidebarMenuSubButton
+              isActive={section === key}
+              render={<a href={`#/p/${id}/${key}`}>{SECTION_LABEL[key]}</a>}
+            />
           </SidebarMenuSubItem>
         ))}
 
@@ -140,7 +144,6 @@ export function ProjectNavList({
             >
               {/* High-fi: the open thread sits on a light wash of its color. */}
               <SidebarMenuSubButton
-                asChild
                 isActive={active}
                 style={
                   hifi && active
@@ -149,22 +152,23 @@ export function ProjectNavList({
                       }
                     : undefined
                 }
-              >
-                <a href={`#/p/${id}/t/${t.id}`}>
-                  <ThreadIcon thread={t} style={hifi ? { color: pigmentOf(t) } : undefined} />
-                  <span className="truncate">{t.name}</span>
-                  {/* One slot on the right, lined up with Home's count: how many decisions wait on you here.
+                render={
+                  <a href={`#/p/${id}/t/${t.id}`}>
+                    <ThreadIcon thread={t} style={hifi ? { color: pigmentOf(t) } : undefined} />
+                    <span className="truncate">{t.name}</span>
+                    {/* One slot on the right, lined up with Home's count: how many decisions wait on you here.
                       Hovering swaps it for the options button in the same spot. */}
-                  {waiting > 0 && (
-                    <span
-                      className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground group-hover/menu-sub-item:invisible group-has-[[data-state=open]]/menu-sub-item:invisible"
-                      title={`${waiting} ${waiting === 1 ? 'decision needs' : 'decisions need'} you`}
-                    >
-                      {waiting}
-                    </span>
-                  )}
-                </a>
-              </SidebarMenuSubButton>
+                    {waiting > 0 && (
+                      <span
+                        className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground group-hover/menu-sub-item:invisible group-has-[[data-popup-open]]/menu-sub-item:invisible"
+                        title={`${waiting} ${waiting === 1 ? 'decision needs' : 'decisions need'} you`}
+                      >
+                        {waiting}
+                      </span>
+                    )}
+                  </a>
+                }
+              />
               <ThreadMenu
                 projectId={id}
                 thread={t}
@@ -173,7 +177,7 @@ export function ProjectNavList({
                   <button
                     aria-label={`${t.name} options`}
                     className={cn(
-                      'absolute top-1 flex size-5 items-center justify-center rounded-md text-sidebar-foreground opacity-0 group-hover/menu-sub-item:opacity-100 hover:bg-sidebar-accent focus-visible:opacity-100 data-[state=open]:opacity-100',
+                      'absolute top-1 flex size-5 items-center justify-center rounded-md text-sidebar-foreground opacity-0 group-hover/menu-sub-item:opacity-100 hover:bg-sidebar-accent focus-visible:opacity-100 data-popup-open:opacity-100',
                       hifi ? 'right-[10px]' : 'right-1.5'
                     )}
                   >

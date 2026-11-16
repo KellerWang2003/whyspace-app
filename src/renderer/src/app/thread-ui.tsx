@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactNode } from 'react'
+import { useState, type CSSProperties, type ReactElement } from 'react'
 import { toast } from 'sonner'
 import {
   Archive,
@@ -195,7 +195,7 @@ function IconPicker({
             key={name}
             aria-label={label}
             title={label}
-            onSelect={() => onIcon(name)}
+            onClick={() => onIcon(name)}
             className={look}
           >
             {glyph}
@@ -227,12 +227,12 @@ function IconPopover({
 }: {
   icon: string
   onIcon: (icon: string) => void
-  children: ReactNode
+  children: ReactElement
 }) {
   const [open, setOpen] = useState(false)
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>{children}</PopoverTrigger>
+      <PopoverTrigger render={children} />
       <PopoverContent align="start" className="w-auto p-2">
         <IconPicker
           icon={icon}
@@ -267,7 +267,7 @@ export function ThreadIconButton({
         aria-label="Change icon"
         title="Change icon"
         className={cn(
-          'flex size-8 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-muted data-[state=open]:bg-muted',
+          'flex size-8 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-muted data-popup-open:bg-muted',
           className
         )}
       >
@@ -417,7 +417,7 @@ export function ThreadMenu({
 }: {
   projectId: string
   thread: Thread
-  trigger?: ReactNode
+  trigger?: ReactElement
   align?: 'start' | 'end'
   side?: 'right' | 'bottom'
 }) {
@@ -441,15 +441,17 @@ export function ThreadMenu({
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          {trigger ?? (
-            <Button variant="ghost" size="icon-sm" aria-label={`${thread.name} options`}>
-              <MoreHorizontal />
-            </Button>
-          )}
-        </DropdownMenuTrigger>
+        <DropdownMenuTrigger
+          render={
+            trigger ?? (
+              <Button variant="ghost" size="icon-sm" aria-label={`${thread.name} options`}>
+                <MoreHorizontal />
+              </Button>
+            )
+          }
+        />
         <DropdownMenuContent align={align} side={side} className="w-44">
-          <DropdownMenuItem onSelect={() => setRenaming(true)}>
+          <DropdownMenuItem onClick={() => setRenaming(true)}>
             <Pencil />
             Rename
           </DropdownMenuItem>
@@ -471,14 +473,14 @@ export function ThreadMenu({
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 disabled={at === 0}
-                onSelect={() => moveThread(projectId, thread.id, threads[at - 1]?.id)}
+                onClick={() => moveThread(projectId, thread.id, threads[at - 1]?.id)}
               >
                 <ArrowUp />
                 Move up
               </DropdownMenuItem>
               <DropdownMenuItem
                 disabled={at === threads.length - 1}
-                onSelect={() => moveThread(projectId, thread.id, threads[at + 2]?.id)}
+                onClick={() => moveThread(projectId, thread.id, threads[at + 2]?.id)}
               >
                 <ArrowDown />
                 Move down
@@ -487,12 +489,12 @@ export function ThreadMenu({
           )}
           <DropdownMenuSeparator />
           {thread.archived ? (
-            <DropdownMenuItem onSelect={restore}>
+            <DropdownMenuItem onClick={restore}>
               <ArchiveRestore />
               Restore
             </DropdownMenuItem>
           ) : (
-            <DropdownMenuItem onSelect={archive}>
+            <DropdownMenuItem onClick={archive}>
               <Archive />
               Archive
             </DropdownMenuItem>
@@ -519,7 +521,7 @@ export function ShowThreadsMenu({
   align = 'end'
 }: {
   projectId: string
-  trigger: ReactNode
+  trigger: ReactElement
   side?: 'right' | 'bottom'
   align?: 'start' | 'end'
 }) {
@@ -527,7 +529,7 @@ export function ShowThreadsMenu({
   const off = useHidden(projectId)
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
+      <DropdownMenuTrigger render={trigger} />
       <DropdownMenuContent side={side} align={align} className="w-52">
         <DropdownMenuLabel className="text-xs text-muted-foreground">
           Show threads
@@ -537,7 +539,7 @@ export function ShowThreadsMenu({
             key={t.id}
             checked={!off.includes(t.id)}
             onCheckedChange={(c) => setShown(projectId, t.id, !!c)}
-            onSelect={(e) => e.preventDefault()}
+            closeOnClick={false}
           >
             <ThreadIcon thread={t} />
             <span className="truncate">{t.name}</span>
@@ -546,7 +548,7 @@ export function ShowThreadsMenu({
         {off.length > 0 && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => off.forEach((id) => setShown(projectId, id, true))}>
+            <DropdownMenuItem onClick={() => off.forEach((id) => setShown(projectId, id, true))}>
               Show all
             </DropdownMenuItem>
           </>

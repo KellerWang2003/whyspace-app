@@ -105,7 +105,7 @@ export function DecisionSheetHost() {
       <Sheet open={!!decision} onOpenChange={(open) => !open && close()}>
         <SheetContent
           resizeKey="decision"
-          onOpenAutoFocus={(e) => e.preventDefault()}
+          initialFocus={false}
           className="w-[560px] gap-0 overflow-y-auto sm:max-w-[560px]"
         >
           {body}
@@ -116,7 +116,7 @@ export function DecisionSheetHost() {
   return (
     <Dialog open={!!decision} onOpenChange={(open) => !open && close()}>
       <DialogContent
-        onOpenAutoFocus={(e) => e.preventDefault()}
+        initialFocus={false}
         className={cn(
           'gap-0 overflow-y-auto p-0',
           mode === 'full'
@@ -264,22 +264,24 @@ function DecisionBody({
       )}
     >
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            className={cn(
-              'absolute right-11 size-7 text-muted-foreground',
-              mode === 'full' ? 'top-3 fixed' : 'top-2.5'
-            )}
-            aria-label="Open as"
-          >
-            <ModeIcon />
-          </Button>
-        </DropdownMenuTrigger>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon"
+              className={cn(
+                'absolute right-11 size-7 text-muted-foreground',
+                mode === 'full' ? 'top-3 fixed' : 'top-2.5'
+              )}
+              aria-label="Open as"
+            >
+              <ModeIcon />
+            </Button>
+          }
+        />
         <DropdownMenuContent align="end">
           {OPEN_MODES.map(([m, label, Icon]) => (
-            <DropdownMenuItem key={m} onSelect={() => onMode(m)}>
+            <DropdownMenuItem key={m} onClick={() => onMode(m)}>
               <Icon />
               {label}
               {m === mode && <Check className="ml-auto" />}

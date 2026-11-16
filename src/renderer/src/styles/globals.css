@@ -393,7 +393,7 @@ html[data-resizing] * {
   --rail-open: var(--background);
 }
 :root nav[aria-label="Rail"] button:hover:not([aria-current="page"]),
-:root nav[aria-label="Rail"] button[data-state="open"]:not([aria-current="page"]) { background: var(--rail-hover); }
+:root nav[aria-label="Rail"] button[data-popup-open]:not([aria-current="page"]) { background: var(--rail-hover); }
 :root nav[aria-label="Rail"] [aria-current="page"] { background: transparent; }
 /* The sheet tab itself is one piece (RailSheetTab in app/rail-sidebar.tsx) that slides to the open tab. It runs
    from the tile's left edge into the paper sheet, with curves above and below where it meets the sheet. */
@@ -560,16 +560,16 @@ html[data-resizing] * {
   background: color-mix(in oklab, var(--foreground) 9%, transparent);
 }
 :root [data-slot="checkbox"] { border-radius: 6px; }
-:root :is([data-slot="checkbox"], [data-slot="radio-group-item"])[data-state="checked"] { background: var(--primary); }
-:root [data-slot="radio-group-item"][data-state="checked"] svg { fill: var(--primary-foreground); stroke: var(--primary-foreground); width: 7px; height: 7px; }
+:root :is([data-slot="checkbox"], [data-slot="radio-group-item"])[data-checked] { background: var(--primary); }
+:root [data-slot="radio-group-item"][data-checked] svg { fill: var(--primary-foreground); stroke: var(--primary-foreground); width: 7px; height: 7px; }
 :root [data-slot="switch"][data-size="default"] { height: 22px; width: 38px; padding: 2px; border: 0; box-shadow: none; }
 :root [data-slot="switch"][data-size="default"] [data-slot="switch-thumb"] { width: 18px; height: 18px; }
-:root [data-slot="switch"][data-state="unchecked"] { background: color-mix(in oklab, var(--foreground) 13%, transparent); }
+:root [data-slot="switch"][data-unchecked] { background: color-mix(in oklab, var(--foreground) 13%, transparent); }
 /* Segments (toggle groups): no box; the chosen one sits on a painted gray pebble. */
 :root [data-slot="toggle-group"] { gap: 2px; box-shadow: none; }
 :root [data-slot="toggle-group-item"] { border: 0; box-shadow: none; border-radius: 10px; background: transparent; color: var(--muted-foreground); }
 :root [data-slot="toggle-group-item"]:hover { background: var(--hifi-fill); color: var(--foreground); }
-:root [data-slot="toggle-group-item"][data-state="on"] { background: var(--hifi-segment) center / 100% 100% no-repeat; color: var(--foreground); }
+:root [data-slot="toggle-group-item"][data-pressed] { background: var(--hifi-segment) center / 100% 100% no-repeat; color: var(--foreground); }
 
 /* Bars, tabs and views (Keller, Nov 11: "One tray", from #/playground/system/bars). Gray is a tray that holds things,
    never a stripe: a table sits in the gray layer, and nothing stacked above it is gray. Views and segmented switches
@@ -582,7 +582,7 @@ html[data-resizing] * {
 :root [data-slot="tabs-trigger"] { box-shadow: none; }
 :root :is([data-slot="tabs-list"][data-variant="default"], [role="tablist"][aria-label="Views"]) { background: transparent; padding: 0; gap: 2px; height: 2.25rem; border-radius: 0; }
 :root [data-slot="tabs-list"][data-variant="default"] [data-slot="tabs-trigger"] { height: 100%; border-radius: 10px; padding-inline: 0.625rem; }
-:root [data-slot="tabs-list"][data-variant="default"] [data-slot="tabs-trigger"][data-state="active"] { background: var(--hifi-tile); }
+:root [data-slot="tabs-list"][data-variant="default"] [data-slot="tabs-trigger"][data-active] { background: var(--hifi-tile); }
 :root [role="tablist"][aria-label="Views"] { width: fit-content; max-width: 100%; margin-bottom: 0; }
 :root [role="tablist"][aria-label="Views"] > div { display: flex; align-items: center; height: 100%; padding-bottom: 0; border-bottom-width: 0; border-radius: 10px; }
 :root [role="tablist"][aria-label="Views"] > div:has([aria-selected="true"]) { background: var(--hifi-tile); }
@@ -599,9 +599,9 @@ html[data-resizing] * {
 /* Line tabs: text; the open tab carries a hand-drawn Forest marker. No strip and no rule under the bar. */
 :root [data-slot="tabs-list"][data-variant="line"] { height: auto; gap: 2px; padding: 0; background: transparent; border-radius: 0; }
 :root [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"] { flex: none; height: 2.25rem; padding-inline: 0.5rem; margin-bottom: 0; border-radius: 10px; background: transparent; color: var(--muted-foreground); }
-:root [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"]:is(:hover, [data-state="active"]) { color: var(--foreground); background: transparent; }
+:root [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"]:is(:hover, [data-active]) { color: var(--foreground); background: transparent; }
 :root [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"]::after { display: block; background: var(--hifi-marker) center / 100% 100% no-repeat; height: 7px; left: 8px; right: 8px; opacity: 0; translate: 0 -5px; }
-:root [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"][data-state="active"]::after { opacity: 1; }
+:root [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"][data-active]::after { opacity: 1; }
 :root .border-b:has(> [data-slot="tabs"] > [data-slot="tabs-list"][data-variant="line"]) { border-bottom-color: transparent; padding-bottom: 0; }
 
 /* Menus and dialogs: paper with a faint ring, like a project's hover card in the rail. No shadows. */

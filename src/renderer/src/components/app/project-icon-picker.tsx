@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ReactElement } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { PROJECTS } from '@/lib/workspace'
 import { cn } from '@/lib/utils'
@@ -79,13 +79,13 @@ function PickerPopover({
   value,
   onChange
 }: {
-  trigger: ReactNode
+  trigger: ReactElement
   value: ProjectIcon
   onChange: (next: ProjectIcon) => void
 }) {
   return (
     <Popover>
-      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+      <PopoverTrigger render={trigger} />
       <PopoverContent data-icon-picker align="start" className="w-auto rounded-2xl p-3">
         <ProjectIconPicker value={value} onChange={onChange} />
       </PopoverContent>

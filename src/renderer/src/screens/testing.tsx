@@ -81,11 +81,10 @@ export default function Testing() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="type-heading">Decisions logged</h2>
             <ToggleGroup
-              type="single"
               variant="outline"
               size="sm"
-              value={from}
-              onValueChange={(v) => v && setFrom(v as 'tools' | 'all')}
+              value={[from]}
+              onValueChange={([v]) => v && setFrom(v as 'tools' | 'all')}
               aria-label="Which decisions"
             >
               <ToggleGroupItem value="tools">From AI tools</ToggleGroupItem>

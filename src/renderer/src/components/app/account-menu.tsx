@@ -35,11 +35,11 @@ export function AccountMenuContent({
               </span>
             </div>
           </DropdownMenuLabel>
-          <DropdownMenuItem onSelect={() => navigate('/settings/profile')}>
+          <DropdownMenuItem onClick={() => navigate('/settings/profile')}>
             <Settings />
             Settings
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setInviteOpen(true)}>
+          <DropdownMenuItem onClick={() => setInviteOpen(true)}>
             <UserPlus />
             Invite people
           </DropdownMenuItem>
@@ -49,7 +49,7 @@ export function AccountMenuContent({
       <DropdownMenuLabel className="truncate text-xs font-normal text-muted-foreground">
         {ME.email}
       </DropdownMenuLabel>
-      <DropdownMenuItem onSelect={() => void signOut()}>
+      <DropdownMenuItem onClick={() => void signOut()}>
         <LogOut />
         Log out
       </DropdownMenuItem>

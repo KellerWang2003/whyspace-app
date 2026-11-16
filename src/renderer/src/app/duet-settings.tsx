@@ -47,7 +47,7 @@ export function DuetSettings() {
           <label
             key={l.value}
             htmlFor={`duet-level-${l.value}`}
-            className="flex cursor-pointer items-start gap-3 rounded-lg border px-3.5 py-3 transition-colors hover:bg-muted/40 has-[[data-state=checked]]:border-foreground/40 has-[[data-state=checked]]:bg-muted/40"
+            className="flex cursor-pointer items-start gap-3 rounded-lg border px-3.5 py-3 transition-colors hover:bg-muted/40 has-[[data-checked]]:border-foreground/40 has-[[data-checked]]:bg-muted/40"
           >
             <RadioGroupItem id={`duet-level-${l.value}`} value={l.value} className="mt-0.5" />
             <span className="flex min-w-0 flex-col gap-0.5">
@@ -67,21 +67,23 @@ export function DuetSettingsRow({ className }: { className?: string }) {
   const level = levelNow()
   return (
     <Dialog>
-      <DialogTrigger asChild>
-        <button
-          type="button"
-          className={cn(
-            'flex flex-col gap-0.5 rounded-lg border px-2.5 py-1.5 text-left outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring',
-            className
-          )}
-        >
-          <span className="flex items-center gap-2 text-xs text-muted-foreground">
-            <span className="min-w-0 flex-1 truncate">When teammates ask</span>
-            <Settings2 className="size-3.5 shrink-0" />
-          </span>
-          <span className="truncate text-sm">{LEVELS.find((l) => l.value === level)?.label}</span>
-        </button>
-      </DialogTrigger>
+      <DialogTrigger
+        render={
+          <button
+            type="button"
+            className={cn(
+              'flex flex-col gap-0.5 rounded-lg border px-2.5 py-1.5 text-left outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring',
+              className
+            )}
+          >
+            <span className="flex items-center gap-2 text-xs text-muted-foreground">
+              <span className="min-w-0 flex-1 truncate">When teammates ask</span>
+              <Settings2 className="size-3.5 shrink-0" />
+            </span>
+            <span className="truncate text-sm">{LEVELS.find((l) => l.value === level)?.label}</span>
+          </button>
+        }
+      />
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Duet settings</DialogTitle>

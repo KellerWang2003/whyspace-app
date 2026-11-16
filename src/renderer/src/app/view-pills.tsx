@@ -85,29 +85,31 @@ export function ViewPills({ v }: { v: Views }) {
             </Button>
             {selected && (
               <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    className="mr-1 rounded-full text-muted-foreground"
-                    aria-label={`${view.name} options`}
-                  >
-                    <MoreHorizontal />
-                  </Button>
-                </DropdownMenuTrigger>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      className="mr-1 rounded-full text-muted-foreground"
+                      aria-label={`${view.name} options`}
+                    >
+                      <MoreHorizontal />
+                    </Button>
+                  }
+                />
                 <DropdownMenuContent align="start">
-                  <DropdownMenuItem onSelect={() => setRenaming(view.id)}>
+                  <DropdownMenuItem onClick={() => setRenaming(view.id)}>
                     <Pencil />
                     Rename
                   </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => v.duplicate(view.id)}>
+                  <DropdownMenuItem onClick={() => v.duplicate(view.id)}>
                     <Copy />
                     Duplicate
                   </DropdownMenuItem>
                   {!view.locked && (
                     <>
                       <DropdownMenuSeparator />
-                      <DropdownMenuItem variant="destructive" onSelect={() => v.remove(view.id)}>
+                      <DropdownMenuItem variant="destructive" onClick={() => v.remove(view.id)}>
                         <Trash2 />
                         Delete
                       </DropdownMenuItem>

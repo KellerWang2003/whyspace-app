@@ -160,29 +160,31 @@ function ViewTab({
       </Button>
       {selected && (
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className="text-muted-foreground"
-              aria-label={`${view.name} options`}
-            >
-              <MoreHorizontal />
-            </Button>
-          </DropdownMenuTrigger>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                className="text-muted-foreground"
+                aria-label={`${view.name} options`}
+              >
+                <MoreHorizontal />
+              </Button>
+            }
+          />
           <DropdownMenuContent align="start">
-            <DropdownMenuItem onSelect={onRename}>
+            <DropdownMenuItem onClick={onRename}>
               <Pencil />
               Rename
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={onDuplicate}>
+            <DropdownMenuItem onClick={onDuplicate}>
               <Copy />
               Duplicate
             </DropdownMenuItem>
             {onDelete && (
               <>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+                <DropdownMenuItem variant="destructive" onClick={onDelete}>
                   <Trash2 />
                   Delete
                 </DropdownMenuItem>
@@ -199,24 +201,22 @@ function ViewTab({
 export function FilterMenu({ active, children }: { active: boolean; children: ReactNode }) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="relative text-muted-foreground"
-          aria-label="Filters and view options"
-        >
-          <MoreHorizontal />
-          {active && (
-            <span className="absolute top-1 right-1 size-1.5 rounded-full bg-foreground" />
-          )}
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        className="w-56"
-        onCloseAutoFocus={(e) => e.preventDefault()}
-      >
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="relative text-muted-foreground"
+            aria-label="Filters and view options"
+          >
+            <MoreHorizontal />
+            {active && (
+              <span className="absolute top-1 right-1 size-1.5 rounded-full bg-foreground" />
+            )}
+          </Button>
+        }
+      />
+      <DropdownMenuContent align="end" className="w-56" finalFocus={false}>
         {children}
       </DropdownMenuContent>
     </DropdownMenu>
@@ -229,20 +229,20 @@ export function FilterMenu({ active, children }: { active: boolean; children: Re
 export function ViewActions({ v, onRename }: { v: Views; onRename: (id: string) => void }) {
   return (
     <>
-      <DropdownMenuItem onSelect={() => onRename(v.add())}>
+      <DropdownMenuItem onClick={() => onRename(v.add())}>
         <Plus />
         New view
       </DropdownMenuItem>
-      <DropdownMenuItem onSelect={() => onRename(v.active.id)}>
+      <DropdownMenuItem onClick={() => onRename(v.active.id)}>
         <Pencil />
         Rename view
       </DropdownMenuItem>
-      <DropdownMenuItem onSelect={() => v.duplicate(v.active.id)}>
+      <DropdownMenuItem onClick={() => v.duplicate(v.active.id)}>
         <Copy />
         Duplicate view
       </DropdownMenuItem>
       {!v.active.locked && (
-        <DropdownMenuItem variant="destructive" onSelect={() => v.remove(v.active.id)}>
+        <DropdownMenuItem variant="destructive" onClick={() => v.remove(v.active.id)}>
           <Trash2 />
           Delete view
         </DropdownMenuItem>

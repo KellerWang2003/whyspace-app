@@ -250,14 +250,14 @@ export function DecisionList({
             <DropdownMenuCheckboxItem
               checked={filters.update}
               onCheckedChange={(c) => setFilters({ update: !!c })}
-              onSelect={(e) => e.preventDefault()}
+              closeOnClick={false}
             >
               Needs update
             </DropdownMenuCheckboxItem>
             <DropdownMenuCheckboxItem
               checked={filters.week}
               onCheckedChange={(c) => setFilters({ week: !!c })}
-              onSelect={(e) => e.preventDefault()}
+              closeOnClick={false}
             >
               This week
             </DropdownMenuCheckboxItem>
@@ -265,7 +265,7 @@ export function DecisionList({
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
-                  onSelect={() =>
+                  onClick={() =>
                     thread
                       ? setLocal({ ...BLANK, layout: filters.layout, group: filters.group })
                       : views.resetFilters()

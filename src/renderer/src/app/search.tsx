@@ -234,7 +234,7 @@ export function SearchPanel() {
       <Dialog open={searchOpen} onOpenChange={(open) => (open ? setSearchOpen(true) : close())}>
         <DialogContent
           showCloseButton={false}
-          className="top-[12vh] translate-y-0 gap-0 overflow-hidden p-0 data-[state=closed]:slide-out-to-top-2 data-[state=open]:slide-in-from-top-2 sm:max-w-3xl"
+          className="top-[12vh] translate-y-0 gap-0 overflow-hidden p-0 data-closed:slide-out-to-top-2 data-open:slide-in-from-top-2 sm:max-w-3xl"
         >
           <DialogTitle className="sr-only">Search</DialogTitle>
           <DialogDescription className="sr-only">Search every project</DialogDescription>

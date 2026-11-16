@@ -313,7 +313,11 @@ export function InputsSection() {
       </Group>
       <Group title="Select">
         <Specimen name="Select">
-          <Select value={status} onValueChange={(v) => setStatus(v as TaskStatus)}>
+          <Select
+            items={TASK_STATUS_LABEL}
+            value={status}
+            onValueChange={(v) => v && setStatus(v as TaskStatus)}
+          >
             <SelectTrigger className="w-44" aria-label="Status">
               <SelectValue />
             </SelectTrigger>
@@ -379,13 +383,7 @@ export function ChoicesSection() {
         </label>
       </Group>
       <Group title="Toggle group">
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          size="sm"
-          defaultValue="week"
-          aria-label="Calendar view"
-        >
+        <ToggleGroup variant="outline" size="sm" defaultValue={['week']} aria-label="Calendar view">
           <ToggleGroupItem value="day" className="px-3">
             Day
           </ToggleGroupItem>
@@ -479,11 +477,13 @@ function Overlays({ project }: { project: Project }) {
         <Row>
           <Specimen name="DropdownMenu">
             <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="icon-sm" aria-label="Thread options">
-                  <MoreHorizontal />
-                </Button>
-              </DropdownMenuTrigger>
+              <DropdownMenuTrigger
+                render={
+                  <Button variant="outline" size="icon-sm" aria-label="Thread options">
+                    <MoreHorizontal />
+                  </Button>
+                }
+              />
               <DropdownMenuContent align="start" className="w-44">
                 <DropdownMenuItem>
                   <Pencil />
@@ -508,11 +508,13 @@ function Overlays({ project }: { project: Project }) {
           </Specimen>
           <Specimen name="Popover">
             <Popover>
-              <PopoverTrigger asChild>
-                <Button variant="outline" size="sm">
-                  Threads
-                </Button>
-              </PopoverTrigger>
+              <PopoverTrigger
+                render={
+                  <Button variant="outline" size="sm">
+                    Threads
+                  </Button>
+                }
+              />
               <PopoverContent align="start" className="flex w-52 flex-col gap-2.5 text-sm">
                 {threads.map((t) => (
                   <ThreadTag key={t.id} projectId={project.id} part={t.part} />
@@ -522,11 +524,13 @@ function Overlays({ project }: { project: Project }) {
           </Specimen>
           <Specimen name="Tooltip">
             <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant="outline" size="icon-sm" aria-label="Collapse sidebar">
-                  <PanelLeft />
-                </Button>
-              </TooltipTrigger>
+              <TooltipTrigger
+                render={
+                  <Button variant="outline" size="icon-sm" aria-label="Collapse sidebar">
+                    <PanelLeft />
+                  </Button>
+                }
+              />
               <TooltipContent>Collapse sidebar</TooltipContent>
             </Tooltip>
           </Specimen>
@@ -536,12 +540,14 @@ function Overlays({ project }: { project: Project }) {
         <Row>
           <Specimen name="Dialog">
             <Dialog open={open} onOpenChange={setOpen}>
-              <DialogTrigger asChild>
-                <Button variant="outline" size="sm">
-                  <Plus />
-                  New thread
-                </Button>
-              </DialogTrigger>
+              <DialogTrigger
+                render={
+                  <Button variant="outline" size="sm">
+                    <Plus />
+                    New thread
+                  </Button>
+                }
+              />
               <DialogContent className="sm:max-w-md">
                 <DialogHeader>
                   <DialogTitle>New thread</DialogTitle>

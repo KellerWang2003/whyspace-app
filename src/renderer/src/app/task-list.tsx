@@ -311,7 +311,7 @@ export function TaskList({
                     <DropdownMenuCheckboxItem
                       checked={filters.due === 'week'}
                       onCheckedChange={(c) => setFilters({ due: c ? 'week' : 'any' })}
-                      onSelect={(e) => e.preventDefault()}
+                      closeOnClick={false}
                     >
                       Due this week
                     </DropdownMenuCheckboxItem>
@@ -319,7 +319,7 @@ export function TaskList({
                       <>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
-                          onSelect={() =>
+                          onClick={() =>
                             thread
                               ? setLocal({ ...BLANK, layout: filters.layout })
                               : views.resetFilters()

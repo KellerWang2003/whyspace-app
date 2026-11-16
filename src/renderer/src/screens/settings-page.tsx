@@ -51,9 +51,10 @@ export function SettingsPanel({ route }: { route: string[] }) {
             </li>
             {SECTIONS.filter((s) => s.group === g).map((s) => (
               <SidebarMenuSubItem key={s.id}>
-                <SidebarMenuSubButton asChild isActive={s.id === open}>
-                  <a href={`#/settings/${s.id}`}>{s.label}</a>
-                </SidebarMenuSubButton>
+                <SidebarMenuSubButton
+                  isActive={s.id === open}
+                  render={<a href={`#/settings/${s.id}`}>{s.label}</a>}
+                />
               </SidebarMenuSubItem>
             ))}
           </div>

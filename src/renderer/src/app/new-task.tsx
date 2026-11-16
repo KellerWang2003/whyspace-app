@@ -95,8 +95,10 @@ export function AddTaskDialog({
                 <Field className="col-span-2">
                   <FieldLabel>Project</FieldLabel>
                   <Select
+                    items={MY_PROJECTS.map((p) => ({ value: p.id, label: p.name }))}
                     value={projectId}
                     onValueChange={(id) => {
+                      if (id === null) return
                       setChosen(id)
                       setPicked(null)
                       setOwner(ME.id)
@@ -117,7 +119,14 @@ export function AddTaskDialog({
               )}
               <Field>
                 <FieldLabel>Thread</FieldLabel>
-                <Select value={part} onValueChange={setPicked}>
+                <Select
+                  items={threads.map((t) => ({
+                    value: t.part,
+                    label: <ThreadTag projectId={projectId} part={t.part} />
+                  }))}
+                  value={part}
+                  onValueChange={(v) => v !== null && setPicked(v)}
+                >
                   <SelectTrigger className="w-full">
                     <SelectValue />
                   </SelectTrigger>
@@ -132,7 +141,11 @@ export function AddTaskDialog({
               </Field>
               <Field>
                 <FieldLabel>Assignee</FieldLabel>
-                <Select value={owner} onValueChange={setOwner}>
+                <Select
+                  items={members.map((id) => ({ value: id, label: PEOPLE[id]?.name }))}
+                  value={owner}
+                  onValueChange={(v) => v !== null && setOwner(v)}
+                >
                   <SelectTrigger className="w-full">
                     <SelectValue />
                   </SelectTrigger>
@@ -157,11 +170,13 @@ export function AddTaskDialog({
             </div>
           </FieldGroup>
           <DialogFooter className="mt-6">
-            <DialogClose asChild>
-              <Button type="button" variant="outline">
-                Cancel
-              </Button>
-            </DialogClose>
+            <DialogClose
+              render={
+                <Button type="button" variant="outline">
+                  Cancel
+                </Button>
+              }
+            />
             <Button type="submit" disabled={!projectId}>
               Create knot
             </Button>

@@ -151,7 +151,7 @@ export function Today() {
             {mine.length > 0 && (
               <Collapsible defaultOpen className="flex flex-col gap-4">
                 <CollapsibleTrigger className="group flex items-center gap-2 text-left">
-                  <ChevronRight className="size-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-90" />
+                  <ChevronRight className="size-4 text-muted-foreground transition-transform group-data-panel-open:rotate-90" />
                   <h2 className="type-section">My knots</h2>
                   <span className="text-sm text-muted-foreground tabular-nums">
                     {mine.filter((t) => t.status !== 'done').length} open
@@ -171,7 +171,7 @@ export function Today() {
               {earlier.length > 0 && (
                 <Collapsible>
                   <CollapsibleTrigger className="group flex items-center gap-1 px-2 py-1.5 text-xs text-muted-foreground hover:text-foreground">
-                    <ChevronRight className="size-3.5 transition-transform group-data-[state=open]:rotate-90" />
+                    <ChevronRight className="size-3.5 transition-transform group-data-panel-open:rotate-90" />
                     Earlier<span className="tabular-nums">{earlier.length}</span>
                   </CollapsibleTrigger>
                   <CollapsibleContent>
@@ -272,7 +272,7 @@ function ItemPeek({
     <Sheet open={!!item} onOpenChange={(o) => !o && onClose()}>
       <SheetContent
         resizeKey="today-item"
-        onOpenAutoFocus={(e) => e.preventDefault()}
+        initialFocus={false}
         className="w-[560px] gap-0 overflow-y-auto sm:max-w-[560px]"
       >
         {item && (
