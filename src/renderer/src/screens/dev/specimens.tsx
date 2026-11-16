@@ -50,8 +50,8 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { Greeting, Messages as DuetMessages } from '@/components/app/ask-whyspace'
-import { CANT_ANSWER } from '@/components/app/conversation'
+import { Greeting, Jumpstarts, Messages as DuetMessages } from '@/components/app/ask-whyspace'
+import { CANT_ANSWER, SUGGESTIONS } from '@/components/app/conversation'
 import { CountBadge, NeedsDot } from '@/components/app/count-badge'
 import { PersonAvatar } from '@/components/app/person'
 import { MARK_COLORS } from '@/components/app/project-icon'
@@ -876,6 +876,9 @@ function Messages({ project }: { project: Project }) {
       })
     })
     .slice(0, 2)
+  // A message of yours: its ⋯ edits it in place, here without saving.
+  const [editing, setEditing] = useState(false)
+  const [words, setWords] = useState('The posters go up on Thursday.')
   if (!decision || !teammate) return <NoData />
   const title = decision.title.replace(/\.$/, '')
   return (
@@ -898,6 +901,25 @@ function Messages({ project }: { project: Project }) {
         ) : (
           <NoData />
         )}
+      </Group>
+      <Group title="Your message" note="Hover it for Quote and ⋯. Edit changes it in place">
+        <div className="flex max-w-2xl flex-col">
+          <Message
+            m={{ id: 'mine', who: ME.id, text: words, at: decision.at, edited: true }}
+            grouped={false}
+            waiting={false}
+            onQuote={() => {}}
+            onOpen={() => {}}
+            editing={editing}
+            onEdit={() => setEditing(true)}
+            onSave={(text) => {
+              setWords(text)
+              setEditing(false)
+            }}
+            onCancel={() => setEditing(false)}
+            onDelete={() => {}}
+          />
+        </div>
       </Group>
       <Group title="Your Duet" note="The greeting, then the conversation">
         <div className="flex max-w-2xl flex-col gap-8">
@@ -922,12 +944,21 @@ function Messages({ project }: { project: Project }) {
                   refs: [decision.id],
                   at: decision.at
                 },
-                { id: 'next', who: 'me', text: 'What should we decide next?', at: decision.at },
-                { id: 'cant', who: 'ai', text: CANT_ANSWER, at: decision.at },
                 { id: 'thinking', who: 'ai', text: '', thinking: true, at: decision.at }
               ]}
             />
           </div>
+          <Specimen name="Can’t answer yet" note="Until its AI" className="block w-full">
+            <div className="flex w-full flex-col gap-5">
+              <DuetMessages
+                msgs={[
+                  { id: 'next', who: 'me', text: 'What should we decide next?', at: decision.at },
+                  { id: 'cant', who: 'ai', text: CANT_ANSWER, at: decision.at }
+                ]}
+              />
+              <Jumpstarts jumpstarts={SUGGESTIONS} onSend={() => {}} className="-mx-2.5 -mt-3" />
+            </div>
+          </Specimen>
         </div>
       </Group>
       <Group title="Reply" note="Answering a teammate's question to your Duet">
