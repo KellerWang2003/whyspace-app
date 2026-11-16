@@ -23,6 +23,7 @@ import {
   InputsSection,
   MessagesSection,
   NeedsSection,
+  OverlaySection,
   OverlaysSection,
   PeopleSection,
   PlacesSection,
@@ -80,6 +81,7 @@ const PARTS: Part[] = [
   { id: 'card', label: 'Decision card', group: 'Components', render: () => <CardSection /> },
   { id: 'needs', label: 'Needs you', group: 'Components', render: () => <NeedsSection /> },
   { id: 'messages', label: 'Messages', group: 'Components', render: () => <MessagesSection /> },
+  { id: 'overlay', label: 'Overlay', group: 'Components', render: () => <OverlaySection /> },
   { id: 'table', label: 'Knot table', group: 'Components', render: () => <TableSection /> },
   { id: 'empty', label: 'Empty states', group: 'Components', render: () => <EmptySection /> }
 ]

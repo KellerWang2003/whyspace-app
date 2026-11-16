@@ -19,6 +19,8 @@ import { StoreProvider } from '@/lib/store'
 import { configProblem, resetLink, supabase } from '@/lib/supabase'
 import { ME, loadWorkspace, subscribeData } from '@/lib/workspace'
 import { Join, NewPassword, ResetPassword, SignIn } from '@/screens/auth'
+import { OverlayPage } from '@/screens/desktop-overlay'
+import { resetOverlay } from '@/screens/overlay-model'
 import { Projects } from '@/screens/projects'
 import { SettingsPage } from '@/screens/settings-page'
 
@@ -46,6 +48,7 @@ function Screen(): React.JSX.Element {
   if (first === 'projects') return <Projects />
   if (first === 'duet') return <DuetPage view={second} />
   if (first === 'chats') return <ChatsPage id={second} item={third} />
+  if (first === 'overlay') return <OverlayPage project={second} part={third} />
   if (first === 'p') return <ProjectPage />
   if (first === 'settings') return <SettingsPage tab={second} />
   if (first === 'no-access') return <NoAccess />
@@ -137,7 +140,7 @@ function Workspace(): React.JSX.Element {
 
   // Chats load beside the workspace, each time it loads: a decision you confirm or save can put a
   // message in a chat. Your chats with your Duet change only when you write in them, so they load
-  // once. Both are dropped when someone else signs in.
+  // once. Both are dropped when someone else signs in, with what the overlay saved.
   useEffect(() => {
     const stop = subscribeData(() => void loadChats())
     void loadDuetChats()
@@ -145,6 +148,7 @@ function Workspace(): React.JSX.Element {
       stop()
       resetChats()
       resetDuetChats()
+      resetOverlay()
     }
   }, [])
 
