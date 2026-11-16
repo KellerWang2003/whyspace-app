@@ -15,6 +15,7 @@ import { OPENED } from '@/lib/links'
 import { navigate, useRoute } from '@/lib/router'
 import { StoreProvider } from '@/lib/store'
 import { configProblem, supabase } from '@/lib/supabase'
+import { useWorkspaceNews } from '@/lib/use-workspace-news'
 import {
   WORKSPACE,
   loadWorkspace,
@@ -234,6 +235,9 @@ function Workspace(): React.JSX.Element {
       live = false
     }
   }, [])
+
+  // What a workspace's owner did about you meanwhile, and who asked to join yours, said in a toast.
+  useWorkspaceNews(state === 'ready')
 
   // Teammates change things too. Coming back to Whyspace after a while picks up their changes.
   useEffect(() => {

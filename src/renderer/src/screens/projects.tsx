@@ -2,10 +2,17 @@ import { ChevronRight, Pin, Plus, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle
+} from '@/components/ui/empty'
 import { AppShell, PageHeader } from '@/components/app/app-shell'
 import { updateProject } from '@/lib/data'
 import {
+  MEMBERS,
   MY_PROJECTS,
   PROJECTS,
   WEEK_SUMMARY,
@@ -109,7 +116,15 @@ export function Projects() {
           <Empty className="flex-1 border border-dashed">
             <EmptyHeader>
               <Illo name="no-projects" className="mb-3 h-20" />
-              <EmptyTitle>No projects yet</EmptyTitle>
+              {/* You only see the projects you're in. With other people here, theirs may exist. */}
+              <EmptyTitle>
+                {MEMBERS.length > 1 ? 'You’re not in a project yet' : 'No projects yet'}
+              </EmptyTitle>
+              {MEMBERS.length > 1 && (
+                <EmptyDescription>
+                  Start one, or ask a teammate to add you to theirs.
+                </EmptyDescription>
+              )}
             </EmptyHeader>
             <EmptyContent>
               <Button onClick={() => setNewProjectOpen(true)}>

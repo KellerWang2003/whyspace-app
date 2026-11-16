@@ -41,7 +41,14 @@ import {
 import { pathOfLink } from '@/lib/links'
 import { navigate, showInstead } from '@/lib/router'
 import { useStore } from '@/lib/store'
-import { ACCOUNT_EMAIL, WORKSPACE, change, chooseWorkspace, loadWorkspace } from '@/lib/workspace'
+import {
+  ACCOUNT_EMAIL,
+  WORKSPACE,
+  change,
+  chooseWorkspace,
+  loadWorkspace,
+  useDataVersion
+} from '@/lib/workspace'
 import { AuthSplit, FORM, LINK, WorkspaceArt } from '@/screens/auth'
 
 // Getting into a workspace once you have an account: naming your own, taking an invite, or
@@ -58,8 +65,11 @@ async function open(workspaceId: string): Promise<void> {
   showInstead('/today')
 }
 
-// What's waiting for you: invites sent to your email, and the workspaces you asked to join.
+// What's waiting for you: invites sent to your email, and the workspaces you asked to join. It
+// loads again whenever the app does (coming back to the window after a while), so an invite that
+// just arrived shows up and an ask the owner declined goes.
 function useWaiting() {
+  const version = useDataVersion()
   const [invites, setInvites] = useState<MyInvite[]>([])
   const [asks, setAsks] = useState<MyJoinRequest[]>([])
   const [problem, setProblem] = useState<string | null>(null)
@@ -77,7 +87,7 @@ function useWaiting() {
   )
   useEffect(() => {
     void reload()
-  }, [reload])
+  }, [reload, version])
   return { invites, asks, problem, reload }
 }
 

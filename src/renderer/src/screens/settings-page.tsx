@@ -3,6 +3,7 @@ import { SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem } from '@/comp
 import { DuetSettings } from '@/app/duet-settings'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
+import { ASKS, useDataVersion } from '@/lib/workspace'
 import { AiTools, Notifications, Profile } from '@/screens/account'
 import { General, Members } from '@/screens/settings'
 
@@ -25,8 +26,10 @@ const sectionOf = (tab?: string) =>
   SECTIONS.find((s) => s.id === (ALIAS[tab ?? ''] ?? tab)) ?? SECTIONS[0]
 export const settingsPath = (tab?: string) => `/settings/${sectionOf(tab).id}`
 
-// The side panel beside the rail while Settings is open.
+// The side panel beside the rail while Settings is open. Members counts the people who asked to
+// join and are waiting for the owner.
 export function SettingsPanel({ route }: { route: string[] }) {
+  useDataVersion()
   const { current } = useStore()
   const open = sectionOf(route[1]).id
   const groups = [
@@ -53,7 +56,19 @@ export function SettingsPanel({ route }: { route: string[] }) {
               <SidebarMenuSubItem key={s.id}>
                 <SidebarMenuSubButton
                   isActive={s.id === open}
-                  render={<a href={`#/settings/${s.id}`}>{s.label}</a>}
+                  render={
+                    <a href={`#/settings/${s.id}`}>
+                      {s.label}
+                      {s.id === 'members' && ASKS.length > 0 && (
+                        <span
+                          className="ml-auto text-xs tabular-nums text-muted-foreground"
+                          title={`${ASKS.length} asked to join`}
+                        >
+                          {ASKS.length}
+                        </span>
+                      )}
+                    </a>
+                  }
                 />
               </SidebarMenuSubItem>
             ))}
