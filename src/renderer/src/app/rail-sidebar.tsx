@@ -7,7 +7,8 @@ import {
   type MouseEvent,
   type ReactNode
 } from 'react'
-import { Archive, LayoutGrid, MoreHorizontal, Pin, PinOff, Plus, Search } from 'lucide-react'
+import { toast } from 'sonner'
+import { Archive, LayoutGrid, Link2, MoreHorizontal, Pin, PinOff, Plus, Search } from 'lucide-react'
 import { AccountMenuContent } from '@/components/app/account-menu'
 import { ProjectMark, markOutline } from '@/components/app/project-mark'
 import { RailCount } from '@/components/app/count-badge'
@@ -25,7 +26,7 @@ import { Sidebar, SidebarContent } from '@/components/ui/sidebar'
 import { ME, MY_PROJECTS, PROJECTS, WEEK_SUMMARY, change, useDataVersion } from '@/lib/workspace'
 import { updateProject } from '@/lib/data'
 import { PersonAvatar } from '@/components/app/person'
-import { navigate, useRoute } from '@/lib/router'
+import { linkTo, navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { useNeedsYou } from '@/lib/work'
@@ -469,6 +470,10 @@ function ProjectPanel({ id, name, route }: { id: string; name: string; route: st
             ))}
             <DropdownMenuSeparator />
             <PinItem id={id} />
+            <DropdownMenuItem onClick={() => copyLink(id)}>
+              <Link2 />
+              Copy link
+            </DropdownMenuItem>
             <DropdownMenuItem onClick={() => archive(id, name)}>
               <Archive />
               Archive
@@ -479,6 +484,17 @@ function ProjectPanel({ id, name, route }: { id: string; name: string; route: st
       </div>
       <ProjectNavList id={id} route={route} className="mx-0 translate-x-0 border-l-0 px-0" />
     </div>
+  )
+}
+
+// Copies the project's link: it opens the web app on the project's Home, for anyone in the project.
+// Where the browser won't copy, the toast shows the link to copy by hand.
+function copyLink(id: string) {
+  const link = linkTo(`/p/${id}/home`)
+  const copied = navigator.clipboard?.writeText(link) ?? Promise.reject(new Error('No clipboard'))
+  copied.then(
+    () => toast('Link copied'),
+    () => toast.error('Copying didn’t work. Copy the link from here.', { description: link })
   )
 }
 

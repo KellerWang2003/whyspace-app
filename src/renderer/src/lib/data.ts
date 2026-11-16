@@ -2,6 +2,7 @@
 // what comes back, so these queries never filter by "is this person allowed".
 import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js'
 import { platform } from './platform'
+import { WEB_APP_URL } from './router'
 import { supabase } from './supabase'
 import type { Database, Json, Tables } from './database.types'
 
@@ -828,8 +829,6 @@ export async function signOut(): Promise<void> {
 // password. A link only lands where Supabase allows it: its Site URL, https://app.whyspace.app,
 // and anything in its Redirect URLs. Otherwise Supabase sends it to the Site URL. These throw
 // Supabase's own error, whose code says what went wrong.
-const WEB_APP_URL = 'https://app.whyspace.app'
-
 export async function sendResetLink(email: string): Promise<void> {
   const redirectTo = platform.kind === 'web' ? window.location.origin : WEB_APP_URL
   const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo })
