@@ -1,0 +1,608 @@
+import { useState } from 'react'
+import { toast } from 'sonner'
+import {
+  CLASHES,
+  INBOX,
+  ME,
+  SESSIONS,
+  change,
+  decisionById,
+  projectName,
+  threadById,
+  type Decision,
+  type InboxItem
+} from '@/lib/workspace'
+import {
+  addKnot,
+  answerDuetQuestion,
+  confirmDecision as saveConfirm,
+  logDecision,
+  updateDecision
+} from '@/lib/data'
+import { toDay } from '@/lib/format'
+import { useStore } from '@/lib/store'
+import { first, type Row } from './today-model'
+import { skipNeed, unskipNeed, useSkipped } from './needs-skip'
+
+// Needs you, one at a time. Each row becomes one item: a plain sentence of what needs you, its two
+// sides (yours and the other person's, or what you said and who is waiting), and the answers.
+// Every answer finishes the item.
+
+export type Side = { label: string; text: string; note?: string }
+// What the answer does, for its icon: finish it, talk it over, write your own, say no, copy, open, make a knot.
+export type AnswerIcon = 'done' | 'talk' | 'write' | 'no' | 'copy' | 'open' | 'task'
+export type Answer = {
+  label: string
+  primary?: boolean
+  icon?: AnswerIcon
+  run?: () => void
+  // Answers you write yourself: a changed guess, an open question decided.
+  input?: { placeholder: string; save: string; run: (text: string) => void }
+}
+// Where the item comes from: who raised it and how ("Your Duet" "caught this in", tool "Claude").
+export type Source = { face: string; agent?: boolean; who: string; what: string; tool?: string }
+// Each card names its kind in a small label on top (Keller, Nov 13). Only a possible misalignment is in color.
+export type CardKind = 'misalign' | 'open' | 'question' | 'review' | 'asked' | 'invite' | 'task'
+export const CARD_KIND_LABEL: Record<CardKind, string> = {
+  misalign: 'Possible misalignment',
+  open: 'Open decision',
+  question: 'Open question',
+  review: 'To review',
+  asked: 'Question for you',
+  invite: 'Meeting invite',
+  task: 'Knot'
+}
+export const kindOfRow = (r: Row): CardKind =>
+  r.kind === 'decide'
+    ? ({ clash: 'misalign', confirm: 'open', answer: 'question', review: 'review' } as const)[r.ask]
+    : r.kind === 'do'
+      ? 'task'
+      : r.kind
+export type NeedsItem = {
+  id: string
+  row: Row
+  face: string
+  agent?: boolean
+  source: Source
+  title: string
+  sides: Side[]
+  answers: Answer[]
+}
+
+const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
+const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+const sentence = (s: string) => {
+  const t = s.trim()
+  return upper(t) + (/[.!?]$/.test(t) ? '' : '.')
+}
+const quoted = (s: string) => `“${s.replace(/^["“]+|["”]+$/g, '')}”`
+const dayOf = (when?: string) =>
+  when === 'Today' || when === 'Yesterday' ? lower(when) : (when ?? '')
+const threadName = (part: string) => threadById(part)?.name ?? 'No thread'
+// "today in Claude": when a decision of yours was said, and where.
+const saidAt = (d: Decision) =>
+  [dayOf(d.when), d.tool ? `in ${d.tool}` : ''].filter(Boolean).join(' ')
+// Notice ages: "20m", "4h", "1d".
+const ago = (time: string) => {
+  const n = Number.parseInt(time, 10)
+  if (Number.isNaN(n)) return time
+  if (time.endsWith('m')) return `${n} minute${n === 1 ? '' : 's'} ago`
+  if (time.endsWith('h')) return `${n} hour${n === 1 ? '' : 's'} ago`
+  return n === 1 ? 'yesterday' : `${n} days ago`
+}
+const names = (ids: string[]) => {
+  const all = [...new Set(ids)].map(first)
+  return all.length > 1
+    ? `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}`
+    : (all[0] ?? '')
+}
+
+const duet = (): Pick<Source, 'face' | 'agent' | 'who'> => ({
+  face: ME.id,
+  agent: true,
+  who: 'Your Duet'
+})
+
+// A clash, in the same words wherever it shows: the clash's own note, and the answers Keller set on
+// Nov 13: use theirs, use mine, add a knot.
+export const clashTitle = (d: Decision, other: Decision) =>
+  CLASHES.find((c) => c.open && c.decision === d.id)?.note ||
+  `Your decision clashes with ${first(other.owner)}’s.`
+// "Add a knot" turns the clash into work: a knot to settle it with them, due today. While it's open,
+// the clash waits in the knot instead of in a card of its own.
+const clashKnot = (d: Decision, other: Decision) => {
+  const name = first(other.owner)
+  return addKnot({
+    projectId: d.project,
+    threadId: d.part || null,
+    title: `Settle your clash with ${name}`,
+    description: `Yours: ${d.title}. ${name}’s: ${other.title}. Agree on one, then use it.`,
+    assigneeId: ME.id,
+    dueOn: toDay(new Date()),
+    priority: 'high',
+    decisionId: d.id
+  })
+}
+// "Jordan’s first question evaluation · 15 questions" -> "first question evaluation".
+const sourceName = (source: string) =>
+  lower(source.replace(/^[^\s’']+[’']s\s+/, '').replace(/\s*·.*$/, ''))
+
+export function useNeedsItems(rows: Row[]): NeedsItem[] {
+  const { confirmDecision, openDecision, patchTask, setInboxDone, setInviteResponse, settleClash } =
+    useStore()
+  const confirm = (d: Decision, item?: InboxItem) => {
+    confirmDecision(d.id)
+    if (item) setInboxDone(item.id, true)
+  }
+  // Saves new words for a decision of yours and confirms it.
+  const decide = (d: Decision, text: string, done: string, item?: InboxItem) => {
+    void change(async () => {
+      await updateDecision(d.id, { title: upper(text.trim()) })
+      await saveConfirm(d.id)
+    }, done)
+    if (item) setInboxDone(item.id, true)
+  }
+
+  return rows.flatMap((r): NeedsItem[] => {
+    if (r.kind === 'decide') {
+      const d = r.decision
+
+      if (r.ask === 'clash') {
+        const other = decisionById(d.clashes)
+        if (!other) return []
+        const name = first(other.owner)
+        return [
+          {
+            id: r.id,
+            row: r,
+            face: other.owner,
+            source: { ...duet(), what: d.tool ? 'caught this in' : 'caught this', tool: d.tool },
+            title: clashTitle(d, other),
+            sides: [
+              {
+                label: ['Yours', saidAt(d)].filter(Boolean).join(' · '),
+                text: d.title,
+                note: d.why
+              },
+              {
+                label: `${name}’s · confirmed${other.when ? ` ${dayOf(other.when)}` : ''}`,
+                text: other.title,
+                note: other.why
+              }
+            ],
+            answers: [
+              {
+                label: `Use ${name}’s`,
+                primary: true,
+                icon: 'done',
+                run: () => {
+                  settleClash(d.id, 'theirs')
+                  toast(`Took ${name}’s decision`)
+                }
+              },
+              {
+                label: 'Use mine',
+                icon: 'write',
+                input: {
+                  placeholder: `Why keep yours? ${name} will see it.`,
+                  save: 'Keep mine',
+                  run: (why) => {
+                    settleClash(d.id, 'mine', sentence(why))
+                    toast(`Kept yours. ${name} will see why.`)
+                  }
+                }
+              },
+              {
+                label: 'Add a knot',
+                icon: 'task',
+                run: () => void change(() => clashKnot(d, other), 'Knot added for today')
+              }
+            ]
+          }
+        ]
+      }
+
+      if (r.ask === 'confirm') {
+        const waiting = r.waiting ?? []
+        const who = names(waiting.map((l) => l.who))
+        const asked = waiting[0]
+        const yes = who ? `Yes, tell ${who}` : 'Yes'
+        const told = who ? `Confirmed and told ${who}` : 'Decision confirmed'
+        return [
+          {
+            id: r.id,
+            row: r,
+            face: ME.id,
+            agent: !!d.tool,
+            source: {
+              ...duet(),
+              what: d.tool ? 'saved this guess from' : 'saved this guess',
+              tool: d.tool
+            },
+            title: `${d.title}?`,
+            sides: [
+              {
+                label: ['You said', saidAt(d)].filter(Boolean).join(' · '),
+                text: d.snippet ? quoted(d.snippet) : d.title,
+                note: d.why ?? 'No reason yet.'
+              },
+              ...(asked
+                ? [
+                    {
+                      label: `${who} ${waiting.length > 1 ? 'are' : 'is'} waiting · ${asked.day === 'yesterday' ? 'yesterday ' : ''}${asked.when}`,
+                      text: quoted(asked.message ?? sentence(asked.text))
+                    }
+                  ]
+                : [])
+            ],
+            answers: [
+              {
+                label: yes,
+                primary: true,
+                icon: 'done',
+                run: () => {
+                  confirm(d, r.item)
+                  toast(told)
+                }
+              },
+              {
+                label: 'Change',
+                icon: 'write',
+                input: {
+                  placeholder: 'What did you decide?',
+                  save: who ? `Save and tell ${who}` : 'Save',
+                  run: (text) =>
+                    decide(d, text, who ? `Saved and told ${who}` : 'Decision saved', r.item)
+                }
+              }
+            ]
+          }
+        ]
+      }
+
+      if (r.ask === 'review' && r.item) {
+        const item = r.item
+        const from = first(item.from)
+        const asked: Side = { label: `${from} · ${ago(item.time)}`, text: item.body }
+        const touched: Side =
+          d.owner === ME.id
+            ? { label: 'Your decision it touches', text: d.title }
+            : {
+                label: `${first(d.owner)}’s ${d.status === 'inf' ? 'guess' : 'decision'}`,
+                text: d.title,
+                note: d.why
+              }
+        // Picking an option saves it as your decision, in the thread of the decision it touches.
+        const answers: Answer[] = item.options?.length
+          ? item.options.map((o): Answer => ({
+              label: o.label,
+              icon: 'done',
+              run: () => {
+                void change(
+                  () =>
+                    logDecision({
+                      projectId: d.project,
+                      threadId: d.part || null,
+                      title: o.decision,
+                      why: sentence(item.summary),
+                      state: 'confirmed'
+                    }),
+                  'Decision saved'
+                )
+                setInboxDone(item.id, true)
+              }
+            }))
+          : [
+              {
+                label: 'Looks right',
+                primary: true,
+                icon: 'done',
+                run: () => {
+                  setInboxDone(item.id, true)
+                  toast('Reviewed')
+                }
+              }
+            ]
+        const source: Source = {
+          face: item.from,
+          who: from,
+          what: item.source ? `shared their ${sourceName(item.source)}` : 'asked you to review this'
+        }
+        return [
+          {
+            id: r.id,
+            row: r,
+            face: item.from,
+            source,
+            title: item.summary,
+            sides: [asked, touched],
+            answers
+          }
+        ]
+      }
+
+      if (r.ask === 'review') {
+        return [
+          {
+            id: r.id,
+            row: r,
+            face: d.owner,
+            source: { face: d.owner, who: first(d.owner), what: 'made a decision you rely on' },
+            title: d.title,
+            sides: [{ label: `${first(d.owner)}’s decision`, text: d.title, note: d.why }],
+            answers: [
+              {
+                label: 'Open the decision',
+                primary: true,
+                icon: 'open',
+                run: () => openDecision(d.id)
+              }
+            ]
+          }
+        ]
+      }
+
+      // An open question of yours: deciding it turns the question into your decision.
+      const mention = INBOX.find((i) => i.decision === d.id && !i.need && !i.meeting)
+      return [
+        {
+          id: r.id,
+          row: r,
+          face: ME.id,
+          source: mention
+            ? {
+                face: mention.from,
+                who: first(mention.from),
+                what: 'is waiting on your open question'
+              }
+            : {
+                face: ME.id,
+                who: 'You',
+                what: d.tool ? 'left this open in' : 'left this open',
+                tool: d.tool
+              },
+          title: d.title,
+          sides: [
+            {
+              label: d.due ? `Your open question · due ${d.due}` : 'Your open question',
+              text: `${threadName(d.part)}, in ${projectName(d.project)}`
+            },
+            ...(mention
+              ? [{ label: `${first(mention.from)} · ${ago(mention.time)}`, text: mention.summary }]
+              : [])
+          ],
+          answers: [
+            {
+              label: 'Decide',
+              primary: true,
+              icon: 'write',
+              input: {
+                placeholder: 'What did you decide?',
+                save: 'Save decision',
+                run: (text) => decide(d, text, 'Decision saved')
+              }
+            }
+          ]
+        }
+      ]
+    }
+
+    if (r.kind === 'asked') {
+      // A teammate's question no decision of yours covers. Your answer goes back to them, and when
+      // it touches someone else's decision, that decision shows beside it.
+      const l = r.line
+      const theirs = decisionById(l.touches)
+      const who = first(l.who)
+      return [
+        {
+          id: r.id,
+          row: r,
+          face: l.who,
+          source: {
+            face: l.who,
+            who,
+            what: l.where
+              ? `asked your Duet in ${l.where.replace(/\s*·\s*DM$/, '')}`
+              : 'asked your Duet'
+          },
+          title: l.message ?? sentence(l.text),
+          sides: [
+            {
+              label: 'Your decisions',
+              text: 'None covers this yet.',
+              note: 'Your answer goes to them.'
+            },
+            ...(theirs
+              ? [
+                  {
+                    label: `${first(theirs.owner)}’s decision`,
+                    text: theirs.title,
+                    note: theirs.why
+                  }
+                ]
+              : [])
+          ],
+          answers: [
+            {
+              label: `Reply to ${who}`,
+              primary: true,
+              icon: 'talk',
+              input: {
+                placeholder: `Your answer for ${who}`,
+                save: `Send to ${who}`,
+                run: (text) =>
+                  void change(() => answerDuetQuestion(l.id, sentence(text)), `Sent to ${who}`)
+              }
+            }
+          ]
+        }
+      ]
+    }
+
+    if (r.kind === 'invite') {
+      const item = r.item
+      const m = item.meeting
+      const session = SESSIONS.find((s) => s.id === m?.sessionId)
+      const when = m
+        ? new Intl.DateTimeFormat('en-US', {
+            weekday: 'short',
+            month: 'short',
+            day: 'numeric',
+            hour: 'numeric',
+            minute: '2-digit',
+            timeZone: m.timezone
+          }).format(new Date(m.startsAt))
+        : item.time
+      const minutes = m ? Math.round((Date.parse(m.endsAt) - Date.parse(m.startsAt)) / 60000) : 0
+      return [
+        {
+          id: r.id,
+          row: r,
+          face: item.from,
+          source: { face: item.from, who: first(item.from), what: 'invited you' },
+          title: session?.title ?? item.summary,
+          sides: [
+            { label: 'When', text: when, note: minutes ? `${minutes} min` : undefined },
+            { label: `${first(item.from)} invited you`, text: m?.agenda ?? item.body }
+          ],
+          answers: [
+            {
+              label: 'Accept',
+              primary: true,
+              icon: 'done',
+              run: () => {
+                setInviteResponse(item.id, 'accepted')
+                toast('Accepted')
+              }
+            },
+            {
+              label: 'Decline',
+              icon: 'no',
+              run: () => {
+                setInviteResponse(item.id, 'declined')
+                toast('Declined')
+              }
+            }
+          ]
+        }
+      ]
+    }
+
+    // Work: due now, or made by Whyspace from a changed decision.
+    const t = r.task
+    const item = r.item
+    const from = decisionById(item?.decision ?? t.decision)
+    const tie = () => {
+      patchTask(t.id, { status: 'done' })
+      if (item) setInboxDone(item.id, true)
+      toast('Knot tied', {
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            patchTask(t.id, { status: t.status })
+            if (item) setInboxDone(item.id, false)
+          }
+        }
+      })
+    }
+    const copyPrompt = () => {
+      try {
+        void navigator.clipboard?.writeText(t.prompt ?? '')
+      } catch {
+        /* clipboard blocked: the toast still says it */
+      }
+      toast('Prompt copied')
+    }
+    return [
+      {
+        id: r.id,
+        row: r,
+        face: item?.from || t.owner,
+        source:
+          item?.author.kind === 'ai'
+            ? {
+                ...duet(),
+                what: item.source
+                  ? `made this from ${item.source.replace(/^Your /, 'your ')}`
+                  : 'made this for you'
+              }
+            : item
+              ? { face: item.from, who: first(item.from), what: 'asked you for this' }
+              : {
+                  face: t.owner,
+                  who: t.owner === ME.id ? 'Your knot' : first(t.owner),
+                  what: t.due ? `due ${lower(t.due)}` : 'no due date'
+                },
+        title: t.title,
+        sides: [
+          from
+            ? {
+                label:
+                  from.owner === ME.id
+                    ? 'From your decision'
+                    : `From ${first(from.owner)}’s decision`,
+                text: from.title,
+                note: from.why
+              }
+            : {
+                label: projectName(r.project),
+                text: `${threadName(t.part)} thread`,
+                note: t.description
+              },
+          {
+            label: t.due ? `Due ${t.due}` : 'No due date',
+            text:
+              t.prompt && t.tool
+                ? `A ${t.tool} prompt is ready`
+                : t.tool
+                  ? `In ${t.tool}`
+                  : `${threadName(t.part)} thread`
+          }
+        ],
+        answers: [
+          { label: 'Tie it', primary: true, icon: 'done', run: tie },
+          ...(t.prompt
+            ? [
+                {
+                  label: t.tool ? `Copy ${t.tool} prompt` : 'Copy prompt',
+                  icon: 'copy' as const,
+                  run: copyPrompt
+                }
+              ]
+            : [])
+        ]
+      }
+    ]
+  })
+}
+
+// The queue: the stack still to go, and the cards you skipped, which wait outside it until you put them back.
+// "2 of 7" counts what you've moved past since the page opened, skipped cards included.
+export function useNeedsQueue(items: NeedsItem[]) {
+  const isSkipped = useSkipped()
+  // Cards you bring back from the skipped list go on top of the stack.
+  const [front, setFront] = useState<string[]>([])
+  const [seen, setSeen] = useState<string[]>(() => items.map((i) => i.id))
+  const added = items.filter((i) => !seen.includes(i.id)).map((i) => i.id)
+  if (added.length) setSeen([...seen, ...added])
+  const rank = (i: NeedsItem) => (front.includes(i.id) ? front.indexOf(i.id) : front.length)
+  const queue = items.filter((i) => !isSkipped(i.row)).sort((a, b) => rank(a) - rank(b))
+  const skipped = items.filter((i) => isSkipped(i.row))
+  const total = seen.length + added.length
+  return {
+    queue,
+    skipped,
+    current: queue[0] as NeedsItem | undefined,
+    pos: total - queue.length + 1,
+    total,
+    skip: (item: NeedsItem) => {
+      skipNeed(item.id)
+      setFront((f) => f.filter((x) => x !== item.id))
+    },
+    putBack: (item: NeedsItem) => {
+      unskipNeed(item.id)
+      setFront((f) => [item.id, ...f.filter((x) => x !== item.id)])
+    }
+  }
+}
+export type NeedsQueue = ReturnType<typeof useNeedsQueue>

@@ -6,8 +6,9 @@ Whyspace keeps a team's decisions, and why they were made, beside the tools they
 
 ## Stack
 
-- Electron, with electron-vite
+- Electron, with electron-vite, and the same app on the web
 - React and TypeScript
+- Tailwind CSS and shadcn/ui, copied from the prototype
 - Supabase (auth, Postgres, storage)
 
 ## Run it
@@ -17,6 +18,18 @@ Whyspace keeps a team's decisions, and why they were made, beside the tools they
 3. `npm run dev`
 
 Join with the invite code a teammate sent you, or sign in if you already have an account.
+
+In `npm run dev` there are two more pages: `#/dev` shows every component in every state, and `#/test` shows the decisions AI tools logged through the connector. A build leaves both out.
+
+Forgot your password? Sign in has "Forgot?": Supabase emails a link that opens the web app, where you type a new password twice and save it. From the desktop app the link opens in your browser, then you sign in on the desktop with the new password. For that, Supabase's Site URL (Authentication › URL Configuration) is `https://app.whyspace.app`. Supabase only sends a link to its Site URL or its Redirect URLs, so to try it on `npm run dev:web`, add `http://localhost:5173` to the Redirect URLs.
+
+## Web app
+
+The same app runs in the browser at app.whyspace.app.
+
+- `npm run dev:web` serves it on your computer, with the same `.env.local`.
+- `npm run build:web` builds it into `out/web`.
+- Vercel builds and deploys it from GitHub, using `vercel.json`. Pushes to `main` go to app.whyspace.app, and every other branch gets a preview link. The Vercel project has the same two variables as `.env.local`: `RENDERER_VITE_SUPABASE_URL` and `RENDERER_VITE_SUPABASE_PUBLISHABLE_KEY`.
 
 ## Database
 
@@ -34,7 +47,7 @@ The app only ever has the publishable key. The secret key never goes in this rep
 ## How we work
 
 - The design lives in Figma. The product lives in this repo. If it isn't in the repo, it doesn't exist.
-- Design values come from `tokens.ts`. No raw colors, sizes or radii in components.
+- Design values are theme variables in `src/renderer/src/styles/globals.css`. No raw colors, sizes or radii in components.
 - Keys stay in `.env` files, which are never committed.
 
 ## Working rhythm

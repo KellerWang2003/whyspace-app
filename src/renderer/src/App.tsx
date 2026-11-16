@@ -1,65 +1,160 @@
-import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { configProblem, supabase } from './lib/supabase'
-import SignIn from './screens/SignIn'
-import Join from './screens/Join'
-import Home from './screens/Home'
+import { Toaster } from '@/components/ui/sonner'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { ShellHost } from '@/components/app/app-shell'
+import { GlobalDialogs } from '@/components/app/global-dialogs'
+import { DecisionSheetHost } from '@/components/decisions/decision-sheet'
+import { ProjectPage } from '@/app/project'
+import { CouldNotLoad, NoAccess, NotOnATeam, NotSetUp, Opening, WentWrong } from '@/app/rare-states'
+import { Today } from '@/app/today'
+import { errorText, signOut } from '@/lib/data'
+import { useRoute } from '@/lib/router'
+import { StoreProvider } from '@/lib/store'
+import { configProblem, resetLink, supabase } from '@/lib/supabase'
+import { ME, loadWorkspace } from '@/lib/workspace'
+import { Join, NewPassword, ResetPassword, SignIn } from '@/screens/auth'
+import { Projects } from '@/screens/projects'
+import { SettingsPage } from '@/screens/settings-page'
 
-// The Components screen exists only in `npm run dev`. A build leaves it out entirely.
-const Components = import.meta.env.DEV ? lazy(() => import('./screens/Dev')) : null
+// Only in `npm run dev`: the Components screen and the testing page. A build leaves both out.
+const Components = import.meta.env.DEV ? lazy(() => import('@/screens/components')) : null
+const Testing = import.meta.env.DEV ? lazy(() => import('@/screens/testing')) : null
 
-// The part of the address after #, so #/dev can open the Components screen.
-function useHash(): string {
-  return useSyncExternalStore(
-    (onChange) => {
-      window.addEventListener('hashchange', onChange)
-      return () => window.removeEventListener('hashchange', onChange)
-    },
-    () => window.location.hash
-  )
-}
-
-function App(): React.JSX.Element {
-  const hash = useHash()
-  if (Components && hash === '#/dev') {
+// Every page has a link you can paste (lib/router.ts). Today is the page after signing in.
+function Screen(): React.JSX.Element {
+  const [first, second] = useRoute()
+  if (first === 'dev' && Components)
     return (
       <Suspense fallback={null}>
         <Components />
       </Suspense>
     )
-  }
-  if (configProblem) {
+  if (first === 'test' && Testing)
     return (
-      <main className="auth">
-        <section className="auth-card">
-          <h1 className="t-title">Whyspace can&rsquo;t connect yet</h1>
-          <p className="muted">{configProblem}</p>
-        </section>
-      </main>
+      <Suspense fallback={null}>
+        <Testing />
+      </Suspense>
     )
-  }
-  return <SessionGate />
+  if (first === 'projects') return <Projects />
+  if (first === 'p') return <ProjectPage />
+  if (first === 'settings') return <SettingsPage tab={second} />
+  if (first === 'no-access') return <NoAccess />
+  if (first === 'went-wrong') return <WentWrong />
+  return <Today />
 }
 
-// Shows sign-in or the app, depending on whether someone is signed in.
+export default function App(): React.JSX.Element {
+  if (configProblem) return <NotSetUp problem={configProblem} />
+  return (
+    <TooltipProvider>
+      <SessionGate />
+      <Toaster position="bottom-right" />
+    </TooltipProvider>
+  )
+}
+
+// Sign in, join or reset your password, or the app, depending on whether someone is signed in.
 function SessionGate(): React.JSX.Element {
-  // undefined until the saved session has loaded, so sign-in doesn't flash.
+  // undefined until the saved session has loaded, so sign-in never flashes.
   const [session, setSession] = useState<Session | null | undefined>(undefined)
-  const [joining, setJoining] = useState(false)
+  // The way in that shows when no one is signed in, and the email typed so far, which carries
+  // between signing in and resetting your password. A reset link that was used or has expired
+  // opens on resetting your password, to send a new one.
+  const [door, setDoor] = useState<'sign-in' | 'join' | 'reset'>(
+    resetLink === 'expired' ? 'reset' : 'sign-in'
+  )
+  const [email, setEmail] = useState('')
+  const [linkExpired, setLinkExpired] = useState(resetLink === 'expired')
+  // A reset link that works signs you in on the web app, to choose a new password before the app
+  // opens. Supabase also says so with PASSWORD_RECOVERY, and it tells the app's other tabs too.
+  const [choosing, setChoosing] = useState(resetLink === 'open')
 
   useEffect(() => {
-    const { data } = supabase.auth.onAuthStateChange((_event, next) => {
+    const { data } = supabase.auth.onAuthStateChange((event, next) => {
       setSession(next)
-      // After joining, signing out later should land on sign-in, not the join screen.
-      if (next) setJoining(false)
+      // After joining or a reset, signing out later lands on sign in.
+      if (next) setDoor('sign-in')
+      if (event === 'PASSWORD_RECOVERY') setChoosing(true)
+      // Saving the new password, here or in another tab, or signing out ends choosing one.
+      if (event === 'USER_UPDATED' || !next) setChoosing(false)
     })
     return () => data.subscription.unsubscribe()
   }, [])
 
-  if (session === undefined) return <main className="auth" aria-busy="true" />
-  if (session) return <Home key={session.user.id} userId={session.user.id} />
-  if (joining) return <Join onSignIn={() => setJoining(false)} />
-  return <SignIn onJoin={() => setJoining(true)} />
+  const go = (to: typeof door) => (typed?: string) => {
+    if (typed !== undefined) setEmail(typed)
+    setLinkExpired(false)
+    setDoor(to)
+  }
+
+  if (session === undefined) return <div className="h-svh bg-background" aria-busy="true" />
+  if (session && choosing)
+    return <NewPassword email={session.user.email} onDone={() => setChoosing(false)} />
+  if (session) return <Workspace key={session.user.id} />
+  if (door === 'join') return <Join onSignIn={go('sign-in')} />
+  if (door === 'reset')
+    return <ResetPassword email={email} expired={linkExpired} onSignIn={go('sign-in')} />
+  return <SignIn email={email} onJoin={go('join')} onForgot={go('reset')} />
 }
 
-export default App
+// How long the app trusts what it loaded before coming back to the window reloads it.
+const STALE_MS = 30_000
+
+// Loads everything the signed-in person can see, then shows the app.
+function Workspace(): React.JSX.Element {
+  const [state, setState] = useState<'loading' | 'ready' | { error: string }>('loading')
+
+  const load = useCallback(() => {
+    setState('loading')
+    loadWorkspace().then(
+      () => setState('ready'),
+      (e) => setState({ error: errorText(e) })
+    )
+  }, [])
+
+  // The first load starts as 'loading' already, so it only sets the result.
+  useEffect(() => {
+    let live = true
+    loadWorkspace().then(
+      () => live && setState('ready'),
+      (e) => live && setState({ error: errorText(e) })
+    )
+    return () => {
+      live = false
+    }
+  }, [])
+
+  // Teammates change things too. Coming back to Whyspace after a while picks up their changes.
+  useEffect(() => {
+    let last = Date.now()
+    const refresh = (): void => {
+      if (document.visibilityState !== 'visible' || Date.now() - last < STALE_MS) return
+      last = Date.now()
+      loadWorkspace().catch(() => undefined)
+    }
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [])
+
+  if (state === 'loading') return <Opening />
+  if (state !== 'ready') return <CouldNotLoad reason={state.error} onRetry={load} />
+  if (!ME.id) return <NotOnATeam onSignOut={() => void signOut()} />
+  return (
+    <StoreProvider>
+      <div className="flex h-svh w-full overflow-hidden">
+        <div className="min-w-0 flex-1">
+          <ShellHost>
+            <Screen />
+          </ShellHost>
+        </div>
+      </div>
+      <DecisionSheetHost />
+      <GlobalDialogs />
+    </StoreProvider>
+  )
+}
