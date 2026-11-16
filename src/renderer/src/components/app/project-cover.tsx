@@ -1,10 +1,11 @@
+import { useState } from 'react'
 import { PROJECTS } from '@/lib/workspace'
 import { Ribbon, Scene, type P } from '@/components/brand/illo/kit'
 import { MARK_COLORS, MARK_HEX, MARK_WASH, hashId, useProjectIcon } from './project-icon'
 
-/* A project's cover on All projects. If the team uploaded a picture it shows that.
-   Otherwise the default: a painted ribbon in the project's own color over its wash, with a thinner
-   ribbon in a second pigment. */
+/* A project's cover on All projects. If the team uploaded a picture (Project settings) it shows that.
+   Otherwise, or when the picture doesn't load, the default: a painted ribbon in the project's own
+   color over its wash, with a thinner ribbon in a second pigment. */
 
 const CURVES: P[][] = [
   [
@@ -48,8 +49,18 @@ export function ProjectCover({
 }) {
   const { color } = useProjectIcon(id)
   const upload = PROJECTS.find((p) => p.id === id)?.cover
-  if (upload)
-    return <img src={upload} alt={`${name} cover`} className={`${className} w-full object-cover`} />
+  // The link that didn't load, if one didn't: it ran out, or the picture was changed since.
+  // The next load brings a new link, which gets its own try.
+  const [broken, setBroken] = useState<string>()
+  if (upload && upload !== broken)
+    return (
+      <img
+        src={upload}
+        alt={`${name} cover`}
+        className={`${className} w-full object-cover`}
+        onError={() => setBroken(upload)}
+      />
+    )
   const h = hashId(id)
   const pigments = MARK_COLORS.filter((c) => c !== 'gray' && c !== 'forest')
   const main = color === 'gray' ? 'forest' : color

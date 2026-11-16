@@ -38,7 +38,7 @@ import {
   type Decision,
   type Evidence
 } from '@/lib/workspace'
-import { askWhyspace } from '@/lib/ask'
+import { askWhyspace, useCanAsk } from '@/lib/ask'
 import { navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { useReach, useStatusOf } from '@/lib/work'
@@ -243,6 +243,8 @@ function DecisionBody({
   const [reason, setReason] = useState('')
   const reach = useReach(d.id)
   const [reply, setReply] = useState('')
+  // "Ask Duet" needs the Duet tab to answer, so it waits until that's on the page.
+  const canAsk = useCanAsk()
   const project = PROJECTS.find((p) => p.id === d.project)
   const replies = [...(d.replies ?? []), ...(added[d.id] ?? [])]
   const who = d.status === 'open' ? PEOPLE[d.owner]?.name : (d.by ?? PEOPLE[d.owner]?.name)
@@ -474,23 +476,25 @@ function DecisionBody({
           <Button type="submit" size="sm" variant="outline" disabled={!reply.trim()}>
             Reply
           </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            className="text-muted-foreground"
-            onClick={() => {
-              onClose()
-              askWhyspace(
-                `Why ${d.title.charAt(0).toLowerCase()}${d.title.slice(1)}?`,
-                undefined,
-                true
-              )
-            }}
-          >
-            <Sparkles />
-            Ask Duet
-          </Button>
+          {canAsk && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="text-muted-foreground"
+              onClick={() => {
+                onClose()
+                askWhyspace(
+                  `Why ${d.title.charAt(0).toLowerCase()}${d.title.slice(1)}?`,
+                  undefined,
+                  true
+                )
+              }}
+            >
+              <Sparkles />
+              Ask Duet
+            </Button>
+          )}
         </form>
       </Block>
     </div>
