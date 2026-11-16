@@ -8,13 +8,12 @@ Whyspace remembers what your team decided and why, so everyone, including their 
 
 ## Stack
 
-Electron 44.11 with electron-vite 6.0, React 19.3, TypeScript 5.9, Vite 8.3, Tailwind CSS 4 with shadcn/ui (new-york, on radix-ui, with cmdk and Lucide icons), and Supabase (Auth, Postgres, Storage, Edge Functions) through supabase-js 2.119. Ask before substituting anything.
+Electron 44.11 with electron-vite 6.0, React 19.3, TypeScript 5.9, Vite 8.3, Tailwind CSS 4 with shadcn/ui (new-york, on radix-ui, with cmdk, sonner and Lucide icons), and Supabase (Auth, Postgres, Storage, Edge Functions) through supabase-js 2.119. Ask before substituting anything.
 
 The app copies the prototype's code. Paths below are in `src/renderer/src/`.
 
 - `app/`: the prototype's high-fidelity screens and their parts, with the same file names as its `src/app`. `screens/`: pages the prototype draws elsewhere (sign in and join, All projects, Settings) and the two dev pages. `components/ui/`: shadcn's components, as the prototype has them. `components/app/`: Whyspace's shared components (`<StatusBadge status="inf">`, `<PersonAvatar>`). `components/brand/`: the logo, the painted art and the illustrations. `components/decisions/`: the decision window.
 - To build something, start from the prototype's version and keep its names and props. Use a shadcn component before making a new one.
-- shadcn also needs five small packages: class-variance-authority, clsx, tailwind-merge, tw-animate-css and sonner. Until Keller says yes to them, `lib/pending/` stands in under the same import names (see its README). Import the real names.
 - The Components screen (`#/dev`) is the design system page: the foundations, then every component in every state, like the prototype's `#/design-system`. When you add or change a component, add its states there. The testing page (`#/test`) shows what AI tools logged through the connector. Both only exist in `npm run dev`.
 - Data: the Supabase client is in `lib/supabase.ts` and every query in `lib/data.ts`. `lib/workspace.ts` loads everything you can see when the app opens and shapes it for the screens; `change()` saves, then loads again. Anything only Electron can do goes through `lib/platform.ts`, so screens can run on the web later.
 - Every page has a link: `lib/router.ts` reads the hash, like `#/p/<project>/t/<thread>`.

@@ -1,5 +1,5 @@
 @import 'tailwindcss';
-/* @import 'tw-animate-css'; comes back with the five helper packages (lib/pending/README.md). */
+@import 'tw-animate-css';
 
 /* Whyspace's theme: every color, type size, radius and size the app uses, copied from the high-fidelity
    wireframe (whyspace-wireframe, src/index.css, with its High-fi look always on). Components and screens
