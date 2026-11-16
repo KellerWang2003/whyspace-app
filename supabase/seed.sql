@@ -934,58 +934,58 @@ begin
     (d_five, recall, jordan),
     (d_flow, recall, jordan);
 
-  -- Knots: priority, the tool and prompt to start them, and more people ---------------
+  -- Knots: their thread, priority, the tool and prompt to start them, and more people
   -- Keep when each was last changed.
 
   alter table public.knots disable trigger knots_tied_at;
-  update public.knots set priority = 'medium', tool = 'Claude',
+  update public.knots set thread_id = w_marketing, priority = 'medium', tool = 'Claude',
     description = 'Check both match this week''s decisions.',
     prompt = E'Use the Whyspace MCP to read Whiskr''s Marketing thread.\n\nThen check the posters and the promo video against its decisions. List anything that doesn''t match, with the fix.'
   where id = k_review;
-  update public.knots set priority = 'high', tool = 'Figma', is_update = true,
+  update public.knots set thread_id = w_marketing, priority = 'high', tool = 'Figma', is_update = true,
     description = 'Cats can''t see red. Add the swipe dot too.',
     prompt = 'Change the 3 posters from red to the blue in brand guidelines v3, and add the dot from the logo. Cats can''t see red.'
   where id = k_posters;
-  update public.knots set priority = 'high', tool = 'Claude',
+  update public.knots set thread_id = w_marketing, priority = 'high', tool = 'Claude',
     description = 'Start with a real cat clip. Use blue, not red.',
     prompt = E'Use the Whyspace MCP to read Whiskr''s Marketing thread and the promo video plan.\n\nThen plan the 15-second promo video:\n1. A one-line idea.\n2. A shot list: seconds, shot, text on screen.\n3. Start with Luna''s real clip, use blue, end on the dot.\n\nAsk me before changing anything already decided.'
   where id = k_promo;
-  update public.knots set priority = 'high', tool = 'Claude Code',
+  update public.knots set thread_id = w_app, priority = 'high', tool = 'Claude Code',
     description = 'The dot moves toward the swipe and purrs.',
     prompt = E'Use the Whyspace MCP to read Whiskr''s App thread.\n\nThen add the dot to the swipe card: it moves toward the swipe direction and purrs. Use the blue color tokens.'
   where id = k_dot;
-  update public.knots set priority = 'medium', tool = 'Claude Code', is_update = true,
+  update public.knots set thread_id = w_app, priority = 'medium', tool = 'Claude Code', is_update = true,
     description = 'The buttons are still red.',
     prompt = E'Use the Whyspace MCP to read the decision "Change the brand color from red to blue" in Whiskr''s Brand thread.\n\nThen replace red in the app with the blue tokens from brand guidelines v3. Cats can''t see red.'
   where id = k_app_blue;
-  update public.knots set priority = 'medium', tool = 'Claude',
+  update public.knots set thread_id = w_brand, priority = 'medium', tool = 'Claude',
     description = 'One guidelines page: sizes, motion, do and don''t.',
     prompt = E'Use the Whyspace MCP to read Whiskr''s Brand thread.\n\nThen draft a brand guidelines page for the dot in the logo: sizes, motion, and do and don''t examples.'
   where id = k_logo;
-  update public.knots set priority = 'medium', tool = 'Claude',
+  update public.knots set thread_id = w_research, priority = 'medium', tool = 'Claude',
     description = 'Note what each cat reacted to.',
     prompt = E'Use the Whyspace MCP to read Whiskr''s Research thread.\n\nThen summarize the cat test videos: what each cat reacted to, with timestamps.'
   where id = k_videos;
-  update public.knots set priority = 'high', tool = 'Claude Code',
+  update public.knots set thread_id = r_prototype, priority = 'high', tool = 'Claude Code',
     description = 'Use Jordan’s endpoint. Design loading, failure and retry states.',
     prompt = E'Use the Whyspace MCP to read Recall''s Prototype thread and the decision "Build one working upload-to-feedback flow".\n\nThen connect the upload, quiz and feedback screens to Jordan''s endpoint, with loading, failure and retry states.'
   where id = k_connect;
-  update public.knots set priority = 'high', tool = 'Claude',
+  update public.knots set thread_id = r_prototype, priority = 'high', tool = 'Claude',
     description = 'Verify an answer without losing the question.',
     prompt = E'Use the Whyspace MCP to read Recall''s Concept thread and the decision "Attach a source page to every answer explanation".\n\nThen propose 3 ways a citation opens the right PDF page without leaving the question. Pick one and say why.'
   where id = k_cite;
-  update public.knots set priority = 'high', tool = 'Claude', state = 'in_progress',
+  update public.knots set thread_id = r_prototype, priority = 'high', tool = 'Claude', state = 'in_progress',
     description = 'Score 15 questions for support, correctness and clarity.',
     prompt = E'Use the Whyspace MCP to read Recall''s Prototype thread and the decision "Generate five practice questions from one course PDF".\n\nThen score 15 generated questions from three course PDFs for support, correctness and clarity, in one table.'
   where id = k_eval;
-  update public.knots set priority = 'medium', tool = 'Claude',
+  update public.knots set thread_id = r_interviews, priority = 'medium', tool = 'Claude',
     description = 'Each brings one course PDF.',
     prompt = E'Use the Whyspace MCP to read Recall''s Interviews thread and the classmate interviews.\n\nThen write a short message inviting four classmates to test the prototype, each bringing one course PDF, with three time slots.'
   where id = k_tests;
-  update public.knots set priority = 'medium', tool = 'Claude',
+  update public.knots set thread_id = r_crit, priority = 'medium', tool = 'Claude',
     prompt = E'Use the Whyspace MCP to read Recall''s Final crit thread: "Show model failures alongside the successful demo" and the critique outline.\n\nThen outline our critique story in 5 beats and split the roles: Jordan on evaluation, Keller on interaction changes.'
   where id = k_story;
-  update public.knots set priority = 'high', tool = 'Claude',
+  update public.knots set thread_id = r_interviews, priority = 'high', tool = 'Claude',
     prompt = E'Use the Whyspace MCP to read Recall''s Interviews thread.\n\nThen write a 6-question interview guide about how classmates review lectures before an exam.'
   where id = k_interviews;
   alter table public.knots enable trigger knots_tied_at;
