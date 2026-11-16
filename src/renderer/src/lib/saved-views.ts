@@ -68,6 +68,10 @@ function rowsAt(place: ViewsPlace): SavedViewRow[] {
   return rows.sort((a, b) => a.position - b.position)
 }
 
+// The "View deleted" toasts on screen, each with its Undo. When a save fails the page goes back
+// to what the database holds, so a toast that says a view is gone may no longer be true.
+const deletedToasts = new Set<string | number>()
+
 let saving = false
 
 // Sends what's waiting, one request at a time and in order, so a quick run of changes to one
@@ -88,6 +92,8 @@ async function save(): Promise<void> {
   } catch (e) {
     // Nothing shows a change that didn't happen: back to what the database holds.
     changes.clear()
+    deletedToasts.forEach((shown) => toast.dismiss(shown))
+    deletedToasts.clear()
     tell()
     toast.error(errorText(e))
     await loadWorkspace().catch(() => undefined)
@@ -175,14 +181,15 @@ export function useSavedViews<F extends Filters>(
     setOpenId(id)
   }
 
-  // Makes a change to the views as they are right now, and saves what it touched.
+  // Makes a change to the views as they are right now, and saves what it touched. Gives back
+  // where each view sat before the change, or nothing when there was nothing to change.
   const change = (
     make: (
       views: SavedView<F>[],
       active: SavedView<F>,
       real: (id: string) => string
     ) => Change<F> | null
-  ): void => {
+  ): Map<string, number> | null => {
     const now = read(latest.current.visit, latest.current.openId)
     // Before your first change the views are the built-in ones under their own ids, so they
     // all get saved, each under an id of its own. `real` turns the old id into the new one.
@@ -191,22 +198,49 @@ export function useSavedViews<F extends Filters>(
     const real = (id: string): string => ids.get(id) ?? id
     const own = now.views.map((v) => ({ ...v, id: real(v.id) }))
     const made = make(own, { ...now.active, id: real(now.active.id) }, real)
-    if (!made) return
+    if (!made) return null
     open(made.open ?? real(now.active.id))
+    // A view's place is its position in the database once it's saved, and where it sits in the
+    // row until then.
+    const at = new Map(
+      place && !first
+        ? now.rows.map((r) => [r.id, r.position] as const)
+        : own.map((v, i) => [v.id, i] as const)
+    )
     if (!place) {
       latest.current.visit = made.views
       setVisit(made.views)
-      return
+      return at
     }
-    // A view keeps its place in the row; a new one goes at the end.
-    const at = new Map(now.rows.map((r) => [r.id, r.position]))
+    // A view keeps its place, and a new one goes at the end. A deleted view's place stays
+    // free, so Undo can put it back there.
     let last = Math.max(-1, ...at.values())
     put(
       made.views
-        .map((v, i) => toRow(v, place, first ? i : (at.get(v.id) ?? ++last)))
+        .map((v) => toRow(v, place, at.get(v.id) ?? ++last))
         .filter((r) => first || made.touched.includes(r.id)),
       now.rows.filter((r) => !made.views.some((v) => v.id === r.id)).map((r) => r.id)
     )
+    return at
+  }
+
+  // Undo for a deleted view: back where it sat, and open again.
+  const restore = (view: SavedView<F>, at: number): void => {
+    const now = read(latest.current.visit, latest.current.openId)
+    if (now.views.some((v) => v.id === view.id)) return
+    if (!place) {
+      const visit = [...now.views.slice(0, at), view, ...now.views.slice(at)]
+      latest.current.visit = visit
+      setVisit(visit)
+    } else {
+      // With nothing saved here, the delete didn't save either: the view never left.
+      if (!now.rows.length) return
+      // Its old place, unless a view made since then took it.
+      const taken = now.rows.some((r) => r.position === at)
+      const end = Math.max(...now.rows.map((r) => r.position)) + 1
+      put([toRow(view, place, taken ? end : at)], [])
+    }
+    open(view.id)
   }
 
   // Changes one view: the open one, or the one named. `edit` gives back nothing when there's
@@ -214,13 +248,14 @@ export function useSavedViews<F extends Filters>(
   const patch = (
     id: string | null,
     edit: (view: SavedView<F>) => Partial<SavedView<F>> | null
-  ): void =>
+  ): void => {
     change((all, open, real) => {
       const view = all.find((v) => v.id === (id === null ? open.id : real(id)))
       const edited = view && edit(view)
       if (!view || !edited) return null
       return { views: all.map((v) => (v === view ? { ...v, ...edited } : v)), touched: [view.id] }
     })
+  }
 
   const copyOf = (from: SavedView<F>, name: string): SavedView<F> => ({
     ...from,
@@ -254,23 +289,43 @@ export function useSavedViews<F extends Filters>(
       change((all) => ({ views: [...all, view], touched: [view.id], open: view.id }))
       return view.id
     },
-    duplicate: (id: string) =>
+    duplicate: (id: string) => {
       change((all, _open, real) => {
         const from = all.find((v) => v.id === real(id))
         if (!from) return null
         const view = copyOf(from, `${from.name} copy`)
         return { views: [...all, view], touched: [view.id], open: view.id }
-      }),
+      })
+    },
     rename: (id: string, name: string) =>
       patch(id, (view) => {
         const next = name.trim().slice(0, NAME_MAX)
         return !next || next === view.name ? null : { name: next }
       }),
-    remove: (id: string) =>
-      change((all, open, real) => {
-        const left = all.filter((v) => v.id !== real(id))
-        if (left.length === all.length) return null
-        return { views: left, touched: [], open: real(id) === open.id ? left[0]?.id : open.id }
+    // Deleting is for good, so the toast that says it's gone can take it back.
+    remove: (id: string) => {
+      let gone: SavedView<F> | undefined
+      const at = change((all, open, real) => {
+        gone = all.find((v) => v.id === real(id))
+        if (!gone) return null
+        const left = all.filter((v) => v !== gone)
+        return { views: left, touched: [], open: gone.id === open.id ? left[0]?.id : open.id }
       })
+      const view = gone
+      if (!view || !at) return
+      const forget = (): void => void deletedToasts.delete(shown)
+      const shown = toast('View deleted', {
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            forget()
+            restore(view, at.get(view.id) ?? 0)
+          }
+        },
+        onAutoClose: forget,
+        onDismiss: forget
+      })
+      deletedToasts.add(shown)
+    }
   }
 }
