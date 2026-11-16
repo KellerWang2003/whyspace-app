@@ -30,7 +30,7 @@ Everything for Supabase lives in `supabase/`:
 - `seed.sql`: Litterbox Labs, with the Whiskr and Recall projects. Part 1 is four weeks of decisions and knots. Part 2 fills every other screen with mock data. Running it again skips what's already in.
 - `tests/access_rules_check.sql` and `tests/access_rules_check_app.sql`: check the access rules as different people. Paste each into the SQL editor, the first one first. They undo everything they change.
 
-The access rules: members see and add things in their own projects, nobody outside a project sees anything in it, and only the person who logged a decision can edit or delete it. Your settings, your AI chats, your Duet and your notices are yours alone, and chats belong to the people in them. A guess an AI tool logs can wait for its why; a confirmed decision needs one.
+The access rules: members see and add things in their own projects, nobody outside a project sees anything in it, and only the person who logged a decision can edit or delete it. Your settings, your AI chats, your Duet and your notices are yours alone, and chats belong to the people in them. The why can come later: a decision can be logged or confirmed without it.
 
 The app only ever has the publishable key. The secret key never goes in this repo or in `.env.local`.
 
