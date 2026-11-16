@@ -20,6 +20,7 @@ The app copies the prototype's code. Paths below are in `src/renderer/src/`.
 - Every page has a link: `lib/router.ts` reads the hash, like `#/p/<project>/t/<thread>`.
 - Styles: `styles/globals.css` is the theme (Tailwind 4, CSS first). It holds the colors, fonts, type roles (`type-display` down to `type-caption`) and radii. Components style themselves with Tailwind classes.
 - The database is in `supabase/`: migrations, the `join` Edge Function, the seed and the access rule checks. The seed is the pilot workspace, Litterbox Labs (Whiskr and Recall), with mock data on every screen.
+- AI tools: `connector/` is the Whyspace connector (MCP), its own Vercel project at mcp.whyspace.app with its own README. Claude or ChatGPT signs in through Supabase's OAuth server, and the member allows it on `/oauth/consent` (`screens/allow-tool.tsx`, web app only). `lib/tools.ts` names the tools Whyspace connects. What a tool logs shows on Today's summary cards (`app/chat-summary.tsx`). An AI tool's token is a member's sign-in with a `client_id` in it, and it only reaches the database's `connector_*` functions. Anything new that takes a token, like an Edge Function, turns a token with a `client_id` away unless the connector itself calls it, as it calls `supabase/functions/tool-connected` for the "can now use your Whyspace" email.
 
 ## Design
 
