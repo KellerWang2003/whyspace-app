@@ -176,6 +176,8 @@ export async function loadWorkspaceRows() {
     toolChats,
     duetActions
   ] = q
+  // Kept for Today's look at what AI tools logged since this load (toolChatNews, below).
+  loadedToolNews = toolNews(toolChats.data ?? [])
   return {
     workspaces: workspaces.data ?? [],
     profiles: profiles.data ?? [],
@@ -918,21 +920,28 @@ export async function disconnectTool(clientId: string): Promise<void> {
   fail(error)
 }
 
-// Your chats with AI tools and when each last logged, as one string. Today asks for it to tell
-// whether a tool logged something since it last loaded (app/chat-summary-model.ts).
+// Your chats with AI tools and when each last logged, as one string: the news. Today asks for it
+// to tell whether a tool logged something since everything was last loaded
+// (app/chat-summary-model.ts).
 type ChatStamp = Pick<Tables<'tool_chats'>, 'id' | 'last_logged_at' | 'reviewed_at'>
-export const toolNews = (chats: ChatStamp[]): string =>
+const toolNews = (chats: ChatStamp[]): string =>
   chats
     .map((c) => `${c.id} ${c.last_logged_at} ${c.reviewed_at ?? ''}`)
     .sort()
     .join('\n')
 
-export async function toolChatNews(): Promise<string> {
+// The news as the last full load saw it (loadWorkspaceRows). It is every chat of yours, whatever
+// the screens go on to show of them.
+let loadedToolNews = ''
+
+/** The news now, and whether the last full load already had it. */
+export async function toolChatNews(): Promise<{ news: string; loaded: boolean }> {
   const { data, error } = await supabase
     .from('tool_chats')
     .select('id, last_logged_at, reviewed_at')
   fail(error)
-  return toolNews(data ?? [])
+  const news = toolNews(data ?? [])
+  return { news, loaded: news === loadedToolNews }
 }
 
 // Puts a chat's summary card away (app/chat-summary.tsx). The database brings it back when the

@@ -8,13 +8,7 @@ import {
   useDataVersion,
   type Decision
 } from '@/lib/workspace'
-import {
-  restoreDecision,
-  reviewToolChat,
-  toolChatNews,
-  toolNews,
-  withdrawDecision
-} from '@/lib/data'
+import { restoreDecision, reviewToolChat, toolChatNews, withdrawDecision } from '@/lib/data'
 import { daysAgo } from '@/lib/format'
 
 // The summary cards: what you decided in each chat with an AI tool, to confirm (chat-summary.tsx).
@@ -64,23 +58,26 @@ export function chatSummaries(reviewed = false): ChatSummary[] {
     .sort((a, b) => b.at.localeCompare(a.at))
 }
 
-// A tool logs while you're in another window, so Today looks for news by itself: when you come
-// back to Whyspace, and every few seconds while it's in view. It asks one small thing, your chats
-// and when each last logged, and loads everything again only when that answer is new.
+// A tool logs while you're in another window, so Today looks for news by itself: when it opens,
+// when you come back to Whyspace, and every few seconds while it's in view. It asks one small
+// thing, your chats and when each last logged, and loads everything again only when that answer is
+// one the last load didn't have.
 const NEWS_MS = 15_000
+
+// The last answer acted on, so one piece of news loads everything once. It outlives Today, which
+// comes and goes as you move between pages.
+let seen = ''
 
 export function useToolNews(): void {
   useEffect(() => {
     let live = true
     let looking = false
-    // The last answer acted on, so one piece of news loads everything once.
-    let seen = ''
     const look = async (): Promise<void> => {
       if (looking || document.visibilityState !== 'visible') return
       looking = true
       try {
-        const news = await toolChatNews()
-        if (live && news !== seen && news !== toolNews(TOOL_CHATS)) await loadWorkspace()
+        const { news, loaded } = await toolChatNews()
+        if (live && !loaded && news !== seen) await loadWorkspace()
         seen = news
       } catch {
         // The next look asks again.
@@ -88,6 +85,7 @@ export function useToolNews(): void {
       looking = false
     }
     const back = (): void => void look()
+    back()
     const every = window.setInterval(back, NEWS_MS)
     window.addEventListener('focus', back)
     document.addEventListener('visibilitychange', back)
