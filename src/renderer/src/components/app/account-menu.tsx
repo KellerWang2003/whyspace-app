@@ -1,4 +1,4 @@
-import { LogOut, Settings, UserPlus } from 'lucide-react'
+import { LogOut, PictureInPicture2, Settings, UserPlus } from 'lucide-react'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -11,8 +11,9 @@ import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { ME, PEOPLE } from '@/lib/workspace'
 
-// The account menu under your photo: the workspace, Settings, inviting people and logging out.
-// The pilot has one workspace, so there's no switching and no new workspace here.
+// The account menu under your photo: the workspace, Settings, inviting people, the overlay and
+// logging out. The pilot has one workspace, so there's no switching and no new workspace here.
+// The overlay opens as a page until it has its own window that floats over other apps.
 export function AccountMenuContent({
   side,
   align
@@ -42,6 +43,10 @@ export function AccountMenuContent({
           <DropdownMenuItem onClick={() => setInviteOpen(true)}>
             <UserPlus />
             Invite people
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => navigate('/overlay')}>
+            <PictureInPicture2 />
+            Overlay
           </DropdownMenuItem>
           <DropdownMenuSeparator />
         </>
