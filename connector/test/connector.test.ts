@@ -1,0 +1,580 @@
+// The connector against a made-up Supabase: who gets in, what each tool sends to the database, and
+// what comes back when Whyspace says no.
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { after, describe, it, mock } from 'node:test'
+import {
+  ADDRESS,
+  DatabaseSays,
+  KEY,
+  ask,
+  callTool,
+  configure,
+  get,
+  startSupabase
+} from './helpers.js'
+
+const supabase = await startSupabase()
+configure(supabase)
+const { default: connector } = await import('../api/mcp.js')
+const { default: resource } = await import('../api/resource.js')
+const { INSTRUCTIONS, PROBLEMS } = await import('../src/words.js')
+
+const PROJECT = randomUUID()
+const THREAD = randomUUID()
+const DECISION = randomUUID()
+const CONFIRMED = randomUUID()
+const CHAT = randomUUID()
+
+const decision = (id: string, more: Record<string, unknown> = {}): Record<string, unknown> => ({
+  id,
+  title: 'Use blue for the end card',
+  mark: 'Guess',
+  decided_by: 'Keller',
+  project_id: PROJECT,
+  project: 'Whiskr',
+  ...more
+})
+
+supabase.answer('connector_hello', () => ({ tool: 'Claude', name: 'Keller', email_owed: false }))
+supabase.answer('connector_projects', (_args, claims) => ({ member: claims.sub, projects: [] }))
+supabase.answer('connector_find_decisions', () => ({
+  decisions: [decision(CONFIRMED, { mark: 'Confirmed' })]
+}))
+supabase.answer('connector_decision', (args) => decision(String(args.p_decision_id)))
+supabase.answer('connector_log_decision', (args) => ({
+  saved: args.p_decision_id ? 'updated' : 'new',
+  decision: decision(DECISION, { mark: args.p_clashes_with ? 'Clash' : 'Guess' }),
+  chat_id: CHAT,
+  needs_why: !args.p_why,
+  related_confirmed: args.p_clashes_with ? [] : [decision(CONFIRMED, { mark: 'Confirmed' })]
+}))
+
+after(() => supabase.close())
+
+const hello = {
+  protocolVersion: '2025-06-18',
+  capabilities: {},
+  clientInfo: { name: 'test', version: '1' }
+}
+
+describe('who gets in', () => {
+  it('asks a tool without a token to sign in, and says where', async () => {
+    const calls = supabase.calls.length
+    const atMcp = await ask(connector, undefined, 'initialize', hello)
+    assert.equal(atMcp.status, 401)
+    assert.match(
+      atMcp.headers.get('WWW-Authenticate') ?? '',
+      /^Bearer .*resource_metadata="https:\/\/mcp\.whyspace\.app\/\.well-known\/oauth-protected-resource\/mcp"$/
+    )
+    const atRoot = await ask(connector, undefined, 'initialize', hello, { path: '/' })
+    assert.equal(atRoot.status, 401)
+    assert.match(
+      atRoot.headers.get('WWW-Authenticate') ?? '',
+      /resource_metadata="https:\/\/mcp\.whyspace\.app\/\.well-known\/oauth-protected-resource"$/
+    )
+    assert.equal(supabase.calls.length, calls, 'nothing was asked of the database')
+  })
+
+  it("names Supabase's sign-in server for each address people type", async () => {
+    const root = await get(resource, '/.well-known/oauth-protected-resource')
+    assert.equal(root.status, 200)
+    assert.equal(root.headers.get('Access-Control-Allow-Origin'), '*')
+    assert.deepEqual(root.body, {
+      resource: ADDRESS,
+      authorization_servers: [`${supabase.url}/auth/v1`],
+      resource_name: 'Whyspace',
+      bearer_methods_supported: ['header']
+    })
+    const mcp = await get(resource, '/.well-known/oauth-protected-resource/mcp')
+    assert.equal(mcp.body.resource, `${ADDRESS}/mcp`)
+    const other = await get(resource, '/.well-known/oauth-protected-resource/else')
+    assert.equal(other.body.resource, ADDRESS)
+  })
+
+  it('answers for whichever of its addresses the request came to', async () => {
+    const preview = 'https://whyspace-connector-git-a-branch.vercel.app'
+    const refused = await connector.fetch(new Request(`${preview}/mcp`, { method: 'POST' }))
+    assert.equal(refused.status, 401)
+    assert.match(
+      refused.headers.get('WWW-Authenticate') ?? '',
+      new RegExp(`resource_metadata="${preview}/.well-known/oauth-protected-resource/mcp"$`)
+    )
+    const metadata = await resource.fetch(
+      new Request(`${preview}/.well-known/oauth-protected-resource/mcp`)
+    )
+    const { resource: named } = (await metadata.json()) as { resource: string }
+    assert.equal(named, `${preview}/mcp`)
+  })
+
+  it('lets a connected tool in, and checks its connection once', async () => {
+    const token = supabase.token()
+    const first = await ask(connector, token, 'initialize', hello)
+    assert.equal(first.status, 200)
+    assert.deepEqual(first.body.result.serverInfo, { name: 'whyspace', version: '1.0.0' })
+    assert.equal(first.body.result.instructions, INSTRUCTIONS)
+    assert.equal((await ask(connector, token, 'tools/list')).status, 200)
+
+    const checks = supabase.callsTo('connector_hello', token)
+    assert.equal(checks.length, 1, 'the second request used what the first one learned')
+    assert.equal(checks[0].apikey, KEY)
+  })
+
+  it("turns away a token Supabase didn't sign", async () => {
+    const calls = supabase.calls.length
+    const forged = supabase.token({}, { signedBy: supabase.stranger })
+    assert.equal((await ask(connector, forged, 'tools/list')).status, 401)
+    const changed = supabase.token().replace(/\.[^.]+$/, '.AAAA')
+    assert.equal((await ask(connector, changed, 'tools/list')).status, 401)
+    assert.equal((await ask(connector, 'not-a-token', 'tools/list')).status, 401)
+    assert.equal(supabase.calls.length, calls, 'nothing was asked of the database')
+  })
+
+  it('turns away tokens signed any other way, without asking Supabase', async () => {
+    const before = { calls: supabase.calls.length, keys: supabase.keysRead }
+    for (const how of [{ alg: 'HS256' }, { alg: 'none' }, { kid: null }]) {
+      const reply = await ask(connector, supabase.token({}, how), 'tools/list')
+      assert.equal(reply.status, 401, JSON.stringify(how))
+    }
+    assert.deepEqual({ calls: supabase.calls.length, keys: supabase.keysRead }, before)
+  })
+
+  it("looks for a signing key it doesn't know once a minute at most", async () => {
+    mock.timers.enable({ apis: ['Date'], now: Date.now() })
+    try {
+      // The keys were read less than a minute ago, so a made-up key id costs nothing.
+      await ask(connector, supabase.token(), 'tools/list')
+      const read = supabase.keysRead
+      const madeUp = (): string =>
+        supabase.token({}, { kid: randomUUID(), signedBy: supabase.stranger })
+      assert.equal((await ask(connector, madeUp(), 'tools/list')).status, 401)
+      assert.equal((await ask(connector, madeUp(), 'tools/list')).status, 401)
+      assert.equal(supabase.keysRead, read)
+
+      // A minute on it looks once more, in case Supabase has a new key.
+      mock.timers.tick(61_000)
+      assert.equal((await ask(connector, madeUp(), 'tools/list')).status, 401)
+      assert.equal((await ask(connector, madeUp(), 'tools/list')).status, 401)
+      assert.equal(supabase.keysRead, read + 1)
+
+      // And the keys it knows are read again after ten minutes.
+      mock.timers.tick(10 * 60_000)
+      assert.equal((await ask(connector, supabase.token(), 'tools/list')).status, 200)
+      assert.equal(supabase.keysRead, read + 2)
+    } finally {
+      mock.timers.reset()
+    }
+  })
+
+  it('turns away a token that ran out', async () => {
+    const past = Math.floor(Date.now() / 1000) - 60
+    const reply = await ask(connector, supabase.token({ exp: past }), 'tools/list')
+    assert.equal(reply.status, 401)
+  })
+
+  it("turns away a person's own session, which names no tool", async () => {
+    const calls = supabase.calls.length
+    const session = supabase.token({ client_id: undefined })
+    assert.equal((await ask(connector, session, 'tools/list')).status, 401)
+    assert.equal(supabase.calls.length, calls)
+  })
+
+  it('asks a tool the member disconnected to connect again', async () => {
+    const gone = randomUUID()
+    supabase.answer('connector_hello', (_args, claims) => {
+      if (claims.client_id === gone)
+        throw new DatabaseSays(403, '28000', "This tool isn't connected to Whyspace any more.")
+      return { tool: 'Claude', name: 'Keller', email_owed: false }
+    })
+    const reply = await ask(connector, supabase.token({ client_id: gone }), 'tools/list')
+    assert.equal(reply.status, 401)
+    assert.match(reply.headers.get('WWW-Authenticate') ?? '', /resource_metadata=/)
+  })
+
+  it('asks for the "can now use your Whyspace" email only while it is owed', async () => {
+    const fresh = randomUUID()
+    supabase.answer('connector_hello', (_args, claims) => ({
+      tool: 'ChatGPT',
+      name: 'Keller',
+      email_owed: claims.client_id === fresh
+    }))
+    const token = supabase.token({ client_id: fresh })
+    await ask(connector, token, 'initialize', hello)
+    await ask(connector, token, 'tools/list')
+    assert.deepEqual(supabase.emails, [token], 'asked once, with the tool’s own token')
+
+    await ask(connector, supabase.token(), 'tools/list')
+    assert.equal(supabase.emails.length, 1)
+  })
+})
+
+describe('the tools', () => {
+  it('offers list, find, get and log, and nothing that confirms or deletes', async () => {
+    const listed = await ask(connector, supabase.token(), 'tools/list')
+    const tools: { name: string; annotations: Record<string, boolean> }[] = listed.body.result.tools
+    assert.deepEqual(
+      tools.map((tool) => tool.name),
+      ['list_projects', 'find_decisions', 'get_decision', 'log_decision']
+    )
+    for (const tool of tools.slice(0, 3)) assert.equal(tool.annotations.readOnlyHint, true)
+    assert.deepEqual(tools[3].annotations, {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false
+    })
+    const missing = await ask(connector, supabase.token(), 'tools/call', {
+      name: 'delete_decision',
+      arguments: { decision_id: DECISION }
+    })
+    assert.equal(missing.body.error.code, -32602)
+  })
+
+  it('keeps the start of its instructions short enough for every tool', () => {
+    const start = INSTRUCTIONS.split('\n\n')[0]
+    assert.ok(start.length < 512, `the first paragraph is ${start.length} characters`)
+    assert.match(start, /log_decision/)
+    assert.match(start, /find_decisions/)
+  })
+
+  it('acts as the member whose token came with the request', async () => {
+    const members = Array.from({ length: 6 }, () => randomUUID())
+    const answers = await Promise.all(
+      members.map((sub) => callTool(connector, supabase.token({ sub }), 'list_projects'))
+    )
+    assert.deepEqual(
+      answers.map((answer) => answer.value.member),
+      members
+    )
+  })
+
+  it('finds decisions and hands each one its link in Whyspace', async () => {
+    const token = supabase.token()
+    const found = await callTool(connector, token, 'find_decisions', { query: 'end card color' })
+    assert.equal(found.failed, false)
+    assert.equal(
+      found.value.decisions[0].url,
+      `https://app.whyspace.app/#/p/${PROJECT}/decisions/${CONFIRMED}`
+    )
+    assert.deepEqual(supabase.callsTo('connector_find_decisions', token)[0].args, {
+      p_query: 'end card color',
+      p_project_id: null,
+      p_thread_id: null,
+      p_limit: 8
+    })
+
+    await callTool(connector, token, 'find_decisions', {
+      project_id: PROJECT,
+      thread_id: null,
+      limit: 3
+    })
+    assert.deepEqual(supabase.callsTo('connector_find_decisions', token)[1].args, {
+      p_query: null,
+      p_project_id: PROJECT,
+      p_thread_id: null,
+      p_limit: 3
+    })
+  })
+
+  it('gets one decision', async () => {
+    const token = supabase.token()
+    const got = await callTool(connector, token, 'get_decision', { decision_id: DECISION })
+    assert.equal(got.value.id, DECISION)
+    assert.equal(got.value.url, `https://app.whyspace.app/#/p/${PROJECT}/decisions/${DECISION}`)
+    assert.deepEqual(supabase.callsTo('connector_decision', token)[0].args, {
+      p_decision_id: DECISION
+    })
+  })
+
+  it('logs a decision and always sends back what to check', async () => {
+    const token = supabase.token()
+    const logged = await callTool(connector, token, 'log_decision', {
+      project_id: PROJECT,
+      title: 'Use blue for the end card',
+      quote: "Let's go with blue."
+    })
+    assert.equal(logged.failed, false)
+    assert.deepEqual(supabase.callsTo('connector_log_decision', token)[0].args, {
+      p_project_id: PROJECT,
+      p_title: 'Use blue for the end card',
+      p_why: null,
+      p_thread_id: null,
+      p_quote: "Let's go with blue.",
+      p_chat_id: null,
+      p_chat_title: null,
+      p_decision_id: null,
+      p_clashes_with: null,
+      p_clash_note: null,
+      p_builds_on: null
+    })
+    assert.equal(logged.value.saved, 'new')
+    assert.equal(logged.value.chat_id, CHAT)
+    assert.equal(logged.value.needs_why, true)
+    assert.equal(logged.value.related_confirmed[0].id, CONFIRMED)
+    assert.match(logged.value.related_confirmed[0].url, /\/decisions\//)
+    const next: string[] = logged.value.next
+    assert.equal(next.length, 4)
+    assert.match(next[0], /^Read related_confirmed now\..*stop and tell the person/)
+    assert.match(next[1], /no why yet/)
+    assert.match(next[2], /guess until they confirm it in Whyspace/)
+    assert.match(next[3], /chat_id/)
+  })
+
+  it('changes a decision it logged, and logs a clash when the member keeps theirs', async () => {
+    const token = supabase.token()
+    const clash = await callTool(connector, token, 'log_decision', {
+      title: 'Use rose for the end card',
+      why: 'It reads better on the dark promo.',
+      thread_id: THREAD,
+      chat_id: CHAT,
+      chat_title: 'Promo video plan',
+      decision_id: DECISION,
+      clashes_with: CONFIRMED,
+      clash_note: 'The team confirmed blue.',
+      builds_on: []
+    })
+    assert.equal(clash.failed, false)
+    assert.deepEqual(supabase.callsTo('connector_log_decision', token)[0].args, {
+      p_project_id: null,
+      p_title: 'Use rose for the end card',
+      p_why: 'It reads better on the dark promo.',
+      p_thread_id: THREAD,
+      p_quote: null,
+      p_chat_id: CHAT,
+      p_chat_title: 'Promo video plan',
+      p_decision_id: DECISION,
+      p_clashes_with: CONFIRMED,
+      p_clash_note: 'The team confirmed blue.',
+      p_builds_on: null
+    })
+    assert.equal(clash.value.saved, 'updated')
+    assert.deepEqual(clash.value.next, [
+      'It shows as a clash in Whyspace now, where both teammates see it.',
+      'Tell the person in one short line what you changed.',
+      'Send this chat_id with every later log_decision in this conversation.'
+    ])
+  })
+
+  it('takes null for what a tool leaves out', async () => {
+    const token = supabase.token()
+    const logged = await callTool(connector, token, 'log_decision', {
+      project_id: PROJECT,
+      title: 'Ship weekly',
+      why: null,
+      thread_id: null,
+      quote: null,
+      chat_id: null,
+      chat_title: null,
+      decision_id: null,
+      clashes_with: null,
+      clash_note: null,
+      builds_on: null
+    })
+    assert.equal(logged.failed, false)
+    assert.equal(supabase.callsTo('connector_log_decision', token)[0].args.p_thread_id, null)
+  })
+
+  it("tells the tool how to put right what Whyspace can't take, without asking the database", async () => {
+    const token = supabase.token()
+    const cases: [string, Record<string, unknown>, string][] = [
+      ['get_decision', { decision_id: 'the blue one' }, PROBLEMS.id],
+      ['find_decisions', { project_id: '' }, PROBLEMS.id],
+      ['log_decision', { title: 'Ship weekly' }, PROBLEMS.noProject],
+      ['log_decision', { project_id: PROJECT, title: '' }, PROBLEMS.noTitle],
+      ['log_decision', { project_id: PROJECT, title: 'x'.repeat(201) }, PROBLEMS.title],
+      ['log_decision', { project_id: PROJECT, title: 'Ship', why: 'y'.repeat(2001) }, PROBLEMS.why],
+      [
+        'log_decision',
+        { project_id: PROJECT, title: 'Ship', quote: 'q'.repeat(501) },
+        PROBLEMS.quote
+      ],
+      [
+        'log_decision',
+        { project_id: PROJECT, title: 'Ship', builds_on: Array.from({ length: 6 }, randomUUID) },
+        PROBLEMS.buildsOn
+      ]
+    ]
+    for (const [tool, args, words] of cases) {
+      const answer = await callTool(connector, token, tool, args)
+      assert.equal(answer.failed, true, `${tool} ${JSON.stringify(args).slice(0, 60)}`)
+      assert.ok(answer.text.includes(words), `${answer.text} should say: ${words}`)
+    }
+    const asked = supabase.calls.filter(
+      (call) => call.token === token && call.fn !== 'connector_hello'
+    )
+    assert.deepEqual(asked, [])
+  })
+
+  it("passes on Whyspace's own words when it says no, and never the database's", async (t) => {
+    const logged = t.mock.method(console, 'error', () => {})
+    const token = supabase.token()
+    const says = async (error: DatabaseSays): Promise<string> => {
+      supabase.answer('connector_decision', () => {
+        throw error
+      })
+      const answer = await callTool(connector, token, 'get_decision', { decision_id: DECISION })
+      assert.equal(answer.failed, true)
+      return answer.text
+    }
+    assert.equal(
+      await says(
+        new DatabaseSays(403, '42501', "That decision isn't in your projects, or it was withdrawn.")
+      ),
+      "That decision isn't in your projects, or it was withdrawn."
+    )
+    assert.equal(
+      await says(
+        new DatabaseSays(
+          400,
+          'P0001',
+          "That's 60 decisions in an hour. Log only what was really decided."
+        )
+      ),
+      "That's 60 decisions in an hour. Log only what was really decided."
+    )
+    assert.equal(
+      await says(new DatabaseSays(400, '22P02', 'invalid input syntax for type uuid: "x"')),
+      "That id isn't one Whyspace knows. Use the ids from list_projects and find_decisions."
+    )
+    assert.equal(
+      await says(new DatabaseSays(401, 'PGRST301', 'JWT expired')),
+      'This sign-in to Whyspace ran out. Connect Whyspace again.'
+    )
+    assert.equal(
+      await says(
+        new DatabaseSays(503, 'PGRST002', 'Could not query the database for the schema cache')
+      ),
+      "Whyspace can't be reached right now. Try again in a moment."
+    )
+    assert.equal(logged.mock.callCount(), 0, 'none of those is worth a line in the logs')
+
+    for (const error of [
+      new DatabaseSays(403, '42501', 'permission denied for table decisions'),
+      new DatabaseSays(
+        403,
+        '42501',
+        'new row violates row-level security policy for table "decisions"'
+      ),
+      new DatabaseSays(
+        400,
+        '23505',
+        'duplicate key value violates unique constraint "decisions_pkey"'
+      ),
+      new DatabaseSays(404, 'PGRST202', 'Could not find the function public.connector_decision')
+    ])
+      assert.equal(await says(error), "Whyspace couldn't do that. Try again in a moment.")
+    assert.equal(logged.mock.callCount(), 4, 'and each of these is')
+
+    supabase.answer('connector_decision', (args) => decision(String(args.p_decision_id)))
+  })
+
+  it('stops at once when the member disconnects the tool', async () => {
+    const client = randomUUID()
+    const token = supabase.token({ client_id: client })
+    assert.equal((await callTool(connector, token, 'list_projects')).failed, false)
+
+    const disconnected = (): never => {
+      throw new DatabaseSays(403, '28000', "This tool isn't connected to Whyspace any more.")
+    }
+    supabase.answer('connector_projects', disconnected)
+    supabase.answer('connector_hello', (_args, claims) =>
+      claims.client_id === client ? disconnected() : { tool: 'Claude', email_owed: false }
+    )
+    const refused = await callTool(connector, token, 'list_projects')
+    assert.equal(refused.failed, true)
+    assert.equal(refused.text, "This tool isn't connected to Whyspace any more.")
+    // The next request checks the connection again instead of trusting what it knew.
+    assert.equal((await ask(connector, token, 'tools/list')).status, 401)
+
+    supabase.answer('connector_projects', (_args, claims) => ({ member: claims.sub, projects: [] }))
+  })
+})
+
+describe('the address', () => {
+  it('tells a person who opens it in a browser what it is', async () => {
+    for (const path of ['/', '/mcp']) {
+      const page = await get(connector, path, {
+        headers: { Accept: 'text/html,application/xhtml+xml' }
+      })
+      assert.equal(page.status, 200)
+      assert.match(page.headers.get('Content-Type') ?? '', /^text\/html/)
+      assert.match(page.body, /<h1>This is Whyspace's connector\.<\/h1>/)
+      assert.match(page.body, /<code>https:\/\/mcp\.whyspace\.app<\/code>/)
+      assert.match(page.body, /href="https:\/\/app\.whyspace\.app\/#\/settings\/connectors"/)
+    }
+  })
+
+  it('has nothing anywhere else', async () => {
+    for (const path of ['/else', '/mcp/else', '/api/mcp', '/.env'])
+      assert.equal((await get(connector, path)).status, 404, path)
+  })
+
+  it('answers a web page that asks first', async () => {
+    const reply = await get(connector, '/mcp', {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://claude.ai',
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'authorization, content-type, mcp-protocol-version'
+      }
+    })
+    assert.equal(reply.status, 204)
+    assert.equal(reply.headers.get('Access-Control-Allow-Origin'), '*')
+    assert.equal(
+      reply.headers.get('Access-Control-Allow-Headers'),
+      'authorization, content-type, mcp-protocol-version'
+    )
+    const answered = await ask(connector, supabase.token(), 'ping')
+    assert.equal(answered.headers.get('Access-Control-Allow-Origin'), '*')
+    assert.match(answered.headers.get('Access-Control-Expose-Headers') ?? '', /WWW-Authenticate/)
+  })
+
+  it('keeps no stream open: each question gets its answer', async () => {
+    const token = supabase.token()
+    const stream = await get(connector, '/mcp', {
+      headers: { Accept: 'text/event-stream', Authorization: `Bearer ${token}` }
+    })
+    assert.equal(stream.status, 405)
+    const noted = await connector.fetch(
+      new Request(`${ADDRESS}/mcp`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })
+      })
+    )
+    assert.equal(noted.status, 202)
+  })
+
+  it('also speaks the newer protocol, where every request carries who is asking', async () => {
+    const token = supabase.token()
+    const envelope = {
+      'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+      'io.modelcontextprotocol/clientCapabilities': {},
+      'io.modelcontextprotocol/clientInfo': { name: 'test', version: '1' }
+    }
+    const headers = { 'MCP-Protocol-Version': '2026-07-28' }
+    const found = await ask(
+      connector,
+      token,
+      'tools/call',
+      { name: 'find_decisions', arguments: { query: 'blue' }, _meta: envelope },
+      { headers: { ...headers, 'Mcp-Method': 'tools/call', 'Mcp-Name': 'find_decisions' } }
+    )
+    assert.equal(found.status, 200)
+    assert.equal(JSON.parse(found.body.result.content[0].text).decisions[0].id, CONFIRMED)
+    assert.equal(supabase.callsTo('connector_find_decisions', token).length, 1)
+
+    const unsigned = await ask(
+      connector,
+      undefined,
+      'tools/list',
+      { _meta: envelope },
+      { headers: { ...headers, 'Mcp-Method': 'tools/list' } }
+    )
+    assert.equal(unsigned.status, 401)
+  })
+})
