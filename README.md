@@ -6,7 +6,7 @@ Whyspace keeps a team's decisions, and why they were made, beside the tools they
 
 ## Stack
 
-- Electron, with electron-vite
+- Electron, with electron-vite, and the same app on the web
 - React and TypeScript
 - Tailwind CSS and shadcn/ui, copied from the prototype
 - Supabase (auth, Postgres, storage)
@@ -20,6 +20,16 @@ Whyspace keeps a team's decisions, and why they were made, beside the tools they
 Join with the invite code a teammate sent you, or sign in if you already have an account.
 
 In `npm run dev` there are two more pages: `#/dev` shows every component in every state, and `#/test` shows the decisions AI tools logged through the connector. A build leaves both out.
+
+Forgot your password? Sign in has "Forgot?": Supabase emails a code, and the code and a new password sign you back in, in the app. For that, Supabase's Reset password email shows `{{ .Token }}` instead of a link.
+
+## Web app
+
+The same app runs in the browser at app.whyspace.app.
+
+- `npm run dev:web` serves it on your computer, with the same `.env.local`.
+- `npm run build:web` builds it into `out/web`.
+- Vercel builds and deploys it from GitHub, using `vercel.json`. Pushes to `main` go to app.whyspace.app, and every other branch gets a preview link. The Vercel project has the same two variables as `.env.local`: `RENDERER_VITE_SUPABASE_URL` and `RENDERER_VITE_SUPABASE_PUBLISHABLE_KEY`.
 
 ## Database
 

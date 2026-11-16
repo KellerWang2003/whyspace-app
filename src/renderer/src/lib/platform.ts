@@ -1,6 +1,8 @@
-// The one place for things only the desktop app can do.
-// Screens call these instead of Electron, so the same screens can run in a
-// browser later: a web build only needs its own version of this file.
+// The one place for things only the desktop app can do. Screens call these
+// instead of Electron, so the same screens run in the desktop app and in the web
+// app (app.whyspace.app, built with `npm run build:web`). Each one works on both:
+// when something new can only happen on the desktop (the overlay, desktop
+// notifications), it goes here with what the web app does instead.
 
 const isDesktop = typeof window !== 'undefined' && 'electron' in window
 
@@ -9,7 +11,25 @@ export const platform = {
 
   // Opens a link (like a file attached to a decision) in the person's browser.
   // In the desktop app, the main process sends new windows to the default browser.
+  // On the web, it opens in a new tab.
   openExternal(url: string): void {
     window.open(url, '_blank', 'noopener,noreferrer')
+  },
+
+  // The same for a link that takes a moment to get, like a signed link to a file.
+  // Browsers only let a page open a tab right after a click, so on the web the tab
+  // opens first and the link follows. If getting the link fails, the tab closes.
+  async openExternalSoon(link: Promise<string>): Promise<void> {
+    if (isDesktop) return platform.openExternal(await link)
+    const tab = window.open('', '_blank')
+    try {
+      const url = await link
+      if (!tab) return platform.openExternal(url)
+      tab.opener = null
+      tab.location.href = url
+    } catch (e) {
+      tab?.close()
+      throw e
+    }
   }
 }

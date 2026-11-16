@@ -13,7 +13,7 @@ import { useRoute } from '@/lib/router'
 import { StoreProvider } from '@/lib/store'
 import { configProblem, supabase } from '@/lib/supabase'
 import { ME, loadWorkspace } from '@/lib/workspace'
-import { Join, SignIn } from '@/screens/auth'
+import { Join, ResetPassword, SignIn } from '@/screens/auth'
 import { Projects } from '@/screens/projects'
 import { SettingsPage } from '@/screens/settings-page'
 
@@ -54,25 +54,34 @@ export default function App(): React.JSX.Element {
   )
 }
 
-// Sign in or join, or the app, depending on whether someone is signed in.
+// Sign in, join or reset your password, or the app, depending on whether someone is signed in.
 function SessionGate(): React.JSX.Element {
   // undefined until the saved session has loaded, so sign-in never flashes.
   const [session, setSession] = useState<Session | null | undefined>(undefined)
-  const [joining, setJoining] = useState(false)
+  // The way in that shows when no one is signed in, and the email typed so far, which carries
+  // between signing in and resetting your password.
+  const [door, setDoor] = useState<'sign-in' | 'join' | 'reset'>('sign-in')
+  const [email, setEmail] = useState('')
 
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((_event, next) => {
       setSession(next)
-      // After joining, signing out later lands on sign in, not on the join screen.
-      if (next) setJoining(false)
+      // After joining or a reset, signing out later lands on sign in.
+      if (next) setDoor('sign-in')
     })
     return () => data.subscription.unsubscribe()
   }, [])
 
+  const go = (to: typeof door) => (typed?: string) => {
+    if (typed !== undefined) setEmail(typed)
+    setDoor(to)
+  }
+
   if (session === undefined) return <div className="h-svh bg-background" aria-busy="true" />
   if (session) return <Workspace key={session.user.id} />
-  if (joining) return <Join onSignIn={() => setJoining(false)} />
-  return <SignIn onJoin={() => setJoining(true)} />
+  if (door === 'join') return <Join onSignIn={go('sign-in')} />
+  if (door === 'reset') return <ResetPassword email={email} onSignIn={go('sign-in')} />
+  return <SignIn email={email} onJoin={go('join')} onForgot={go('reset')} />
 }
 
 // How long the app trusts what it loaded before coming back to the window reloads it.

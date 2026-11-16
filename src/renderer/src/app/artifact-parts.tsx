@@ -237,7 +237,7 @@ export function ArtifactSheet({
   const stored = a.source === 'Whyspace'
   const [editing, setEditing] = useState(false)
   const openSource = () => {
-    if (a.file) void fileLink(a.file).then(platform.openExternal, (e) => toast.error(errorText(e)))
+    if (a.file) platform.openExternalSoon(fileLink(a.file)).catch((e) => toast.error(errorText(e)))
     else if (a.url) platform.openExternal(a.url)
     else toast('No link yet')
   }

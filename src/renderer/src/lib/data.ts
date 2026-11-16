@@ -1,7 +1,7 @@
 // Everything the screens read and write. The database's access rules decide
 // what comes back, so these queries never filter by "is this person allowed".
 import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js'
-import { supabase } from './supabase'
+import { resetClient, supabase } from './supabase'
 import type { Database, Json, Tables } from './database.types'
 
 type Enums = Database['public']['Enums']
@@ -820,4 +820,35 @@ export async function signIn(email: string, password: string): Promise<void> {
 export async function signOut(): Promise<void> {
   const { error } = await supabase.auth.signOut()
   fail(error)
+}
+
+// Forgot your password: Supabase emails a code (its Reset password email shows {{ .Token }}), so the
+// whole reset happens in the app, on the desktop and on the web. These throw Supabase's own error,
+// whose code says what went wrong.
+let codeCheckedFor: string | null = null
+
+export async function sendResetCode(email: string): Promise<void> {
+  codeCheckedFor = null
+  const { error } = await supabase.auth.resetPasswordForEmail(email.trim())
+  if (error) throw error
+}
+
+// The code signs in on a session of its own that lives only in memory and only sets the new
+// password. Then the app signs in with the new password, like any sign in. If saving the password
+// fails, the code is used up already, so trying again reuses that session instead of the code.
+export async function resetPassword(email: string, code: string, password: string): Promise<void> {
+  email = email.trim()
+  const reset = resetClient()
+  if (codeCheckedFor !== email) {
+    const token = code.replace(/\s/g, '')
+    const { error } = await reset.auth.verifyOtp({ email, token, type: 'recovery' })
+    if (error) throw error
+    codeCheckedFor = email
+  }
+  const { error } = await reset.auth.updateUser({ password })
+  if (error) throw error
+  codeCheckedFor = null
+  // Ends the code's session. The new password is saved either way.
+  void reset.auth.signOut({ scope: 'local' }).catch(() => undefined)
+  await signIn(email, password)
 }

@@ -8,14 +8,15 @@ Whyspace remembers what your team decided and why, so everyone, including their 
 
 ## Stack
 
-Electron 44.11 with electron-vite 6.0, React 19.3, TypeScript 5.9, Vite 8.3, Tailwind CSS 4 with shadcn/ui (new-york, on radix-ui, with cmdk, sonner and Lucide icons), and Supabase (Auth, Postgres, Storage, Edge Functions) through supabase-js 2.119. Ask before substituting anything.
+Electron 44.11 with electron-vite 6.0, React 19.3, TypeScript 5.9, Vite 8.3, Tailwind CSS 4 with shadcn/ui (new-york, on radix-ui, with cmdk, sonner and Lucide icons), and Supabase (Auth, Postgres, Storage, Edge Functions) through supabase-js 2.119. The same app also runs in the browser, on Vercel at app.whyspace.app. Ask before substituting anything.
 
 The app copies the prototype's code. Paths below are in `src/renderer/src/`.
 
 - `app/`: the prototype's high-fidelity screens and their parts, with the same file names as its `src/app`. `screens/`: pages the prototype draws elsewhere (sign in and join, All projects, Settings) and the two dev pages. `components/ui/`: shadcn's components, as the prototype has them. `components/app/`: Whyspace's shared components (`<StatusBadge status="inf">`, `<PersonAvatar>`). `components/brand/`: the logo, the painted art and the illustrations. `components/decisions/`: the decision window.
 - To build something, start from the prototype's version and keep its names and props. Use a shadcn component before making a new one.
 - The Components screen (`#/dev`) is the design system page: the foundations, then every component in every state, like the prototype's `#/design-system`. When you add or change a component, add its states there. The testing page (`#/test`) shows what AI tools logged through the connector. Both only exist in `npm run dev`.
-- Data: the Supabase client is in `lib/supabase.ts` and every query in `lib/data.ts`. `lib/workspace.ts` loads everything you can see when the app opens and shapes it for the screens; `change()` saves, then loads again. Anything only Electron can do goes through `lib/platform.ts`, so screens can run on the web later.
+- Data: the Supabase client is in `lib/supabase.ts` and every query in `lib/data.ts`. `lib/workspace.ts` loads everything you can see when the app opens and shapes it for the screens; `change()` saves, then loads again.
+- The web app is the same renderer, built for the browser: `npm run dev:web` serves it, `npm run build:web` builds it into `out/web` (`vite.web.config.mts`), and Vercel deploys it to app.whyspace.app (`vercel.json`). Both apps read the same `RENDERER_VITE_` variables: from `.env.local`, or from the Vercel project on the web. Anything only Electron can do goes through `lib/platform.ts`, with what the web app does instead, so every screen works in both.
 - Every page has a link: `lib/router.ts` reads the hash, like `#/p/<project>/t/<thread>`.
 - Styles: `styles/globals.css` is the theme (Tailwind 4, CSS first). It holds the colors, fonts, type roles (`type-display` down to `type-caption`) and radii. Components style themselves with Tailwind classes.
 - The database is in `supabase/`: migrations, the `join` Edge Function, the seed and the access rule checks. The seed is the pilot workspace, Litterbox Labs (Whiskr and Recall), with mock data on every screen.
@@ -32,8 +33,8 @@ Editorial: a paper sheet on a soft gray layer, Geist Serif titles, Instrument Sa
 - The database's access rules decide who sees what. Never filter by permission in the app or work around the rules. Showing anything from a project you're not a member of is a bug, not a feature.
 - Every decision shows one mark and its word: ● Confirmed, ◉ From precedent, ○ Guess, ○ Open or ▲ Clash. The shape carries the meaning. A clash replaces the mark of the decision that clashes, and only that decision lists what it clashes with.
 - Words: decisions, never "calls". A thread is a part of a project, never a chat. Knots, never tasks. Everyone is a member. Copy is short, plain and in full sentences. In code a knot is still a task (the `tasks` table, the `Task` type, the `/tasks` link); only the words people see change.
-- Build only what the task asks for. Not in v1: dark mode, a web or phone version, workshops, health scores. Duet shows where the prototype has it (Needs you, Settings › Duet) with the seed's data. Duet's own tab, its AI and the overlay come later, so ask first.
-- Before you say it's done, `npm run typecheck` and `npm run lint` pass with no errors.
+- Build only what the task asks for. Not in v1: dark mode, a phone version, workshops, health scores. Duet shows where the prototype has it (Needs you, Settings › Duet) with the seed's data. Duet's own tab, its AI and the overlay come later, so ask first.
+- Before you say it's done, `npm run typecheck` and `npm run lint` pass with no errors, and `npm run build:web` builds, since the web app deploys from it.
 
 ## Don't touch
 

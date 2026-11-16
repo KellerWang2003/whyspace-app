@@ -1,16 +1,26 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Illo } from '@/components/brand/illo/pieces'
 import { INK } from '@/components/brand/illo/kit'
 import { WhyspaceLockup } from '@/components/brand/logo'
-import { errorText, joinWithInvite, previewInvite, signIn, type InvitePreview } from '@/lib/data'
+import {
+  errorText,
+  joinWithInvite,
+  previewInvite,
+  resetPassword,
+  sendResetCode,
+  signIn,
+  type InvitePreview
+} from '@/lib/data'
 import { cn } from '@/lib/utils'
 
-// Signing in and joining with an invite (Keller's pick, Nov 11: "Bunting on a wash" from the
-// wireframe's #/playground/system/login). Art on the left in a leaf wash panel, the form on the right
-// under the wordmark. The pilot has one workspace and people join it by invite, so there is no sign up.
+// Signing in, joining with an invite and resetting your password (Keller's pick, Nov 11: "Bunting on
+// a wash" from the wireframe's #/playground/system/login). Art on the left in a leaf wash panel, the
+// form on the right under the wordmark. The pilot has one workspace and people join it by invite, so
+// there is no sign up.
 
 /** The two halves: art on the left (hidden on narrow screens), the wordmark and the form on the right. */
 export function AuthSplit({ art, children }: { art?: ReactNode; children: ReactNode }) {
@@ -60,9 +70,17 @@ const signInText = (e: unknown) =>
     ? 'That email and password don’t match.'
     : errorText(e)
 
-export function SignIn({ onJoin }: { onJoin: () => void }) {
+export function SignIn({
+  email: typed = '',
+  onJoin,
+  onForgot
+}: {
+  email?: string
+  onJoin: () => void
+  onForgot: (email: string) => void
+}) {
   const id = useId()
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(typed)
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -98,7 +116,16 @@ export function SignIn({ onJoin }: { onJoin: () => void }) {
             />
           </Field>
           <Field data-invalid={!!error || undefined}>
-            <FieldLabel htmlFor={`${id}-pw`}>Password</FieldLabel>
+            <div className="flex items-baseline">
+              <FieldLabel htmlFor={`${id}-pw`}>Password</FieldLabel>
+              <button
+                type="button"
+                onClick={() => onForgot(email)}
+                className="ml-auto text-sm text-muted-foreground hover:text-foreground"
+              >
+                Forgot?
+              </button>
+            </div>
             <Input
               id={`${id}-pw`}
               type="password"
@@ -253,6 +280,189 @@ export function Join({ onSignIn }: { onSignIn: () => void }) {
           <p className="text-sm text-muted-foreground">
             Already have an account?{' '}
             <button type="button" onClick={onSignIn} className={LINK}>
+              Sign in
+            </button>
+          </p>
+        </form>
+      )}
+    </AuthSplit>
+  )
+}
+
+// What went wrong with a reset, and which field it's about. Supabase's error codes first, with its
+// English messages as a fallback.
+type Problem = { text: string; field?: 'email' | 'code' | 'password' }
+
+function resetProblem(e: unknown): Problem {
+  const code = e && typeof e === 'object' && 'code' in e ? e.code : undefined
+  const message = e instanceof Error ? e.message : ''
+  if (code === 'otp_expired' || /expired or is invalid/i.test(message))
+    return { text: 'That code doesn’t work. It may be wrong or expired.', field: 'code' }
+  if (code === 'same_password' || /different from the old password/i.test(message))
+    return { text: 'Use a different password from your old one.', field: 'password' }
+  if (code === 'weak_password') return { text: errorText(e), field: 'password' }
+  if (/invalid format|validate email/i.test(message))
+    return { text: 'That email address doesn’t look right.', field: 'email' }
+  const wait = message.match(/after (\d+) seconds?/i)
+  if (wait) return { text: `Wait ${wait[1]} seconds, then try again.` }
+  if (/rate limit/i.test(message) || (typeof code === 'string' && code.includes('rate_limit')))
+    return { text: 'Too many tries. Wait a few minutes, then try again.' }
+  return { text: errorText(e) }
+}
+
+// Forgot your password: your email, then the code Supabase emails you and a new password. A code,
+// not a link, so the whole reset happens right here, in the desktop app or the web app. Saving signs
+// you in with the new password.
+export function ResetPassword({
+  email: typed,
+  onSignIn
+}: {
+  email: string
+  onSignIn: (email: string) => void
+}) {
+  const id = useId()
+  const [email, setEmail] = useState(typed)
+  const [sent, setSent] = useState(false)
+  const [code, setCode] = useState('')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState<'send' | 'again' | 'save' | null>(null)
+  const [problem, setProblem] = useState<Problem | null>(null)
+
+  async function send(e: FormEvent) {
+    e.preventDefault()
+    if (!email.trim()) return setProblem({ text: 'Enter your email.', field: 'email' })
+    setBusy('send')
+    setProblem(null)
+    try {
+      await sendResetCode(email)
+      setSent(true)
+    } catch (err) {
+      setProblem(resetProblem(err))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function sendAgain() {
+    setBusy('again')
+    setProblem(null)
+    try {
+      await sendResetCode(email)
+      setCode('')
+      toast('New code sent')
+    } catch (err) {
+      setProblem(resetProblem(err))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    if (!code.trim()) return setProblem({ text: 'Enter the code from the email.', field: 'code' })
+    if (password.length < 8)
+      return setProblem({ text: 'Use at least 8 characters for your password.', field: 'password' })
+    setBusy('save')
+    setProblem(null)
+    try {
+      // Saving signs in with the new password, which switches the app to Today.
+      await resetPassword(email, code, password)
+      toast('Password changed')
+    } catch (err) {
+      setProblem(resetProblem(err))
+      setBusy(null)
+    }
+  }
+
+  function otherEmail() {
+    setSent(false)
+    setCode('')
+    setPassword('')
+    setProblem(null)
+  }
+
+  return (
+    <AuthSplit art={<WelcomeArt />}>
+      {sent ? (
+        <form noValidate onSubmit={save} className={FORM}>
+          <div className="space-y-2">
+            <h1 className="type-display">Check your email</h1>
+            <p className="text-sm text-muted-foreground">
+              If {email.trim()} has a Whyspace account, we sent it a code. Enter the code and a new
+              password.
+            </p>
+          </div>
+          <FieldGroup className="gap-5">
+            <Field data-invalid={problem?.field === 'code' || undefined}>
+              <FieldLabel htmlFor={`${id}-code`}>Code</FieldLabel>
+              <Input
+                id={`${id}-code`}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                spellCheck={false}
+                maxLength={10}
+                className="h-10"
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+              />
+            </Field>
+            <Field data-invalid={problem?.field === 'password' || undefined}>
+              <FieldLabel htmlFor={`${id}-pw`}>New password</FieldLabel>
+              <Input
+                id={`${id}-pw`}
+                type="password"
+                autoComplete="new-password"
+                className="h-10"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+              <FieldDescription>At least 8 characters.</FieldDescription>
+            </Field>
+            <FieldError>{problem?.text}</FieldError>
+            <Button type="submit" className="h-10" disabled={!!busy}>
+              {busy === 'save' ? 'Saving…' : 'Reset password'}
+            </Button>
+          </FieldGroup>
+          <p className="text-sm text-muted-foreground">
+            Didn’t get it?{' '}
+            <button type="button" onClick={sendAgain} disabled={!!busy} className={LINK}>
+              {busy === 'again' ? 'Sending…' : 'Send a new code'}
+            </button>{' '}
+            or{' '}
+            <button type="button" onClick={otherEmail} disabled={!!busy} className={LINK}>
+              use a different email
+            </button>
+            .
+          </p>
+        </form>
+      ) : (
+        <form noValidate onSubmit={send} className={FORM}>
+          <div className="space-y-2">
+            <h1 className="type-display">Reset your password</h1>
+            <p className="text-sm text-muted-foreground">
+              Enter your email, and we’ll send you a code to choose a new password.
+            </p>
+          </div>
+          <FieldGroup className="gap-5">
+            <Field data-invalid={problem?.field === 'email' || undefined}>
+              <FieldLabel htmlFor={`${id}-email`}>Email</FieldLabel>
+              <Input
+                id={`${id}-email`}
+                type="email"
+                autoComplete="email"
+                className="h-10"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </Field>
+            <FieldError>{problem?.text}</FieldError>
+            <Button type="submit" className="h-10" disabled={!!busy}>
+              {busy ? 'Sending…' : 'Send code'}
+            </Button>
+          </FieldGroup>
+          <p className="text-sm text-muted-foreground">
+            Remembered it?{' '}
+            <button type="button" onClick={() => onSignIn(email)} className={LINK}>
               Sign in
             </button>
           </p>
