@@ -864,8 +864,9 @@ $$;
 
 comment on function public.my_join_requests() is 'The workspaces you asked to join and are waiting on.';
 
--- Returns who was let in, and where.
-create function private.let_in(p_request_id uuid)
+-- Returns who was let in, and where. With one of the owner's projects they join it too,
+-- so the workspace isn't empty when they open it.
+create function private.let_in(p_request_id uuid, p_project_id uuid)
 returns table (workspace_id uuid, profile_id uuid)
 language plpgsql volatile security definer set search_path = ''
 as $$
@@ -879,20 +880,31 @@ begin
   if not private.is_workspace_owner(v_request.workspace_id) then
     raise exception 'Only the owner can let people in.' using errcode = '42501';
   end if;
+  if p_project_id is not null and (
+    not private.is_project_member(p_project_id)
+    or private.project_workspace(p_project_id) is distinct from v_request.workspace_id
+  ) then
+    raise exception 'Pick one of your projects in this workspace.' using errcode = '22023';
+  end if;
   perform private.add_to_workspace(v_request.workspace_id, v_request.profile_id);
+  if p_project_id is not null then
+    insert into public.project_members (project_id, profile_id)
+    values (p_project_id, v_request.profile_id)
+    on conflict do nothing;
+  end if;
   delete from public.join_requests r where r.id = p_request_id;
   return query select v_request.workspace_id, v_request.profile_id;
 end;
 $$;
 
-create function public.let_in(p_request_id uuid)
+create function public.let_in(p_request_id uuid, p_project_id uuid default null)
 returns table (workspace_id uuid, profile_id uuid)
 language sql volatile security invoker set search_path = ''
 as $$
-  select * from private.let_in(p_request_id)
+  select * from private.let_in(p_request_id, p_project_id)
 $$;
 
-comment on function public.let_in(uuid) is 'The owner lets someone who asked into the workspace. Returns their profile and the workspace.';
+comment on function public.let_in(uuid, uuid) is 'The owner lets someone who asked into the workspace, and into one of the owner''s projects when one is given. Returns their profile and the workspace.';
 
 create function private.reset_join_link(p_workspace_id uuid) returns text
 language plpgsql volatile security definer set search_path = ''
@@ -942,7 +954,72 @@ $$;
 
 comment on function public.add_project_member(uuid, uuid) is 'Any member of a project adds someone from its workspace to it.';
 
--- Leaving and handing over -----------------------------------------------------------
+-- Everyone in a project has the same rights, so anyone in it can remove someone, the same
+-- way anyone can add someone. Removing yourself is leaving. What they decided stays.
+create function private.remove_project_member(p_project_id uuid, p_profile_id uuid) returns void
+language plpgsql volatile security definer set search_path = ''
+as $$
+begin
+  if not private.is_project_member(p_project_id) then
+    raise exception 'Only members of this project can remove people from it.' using errcode = '42501';
+  end if;
+  -- One at a time, so two people leaving together can't empty the project.
+  perform 1 from public.projects p where p.id = p_project_id for update;
+  if not exists (
+    select 1 from public.project_members m
+    where m.project_id = p_project_id and m.profile_id = p_profile_id
+  ) then
+    raise exception 'They''re not in this project anymore.' using errcode = 'P0002';
+  end if;
+  if not exists (
+    select 1 from public.project_members m
+    where m.project_id = p_project_id and m.profile_id <> p_profile_id
+  ) then
+    raise exception 'A project needs someone in it. Add someone else first.' using errcode = '42501';
+  end if;
+  delete from public.project_members m
+  where m.project_id = p_project_id and m.profile_id = p_profile_id;
+end;
+$$;
+
+create function public.remove_project_member(p_project_id uuid, p_profile_id uuid) returns void
+language sql volatile security invoker set search_path = ''
+as $$
+  select private.remove_project_member(p_project_id, p_profile_id)
+$$;
+
+comment on function public.remove_project_member(uuid, uuid) is 'Any member of a project removes someone from it, or leaves it themselves. The last person in a project can''t leave it.';
+
+-- Leaving, removing someone and handing over ------------------------------------------
+
+-- Takes someone out of a workspace: out of its projects, and their Duet chats there go.
+-- Their row stays, marked as left, so their name still shows on what they decided.
+create function private.take_out_of_workspace(p_workspace_id uuid, p_profile_id uuid, p_owner uuid)
+returns void
+language plpgsql volatile security definer set search_path = ''
+as $$
+begin
+  -- A project only they were in goes to the owner, so nobody loses it.
+  if p_owner is not null then
+    insert into public.project_members (project_id, profile_id)
+    select p.id, p_owner
+    from public.projects p
+    where p.workspace_id = p_workspace_id
+      and exists (select 1 from public.project_members m where m.project_id = p.id and m.profile_id = p_profile_id)
+      and not exists (select 1 from public.project_members m where m.project_id = p.id and m.profile_id <> p_profile_id)
+    on conflict do nothing;
+  end if;
+
+  delete from public.project_members m
+  using public.projects p
+  where p.id = m.project_id and p.workspace_id = p_workspace_id and m.profile_id = p_profile_id;
+
+  delete from public.duet_chats d where d.workspace_id = p_workspace_id and d.profile_id = p_profile_id;
+
+  update public.workspace_members m set left_at = now()
+  where m.workspace_id = p_workspace_id and m.profile_id = p_profile_id;
+end;
+$$;
 
 create function private.leave_workspace(p_workspace_id uuid) returns void
 language plpgsql volatile security definer set search_path = ''
@@ -959,26 +1036,7 @@ begin
     raise exception 'You own this workspace. Hand it to someone else first, or delete it.'
       using errcode = '42501';
   end if;
-
-  -- A project only you were in goes to the owner, so nobody loses it.
-  if v_owner is not null then
-    insert into public.project_members (project_id, profile_id)
-    select p.id, v_owner
-    from public.projects p
-    where p.workspace_id = p_workspace_id
-      and exists (select 1 from public.project_members m where m.project_id = p.id and m.profile_id = v_me)
-      and not exists (select 1 from public.project_members m where m.project_id = p.id and m.profile_id <> v_me)
-    on conflict do nothing;
-  end if;
-
-  delete from public.project_members m
-  using public.projects p
-  where p.id = m.project_id and p.workspace_id = p_workspace_id and m.profile_id = v_me;
-
-  delete from public.duet_chats d where d.workspace_id = p_workspace_id and d.profile_id = v_me;
-
-  update public.workspace_members m set left_at = now()
-  where m.workspace_id = p_workspace_id and m.profile_id = v_me;
+  perform private.take_out_of_workspace(p_workspace_id, v_me, v_owner);
 end;
 $$;
 
@@ -989,6 +1047,36 @@ as $$
 $$;
 
 comment on function public.leave_workspace(uuid) is 'Leave a workspace and all its projects. What you decided stays. The owner hands it over first.';
+
+create function private.remove_member(p_workspace_id uuid, p_profile_id uuid) returns void
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  v_me uuid := private.my_profile_id();
+  v_owner uuid;
+begin
+  select w.owner_id into v_owner from public.workspaces w where w.id = p_workspace_id for update;
+  if v_me is null or v_owner is distinct from v_me then
+    raise exception 'Only the owner can remove people.' using errcode = '42501';
+  end if;
+  if p_profile_id = v_me then
+    raise exception 'You own this workspace. Hand it to someone else first, or delete it.'
+      using errcode = '42501';
+  end if;
+  if not private.in_workspace(p_workspace_id, p_profile_id) then
+    raise exception 'They''re not in this workspace anymore.' using errcode = 'P0002';
+  end if;
+  perform private.take_out_of_workspace(p_workspace_id, p_profile_id, v_owner);
+end;
+$$;
+
+create function public.remove_member(p_workspace_id uuid, p_profile_id uuid) returns void
+language sql volatile security invoker set search_path = ''
+as $$
+  select private.remove_member(p_workspace_id, p_profile_id)
+$$;
+
+comment on function public.remove_member(uuid, uuid) is 'The owner removes someone from the workspace and all its projects. What they decided stays.';
 
 create function private.transfer_workspace(p_workspace_id uuid, p_profile_id uuid) returns void
 language plpgsql volatile security definer set search_path = ''
@@ -1278,10 +1366,12 @@ revoke all on function public.create_workspace(text, text) from public, anon;
 revoke all on function public.join_link_preview(text) from public, anon;
 revoke all on function public.ask_to_join(text, text) from public, anon;
 revoke all on function public.my_join_requests() from public, anon;
-revoke all on function public.let_in(uuid) from public, anon;
+revoke all on function public.let_in(uuid, uuid) from public, anon;
 revoke all on function public.reset_join_link(uuid) from public, anon;
 revoke all on function public.add_project_member(uuid, uuid) from public, anon;
+revoke all on function public.remove_project_member(uuid, uuid) from public, anon;
 revoke all on function public.leave_workspace(uuid) from public, anon;
+revoke all on function public.remove_member(uuid, uuid) from public, anon;
 revoke all on function public.transfer_workspace(uuid, uuid) from public, anon;
 revoke all on function public.start_chat(uuid[], text, uuid[], uuid) from public, anon;
 
@@ -1293,10 +1383,12 @@ grant execute on function public.create_workspace(text, text) to authenticated, 
 grant execute on function public.join_link_preview(text) to authenticated, service_role;
 grant execute on function public.ask_to_join(text, text) to authenticated, service_role;
 grant execute on function public.my_join_requests() to authenticated, service_role;
-grant execute on function public.let_in(uuid) to authenticated, service_role;
+grant execute on function public.let_in(uuid, uuid) to authenticated, service_role;
 grant execute on function public.reset_join_link(uuid) to authenticated, service_role;
 grant execute on function public.add_project_member(uuid, uuid) to authenticated, service_role;
+grant execute on function public.remove_project_member(uuid, uuid) to authenticated, service_role;
 grant execute on function public.leave_workspace(uuid) to authenticated, service_role;
+grant execute on function public.remove_member(uuid, uuid) to authenticated, service_role;
 grant execute on function public.transfer_workspace(uuid, uuid) to authenticated, service_role;
 grant execute on function public.start_chat(uuid[], text, uuid[], uuid) to authenticated, service_role;
 

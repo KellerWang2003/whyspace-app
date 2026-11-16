@@ -64,6 +64,8 @@ export function letInEmail(o: {
   requestId: string
   workspaceId: string
   workspace: string
+  /** The project the owner added them to, if they picked one. */
+  project: string | null
   by: string
   byEmail: string | null
 }): Email {
@@ -71,7 +73,11 @@ export function letInEmail(o: {
     to: o.to,
     subject: `You're in ${o.workspace}`,
     title: `You're in ${o.workspace}`,
-    lines: [`${o.by} let you into ${o.workspace} on Whyspace.`],
+    lines: [
+      o.project
+        ? `${o.by} let you into ${o.workspace} on Whyspace, and added you to ${o.project}.`
+        : `${o.by} let you into ${o.workspace} on Whyspace.`
+    ],
     button: {
       label: fits(o.workspace) ? `Open ${o.workspace}` : 'Open the workspace',
       url: appLink('/today', { w: o.workspaceId })

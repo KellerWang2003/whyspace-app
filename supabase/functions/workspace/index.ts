@@ -11,9 +11,10 @@
 //   POST { action: 'ask', code, name? }
 //     -> { request_id, workspace_id, is_new, emailed }
 //        Asks to join with a join link. The owner gets an email.
-//   POST { action: 'let-in', request_id }
+//   POST { action: 'let-in', request_id, project_id? }
 //     -> { workspace_id, profile_id, emailed }
-//        The owner lets in someone who asked. They get an email.
+//        The owner lets in someone who asked, into one of the owner's projects
+//        too when one is given. They get an email.
 //   POST { action: 'hand-over', workspace_id, profile_id }
 //     -> { ok, emailed }
 //        The owner makes someone else the owner. They get an email.
@@ -226,14 +227,21 @@ async function ask({ me, admin, userId, body }: Call): Promise<Response> {
 
 async function letIn({ me, admin, userId, body }: Call): Promise<Response> {
   const requestId = body.request_id
+  const projectId = body.project_id ?? null
   if (!isUuid(requestId)) return reply(400, { error: "This request isn't here anymore." })
+  if (projectId !== null && !isUuid(projectId)) return reply(400, { error: 'Pick a project.' })
 
   const done = await me
-    .rpc('let_in', { p_request_id: requestId })
+    .rpc('let_in', { p_request_id: requestId, p_project_id: projectId })
     .maybeSingle<{ workspace_id: string; profile_id: string }>()
   if (done.error) return refusal(done.error, 'let_in')
   if (!done.data) return reply(500, { error: SOMETHING_WRONG })
 
+  // Read as the owner, who is in the project they picked.
+  const project = projectId
+    ? (await me.from('projects').select('name').eq('id', projectId).maybeSingle<{ name: string }>())
+        .data
+    : null
   const [workspace, person, owner] = await Promise.all([
     workspaceById(admin, done.data.workspace_id),
     profileById(admin, done.data.profile_id),
@@ -247,6 +255,7 @@ async function letIn({ me, admin, userId, body }: Call): Promise<Response> {
         requestId,
         workspaceId: workspace.id,
         workspace: workspace.name,
+        project: project?.name ?? null,
         by: owner.name,
         byEmail: owner.email
       })
