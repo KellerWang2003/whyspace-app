@@ -99,9 +99,9 @@ begin
   end;
   begin
     insert into public.decisions (project_id, title) values (whiskr, 'A decision with no why');
-    r := r || E'\nFAIL Whiskr member: logged a decision without a why';
+    r := r || E'\nFAIL Whiskr member: logged a confirmed decision without a why';
   exception when others then
-    r := r || E'\nok   Whiskr member: every decision needs its why';
+    r := r || E'\nok   Whiskr member: a confirmed decision needs its why';
   end;
   update public.decisions set title = 'Changed by someone else' where id = trevor_decision;
   get diagnostics n = row_count;
