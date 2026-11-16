@@ -29,9 +29,11 @@ export function projectKey(newKeysVar: string, legacyVar: string): string {
 }
 
 /** The secret key: only ever read here, on Supabase's servers. */
-export const secretKey = (): string => projectKey('SUPABASE_SECRET_KEYS', 'SUPABASE_SERVICE_ROLE_KEY')
+export const secretKey = (): string =>
+  projectKey('SUPABASE_SECRET_KEYS', 'SUPABASE_SERVICE_ROLE_KEY')
 /** The publishable key, the same one the app has. */
-export const publishableKey = (): string => projectKey('SUPABASE_PUBLISHABLE_KEYS', 'SUPABASE_ANON_KEY')
+export const publishableKey = (): string =>
+  projectKey('SUPABASE_PUBLISHABLE_KEYS', 'SUPABASE_ANON_KEY')
 
 export const noSession = { auth: { persistSession: false, autoRefreshToken: false } }
 
@@ -52,8 +54,13 @@ export async function readBody(req: Request): Promise<Record<string, unknown> | 
 export function claimsOf(token: string): Record<string, unknown> {
   try {
     const part = token.split('.')[1] ?? ''
-    const padded = part.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(part.length / 4) * 4, '=')
-    const claims = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(padded), (c) => c.charCodeAt(0))))
+    const padded = part
+      .replace(/-/g, '+')
+      .replace(/_/g, '/')
+      .padEnd(Math.ceil(part.length / 4) * 4, '=')
+    const claims = JSON.parse(
+      new TextDecoder().decode(Uint8Array.from(atob(padded), (c) => c.charCodeAt(0)))
+    )
     return claims && typeof claims === 'object' ? claims : {}
   } catch {
     return {}
@@ -61,7 +68,8 @@ export function claimsOf(token: string): Record<string, unknown> {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-export const isUuid = (value: unknown): value is string => typeof value === 'string' && UUID.test(value)
+export const isUuid = (value: unknown): value is string =>
+  typeof value === 'string' && UUID.test(value)
 
 // What the database says when one of our own functions refuses, with the
 // status that fits. Each raises a sentence written for the person reading it.
@@ -74,7 +82,8 @@ const STATUS: Record<string, number> = {
 }
 
 // Postgres's own wording for the same codes, which isn't for people to read.
-const NOT_OURS = /^(permission denied|duplicate key|new row|null value|insert or update|update or delete|could not|canceling)/i
+const NOT_OURS =
+  /^(permission denied|duplicate key|new row|null value|insert or update|update or delete|could not|canceling)/i
 
 export const SOMETHING_WRONG = 'Something went wrong. Try again in a moment.'
 
@@ -90,7 +99,8 @@ export function refusal(error: { code?: string; message?: string }, where: strin
 
 /** The same sentence without the reply, for a list of results. */
 export function reason(error: { code?: string; message?: string }, where: string): string {
-  if (STATUS[error.code ?? ''] && error.message && !NOT_OURS.test(error.message)) return error.message
+  if (STATUS[error.code ?? ''] && error.message && !NOT_OURS.test(error.message))
+    return error.message
   console.error(`${where} failed`, error)
   return SOMETHING_WRONG
 }
