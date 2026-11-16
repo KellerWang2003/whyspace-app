@@ -4,20 +4,20 @@
     "src/renderer/src/env.d.ts",
     "src/renderer/src/**/*",
     "src/renderer/src/**/*.tsx",
-    "src/preload/*.d.ts",
-    "tokens.ts"
+    "src/preload/*.d.ts"
   ],
   "compilerOptions": {
     "composite": true,
     "jsx": "react-jsx",
     "baseUrl": ".",
     "paths": {
-      "@renderer/*": [
+      "@/*": [
         "src/renderer/src/*"
       ],
-      "@tokens": [
-        "tokens.ts"
-      ]
+      "class-variance-authority": ["src/renderer/src/lib/pending/cva.ts"],
+      "clsx": ["src/renderer/src/lib/pending/clsx.ts"],
+      "tailwind-merge": ["src/renderer/src/lib/pending/tailwind-merge.ts"],
+      "sonner": ["src/renderer/src/lib/pending/sonner.tsx"]
     }
   }
 }

@@ -2,49 +2,17 @@
 // what comes back, so these queries never filter by "is this person allowed".
 import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js'
 import { supabase } from './supabase'
-import type { Database, Tables } from './database.types'
+import type { Database, Json, Tables } from './database.types'
 
-export type DecisionState = Database['public']['Enums']['decision_state']
-export type SourceKind = Database['public']['Enums']['source_kind']
-
-export type Profile = Pick<Tables<'profiles'>, 'id' | 'name' | 'title' | 'email'>
-export type Project = Pick<Tables<'projects'>, 'id' | 'name' | 'brief'> & { workspace: string }
-export type Thread = Pick<Tables<'threads'>, 'id' | 'name'>
-export type Source = Pick<
-  Tables<'decision_sources'>,
-  'id' | 'kind' | 'label' | 'tool' | 'quote' | 'url'
->
-export type Decision = Pick<
-  Tables<'decisions'>,
-  'id' | 'title' | 'why' | 'state' | 'decided_at' | 'author_id' | 'thread_id' | 'replaces_id'
-> & { sources: Source[] }
-export type Clash = Pick<Tables<'clashes'>, 'id' | 'decision_id' | 'clashes_with_id' | 'note'>
-
-export type ProjectData = {
-  threads: Thread[]
-  decisions: Decision[]
-  members: Profile[]
-  clashes: Clash[]
-}
-
-// How each kind of source reads in the app, in the order the log form offers them.
-export const SOURCE_KINDS: { kind: SourceKind; label: string }[] = [
-  { kind: 'meeting', label: 'Meeting' },
-  { kind: 'chat', label: 'Chat' },
-  { kind: 'doc', label: 'Doc' },
-  { kind: 'research', label: 'Research' },
-  { kind: 'test', label: 'Test' },
-  { kind: 'clip', label: 'Clip' },
-  { kind: 'feedback', label: 'Feedback' }
-]
-
-export const sourceKindLabel = (kind: SourceKind): string =>
-  SOURCE_KINDS.find((k) => k.kind === kind)?.label ?? kind
-
-export const BUCKET = 'decision-files'
-export const MAX_FILES = 3
-export const MAX_FILE_BYTES = 10 * 1024 * 1024
-export const FILE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf']
+type Enums = Database['public']['Enums']
+export type DecisionState = Enums['decision_state']
+export type KnotState = Enums['knot_state']
+export type KnotPriority = Enums['knot_priority']
+export type MarkColor = Enums['mark_color']
+export type ThreadColor = Enums['thread_color']
+export type ArtifactKindRow = Enums['artifact_kind']
+export type ClashAnswer = Enums['clash_answer']
+export type ViewsPage = Enums['views_page']
 
 function fail(error: { message: string } | null): void {
   if (error) throw new Error(error.message)
@@ -56,70 +24,208 @@ export function errorText(e: unknown): string {
     if (/failed to fetch|network/i.test(e.message)) {
       return "Can't reach Whyspace. Check your internet connection."
     }
+    if (/confirmed_need_a_why/.test(e.message)) return 'Add the why before you confirm it.'
+    if (/row-level security|permission denied/i.test(e.message)) {
+      return "You can't change that. Only the person it belongs to can."
+    }
     return e.message
   }
   return 'Something went wrong. Try again in a moment.'
 }
 
-export async function loadMe(userId: string): Promise<Profile | null> {
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('id, name, title, email')
-    .eq('user_id', userId)
-    .maybeSingle()
-  fail(error)
-  return data
-}
-
-export async function loadProjects(): Promise<Project[]> {
-  const { data, error } = await supabase
-    .from('projects')
-    .select('id, name, brief, workspaces(name)')
-    .order('created_at')
-  fail(error)
-  return (data ?? []).map((p) => ({
-    id: p.id,
-    name: p.name,
-    brief: p.brief,
-    workspace: p.workspaces?.name ?? ''
-  }))
-}
-
-export async function loadProjectData(projectId: string): Promise<ProjectData> {
-  const [threads, decisions, members, clashes] = await Promise.all([
-    supabase.from('threads').select('id, name').eq('project_id', projectId).order('position'),
+// Everything the app shows, in one go. Every query is scoped by the access rules:
+// projects you're a member of, the people in them, and what's in those projects.
+// Duet and chats load on their own pages.
+export async function loadWorkspaceRows() {
+  const q = await Promise.all([
+    supabase.from('workspaces').select('id, name'),
+    supabase.from('profiles').select('id, user_id, name, email, title, avatar_path'),
+    supabase
+      .from('projects')
+      .select('id, workspace_id, name, brief, created_at, icon, color, cover_path, archived_at')
+      .order('created_at'),
+    supabase
+      .from('project_members')
+      .select('project_id, profile_id, joined_at, pinned, last_seen_at'),
+    supabase
+      .from('threads')
+      .select('id, project_id, name, position, color, icon, intent, archived_at')
+      .order('position'),
+    supabase.from('hidden_threads').select('thread_id'),
     supabase
       .from('decisions')
       .select(
-        'id, title, why, state, decided_at, author_id, thread_id, replaces_id, decision_sources(id, kind, label, tool, quote, url)'
+        'id, project_id, thread_id, title, why, state, author_id, replaces_id, decided_at, created_at, updated_at, confirmed_by, confirmed_at, logged_by_tool, tool_chat_id, decide_by, withdrawn_at'
       )
-      .eq('project_id', projectId)
-      .order('decided_at', { ascending: false }),
+      .order('decided_at'),
     supabase
-      .from('project_members')
-      .select('profiles(id, name, title, email)')
-      .eq('project_id', projectId),
+      .from('decision_sources')
+      .select('id, decision_id, kind, label, tool, quote, url, artifact_id, created_at')
+      .order('created_at'),
+    supabase
+      .from('decision_options')
+      .select('id, decision_id, title, why_not, position')
+      .order('position'),
+    supabase
+      .from('decision_replies')
+      .select('id, decision_id, author_id, body, created_at')
+      .order('created_at'),
+    supabase.from('decision_links').select('decision_id, follows_id'),
+    supabase.from('decision_deciders').select('decision_id, profile_id'),
+    supabase.from('decision_artifacts').select('decision_id, artifact_id, knot_id'),
     supabase
       .from('clashes')
-      .select('id, decision_id, clashes_with_id, note')
-      .eq('project_id', projectId)
-      .eq('state', 'open')
+      .select(
+        'id, project_id, decision_id, clashes_with_id, note, state, raised_by, answer, answer_note, answered_by, answered_at, created_at'
+      ),
+    supabase
+      .from('knots')
+      .select(
+        'id, project_id, thread_id, decision_id, title, description, state, priority, assignee_id, created_by, due_on, tied_at, prompt, tool, is_update, created_at, updated_at'
+      )
+      .order('created_at'),
+    supabase.from('knot_assignees').select('knot_id, profile_id'),
+    supabase
+      .from('knot_comments')
+      .select('id, knot_id, author_id, body, created_at')
+      .order('created_at'),
+    supabase.from('knot_links').select('knot_id, decision_id, meeting_id, artifact_id'),
+    supabase
+      .from('artifacts')
+      .select(
+        'id, project_id, thread_id, name, kind, source, location, url, file_path, body, summary, version, owner_id, added_by, created_at, updated_at'
+      )
+      .order('created_at'),
+    supabase
+      .from('meetings')
+      .select('id, project_id, title, agenda, starts_at, ends_at, repeats, host_id')
+      .order('starts_at'),
+    supabase.from('meeting_attendees').select('meeting_id, profile_id, response'),
+    supabase.from('milestones').select('id, project_id, name, due_on, done_at').order('due_on'),
+    supabase
+      .from('notices')
+      .select(
+        'id, project_id, recipient_id, sender_id, by_whyspace, kind, need, summary, body, source, touches, choices, decision_id, knot_id, meeting_id, read_at, done_at, created_at'
+      )
+      .order('created_at', { ascending: false }),
+    supabase
+      .from('notice_artifacts')
+      .select('notice_id, artifact_id, context, position')
+      .order('position'),
+    supabase
+      .from('skipped_needs')
+      .select('id, decision_id, knot_id, notice_id, duet_action_id, skipped_at'),
+    supabase
+      .from('activity')
+      .select(
+        'id, project_id, profile_id, thread_id, artifact_id, doing, tool, tool_doing, state, started_at, updated_at'
+      ),
+    supabase
+      .from('summaries')
+      .select('id, project_id, thread_id, profile_id, kind, body, written_at')
+      .order('written_at'),
+    supabase
+      .from('saved_views')
+      .select('id, project_id, page, name, filters, sort_key, sort_desc, locked, position')
+      .order('position'),
+    supabase
+      .from('member_settings')
+      .select(
+        'profile_id, duet_level, duet_answers_in_slack, email_decisions_to_confirm, email_updates_to_make, email_clashes, email_meeting_invites, email_mentions'
+      ),
+    supabase.from('tool_chats').select('id, tool, title, started_at, last_logged_at, reviewed_at'),
+    supabase
+      .from('duet_actions')
+      .select(
+        'id, project_id, owner_id, teammate_id, kind, summary, question, decision_id, thread_id, touches_decision_id, save_as, saved_decision_id, sure, where_said, answer, answered_at, happened_at'
+      )
+      .order('happened_at')
   ])
-  fail(threads.error)
-  fail(decisions.error)
-  fail(members.error)
-  fail(clashes.error)
-
+  for (const r of q) fail(r.error)
+  const [
+    workspaces,
+    profiles,
+    projects,
+    members,
+    threads,
+    hiddenThreads,
+    decisions,
+    sources,
+    options,
+    replies,
+    links,
+    deciders,
+    reach,
+    clashes,
+    knots,
+    knotAssignees,
+    knotComments,
+    knotLinks,
+    artifacts,
+    meetings,
+    attendees,
+    milestones,
+    notices,
+    noticeArtifacts,
+    skipped,
+    activity,
+    summaries,
+    savedViews,
+    settings,
+    toolChats,
+    duetActions
+  ] = q
   return {
+    workspaces: workspaces.data ?? [],
+    profiles: profiles.data ?? [],
+    projects: projects.data ?? [],
+    members: members.data ?? [],
     threads: threads.data ?? [],
-    decisions: (decisions.data ?? []).map(({ decision_sources, ...d }) => ({
-      ...d,
-      sources: decision_sources
-    })),
-    members: (members.data ?? []).flatMap((m) => (m.profiles ? [m.profiles] : [])),
-    clashes: clashes.data ?? []
+    hiddenThreads: hiddenThreads.data ?? [],
+    decisions: decisions.data ?? [],
+    sources: sources.data ?? [],
+    options: options.data ?? [],
+    replies: replies.data ?? [],
+    links: links.data ?? [],
+    deciders: deciders.data ?? [],
+    reach: reach.data ?? [],
+    clashes: clashes.data ?? [],
+    knots: knots.data ?? [],
+    knotAssignees: knotAssignees.data ?? [],
+    knotComments: knotComments.data ?? [],
+    knotLinks: knotLinks.data ?? [],
+    artifacts: artifacts.data ?? [],
+    meetings: meetings.data ?? [],
+    attendees: attendees.data ?? [],
+    milestones: milestones.data ?? [],
+    notices: notices.data ?? [],
+    noticeArtifacts: noticeArtifacts.data ?? [],
+    skipped: skipped.data ?? [],
+    activity: activity.data ?? [],
+    summaries: summaries.data ?? [],
+    savedViews: savedViews.data ?? [],
+    settings: settings.data ?? [],
+    toolChats: toolChats.data ?? [],
+    duetActions: duetActions.data ?? []
   }
 }
+
+export type WorkspaceRows = Awaited<ReturnType<typeof loadWorkspaceRows>>
+
+// Links to private files (profile photos, project covers) that work for an hour.
+export async function signedLinks(
+  bucket: string,
+  paths: string[]
+): Promise<Record<string, string>> {
+  if (!paths.length) return {}
+  const { data, error } = await supabase.storage.from(bucket).createSignedUrls(paths, 3600)
+  fail(error)
+  const links: Record<string, string> = {}
+  for (const item of data ?? []) if (item.path && item.signedUrl) links[item.path] = item.signedUrl
+  return links
+}
+
+// ---- Decisions ----------------------------------------------------------------
 
 export type NewDecision = {
   projectId: string
@@ -127,7 +233,6 @@ export type NewDecision = {
   title: string
   why: string
   state: DecisionState
-  source: { kind: SourceKind; label: string } | null
 }
 
 // Logs a decision as the signed-in person (the database fills in the author).
@@ -144,72 +249,522 @@ export async function logDecision(input: NewDecision): Promise<string> {
     .select('id')
     .single()
   fail(error)
-  const id = data!.id
+  return data!.id
+}
 
-  if (input.source && input.source.label.trim()) {
-    const { error: sourceError } = await supabase
-      .from('decision_sources')
-      .insert({ decision_id: id, kind: input.source.kind, label: input.source.label.trim() })
-    fail(sourceError)
+// Only the person a decision belongs to can change or confirm it. A confirmed decision needs its why,
+// so confirming one that has none takes the why too. The database writes who confirmed it and when.
+export async function confirmDecision(id: string, why?: string): Promise<void> {
+  const { error } = await supabase
+    .from('decisions')
+    .update({ state: 'confirmed', ...(why?.trim() && { why: why.trim() }) })
+    .eq('id', id)
+  fail(error)
+}
+
+export async function unconfirmDecision(id: string): Promise<void> {
+  const { error } = await supabase.from('decisions').update({ state: 'inferred' }).eq('id', id)
+  fail(error)
+}
+
+export async function updateDecision(
+  id: string,
+  patch: Partial<{ title: string; why: string | null; thread_id: string | null }>
+): Promise<void> {
+  const { error } = await supabase.from('decisions').update(patch).eq('id', id)
+  fail(error)
+}
+
+export async function addDecisionReply(decisionId: string, body: string): Promise<void> {
+  const { error } = await supabase
+    .from('decision_replies')
+    .insert({ decision_id: decisionId, body: body.trim() })
+  fail(error)
+}
+
+// How a clash was settled: take theirs (yours is withdrawn), keep yours, or settled together.
+export async function answerClash(
+  clashId: string,
+  answer: ClashAnswer,
+  note?: string
+): Promise<void> {
+  const { error } = await supabase.rpc('answer_clash', {
+    p_clash_id: clashId,
+    p_answer: answer,
+    ...(note ? { p_note: note } : {})
+  })
+  fail(error)
+}
+
+// ---- Knots --------------------------------------------------------------------
+
+export type KnotPatch = Partial<{
+  title: string
+  description: string | null
+  state: KnotState
+  priority: KnotPriority
+  assignee_id: string | null
+  due_on: string | null
+  thread_id: string | null
+  tool: string | null
+  prompt: string | null
+}>
+
+export async function updateKnot(id: string, patch: KnotPatch): Promise<void> {
+  const tied =
+    patch.state === undefined
+      ? {}
+      : { tied_at: patch.state === 'tied' ? new Date().toISOString() : null }
+  const { error } = await supabase
+    .from('knots')
+    .update({ ...patch, ...tied })
+    .eq('id', id)
+  fail(error)
+}
+
+export type NewKnot = {
+  projectId: string
+  threadId: string | null
+  title: string
+  description?: string
+  assigneeId?: string | null
+  dueOn?: string | null
+  priority?: KnotPriority
+  decisionId?: string | null
+}
+
+// The database fills in who added it.
+export async function addKnot(input: NewKnot): Promise<string> {
+  const { data, error } = await supabase
+    .from('knots')
+    .insert({
+      project_id: input.projectId,
+      thread_id: input.threadId,
+      title: input.title.trim(),
+      description: input.description?.trim() || null,
+      assignee_id: input.assigneeId ?? null,
+      due_on: input.dueOn ?? null,
+      priority: input.priority ?? 'none',
+      decision_id: input.decisionId ?? null
+    })
+    .select('id')
+    .single()
+  fail(error)
+  return data!.id
+}
+
+// Everyone else on a knot besides the person it's on (assignee_id).
+export async function setKnotAssignees(
+  knotId: string,
+  projectId: string,
+  ids: string[]
+): Promise<void> {
+  const { error: cleared } = await supabase.from('knot_assignees').delete().eq('knot_id', knotId)
+  fail(cleared)
+  if (!ids.length) return
+  const { error } = await supabase
+    .from('knot_assignees')
+    .insert(ids.map((profile_id) => ({ knot_id: knotId, project_id: projectId, profile_id })))
+  fail(error)
+}
+
+export async function deleteKnot(id: string): Promise<void> {
+  const { error } = await supabase.from('knots').delete().eq('id', id)
+  fail(error)
+}
+
+export async function addKnotComment(knotId: string, body: string): Promise<void> {
+  const { error } = await supabase
+    .from('knot_comments')
+    .insert({ knot_id: knotId, body: body.trim() })
+  fail(error)
+}
+
+// ---- Artifacts ----------------------------------------------------------------
+
+export type NewArtifact = {
+  projectId: string
+  threadId: string | null
+  name: string
+  kind: ArtifactKindRow
+  source: string
+  location?: string | null
+  url?: string | null
+  body?: string | null
+}
+
+export async function addArtifact(input: NewArtifact): Promise<string> {
+  const { data, error } = await supabase
+    .from('artifacts')
+    .insert({
+      project_id: input.projectId,
+      thread_id: input.threadId,
+      name: input.name.trim(),
+      kind: input.kind,
+      source: input.source,
+      location: input.location ?? null,
+      url: input.url ?? null,
+      body: input.body ?? null
+    })
+    .select('id')
+    .single()
+  fail(error)
+  return data!.id
+}
+
+export async function moveArtifact(id: string, threadId: string | null): Promise<void> {
+  const { error } = await supabase.from('artifacts').update({ thread_id: threadId }).eq('id', id)
+  fail(error)
+}
+
+export async function updateArtifact(
+  id: string,
+  patch: Partial<{ name: string; url: string | null; location: string | null; source: string }>
+): Promise<void> {
+  const { error } = await supabase.from('artifacts').update(patch).eq('id', id)
+  fail(error)
+}
+
+// An upload is stored in the artifact-files store at <project>/<artifact>/<file>. The store only takes
+// files for an artifact that exists, so the artifact goes in first and comes out again if the upload fails.
+export async function addArtifactFile(input: {
+  projectId: string
+  threadId: string | null
+  name: string
+  file: File
+}): Promise<string> {
+  const id = crypto.randomUUID()
+  const path = `${input.projectId}/${id}/${input.file.name.replace(/[^\w.-]+/g, '-')}`
+  const { error } = await supabase.from('artifacts').insert({
+    id,
+    project_id: input.projectId,
+    thread_id: input.threadId,
+    name: input.name.trim().slice(0, 120),
+    kind: 'doc',
+    source: 'Whyspace',
+    location: `Uploaded · ${input.file.name}`.slice(0, 120),
+    file_path: path
+  })
+  fail(error)
+  const upload = await supabase.storage
+    .from('artifact-files')
+    .upload(path, input.file, { contentType: input.file.type })
+  if (upload.error) {
+    await supabase.from('artifacts').delete().eq('id', id)
+    fail(upload.error)
   }
   return id
 }
 
-const safeName = (name: string): string =>
-  name
-    .normalize('NFKD')
-    .replace(/[^\w.-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 80) || 'file'
-
-// Uploads up to three files to <project>/<decision>/. Returns the names that failed.
-export async function attachFiles(
-  projectId: string,
-  decisionId: string,
-  files: File[]
-): Promise<string[]> {
-  const failed: string[] = []
-  for (const [i, file] of files.slice(0, MAX_FILES).entries()) {
-    const path = `${projectId}/${decisionId}/${i + 1}-${safeName(file.name)}`
-    const { error } = await supabase.storage
-      .from(BUCKET)
-      .upload(path, file, { contentType: file.type, upsert: false })
-    if (error) failed.push(file.name)
+// Removes the artifact, and its stored file if it has one.
+export async function deleteArtifact(id: string, filePath?: string): Promise<void> {
+  if (filePath) {
+    const { error: fileError } = await supabase.storage.from('artifact-files').remove([filePath])
+    fail(fileError)
   }
-  return failed
-}
-
-export type StoredFile = { name: string; path: string; size: number | null }
-
-export async function listFiles(projectId: string, decisionId: string): Promise<StoredFile[]> {
-  const folder = `${projectId}/${decisionId}`
-  const { data, error } = await supabase.storage.from(BUCKET).list(folder, { limit: MAX_FILES })
+  const { error } = await supabase.from('artifacts').delete().eq('id', id)
   fail(error)
-  return (data ?? []).map((f) => ({
-    name: f.name.replace(/^\d+-/, ''),
-    path: `${folder}/${f.name}`,
-    size: typeof f.metadata?.size === 'number' ? f.metadata.size : null
-  }))
 }
 
-// False once a decision is deleted, so a decision opened from a list loaded earlier
-// can say it's gone instead of showing what used to be there.
-export async function decisionExists(decisionId: string): Promise<boolean> {
+// A stored file opens through a link that works for an hour.
+export async function fileLink(filePath: string): Promise<string> {
+  const links = await signedLinks('artifact-files', [filePath])
+  const link = links[filePath]
+  if (!link) throw new Error('That file isn’t there anymore.')
+  return link
+}
+
+// ---- Projects and threads -----------------------------------------------------
+
+export async function createProject(
+  workspaceId: string,
+  name: string,
+  brief: string,
+  icon: string,
+  color: MarkColor
+): Promise<string> {
+  const { data, error } = await supabase.rpc('create_project', {
+    p_workspace_id: workspaceId,
+    p_name: name.trim(),
+    p_brief: brief.trim(),
+    p_icon: icon,
+    p_color: color
+  })
+  fail(error)
+  return data!
+}
+
+export async function updateProject(
+  id: string,
+  patch: Partial<{
+    name: string
+    brief: string | null
+    icon: string
+    color: MarkColor
+    archived_at: string | null
+  }>
+): Promise<void> {
+  const { error } = await supabase.from('projects').update(patch).eq('id', id)
+  fail(error)
+}
+
+// Your own pin and last visit; nobody else's.
+export async function setProjectPinned(
+  projectId: string,
+  meId: string,
+  pinned: boolean
+): Promise<void> {
+  const { error } = await supabase
+    .from('project_members')
+    .update({ pinned })
+    .eq('project_id', projectId)
+    .eq('profile_id', meId)
+  fail(error)
+}
+
+export async function markProjectSeen(projectId: string, meId: string): Promise<void> {
+  const { error } = await supabase
+    .from('project_members')
+    .update({ last_seen_at: new Date().toISOString() })
+    .eq('project_id', projectId)
+    .eq('profile_id', meId)
+  fail(error)
+}
+
+export async function addThread(
+  projectId: string,
+  name: string,
+  color: ThreadColor,
+  icon: string,
+  position: number
+): Promise<string> {
   const { data, error } = await supabase
-    .from('decisions')
+    .from('threads')
+    .insert({ project_id: projectId, name: name.trim(), color, icon, position })
     .select('id')
-    .eq('id', decisionId)
-    .maybeSingle()
+    .single()
   fail(error)
-  return data !== null
+  return data!.id
 }
 
-// A link that works for 10 minutes, for opening a file in the browser.
-export async function fileLink(path: string): Promise<string> {
-  const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(path, 600)
+export async function updateThread(
+  id: string,
+  patch: Partial<{
+    name: string
+    color: ThreadColor
+    icon: string
+    intent: string | null
+    archived_at: string | null
+    position: number
+  }>
+): Promise<void> {
+  const { error } = await supabase.from('threads').update(patch).eq('id', id)
   fail(error)
-  return data!.signedUrl
 }
+
+export async function setThreadHidden(threadId: string, hidden: boolean): Promise<void> {
+  const { error } = hidden
+    ? await supabase.from('hidden_threads').insert({ thread_id: threadId })
+    : await supabase.from('hidden_threads').delete().eq('thread_id', threadId)
+  fail(error)
+}
+
+// ---- Today --------------------------------------------------------------------
+
+export async function markNotice(
+  id: string,
+  patch: Partial<{ read_at: string | null; done_at: string | null }>
+): Promise<void> {
+  const { error } = await supabase.from('notices').update(patch).eq('id', id)
+  fail(error)
+}
+
+export type SkipTarget = {
+  decision_id?: string
+  knot_id?: string
+  notice_id?: string
+  duet_action_id?: string
+}
+
+export async function skipNeed(target: SkipTarget): Promise<void> {
+  const { error } = await supabase.from('skipped_needs').insert(target)
+  fail(error)
+}
+
+export async function unskipNeed(id: string): Promise<void> {
+  const { error } = await supabase.from('skipped_needs').delete().eq('id', id)
+  fail(error)
+}
+
+// Your answer to a question a teammate asked your Duet. Only you see your Duet's questions.
+export async function answerDuetQuestion(id: string, answer: string): Promise<void> {
+  const { error } = await supabase
+    .from('duet_actions')
+    .update({ answer: answer.trim() })
+    .eq('id', id)
+  fail(error)
+}
+
+export type NewMeeting = {
+  projectId: string
+  title: string
+  startsAt: string
+  endsAt: string
+  people: string[]
+  agenda?: string
+}
+
+// Schedules a meeting in a project's calendar and invites its people. You host it.
+export async function scheduleMeeting(input: NewMeeting): Promise<string> {
+  const { data, error } = await supabase
+    .from('meetings')
+    .insert({
+      project_id: input.projectId,
+      title: input.title.trim(),
+      agenda: input.agenda?.trim() || null,
+      starts_at: input.startsAt,
+      ends_at: input.endsAt
+    })
+    .select('id')
+    .single()
+  fail(error)
+  if (input.people.length) {
+    const { error: invited } = await supabase.from('meeting_attendees').insert(
+      input.people.map((profile_id) => ({
+        meeting_id: data!.id,
+        project_id: input.projectId,
+        profile_id
+      }))
+    )
+    fail(invited)
+  }
+  return data!.id
+}
+
+export async function updateMeeting(
+  id: string,
+  patch: Partial<{ title: string; agenda: string | null; starts_at: string; ends_at: string }>
+): Promise<void> {
+  const { error } = await supabase.from('meetings').update(patch).eq('id', id)
+  fail(error)
+}
+
+// Only the person who scheduled a meeting can cancel it.
+export async function cancelMeeting(id: string): Promise<void> {
+  const { error } = await supabase.from('meetings').delete().eq('id', id)
+  fail(error)
+}
+
+export async function answerMeeting(
+  meetingId: string,
+  meId: string,
+  response: 'accepted' | 'declined'
+): Promise<void> {
+  const { error } = await supabase
+    .from('meeting_attendees')
+    .update({ response, responded_at: new Date().toISOString() })
+    .eq('meeting_id', meetingId)
+    .eq('profile_id', meId)
+  fail(error)
+}
+
+// ---- Saved views --------------------------------------------------------------
+
+export async function saveView(input: {
+  projectId: string | null
+  page: ViewsPage
+  name: string
+  filters: Json
+  sortKey: string | null
+  sortDesc: boolean
+  position: number
+}): Promise<string> {
+  const { data, error } = await supabase
+    .from('saved_views')
+    .insert({
+      project_id: input.projectId,
+      page: input.page,
+      name: input.name,
+      filters: input.filters,
+      sort_key: input.sortKey,
+      sort_desc: input.sortDesc,
+      position: input.position
+    })
+    .select('id')
+    .single()
+  fail(error)
+  return data!.id
+}
+
+export async function deleteView(id: string): Promise<void> {
+  const { error } = await supabase.from('saved_views').delete().eq('id', id)
+  fail(error)
+}
+
+// ---- You ----------------------------------------------------------------------
+
+export async function updateProfile(
+  id: string,
+  patch: Partial<{ name: string; title: string | null; avatar_path: string | null }>
+): Promise<void> {
+  const { error } = await supabase.from('profiles').update(patch).eq('id', id)
+  fail(error)
+}
+
+// Your photo goes in your own folder of the avatars store; the people you work with see it.
+export async function uploadPhoto(profileId: string, file: File): Promise<void> {
+  const path = `${profileId}/${Date.now()}-${file.name.replace(/[^\w.-]+/g, '-')}`
+  const { error } = await supabase.storage
+    .from('avatars')
+    .upload(path, file, { contentType: file.type })
+  fail(error)
+  await updateProfile(profileId, { avatar_path: path })
+}
+
+export type SettingsPatch = Partial<
+  Pick<
+    Tables<'member_settings'>,
+    | 'duet_level'
+    | 'email_decisions_to_confirm'
+    | 'email_updates_to_make'
+    | 'email_clashes'
+    | 'email_meeting_invites'
+    | 'email_mentions'
+  >
+>
+
+// Your own settings: how your Duet answers teammates, and what Whyspace emails you about.
+export async function saveSettings(profileId: string, patch: SettingsPatch): Promise<void> {
+  const { error } = await supabase
+    .from('member_settings')
+    .upsert({ profile_id: profileId, ...patch }, { onConflict: 'profile_id' })
+  fail(error)
+}
+
+export type ConnectedTool = Database['public']['Functions']['my_connected_tools']['Returns'][number]
+
+// The AI tools you connected to Whyspace, like Claude or ChatGPT. Disconnecting happens in the tool.
+export async function connectedTools(): Promise<ConnectedTool[]> {
+  const { data, error } = await supabase.rpc('my_connected_tools')
+  fail(error)
+  return data ?? []
+}
+
+export async function renameWorkspace(id: string, name: string): Promise<void> {
+  const { error } = await supabase.from('workspaces').update({ name: name.trim() }).eq('id', id)
+  fail(error)
+}
+
+export type Hit = Database['public']['Functions']['search_all']['Returns'][number]
+
+// Word search across what you can see: projects, threads, decisions, knots and artifacts.
+export async function searchAll(query: string, limit = 30): Promise<Hit[]> {
+  const { data, error } = await supabase.rpc('search_all', { p_query: query, p_limit: limit })
+  fail(error)
+  return data ?? []
+}
+
+// ---- Invites ------------------------------------------------------------------
 
 // Any member can invite someone to their project. Returns the code, shown once.
 export async function createInvite(projectId: string, email: string): Promise<string> {
@@ -255,5 +810,15 @@ export async function previewInvite(code: string): Promise<InvitePreview> {
 export async function joinWithInvite(code: string, name: string, password: string): Promise<void> {
   const { email } = await callJoin<{ email: string }>({ action: 'accept', code, name, password })
   const { error } = await supabase.auth.signInWithPassword({ email, password })
+  fail(error)
+}
+
+export async function signIn(email: string, password: string): Promise<void> {
+  const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+  fail(error)
+}
+
+export async function signOut(): Promise<void> {
+  const { error } = await supabase.auth.signOut()
   fail(error)
 }

@@ -1,35 +1,40 @@
-// Every decision shows one mark and its word, and the shape carries the meaning:
-// ● Confirmed, ◉ From precedent, ○ Guess, ○ Open or ▲ Clash. The names match the design
-// system page, so <StatusBadge status="inf" /> reads the same in code and in the design.
-import type { Clash, Decision } from './data'
+import type { Status } from '@/lib/workspace'
 
-export type Status = 'conf' | 'prec' | 'inf' | 'open' | 'flag'
+// Every decision shows one of four marks, the same marks the overlay uses:
+// ● confirmed, ◉ from precedent, ○ guess (or open), ▲ clash. The shape carries the meaning.
+// A changed decision is a confirmed one whose history sits on its sheet.
+// The drawing lives in components/app/mark-shapes.tsx.
 export type Mark = 'filled' | 'ringed' | 'empty' | 'triangle'
-
-export const STATUSES: Status[] = ['conf', 'prec', 'inf', 'open', 'flag']
-
+export const MARKS: Mark[] = ['filled', 'ringed', 'empty', 'triangle']
 export const MARK_OF: Record<Status, Mark> = {
   conf: 'filled',
+  chg: 'filled',
   prec: 'ringed',
   inf: 'empty',
   open: 'empty',
   flag: 'triangle'
 }
+export const MARK_LABEL: Record<Mark, string> = {
+  filled: 'Confirmed',
+  ringed: 'From precedent',
+  empty: 'Guess',
+  triangle: 'Clash'
+}
+export const MARK_CHAR: Record<Mark, string> = {
+  filled: '●',
+  ringed: '◉',
+  empty: '○',
+  triangle: '▲'
+}
+export const markOf = (status: Status): Mark => MARK_OF[status]
 
-// An open question keeps its own word: nobody guessed it yet.
-export const STATUS_WORD: Record<Status, string> = {
+// The word next to a mark. An open question keeps its own word: nobody guessed it yet.
+const WORD: Record<Status, string> = {
   conf: 'Confirmed',
+  chg: 'Confirmed',
   prec: 'From precedent',
   inf: 'Guess',
   open: 'Open',
   flag: 'Clash'
 }
-
-// A clash replaces the mark of the decision that clashes (the clash's decision_id), never the
-// mark of the one it clashes with. From precedent needs to know which confirmed decision one
-// builds on, and the database doesn't keep that yet, so no decision shows it for now.
-export function statusOf(decision: Pick<Decision, 'id' | 'state'>, openClashes: Clash[]): Status {
-  if (openClashes.some((c) => c.decision_id === decision.id)) return 'flag'
-  if (decision.state === 'confirmed') return 'conf'
-  return decision.state === 'inferred' ? 'inf' : 'open'
-}
+export const stateLabel = (status: Status): string => WORD[status]

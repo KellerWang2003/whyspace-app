@@ -1,0 +1,937 @@
+// The workspace as the screens read it: people, projects, threads, decisions, knots and
+// the rest, loaded from Supabase (lib/data.ts) and shaped like the wireframe's data, so its
+// screens copy over as they are. The database's access rules decide what's in here:
+// everything a query returns is something you may see, so nothing below filters by permission.
+//
+// The lists are replaced in place on every load. Screens read them during render and
+// redraw when the data version changes (useDataVersion).
+import { useSyncExternalStore } from 'react'
+import { toast } from 'sonner'
+import {
+  errorText,
+  loadWorkspaceRows,
+  signedLinks,
+  type ArtifactKindRow,
+  type WorkspaceRows
+} from './data'
+import {
+  ageLabel,
+  agoLabel,
+  dayLabel,
+  daysAgo,
+  dayOnly,
+  dueLabel,
+  lengthLabel,
+  meetingLabel,
+  sinceLabel
+} from './format'
+import { supabase } from './supabase'
+import { dayNumber, dayOfDate } from './days'
+
+// ---- Shapes ---------------------------------------------------------------------
+
+export type Person = { id: string; name: string; email: string; role: string; photo?: string }
+
+export const initials = (name: string): string =>
+  name
+    .split(' ')
+    .map((w) => w[0])
+    .join('')
+    .slice(0, 2)
+
+// "prec" (from precedent) is never stored: it's derived for a guess that builds on a confirmed decision.
+// "chg" is a confirmed decision that replaced another; "flag" one with an open clash.
+export type Status = 'conf' | 'prec' | 'inf' | 'open' | 'chg' | 'flag'
+
+export const STATUS_LABEL: Record<Status, string> = {
+  conf: 'Confirmed',
+  prec: 'From precedent',
+  inf: 'Guess',
+  open: 'Open',
+  chg: 'Confirmed',
+  flag: 'Clash'
+}
+
+export type Evidence = {
+  kind: 'clip' | 'research' | 'test' | 'chat' | 'feedback' | 'meeting' | 'doc'
+  label: string
+  detail?: string
+  artifact?: string
+  url?: string
+}
+export type Reply = { who: string; text: string; when: string; at?: string }
+
+export type Decision = {
+  id: string
+  project: string
+  title: string
+  // The thread it belongs to (its id). Empty when it isn't in a thread.
+  part: string
+  status: Status
+  // The member it belongs to: who logged it, and the one who confirms it.
+  owner: string
+  // Who decided it, by name.
+  by?: string
+  // The AI tool it came from: the one that logged it, or the chat a source quotes.
+  tool?: string
+  // The tool that logged it. Empty when a member logged it in Whyspace.
+  loggedByTool?: string
+  when?: string
+  // When the team decided it, and when it was logged (later, for a decision logged after the fact).
+  at: string
+  loggedAt: string
+  why?: string
+  was?: string
+  snippet?: string
+  due?: string
+  // The day an open question should be answered by ("2026-10-30").
+  dueOn?: string
+  evidence?: Evidence[]
+  options?: { title: string; why: string }[]
+  replaces?: string
+  clashes?: string
+  clashId?: string
+  visual?: { before: string; after: string }
+  replies?: Reply[]
+  confirmedBy?: string
+  confirmedAt?: string
+  deciders?: string[]
+}
+
+export type Project = {
+  id: string
+  name: string
+  brief: string
+  members: string[]
+  updated: string
+  icon: string
+  color: string
+  cover?: string
+  pinned: boolean
+  archived: boolean
+  lastSeenAt?: string
+  createdAt: string
+}
+
+// Knots: Open, In progress, Tied.
+export type TaskStatus = 'todo' | 'prog' | 'done'
+export type Priority = 'urgent' | 'high' | 'med' | 'low' | 'none'
+export type Task = {
+  id: string
+  title: string
+  project: string
+  part: string
+  // Who it's on. Empty when nobody has it yet.
+  owner: string
+  assignees?: string[]
+  due: string
+  dueOn?: string
+  status: TaskStatus
+  priority: Priority
+  decision?: string
+  description?: string
+  comments?: { who: string; text: string; when: string }[]
+  related?: { meetings?: string[]; decisions?: string[]; artifacts?: string[] }
+  prompt?: string
+  tool?: string
+  isUpdate?: boolean
+  createdBy?: string
+}
+
+export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
+  todo: 'Open',
+  prog: 'In progress',
+  done: 'Tied'
+}
+export const PRIORITY_LABEL: Record<Priority, string> = {
+  urgent: 'Urgent',
+  high: 'High',
+  med: 'Medium',
+  low: 'Low',
+  none: 'No priority'
+}
+
+export type InboxKind = 'review' | 'change' | 'alert' | 'invite' | 'mention'
+export const INBOX_KIND_LABEL: Record<InboxKind, string> = {
+  review: 'Decisions to review',
+  change: 'Changes for you',
+  alert: 'Misalignment alerts',
+  invite: 'Meeting invites',
+  mention: 'Mentions'
+}
+export type InboxItem = {
+  id: string
+  kind: InboxKind
+  from: string
+  project: string
+  summary: string
+  time: string
+  at: string
+  unread: boolean
+  done: boolean
+  decision?: string
+  body: string
+  author: { kind: 'ai' | 'person'; name: string }
+  source: string
+  relatedArtifacts: { id: string; context: string; excerpt?: string }[]
+  to?: string[]
+  meeting?: {
+    sessionId: string
+    startsAt: string
+    endsAt: string
+    timezone: string
+    agenda?: string
+  }
+  need?: 'decide' | 'do'
+  task?: string
+  touches?: string
+  // Answers to pick from, each saving its decision.
+  options?: { label: string; decision: string }[]
+}
+
+export type Session = {
+  id: string
+  project: string
+  title: string
+  host: string
+  people: string[]
+  status: 'Live' | 'Scheduled' | 'Ended'
+  when: string
+  startsAt: string
+  endsAt: string
+  length?: string
+  agenda?: string
+  repeats?: string
+}
+
+export type ArtifactKind = 'Prototype' | 'Figma' | 'Repo' | 'Doc' | 'AI output' | 'Sheet' | 'Video'
+export type ArtifactSource =
+  'Figma' | 'Google Drive' | 'GitHub' | 'Runway' | 'Claude' | 'Notion' | 'Link' | 'Whyspace'
+export type Artifact = {
+  id: string
+  project: string
+  part: string
+  name: string
+  kind: ArtifactKind
+  owner: string
+  updated: string
+  decisions: number
+  meta: string
+  content?: { heading: string; paragraphs: string[] }
+  version?: string
+  // When it last changed, for sorting newest first.
+  at?: string
+}
+
+export type Activity = {
+  project: string
+  who: string
+  tool?: string
+  aiDoing?: string
+  doing: string
+  part: string
+  since: string
+  state: 'active' | 'idle'
+  artifact?: string
+}
+
+export type Thread = {
+  id: string
+  name: string
+  // The id work items use to say which thread they're in (the same as `id`).
+  part: string
+  color: string
+  colorName: string
+  icon?: string
+  archived?: boolean
+  intent?: string
+  position: number
+}
+
+export type Clash = {
+  id: string
+  project: string
+  decision: string
+  clashesWith: string
+  note: string
+  open: boolean
+  answer?: 'took_theirs' | 'kept_mine' | 'settled_together'
+  // When it was raised.
+  at: string
+}
+
+// What a person's Duet did for them. answered: told a teammate, from a decision. precedent: applied an
+// earlier decision while the person worked. asked: a teammate asked and no decision covered it, so the
+// question waits for the person.
+export type Sure = 'sure' | 'fairly' | 'unsure'
+export type DuetLine = {
+  id: string
+  // Whose Duet.
+  owner: string
+  kind: 'answered' | 'precedent' | 'asked'
+  // The teammate it spoke with (asked, answered) or the person themselves (precedent).
+  who: string
+  // What it said, applied or was asked, as a clause after "told Kelly" / "took" / "asked your Duet".
+  text: string
+  // A question in the teammate's own words.
+  message?: string
+  // The decision it answered from or applied; for a question, the decision that would answer it.
+  decision?: string
+  project: string
+  when: string
+  at: string
+  day: 'today' | 'yesterday' | 'earlier'
+  // Where it was said, when not in Whyspace: "Slack · DM".
+  where?: string
+  // The thread an answer saved as a decision goes to.
+  part?: string
+  // Someone else's decision the question touches.
+  touches?: string
+  // The decision an answer is saved as, when the answer's own words don't read as one.
+  save?: string
+  sure?: Sure
+  // Your own answer to a question, and the decision it was saved as.
+  answer?: string
+  saved?: string
+}
+
+export type SavedViewRow = WorkspaceRows['savedViews'][number]
+export type MemberSettings = WorkspaceRows['settings'][number]
+
+// A strand color per thread. Muted, and only ever shown on a small icon, dot or line.
+export const THREAD_COLORS = [
+  { name: 'Orange', value: '#e0805f' },
+  { name: 'Blue', value: '#4a8fd6' },
+  { name: 'Yellow', value: '#dcae3c' },
+  { name: 'Green', value: '#5fab78' },
+  { name: 'Purple', value: '#9a7fd1' },
+  { name: 'Pink', value: '#d6739c' },
+  { name: 'Teal', value: '#47acb0' },
+  { name: 'Gray', value: '#8f8f8f' }
+] as const
+
+const threadHex = (name: string): string =>
+  THREAD_COLORS.find((c) => c.name.toLowerCase() === name)?.value ?? THREAD_COLORS[7].value
+
+// The AI tools a member can connect, and the ones knots suggest.
+export const AI_TOOLS = [
+  { id: 'claude', name: 'Claude', desc: 'Desktop app and Claude Code', connected: false },
+  { id: 'cursor', name: 'Cursor', desc: 'Editor sessions and chat', connected: false },
+  { id: 'chatgpt', name: 'ChatGPT', desc: 'Desktop app', connected: false },
+  { id: 'figma', name: 'Figma', desc: 'Comments and Dev Mode', connected: false }
+]
+
+// Project settings pages, opened from the project's ⋯ in the sidebar.
+export const SETTINGS_TABS = [
+  ['general', 'General'],
+  ['people', 'People']
+] as const
+
+// ---- The data -------------------------------------------------------------------
+
+export let WORKSPACE: { id: string; name: string } = { id: '', name: '' }
+export const PEOPLE: Record<string, Person> = {}
+export let ME: Person = { id: '', name: '', email: '', role: '' }
+export let PROJECTS: Project[] = []
+// The projects you're in. The access rules only return those, so it's the same list.
+export let MY_PROJECTS: Project[] = []
+export let THREADS: Record<string, Thread[]> = {}
+export let HIDDEN_THREADS: Set<string> = new Set()
+export let DECISIONS: Decision[] = []
+export let CLASHES: Clash[] = []
+// "Builds on" links: [followed, follower].
+export let LINKS: [string, string][] = []
+export let TASKS: Task[] = []
+export let INBOX: InboxItem[] = []
+export let SESSIONS: Session[] = []
+export let ARTIFACTS: Artifact[] = []
+// Where each artifact lives: a link, or `file`, the path of an upload in the artifact-files store.
+export let ARTIFACT_SOURCE: Record<
+  string,
+  { source: ArtifactSource; where: string; url?: string; file?: string }
+> = {}
+export let ACTIVITY: Activity[] = []
+export let TIMELINE: Record<
+  string,
+  { name: string; date: string; dueOn: string; done: boolean }[]
+> = {}
+// One line per thread, per project, and per project for your week, written by Whyspace.
+export let PART_SUMMARY: Record<string, string> = {}
+export let PROJECT_DECISION_SUMMARY: Record<string, string> = {}
+export let WEEK_SUMMARY: Record<string, string> = {}
+export let SKIPPED: WorkspaceRows['skipped'] = []
+export let SAVED_VIEWS: SavedViewRow[] = []
+export let SETTINGS: MemberSettings | null = null
+export let TOOL_CHATS: WorkspaceRows['toolChats'] = []
+export let DUET_LOG: DuetLine[] = []
+// Every decision, withdrawn ones included, for "what it replaced" and clash lookups.
+let ALL_DECISIONS: Decision[] = []
+let REACH: Record<string, { artifact: string; task?: string }[]> = {}
+
+// ---- Loading --------------------------------------------------------------------
+
+let version = 0
+let loaded = false
+const listeners = new Set<() => void>()
+
+export const subscribeData = (l: () => void): (() => void) => {
+  listeners.add(l)
+  return () => listeners.delete(l)
+}
+export const getDataVersion = (): number => version
+export const isLoaded = (): boolean => loaded
+
+export function useDataVersion(): number {
+  return useSyncExternalStore(subscribeData, getDataVersion)
+}
+
+const bump = (): void => {
+  version += 1
+  listeners.forEach((l) => l())
+}
+
+const SOURCE_NAMES: ArtifactSource[] = [
+  'Figma',
+  'Google Drive',
+  'GitHub',
+  'Runway',
+  'Claude',
+  'Notion',
+  'Link',
+  'Whyspace'
+]
+const KIND_OF: Record<string, ArtifactKind> = {
+  prototype: 'Prototype',
+  design: 'Figma',
+  repo: 'Repo',
+  doc: 'Doc',
+  ai_output: 'AI output',
+  sheet: 'Sheet',
+  video: 'Video'
+}
+// And back, for saving.
+export const KIND_ROW: Record<ArtifactKind, ArtifactKindRow> = {
+  Prototype: 'prototype',
+  Figma: 'design',
+  Repo: 'repo',
+  Doc: 'doc',
+  'AI output': 'ai_output',
+  Sheet: 'sheet',
+  Video: 'video'
+}
+const STATUS_OF_KNOT = { open: 'todo', in_progress: 'prog', tied: 'done' } as const
+const PRIORITY_OF = {
+  urgent: 'urgent',
+  high: 'high',
+  medium: 'med',
+  low: 'low',
+  none: 'none'
+} as const
+const EVIDENCE_OF: Record<string, Evidence['kind']> = {
+  chat: 'chat',
+  meeting: 'meeting',
+  doc: 'doc',
+  research: 'research',
+  test: 'test',
+  clip: 'clip',
+  feedback: 'feedback'
+}
+
+const group = <T, K extends string>(rows: T[], key: (r: T) => K | null): Record<K, T[]> => {
+  const out = {} as Record<K, T[]>
+  for (const r of rows) {
+    const k = key(r)
+    if (k === null) continue
+    ;(out[k] ??= []).push(r)
+  }
+  return out
+}
+
+// Loads (or reloads) everything for the signed-in person.
+export async function loadWorkspace(): Promise<void> {
+  const [rows, { data: auth }] = await Promise.all([loadWorkspaceRows(), supabase.auth.getUser()])
+  const userId = auth.user?.id
+  const now = new Date()
+
+  const photos = await signedLinks(
+    'avatars',
+    rows.profiles.flatMap((p) => (p.avatar_path ? [p.avatar_path] : []))
+  ).catch(() => ({}) as Record<string, string>)
+  const covers = await signedLinks(
+    'project-covers',
+    rows.projects.flatMap((p) => (p.cover_path ? [p.cover_path] : []))
+  ).catch(() => ({}) as Record<string, string>)
+
+  const name = (id: string | null | undefined): string =>
+    (id && rows.profiles.find((p) => p.id === id)?.name) || ''
+  const first = (id: string | null | undefined): string => name(id).split(' ')[0]
+
+  // People
+  for (const k of Object.keys(PEOPLE)) delete PEOPLE[k]
+  for (const p of rows.profiles) {
+    PEOPLE[p.id] = {
+      id: p.id,
+      name: p.name,
+      email: p.email,
+      role: p.title ?? '',
+      photo: p.avatar_path ? photos[p.avatar_path] : undefined
+    }
+  }
+  const me = rows.profiles.find((p) => p.user_id === userId)
+  ME = me ? PEOPLE[me.id] : { id: '', name: '', email: '', role: '' }
+  WORKSPACE = rows.workspaces[0] ?? { id: '', name: '' }
+
+  // What changed last in each project, for "updated 25 min ago".
+  const latest: Record<string, string> = {}
+  const touch = (project: string, at: string | null): void => {
+    if (at && (!latest[project] || at > latest[project])) latest[project] = at
+  }
+  for (const d of rows.decisions) touch(d.project_id, d.updated_at)
+  for (const k of rows.knots) touch(k.project_id, k.updated_at)
+  for (const a of rows.artifacts) touch(a.project_id, a.updated_at)
+
+  // Projects
+  const membersOf = group(rows.members, (m) => m.project_id)
+  PROJECTS = rows.projects.map((p) => {
+    const mine = membersOf[p.id]?.find((m) => m.profile_id === ME.id)
+    return {
+      id: p.id,
+      name: p.name,
+      brief: p.brief ?? '',
+      members: (membersOf[p.id] ?? []).map((m) => m.profile_id),
+      updated: agoLabel(latest[p.id] ?? p.created_at, now),
+      icon: p.icon,
+      color: p.color,
+      cover: p.cover_path ? covers[p.cover_path] : undefined,
+      pinned: mine?.pinned ?? true,
+      archived: !!p.archived_at,
+      lastSeenAt: mine?.last_seen_at ?? undefined,
+      createdAt: p.created_at
+    }
+  })
+  MY_PROJECTS = PROJECTS.filter((p) => !p.archived)
+
+  // Threads
+  THREADS = {}
+  for (const t of rows.threads) {
+    ;(THREADS[t.project_id] ??= []).push({
+      id: t.id,
+      name: t.name,
+      part: t.id,
+      color: threadHex(t.color),
+      colorName: t.color,
+      icon: t.icon,
+      archived: !!t.archived_at,
+      intent: t.intent ?? undefined,
+      position: t.position
+    })
+  }
+  HIDDEN_THREADS = new Set(rows.hiddenThreads.map((h) => h.thread_id))
+
+  // Decisions
+  const sourcesOf = group(rows.sources, (s) => s.decision_id)
+  const optionsOf = group(rows.options, (o) => o.decision_id)
+  const repliesOf = group(rows.replies, (r) => r.decision_id)
+  const decidersOf = group(rows.deciders, (d) => d.decision_id)
+  const openClash = new Map(
+    rows.clashes.filter((c) => c.state === 'open').map((c) => [c.decision_id, c])
+  )
+  const titleOf = new Map(rows.decisions.map((d) => [d.id, d.title]))
+  ALL_DECISIONS = rows.decisions.map((d) => {
+    const sources = sourcesOf[d.id] ?? []
+    const clash = openClash.get(d.id)
+    const deciders = (decidersOf[d.id] ?? []).map((x) => x.profile_id)
+    const status: Status = clash
+      ? 'flag'
+      : d.state === 'confirmed'
+        ? d.replaces_id
+          ? 'chg'
+          : 'conf'
+        : d.state === 'inferred'
+          ? 'inf'
+          : 'open'
+    return {
+      id: d.id,
+      project: d.project_id,
+      title: d.title,
+      part: d.thread_id ?? '',
+      status,
+      owner: d.author_id,
+      by: first(deciders[0] ?? d.author_id) || undefined,
+      tool: d.logged_by_tool ?? sources.find((s) => s.tool)?.tool ?? undefined,
+      loggedByTool: d.logged_by_tool ?? undefined,
+      when: dayLabel(d.decided_at, now),
+      at: d.decided_at,
+      loggedAt: d.created_at,
+      why: d.why ?? undefined,
+      was: d.replaces_id ? titleOf.get(d.replaces_id) : undefined,
+      snippet: sources.find((s) => s.kind === 'chat' && s.quote)?.quote ?? undefined,
+      due: d.decide_by ? dueLabel(d.decide_by) : undefined,
+      dueOn: d.decide_by ?? undefined,
+      evidence: sources.map((s) => ({
+        kind: EVIDENCE_OF[s.kind] ?? 'doc',
+        label: s.label,
+        detail: s.quote ? (s.kind === 'chat' ? `“${s.quote}”` : s.quote) : (s.tool ?? undefined),
+        artifact: s.artifact_id ?? undefined,
+        url: s.url ?? undefined
+      })),
+      options: (optionsOf[d.id] ?? []).map((o) => ({ title: o.title, why: o.why_not ?? '' })),
+      replaces: d.replaces_id ?? undefined,
+      clashes: clash?.clashes_with_id,
+      clashId: clash?.id,
+      replies: (repliesOf[d.id] ?? []).map((r) => ({
+        who: r.author_id,
+        text: r.body,
+        when: dayLabel(r.created_at, now),
+        at: r.created_at
+      })),
+      confirmedBy: d.confirmed_by ?? undefined,
+      confirmedAt: d.confirmed_at ?? undefined,
+      deciders
+    }
+  })
+  const withdrawn = new Set(rows.decisions.filter((d) => d.withdrawn_at).map((d) => d.id))
+  DECISIONS = ALL_DECISIONS.filter((d) => !withdrawn.has(d.id))
+  CLASHES = rows.clashes.map((c) => ({
+    id: c.id,
+    project: c.project_id,
+    decision: c.decision_id,
+    clashesWith: c.clashes_with_id,
+    note: c.note,
+    open: c.state === 'open',
+    answer: c.answer ?? undefined,
+    at: c.created_at
+  }))
+  LINKS = rows.links.map((l) => [l.follows_id, l.decision_id])
+
+  // Knots
+  const assigneesOf = group(rows.knotAssignees, (a) => a.knot_id)
+  const commentsOf = group(rows.knotComments, (c) => c.knot_id)
+  const linksOf = group(rows.knotLinks, (l) => l.knot_id)
+  TASKS = rows.knots.map((k) => {
+    const owner = k.assignee_id ?? ''
+    const links = linksOf[k.id] ?? []
+    const pick = (key: 'meeting_id' | 'decision_id' | 'artifact_id'): string[] =>
+      links.flatMap((l) => (l[key] ? [l[key] as string] : []))
+    return {
+      id: k.id,
+      title: k.title,
+      project: k.project_id,
+      part: k.thread_id ?? '',
+      owner,
+      assignees: (assigneesOf[k.id] ?? []).map((a) => a.profile_id).filter((id) => id !== owner),
+      due: k.due_on ? dueLabel(k.due_on) : '',
+      dueOn: k.due_on ?? undefined,
+      status: STATUS_OF_KNOT[k.state],
+      priority: PRIORITY_OF[k.priority],
+      decision: k.decision_id ?? undefined,
+      description: k.description ?? undefined,
+      comments: (commentsOf[k.id] ?? []).map((c) => ({
+        who: c.author_id,
+        text: c.body,
+        when: dayLabel(c.created_at, now)
+      })),
+      related: {
+        meetings: pick('meeting_id'),
+        decisions: pick('decision_id'),
+        artifacts: pick('artifact_id')
+      },
+      prompt: k.prompt ?? undefined,
+      tool: k.tool ?? undefined,
+      isUpdate: k.is_update,
+      createdBy: k.created_by
+    }
+  })
+
+  // Artifacts
+  const reachOfArtifact = group(rows.reach, (r) => r.artifact_id)
+  ARTIFACTS = rows.artifacts.map((a) => ({
+    id: a.id,
+    project: a.project_id,
+    part: a.thread_id ?? '',
+    name: a.name,
+    kind: KIND_OF[a.kind] ?? 'Doc',
+    owner: a.owner_id ?? a.added_by ?? '',
+    updated: dayLabel(a.updated_at, now),
+    decisions: new Set((reachOfArtifact[a.id] ?? []).map((r) => r.decision_id)).size,
+    meta: a.summary ?? '',
+    content: a.body
+      ? { heading: a.name, paragraphs: a.body.split(/\n{2,}/).filter(Boolean) }
+      : undefined,
+    version: a.version ?? undefined,
+    at: a.updated_at
+  }))
+  ARTIFACT_SOURCE = Object.fromEntries(
+    rows.artifacts.map((a) => [
+      a.id,
+      {
+        source: SOURCE_NAMES.includes(a.source as ArtifactSource)
+          ? (a.source as ArtifactSource)
+          : 'Link',
+        where: a.location ?? '',
+        url: a.url ?? undefined,
+        file: a.file_path ?? undefined
+      }
+    ])
+  )
+  REACH = {}
+  for (const r of rows.reach) {
+    ;(REACH[r.decision_id] ??= []).push({ artifact: r.artifact_id, task: r.knot_id ?? undefined })
+  }
+
+  // Meetings
+  const attendeesOf = group(rows.attendees, (a) => a.meeting_id)
+  SESSIONS = rows.meetings.map((m) => {
+    const start = new Date(m.starts_at).getTime()
+    const end = new Date(m.ends_at).getTime()
+    const status = now.getTime() < start ? 'Scheduled' : now.getTime() > end ? 'Ended' : 'Live'
+    const people = (attendeesOf[m.id] ?? []).map((a) => a.profile_id)
+    return {
+      id: m.id,
+      project: m.project_id,
+      title: m.title,
+      host: m.host_id ?? people[0] ?? '',
+      people: m.host_id && !people.includes(m.host_id) ? [m.host_id, ...people] : people,
+      status,
+      when: meetingLabel(m.starts_at, now),
+      startsAt: m.starts_at,
+      endsAt: m.ends_at,
+      length: status === 'Ended' ? lengthLabel(m.starts_at, m.ends_at) : undefined,
+      agenda: m.agenda ?? undefined,
+      repeats: m.repeats ?? undefined
+    }
+  })
+
+  // Milestones
+  TIMELINE = {}
+  for (const m of rows.milestones) {
+    ;(TIMELINE[m.project_id] ??= []).push({
+      name: m.name,
+      date: dayOnly(m.due_on),
+      dueOn: m.due_on,
+      done: !!m.done_at
+    })
+  }
+
+  // Notices: the ones sent to you. You also see the ones you sent; those aren't your Today.
+  const artifactsOfNotice = group(rows.noticeArtifacts, (n) => n.notice_id)
+  const meetingOf = new Map(rows.meetings.map((m) => [m.id, m]))
+  INBOX = rows.notices
+    .filter((n) => n.recipient_id === ME.id)
+    .map((n) => {
+      const meeting = n.meeting_id ? meetingOf.get(n.meeting_id) : undefined
+      return {
+        id: n.id,
+        kind: n.kind,
+        from: n.sender_id ?? '',
+        project: n.project_id,
+        summary: n.summary,
+        time: ageLabel(n.created_at, now),
+        at: n.created_at,
+        unread: !n.read_at,
+        done: !!n.done_at,
+        decision: n.decision_id ?? undefined,
+        body: n.body ?? '',
+        author: n.by_whyspace
+          ? { kind: 'ai' as const, name: 'Whyspace' }
+          : { kind: 'person' as const, name: name(n.sender_id) },
+        source: n.source ?? '',
+        relatedArtifacts: (artifactsOfNotice[n.id] ?? []).map((a) => ({
+          id: a.artifact_id,
+          context: a.context ?? ''
+        })),
+        to: [n.recipient_id],
+        meeting: meeting
+          ? {
+              sessionId: meeting.id,
+              startsAt: meeting.starts_at,
+              endsAt: meeting.ends_at,
+              timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+              agenda: meeting.agenda ?? undefined
+            }
+          : undefined,
+        need: n.need ?? undefined,
+        task: n.knot_id ?? undefined,
+        touches: n.touches ?? undefined,
+        options: Array.isArray(n.choices)
+          ? (n.choices as { label: string; decision: string }[])
+          : undefined
+      }
+    })
+  SKIPPED = rows.skipped
+
+  // Who's working on what
+  ACTIVITY = rows.activity.map((a) => ({
+    project: a.project_id,
+    who: a.profile_id,
+    tool: a.tool ?? undefined,
+    aiDoing: a.tool_doing ?? undefined,
+    doing: a.doing,
+    part: a.thread_id ?? '',
+    since: sinceLabel(a.started_at, now),
+    state: a.state,
+    artifact: a.artifact_id ?? undefined
+  }))
+
+  // Summaries: the newest of each kind wins (rows come oldest first).
+  PART_SUMMARY = {}
+  PROJECT_DECISION_SUMMARY = {}
+  WEEK_SUMMARY = {}
+  for (const s of rows.summaries) {
+    if (s.kind === 'week') {
+      if (!s.profile_id || s.profile_id === ME.id) WEEK_SUMMARY[s.project_id] = s.body
+    } else if (s.thread_id) PART_SUMMARY[s.thread_id] = s.body
+    else PROJECT_DECISION_SUMMARY[s.project_id] = s.body
+  }
+
+  // What each Duet did, oldest first. Your own Duet's lines are the ones Today and the Duet show.
+  const clock = new Intl.DateTimeFormat('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hourCycle: 'h23'
+  })
+  DUET_LOG = rows.duetActions.map((a) => {
+    const ago = daysAgo(a.happened_at, now)
+    return {
+      id: a.id,
+      owner: a.owner_id,
+      kind: a.kind,
+      who: a.teammate_id ?? a.owner_id,
+      text: a.summary,
+      message: a.question ?? undefined,
+      decision: a.decision_id ?? undefined,
+      project: a.project_id,
+      when: clock.format(new Date(a.happened_at)),
+      at: a.happened_at,
+      day: ago <= 0 ? 'today' : ago === 1 ? 'yesterday' : 'earlier',
+      where: a.where_said ?? undefined,
+      part: a.thread_id ?? undefined,
+      touches: a.touches_decision_id ?? undefined,
+      save: a.save_as ?? undefined,
+      sure: a.sure ?? undefined,
+      answer: a.answer ?? undefined,
+      saved: a.saved_decision_id ?? undefined
+    }
+  })
+
+  SAVED_VIEWS = rows.savedViews
+  SETTINGS = rows.settings.find((s) => s.profile_id === ME.id) ?? null
+  TOOL_CHATS = rows.toolChats
+
+  loaded = true
+  bump()
+}
+
+// Saves a change, then reloads so every screen shows it. When it doesn't work, says why
+// and reloads anyway, so nothing shows a change that didn't happen.
+export async function change(work: () => Promise<unknown>, done?: string): Promise<boolean> {
+  try {
+    await work()
+    await loadWorkspace()
+    if (done) toast(done)
+    return true
+  } catch (e) {
+    toast.error(errorText(e))
+    await loadWorkspace().catch(() => undefined)
+    return false
+  }
+}
+
+// ---- Lookups --------------------------------------------------------------------
+
+export const projectName = (id: string): string => PROJECTS.find((p) => p.id === id)?.name ?? ''
+export const projectIdOf = (idOrName: string): string =>
+  PROJECTS.find((p) => p.id === idOrName || p.name === idOrName)?.id ?? idOrName
+
+export const personName = (id: string): string => PEOPLE[id]?.name ?? ''
+export const firstName = (id: string): string => personName(id).split(' ')[0]
+
+// A decision, or one a current decision replaced (for "What it replaced").
+export const decisionById = (id?: string): Decision | undefined =>
+  id ? (DECISIONS.find((d) => d.id === id) ?? ALL_DECISIONS.find((d) => d.id === id)) : undefined
+
+export const threadsOf = (projectId: string): Thread[] => THREADS[projectId] ?? []
+export const threadById = (id: string): Thread | undefined =>
+  Object.values(THREADS)
+    .flat()
+    .find((t) => t.id === id)
+
+// Where a decision reaches: the artifacts it affects. An entry with a knot needs an update
+// until that knot is tied; without one, the artifact already follows the decision.
+export function reachOf(decisionId: string, tasks: Task[] = TASKS) {
+  return (REACH[decisionId] ?? []).flatMap((entry) => {
+    const artifact = ARTIFACTS.find((a) => a.id === entry.artifact)
+    if (!artifact) return []
+    const task = tasks.find((t) => t.id === entry.task)
+    return [{ artifact, task, seen: [] as string[], needsUpdate: !!task && task.status !== 'done' }]
+  })
+}
+
+// The day a decision sits on: the day it was made, or for an open question, the day it's due.
+export const decisionDay = (d: Decision): number | undefined =>
+  d.status === 'open' ? (d.dueOn ? dayOfDate(d.dueOn) : undefined) : dayNumber(d.at)
+
+// The next milestone that isn't done yet.
+export const nextMilestone = (projectId: string) => TIMELINE[projectId]?.find((m) => !m.done)
+
+// Everything in a project that waits on you, in two kinds. One rule, used by Today, the
+// rail badges and the project's Home:
+// - decide: guesses of yours to confirm, decisions you were asked to review, your open
+//   questions, and your clashes
+// - do: your open knots, including the update knots Whyspace adds when a decision changes your work
+export type NeedsYou =
+  | {
+      kind: 'decide'
+      id: string
+      decision: Decision
+      ask: 'confirm' | 'review' | 'answer' | 'clash'
+    }
+  | { kind: 'do'; id: string; task: Task }
+
+const dueSort = (t: Task): string => t.dueOn ?? '9999-12-31'
+
+export function needsYou(
+  projectId: string,
+  tasks: Task[] = TASKS,
+  confirmed: Record<string, boolean> = {}
+): NeedsYou[] {
+  const asked = INBOX.filter((i) => i.project === projectId && i.need === 'decide' && !i.done).map(
+    (i) => i.decision
+  )
+  const decide = DECISIONS.filter(
+    (d) =>
+      d.project === projectId &&
+      !confirmed[d.id] &&
+      ((d.status === 'inf' && (d.owner === ME.id || asked.includes(d.id))) ||
+        (d.status === 'open' && d.owner === ME.id) ||
+        (d.status !== 'open' &&
+          d.status !== 'inf' &&
+          d.status !== 'flag' &&
+          asked.includes(d.id)) ||
+        (d.status === 'flag' && d.owner === ME.id))
+  )
+  const mine = tasks
+    .filter(
+      (t) =>
+        t.project === projectId &&
+        (t.owner === ME.id || !!t.assignees?.includes(ME.id)) &&
+        t.status !== 'done'
+    )
+    .sort((a, b) => dueSort(a).localeCompare(dueSort(b)))
+  return [
+    ...decide.map((decision) => ({
+      kind: 'decide' as const,
+      id: decision.id,
+      decision,
+      ask:
+        decision.status === 'flag'
+          ? ('clash' as const)
+          : decision.status === 'open'
+            ? ('answer' as const)
+            : decision.status === 'inf' && decision.owner === ME.id
+              ? ('confirm' as const)
+              : ('review' as const)
+    })),
+    ...mine.map((task) => ({ kind: 'do' as const, id: task.id, task }))
+  ]
+}

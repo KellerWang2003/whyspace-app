@@ -2,7 +2,6 @@ import { app, shell, BrowserWindow } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
-import { colors } from '../../tokens'
 
 function createWindow(): void {
   // Create the browser window.
@@ -12,8 +11,9 @@ function createWindow(): void {
     minWidth: 900,
     minHeight: 600,
     title: 'Whyspace',
-    // The layer color behind the paper sheet, so the window never flashes white.
-    backgroundColor: colors.layer,
+    // The layer behind the paper sheet (--color-layer in src/renderer/src/styles/globals.css), so the
+    // window never flashes white before the page draws. The main process can't read the theme: change both.
+    backgroundColor: '#f0f0ec',
     show: false,
     autoHideMenuBar: true,
     ...(process.platform === 'linux' ? { icon } : {}),

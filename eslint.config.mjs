@@ -6,7 +6,16 @@ import eslintPluginReactHooks from 'eslint-plugin-react-hooks'
 import eslintPluginReactRefresh from 'eslint-plugin-react-refresh'
 
 export default defineConfig(
-  { ignores: ['**/node_modules', '**/dist', '**/out'] },
+  // components/ui and hooks are shadcn's code, copied from the wireframe; like the wireframe, lint skips them.
+  {
+    ignores: [
+      '**/node_modules',
+      '**/dist',
+      '**/out',
+      'src/renderer/src/components/ui',
+      'src/renderer/src/hooks'
+    ]
+  },
   tseslint.configs.recommended,
   eslintPluginReact.configs.flat.recommended,
   eslintPluginReact.configs.flat['jsx-runtime'],
@@ -26,6 +35,16 @@ export default defineConfig(
     rules: {
       ...eslintPluginReactHooks.configs.recommended.rules,
       ...eslintPluginReactRefresh.configs.vite.rules
+    }
+  },
+  // The screens are React components copied from the wireframe, which lets TypeScript infer what a
+  // component or hook returns. Like the wireframe, a page keeps its small helpers in its own file, so
+  // fast refresh reloads those files whole: a warning, not an error.
+  {
+    files: ['src/renderer/**/*.{ts,tsx}'],
+    rules: {
+      '@typescript-eslint/explicit-function-return-type': 'off',
+      'react-refresh/only-export-components': ['warn', { allowConstantExport: true }]
     }
   },
   eslintConfigPrettier
