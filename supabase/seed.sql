@@ -1548,4 +1548,9 @@ drop function pg_temp.seed_attend(uuid, uuid[], public.meeting_response);
 drop function pg_temp.seed_message(uuid, uuid, text, timestamptz, boolean, uuid, uuid, uuid, public.duet_sure, uuid, uuid, uuid, uuid[]);
 drop function pg_temp.seed_duet_turn(uuid, text, text, timestamptz, uuid[]);
 
+-- Part 3: the pilot's owner is Keller (workspaces of your own, Nov 16).
+update public.workspaces
+set owner_id = (select id from public.profiles where name = 'Keller' or name ilike 'keller %' order by created_at limit 1)
+where name = 'Litterbox Labs' and owner_id is null;
+
 select keller_invite_code from seed_output;

@@ -26,6 +26,7 @@ declare
     where p.name = 'Whiskr' and t.name = 'Brand'
   );
   my_decision uuid;
+  my_invite uuid;
   n int;
   v text;
   ok boolean;
@@ -78,8 +79,9 @@ begin
     case when n = whiskr_n then 'ok  ' else 'FAIL' end, whiskr_n, n);
   select string_agg(name, ', ' order by name) into v from public.projects;
   r := r || format(E'\n%s Whiskr member: sees only Whiskr (saw %s)', case when v = 'Whiskr' then 'ok  ' else 'FAIL' end, v);
+  -- Recall's people are in the same workspace, so they show up in Members (Nov 16).
   select count(*) into n from public.profiles where email like '%@studio.example';
-  r := r || format(E'\n%s Whiskr member: doesn''t see Recall-only people (saw %s)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
+  r := r || format(E'\n%s Whiskr member: sees the workspace''s Recall people too (saw %s of 2)', case when n = 2 then 'ok  ' else 'FAIL' end, n);
   begin
     insert into public.decisions (project_id, thread_id, title, why)
     values (whiskr, (select id from public.threads where project_id = whiskr and name = 'Marketing'),
@@ -113,10 +115,25 @@ begin
   get diagnostics n = row_count;
   r := r || format(E'\n%s Whiskr member: can edit their own decision (%s row changed)', case when n = 1 then 'ok  ' else 'FAIL' end, n);
   begin
-    v := public.create_invite(whiskr, 'new.teammate@test.example');
-    r := r || format(E'\n%s Whiskr member: invites someone to Whiskr (code like %s)', case when v ~ '^[A-Z2-9]{4}-[A-Z2-9]{4}$' then 'ok  ' else 'FAIL' end, regexp_replace(v, '[A-Z2-9]', 'X', 'g'));
+    select invite_id into my_invite
+    from public.create_workspace_invite((select workspace_id from public.projects where id = whiskr), 'new.teammate@test.example', whiskr);
+    select count(*) into n from public.invites where id = my_invite and email = 'new.teammate@test.example';
+    r := r || format(E'\n%s Whiskr member: invites someone to Whiskr, and the code only goes out by email (%s invite)', case when n = 1 then 'ok  ' else 'FAIL' end, n);
   exception when others then
     r := r || E'\nFAIL Whiskr member: couldn''t invite (' || sqlerrm || ')';
+  end;
+  begin
+    perform public.issue_invite_code(my_invite);
+    r := r || E'\nFAIL Whiskr member: got an invite''s code';
+  exception when others then
+    r := r || E'\nok   Whiskr member: can''t get an invite''s code (server only)';
+  end;
+  begin
+    insert into public.invites (workspace_id, project_id, email, code_hash, invited_by)
+    values ((select workspace_id from public.projects where id = whiskr), whiskr, 'own.code@test.example', repeat('a', 64), w_profile);
+    r := r || E'\nFAIL Whiskr member: wrote an invite with a code of their own';
+  exception when others then
+    r := r || E'\nok   Whiskr member: can''t write an invite with a code of their own';
   end;
   begin
     perform public.accept_invite('ANY-CODE', w_uid, 'Someone');
@@ -165,7 +182,7 @@ begin
     r := r || E'\nok   Recall member: can''t log a decision in Whiskr';
   end;
   begin
-    v := public.create_invite(whiskr, 'friend@test.example');
+    perform public.create_workspace_invite((select workspace_id from public.projects where id = recall), 'friend@test.example', whiskr);
     r := r || E'\nFAIL Recall member: invited someone to Whiskr';
   exception when others then
     r := r || E'\nok   Recall member: can''t invite people to Whiskr';

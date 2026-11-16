@@ -722,8 +722,11 @@ begin
   r := r || format(E'\n%s Recall member: search finds nothing from Whiskr (found %s)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
   select count(*) into n from public.knot_comments where author_id = jordan;
   r := r || format(E'\n%s Recall member: sees Jordan''s knot comment (saw %s)', case when n = 1 then 'ok  ' else 'FAIL' end, n);
-  select count(*) into n from storage.objects where bucket_id in ('avatars', 'artifact-files', 'project-covers');
-  r := r || format(E'\n%s Recall member: sees no Whiskr photos, covers or files (saw %s)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
+  select count(*) into n from storage.objects where bucket_id in ('artifact-files', 'project-covers');
+  r := r || format(E'\n%s Recall member: sees no Whiskr covers or files (saw %s)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
+  -- Everyone in the workspace sees each other's photos (Nov 16).
+  select count(*) into n from storage.objects where bucket_id = 'avatars';
+  r := r || format(E'\n%s Recall member: sees the photos of people in the workspace (saw %s)', case when n > 0 then 'ok  ' else 'FAIL' end, n);
   select (select count(*) from public.meetings where project_id = whiskr) + (select count(*) from public.chats)
        + (select count(*) from public.duet_actions) + (select count(*) from public.summaries where project_id = whiskr) into n;
   r := r || format(E'\n%s Recall member: sees no Whiskr meetings or summaries, and no one else''s chats or Duet (saw %s)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
