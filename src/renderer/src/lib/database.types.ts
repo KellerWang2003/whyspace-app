@@ -398,6 +398,7 @@ export type Database = {
           id: string
           kind: Database["public"]["Enums"]["chat_kind"]
           name: string | null
+          workspace_id: string
         }
         Insert: {
           created_at?: string
@@ -405,6 +406,7 @@ export type Database = {
           id?: string
           kind: Database["public"]["Enums"]["chat_kind"]
           name?: string | null
+          workspace_id: string
         }
         Update: {
           created_at?: string
@@ -412,6 +414,7 @@ export type Database = {
           id?: string
           kind?: Database["public"]["Enums"]["chat_kind"]
           name?: string | null
+          workspace_id?: string
         }
         Relationships: [
           {
@@ -419,6 +422,13 @@ export type Database = {
             columns: ["created_by"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chats_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
             referencedColumns: ["id"]
           },
         ]
@@ -993,6 +1003,7 @@ export type Database = {
           profile_id: string
           title: string | null
           updated_at: string
+          workspace_id: string
         }
         Insert: {
           created_at?: string
@@ -1000,6 +1011,7 @@ export type Database = {
           profile_id?: string
           title?: string | null
           updated_at?: string
+          workspace_id: string
         }
         Update: {
           created_at?: string
@@ -1007,6 +1019,7 @@ export type Database = {
           profile_id?: string
           title?: string | null
           updated_at?: string
+          workspace_id?: string
         }
         Relationships: [
           {
@@ -1014,6 +1027,13 @@ export type Database = {
             columns: ["profile_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "duet_chats_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
             referencedColumns: ["id"]
           },
         ]
@@ -1152,7 +1172,8 @@ export type Database = {
           expires_at: string
           id: string
           invited_by: string | null
-          project_id: string
+          project_id: string | null
+          workspace_id: string
         }
         Insert: {
           accepted_at?: string | null
@@ -1163,7 +1184,8 @@ export type Database = {
           expires_at?: string
           id?: string
           invited_by?: string | null
-          project_id: string
+          project_id?: string | null
+          workspace_id: string
         }
         Update: {
           accepted_at?: string | null
@@ -1174,7 +1196,8 @@ export type Database = {
           expires_at?: string
           id?: string
           invited_by?: string | null
-          project_id?: string
+          project_id?: string | null
+          workspace_id?: string
         }
         Relationships: [
           {
@@ -1196,6 +1219,56 @@ export type Database = {
             columns: ["project_id"]
             isOneToOne: false
             referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invites_project_in_workspace"
+            columns: ["project_id", "workspace_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id", "workspace_id"]
+          },
+          {
+            foreignKeyName: "invites_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      join_requests: {
+        Row: {
+          created_at: string
+          id: string
+          profile_id: string
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          profile_id: string
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          profile_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "join_requests_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "join_requests_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
             referencedColumns: ["id"]
           },
         ]
@@ -2178,23 +2251,73 @@ export type Database = {
           },
         ]
       }
+      workspace_members: {
+        Row: {
+          joined_at: string
+          left_at: string | null
+          profile_id: string
+          workspace_id: string
+        }
+        Insert: {
+          joined_at?: string
+          left_at?: string | null
+          profile_id: string
+          workspace_id: string
+        }
+        Update: {
+          joined_at?: string
+          left_at?: string | null
+          profile_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workspace_members_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workspace_members_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       workspaces: {
         Row: {
           created_at: string
           id: string
+          join_code: string
           name: string
+          owner_id: string | null
         }
         Insert: {
           created_at?: string
           id?: string
+          join_code?: string
           name: string
+          owner_id?: string | null
         }
         Update: {
           created_at?: string
           id?: string
+          join_code?: string
           name?: string
+          owner_id?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "workspaces_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
     }
     Views: {
@@ -2205,6 +2328,21 @@ export type Database = {
         Args: { p_code: string; p_name: string; p_user_id: string }
         Returns: string
       }
+      accept_my_invite: {
+        Args: { p_code?: string; p_invite_id?: string }
+        Returns: string
+      }
+      account_of_email: {
+        Args: { p_email: string }
+        Returns: {
+          confirmed: boolean
+          user_id: string
+        }[]
+      }
+      add_project_member: {
+        Args: { p_profile_id: string; p_project_id: string }
+        Returns: undefined
+      }
       answer_clash: {
         Args: {
           p_answer: Database["public"]["Enums"]["clash_answer"]
@@ -2213,10 +2351,15 @@ export type Database = {
         }
         Returns: undefined
       }
-      create_invite: {
-        Args: { p_email: string; p_project_id: string }
-        Returns: string
+      ask_to_join: {
+        Args: { p_code: string; p_your_name?: string }
+        Returns: {
+          is_new: boolean
+          request_id: string
+          workspace_id: string
+        }[]
       }
+      cancel_invite: { Args: { p_invite_id: string }; Returns: undefined }
       create_project: {
         Args: {
           p_brief?: string
@@ -2227,6 +2370,17 @@ export type Database = {
         }
         Returns: string
       }
+      create_workspace: {
+        Args: { p_name: string; p_your_name?: string }
+        Returns: string
+      }
+      create_workspace_invite: {
+        Args: { p_email: string; p_project_id?: string; p_workspace_id: string }
+        Returns: {
+          added: boolean
+          invite_id: string
+        }[]
+      }
       invite_preview: {
         Args: { p_code: string }
         Returns: {
@@ -2235,9 +2389,30 @@ export type Database = {
           has_account: boolean
           invited_by_name: string
           name: string
+          project_id: string
           project_name: string
           title: string
+          workspace_id: string
           workspace_name: string
+        }[]
+      }
+      issue_invite_code: { Args: { p_invite_id: string }; Returns: string }
+      join_link_name: { Args: { p_code: string }; Returns: string }
+      join_link_preview: {
+        Args: { p_code: string }
+        Returns: {
+          asked: boolean
+          joined: boolean
+          workspace_id: string
+          workspace_name: string
+        }[]
+      }
+      leave_workspace: { Args: { p_workspace_id: string }; Returns: undefined }
+      let_in: {
+        Args: { p_request_id: string }
+        Returns: {
+          profile_id: string
+          workspace_id: string
         }[]
       }
       my_connected_tools: {
@@ -2251,6 +2426,26 @@ export type Database = {
           scopes: string
         }[]
       }
+      my_invites: {
+        Args: never
+        Returns: {
+          id: string
+          invited_by_name: string
+          project_name: string
+          workspace_id: string
+          workspace_name: string
+        }[]
+      }
+      my_join_requests: {
+        Args: never
+        Returns: {
+          created_at: string
+          id: string
+          workspace_id: string
+          workspace_name: string
+        }[]
+      }
+      reset_join_link: { Args: { p_workspace_id: string }; Returns: string }
       search_all: {
         Args: { p_limit?: number; p_query: string }
         Returns: {
@@ -2265,8 +2460,24 @@ export type Database = {
         }[]
       }
       start_chat: {
-        Args: { p_name?: string; p_people: string[]; p_thread_ids?: string[] }
+        Args: {
+          p_name?: string
+          p_people: string[]
+          p_thread_ids?: string[]
+          p_workspace_id?: string
+        }
         Returns: string
+      }
+      transfer_workspace: {
+        Args: { p_profile_id: string; p_workspace_id: string }
+        Returns: undefined
+      }
+      workspace_files: {
+        Args: { p_workspace_id: string }
+        Returns: {
+          bucket_id: string
+          name: string
+        }[]
       }
     }
     Enums: {

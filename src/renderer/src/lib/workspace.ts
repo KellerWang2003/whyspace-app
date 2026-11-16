@@ -3,6 +3,9 @@
 // screens copy over as they are. The database's access rules decide what's in here:
 // everything a query returns is something you may see, so nothing below filters by permission.
 //
+// You can be in several workspaces and the app shows one at a time. Everything loads for all
+// of them, and the lists hold the one you're in (rowsIn), so switching is instant.
+//
 // The lists are replaced in place on every load. Screens read them during render and
 // redraw when the data version changes (useDataVersion).
 import { useSyncExternalStore } from 'react'
@@ -25,12 +28,38 @@ import {
   meetingLabel,
   sinceLabel
 } from './format'
+import { OPENED } from './links'
 import { supabase } from './supabase'
 import { dayNumber, dayOfDate } from './days'
 
 // ---- Shapes ---------------------------------------------------------------------
 
-export type Person = { id: string; name: string; email: string; role: string; photo?: string }
+export type Person = {
+  id: string
+  name: string
+  email: string
+  role: string
+  photo?: string
+  // They have an account. The seed's mock people don't, so they can't own a workspace.
+  signedIn?: boolean
+}
+
+// A workspace you're in. Its one owner renames it, deletes it, changes its join link, lets
+// people in and can hand it to someone else. Everyone else is a member.
+export type Workspace = { id: string; name: string; ownerId: string; joinCode: string }
+// Someone who opened the join link and asked to join. Only the owner sees these.
+export type Ask = { id: string; person: string; name: string; email: string; at: string }
+// An invite that was emailed and hasn't been used yet.
+export type Invite = {
+  id: string
+  email: string
+  // The project it also lets them into, when it names one.
+  project?: string
+  // Who sent it.
+  by: string
+  at: string
+  expires: string
+}
 
 export const initials = (name: string): string =>
   name
@@ -331,9 +360,23 @@ export const SETTINGS_TABS = [
 
 // ---- The data -------------------------------------------------------------------
 
-export let WORKSPACE: { id: string; name: string } = { id: '', name: '' }
+const NO_WORKSPACE: Workspace = { id: '', name: '', ownerId: '', joinCode: '' }
+// Every workspace you're in, in the order you joined them, and the one the app is showing.
+// With no workspace yet (a new account, or after leaving your only one) WORKSPACE.id is empty.
+export let WORKSPACES: Workspace[] = []
+export let WORKSPACE: Workspace = NO_WORKSPACE
+// Everyone who is or was in the workspace, so the names on old decisions stay. MEMBERS is who's
+// in it now.
 export const PEOPLE: Record<string, Person> = {}
+export let MEMBERS: string[] = []
 export let ME: Person = { id: '', name: '', email: '', role: '' }
+// The email you sign in with. A new account has it before it has a profile.
+export let ACCOUNT_EMAIL = ''
+// The address you asked to change it to, until you open the link we sent there.
+export let NEW_EMAIL = ''
+// Who asked to join the workspace (for its owner), and the invites still waiting.
+export let ASKS: Ask[] = []
+export let INVITES: Invite[] = []
 export let PROJECTS: Project[] = []
 // The projects you're in. The access rules only return those, so it's the same list.
 export let MY_PROJECTS: Project[] = []
@@ -369,6 +412,8 @@ export let DUET_LOG: DuetLine[] = []
 // Every decision, withdrawn ones included, for "what it replaced" and clash lookups.
 let ALL_DECISIONS: Decision[] = []
 let REACH: Record<string, { artifact: string; task?: string }[]> = {}
+// Which workspace each of your projects is in, across all your workspaces.
+let PROJECT_WORKSPACE: Record<string, string> = {}
 
 // ---- Loading --------------------------------------------------------------------
 
@@ -455,12 +500,113 @@ const group = <T, K extends string>(rows: T[], key: (r: T) => K | null): Record<
   return out
 }
 
+// ---- Which workspace you're in --------------------------------------------------
+
+// The workspace you were last in, remembered on this device.
+const REMEMBERED = 'whyspace.workspace'
+const remembered = (): string | null => {
+  try {
+    return localStorage.getItem(REMEMBERED)
+  } catch {
+    return null
+  }
+}
+let chosen: string | null = null
+// The next load opens in this workspace, if you're in it: the one you just created or joined.
+export function chooseWorkspace(id: string): void {
+  chosen = id
+  try {
+    localStorage.setItem(REMEMBERED, id)
+  } catch {
+    // Without storage the choice holds until the app closes.
+  }
+}
+
+// Everything loaded is something you may see, in every workspace you're in. The app shows one
+// workspace at a time, so this keeps the rows of that one and leaves the rest out.
+function rowsIn(all: WorkspaceRows, workspaceId: string, meId: string | undefined): WorkspaceRows {
+  const among = <T>(ids: T[]): ((id: T | null | undefined) => boolean) => {
+    const set = new Set(ids)
+    return (id) => id != null && set.has(id)
+  }
+  const projects = all.projects.filter((p) => p.workspace_id === workspaceId)
+  const inProject = among(projects.map((p) => p.id))
+  const threads = all.threads.filter((t) => inProject(t.project_id))
+  const isThread = among(threads.map((t) => t.id))
+  const decisions = all.decisions.filter((d) => inProject(d.project_id))
+  const isDecision = among(decisions.map((d) => d.id))
+  const knots = all.knots.filter((k) => inProject(k.project_id))
+  const isKnot = among(knots.map((k) => k.id))
+  const meetings = all.meetings.filter((m) => inProject(m.project_id))
+  const isMeeting = among(meetings.map((m) => m.id))
+  const notices = all.notices.filter((n) => inProject(n.project_id))
+  const isNotice = among(notices.map((n) => n.id))
+  const duetActions = all.duetActions.filter((a) => inProject(a.project_id))
+  const isDuetAction = among(duetActions.map((a) => a.id))
+  const workspaceMembers = all.workspaceMembers.filter((m) => m.workspace_id === workspaceId)
+  const wasHere = among(workspaceMembers.map((m) => m.profile_id))
+  const hasDecision = among(decisions.map((d) => d.tool_chat_id))
+  return {
+    workspaces: all.workspaces,
+    workspaceMembers,
+    joinRequests: all.joinRequests.filter((r) => r.workspace_id === workspaceId),
+    invites: all.invites.filter((i) => i.workspace_id === workspaceId),
+    profiles: all.profiles.filter((p) => wasHere(p.id) || p.id === meId),
+    projects,
+    members: all.members.filter((m) => inProject(m.project_id)),
+    threads,
+    hiddenThreads: all.hiddenThreads.filter((h) => isThread(h.thread_id)),
+    decisions,
+    sources: all.sources.filter((x) => isDecision(x.decision_id)),
+    options: all.options.filter((x) => isDecision(x.decision_id)),
+    replies: all.replies.filter((x) => isDecision(x.decision_id)),
+    links: all.links.filter((x) => isDecision(x.decision_id)),
+    deciders: all.deciders.filter((x) => isDecision(x.decision_id)),
+    reach: all.reach.filter((x) => isDecision(x.decision_id)),
+    clashes: all.clashes.filter((c) => inProject(c.project_id)),
+    knots,
+    knotAssignees: all.knotAssignees.filter((x) => isKnot(x.knot_id)),
+    knotComments: all.knotComments.filter((x) => isKnot(x.knot_id)),
+    knotLinks: all.knotLinks.filter((x) => isKnot(x.knot_id)),
+    artifacts: all.artifacts.filter((a) => inProject(a.project_id)),
+    meetings,
+    attendees: all.attendees.filter((x) => isMeeting(x.meeting_id)),
+    milestones: all.milestones.filter((m) => inProject(m.project_id)),
+    notices,
+    noticeArtifacts: all.noticeArtifacts.filter((x) => isNotice(x.notice_id)),
+    skipped: all.skipped.filter(
+      (x) =>
+        isDecision(x.decision_id) ||
+        isKnot(x.knot_id) ||
+        isNotice(x.notice_id) ||
+        isDuetAction(x.duet_action_id)
+    ),
+    activity: all.activity.filter((a) => inProject(a.project_id)),
+    summaries: all.summaries.filter((x) => inProject(x.project_id)),
+    // Your knots across projects (no project) are one set of views, the same in every workspace.
+    savedViews: all.savedViews.filter((v) => v.project_id === null || inProject(v.project_id)),
+    // Your own settings are yours everywhere.
+    settings: all.settings,
+    toolChats: all.toolChats.filter((c) => hasDecision(c.id)),
+    duetActions
+  }
+}
+
+// What the last load brought back, kept so switching workspaces doesn't wait on the network.
+type Loaded = {
+  rows: WorkspaceRows
+  userId: string | undefined
+  email: string
+  newEmail: string
+  photos: Record<string, string>
+  covers: Record<string, string>
+}
+let last: Loaded | null = null
+
 // Loads (or reloads) everything for the signed-in person.
 export async function loadWorkspace(): Promise<void> {
   const turn = ++loads
   const [rows, { data: auth }] = await Promise.all([loadWorkspaceRows(), supabase.auth.getUser()])
-  const userId = auth.user?.id
-  const now = new Date()
 
   const photos = await signedLinks(
     'avatars',
@@ -473,6 +619,54 @@ export async function loadWorkspace(): Promise<void> {
   // A load that started later is already in the lists, and its rows are newer than these.
   if (turn < LOADED) return
 
+  last = {
+    rows,
+    userId: auth.user?.id,
+    email: auth.user?.email ?? '',
+    newEmail: auth.user?.new_email ?? '',
+    photos,
+    covers
+  }
+  shape(last)
+  LOADED = turn
+  loaded = true
+  bump()
+}
+
+// Shows another of your workspaces, from what's already loaded.
+export function switchWorkspace(id: string): void {
+  if (!last || id === WORKSPACE.id || !WORKSPACES.some((w) => w.id === id)) return
+  chooseWorkspace(id)
+  shape(last)
+  bump()
+}
+
+// Fills the lists for the workspace you're in.
+function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): void {
+  const now = new Date()
+  const me = all.profiles.find((p) => p.user_id === userId)
+  ACCOUNT_EMAIL = email
+  NEW_EMAIL = newEmail
+
+  // Your workspaces, in the order you joined them.
+  const joined = new Map(
+    all.workspaceMembers.filter((m) => m.profile_id === me?.id).map((m) => [m.workspace_id, m])
+  )
+  WORKSPACES = all.workspaces
+    .map((w) => ({ id: w.id, name: w.name, ownerId: w.owner_id ?? '', joinCode: w.join_code }))
+    .sort((a, b) =>
+      (joined.get(a.id)?.joined_at ?? '').localeCompare(joined.get(b.id)?.joined_at ?? '')
+    )
+  // The one to show: the workspace an email's link is about, then the one just chosen or last
+  // open on this device, then the first you joined.
+  const isMine = (id: string | null): id is string => !!id && WORKSPACES.some((w) => w.id === id)
+  if (isMine(OPENED.workspace)) chooseWorkspace(OPENED.workspace)
+  OPENED.workspace = null
+  const wanted = isMine(chosen) ? chosen : remembered()
+  WORKSPACE = WORKSPACES.find((w) => w.id === wanted) ?? WORKSPACES[0] ?? NO_WORKSPACE
+  PROJECT_WORKSPACE = Object.fromEntries(all.projects.map((p) => [p.id, p.workspace_id]))
+
+  const rows = rowsIn(all, WORKSPACE.id, me?.id)
   const name = (id: string | null | undefined): string =>
     (id && rows.profiles.find((p) => p.id === id)?.name) || ''
   const first = (id: string | null | undefined): string => name(id).split(' ')[0]
@@ -485,12 +679,39 @@ export async function loadWorkspace(): Promise<void> {
       name: p.name,
       email: p.email,
       role: p.title ?? '',
-      photo: p.avatar_path ? photos[p.avatar_path] : undefined
+      photo: p.avatar_path ? photos[p.avatar_path] : undefined,
+      signedIn: !!p.user_id
     }
   }
-  const me = rows.profiles.find((p) => p.user_id === userId)
   ME = me ? PEOPLE[me.id] : { id: '', name: '', email: '', role: '' }
-  WORKSPACE = rows.workspaces[0] ?? { id: '', name: '' }
+  MEMBERS = rows.workspaceMembers.filter((m) => !m.left_at).map((m) => m.profile_id)
+  // Someone who asked isn't in the workspace yet, so their name comes from everyone you can see.
+  ASKS = rows.joinRequests.flatMap((r) => {
+    const asker = all.profiles.find((p) => p.id === r.profile_id)
+    // Your own asks are for workspaces you're not in: the access rules hand you those too.
+    if (!asker || asker.id === me?.id) return []
+    return [{ id: r.id, person: asker.id, name: asker.name, email: asker.email, at: r.created_at }]
+  })
+  // An invite has nothing left to do once they got in another way (the join link, or a teammate
+  // added them), so it isn't waiting anymore.
+  const memberWith = new Map(
+    MEMBERS.flatMap((id) => (PEOPLE[id] ? [[PEOPLE[id].email.toLowerCase(), id] as const] : []))
+  )
+  const isIn = (project: string, person: string): boolean =>
+    rows.members.some((m) => m.project_id === project && m.profile_id === person)
+  INVITES = rows.invites
+    .filter((i) => {
+      const member = memberWith.get(i.email.toLowerCase())
+      return !member || (!!i.project_id && !isIn(i.project_id, member))
+    })
+    .map((i) => ({
+      id: i.id,
+      email: i.email,
+      project: i.project_id ?? undefined,
+      by: i.invited_by ?? '',
+      at: i.created_at,
+      expires: i.expires_at
+    }))
 
   // What changed last in each project, for "updated 25 min ago".
   const latest: Record<string, string> = {}
@@ -828,10 +1049,6 @@ export async function loadWorkspace(): Promise<void> {
   SAVED_VIEWS = rows.savedViews
   SETTINGS = rows.settings.find((s) => s.profile_id === ME.id) ?? null
   TOOL_CHATS = rows.toolChats
-
-  LOADED = turn
-  loaded = true
-  bump()
 }
 
 // Saves a change, then reloads so every screen shows it. When it doesn't work, says why
@@ -852,6 +1069,8 @@ export async function change(work: () => Promise<unknown>, done?: string): Promi
 // ---- Lookups --------------------------------------------------------------------
 
 export const projectName = (id: string): string => PROJECTS.find((p) => p.id === id)?.name ?? ''
+// The workspace a project of yours is in, which may not be the one the app is showing.
+export const workspaceOfProject = (id: string): string | undefined => PROJECT_WORKSPACE[id]
 export const projectIdOf = (idOrName: string): string =>
   PROJECTS.find((p) => p.id === idOrName || p.name === idOrName)?.id ?? idOrName
 

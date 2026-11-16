@@ -1,4 +1,4 @@
-import { Globe, LogOut, Settings, UserPlus } from 'lucide-react'
+import { Check, Globe, LogOut, Plus, Settings, UserPlus } from 'lucide-react'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -10,13 +10,13 @@ import { platform } from '@/lib/platform'
 import { navigate } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
-import { ME, PEOPLE } from '@/lib/workspace'
+import { ACCOUNT_EMAIL, MEMBERS, switchWorkspace } from '@/lib/workspace'
 
 // Whyspace's own site, which "Home page" opens in the browser.
 const HOME_PAGE = 'https://whyspace.app'
 
-// The account menu under your photo: the workspace, Settings, inviting people, the home page
-// and logging out. The pilot has one workspace, so there's no switching and no new workspace here.
+// The account menu under your photo: the workspace you're in, Settings and inviting people, then
+// your workspaces to switch between and a new one, then the home page and logging out.
 export function AccountMenuContent({
   side,
   align
@@ -24,8 +24,8 @@ export function AccountMenuContent({
   side: 'top' | 'right'
   align: 'start' | 'end'
 }) {
-  const { current, setInviteOpen } = useStore()
-  const members = Object.keys(PEOPLE).length
+  const { current, workspaces, setInviteOpen, setWorkspaceOpen } = useStore()
+  const members = MEMBERS.length
   return (
     <DropdownMenuContent className="w-72" side={side} align={align}>
       {current && (
@@ -51,8 +51,27 @@ export function AccountMenuContent({
         </>
       )}
       <DropdownMenuLabel className="truncate text-xs font-normal text-muted-foreground">
-        {ME.email}
+        {ACCOUNT_EMAIL}
       </DropdownMenuLabel>
+      {workspaces.map((w) => (
+        <DropdownMenuItem
+          key={w.id}
+          onClick={() => {
+            if (w.id === current?.id) return
+            switchWorkspace(w.id)
+            navigate('/projects')
+          }}
+        >
+          <WorkspaceMark name={w.name} className="size-5 text-[10px]" />
+          <span className="truncate">{w.name}</span>
+          {w.id === current?.id && <Check className="ml-auto" />}
+        </DropdownMenuItem>
+      ))}
+      <DropdownMenuItem onClick={() => setWorkspaceOpen('create')}>
+        <Plus />
+        New workspace
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
       <DropdownMenuItem onClick={() => platform.openExternal(HOME_PAGE)}>
         <Globe />
         Home page

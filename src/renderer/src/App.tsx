@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
+import { toast } from 'sonner'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ShellHost } from '@/components/app/app-shell'
@@ -7,16 +8,32 @@ import { TitleBar } from '@/components/app/title-bar'
 import { GlobalDialogs } from '@/components/app/global-dialogs'
 import { DecisionSheetHost } from '@/components/decisions/decision-sheet'
 import { ProjectPage } from '@/app/project'
-import { CouldNotLoad, NoAccess, NotOnATeam, NotSetUp, Opening, WentWrong } from '@/app/rare-states'
+import { CouldNotLoad, NoAccess, NotSetUp, Opening, WentWrong } from '@/app/rare-states'
 import { Today } from '@/app/today'
-import { errorText, signOut } from '@/lib/data'
-import { useRoute } from '@/lib/router'
+import { errorText } from '@/lib/data'
+import { OPENED } from '@/lib/links'
+import { navigate, useRoute } from '@/lib/router'
 import { StoreProvider } from '@/lib/store'
-import { configProblem, resetLink, supabase } from '@/lib/supabase'
-import { ME, loadWorkspace } from '@/lib/workspace'
-import { Join, NewPassword, ResetPassword, SignIn } from '@/screens/auth'
+import { configProblem, supabase } from '@/lib/supabase'
+import {
+  WORKSPACE,
+  loadWorkspace,
+  switchWorkspace,
+  useDataVersion,
+  workspaceOfProject
+} from '@/lib/workspace'
+import {
+  Join,
+  JoinLinkDoor,
+  NewPassword,
+  ResetPassword,
+  SignIn,
+  SignUp,
+  type Joining
+} from '@/screens/auth'
 import { Projects } from '@/screens/projects'
 import { SettingsPage } from '@/screens/settings-page'
+import { AcceptInvite, AskToJoin, CreateWorkspaceStep } from '@/screens/welcome'
 
 // Only in `npm run dev`: the Components screen, the testing page and the debug tab that opens them.
 // A build leaves all three out.
@@ -58,27 +75,69 @@ export default function App(): React.JSX.Element {
   )
 }
 
-// Sign in, join or reset your password, or the app, depending on whether someone is signed in.
+// A link someone was sent, as the page it opens: the one in an invite email (#/invite/<code>) or
+// a workspace's join link (#/join/<code>).
+function sentLink(route: string[]): { kind: 'invite' | 'join'; code: string } | null {
+  const [kind, code] = route
+  return (kind === 'invite' || kind === 'join') && code ? { kind, code } : null
+}
+
+// What a link from an account email came to, said once. Signed out, it's a note on sign in.
+// Signed in, it's a toast.
+const GONE = 'That link doesn’t work anymore. It may be used or expired.'
+const HALF = 'Almost done. Open the link we sent to your other email too.'
+const mail = OPENED.link
+const signInNote =
+  mail?.kind === 'confirm' && mail.state === 'expired'
+    ? 'That link doesn’t work anymore. If you already confirmed your email, sign in.'
+    : mail?.kind === 'email' && mail.state === 'expired'
+      ? GONE
+      : mail?.kind === 'email' && mail.state === 'half'
+        ? HALF
+        : undefined
+let told = false
+function tellAboutLink(): void {
+  if (told || !mail) return
+  told = true
+  if (mail.kind === 'confirm' && mail.state === 'open') toast('Email confirmed')
+  if (mail.kind === 'email' && mail.state === 'open') toast('Your email changed')
+  if (mail.kind === 'email' && mail.state === 'half') toast(HALF)
+  if (mail.kind === 'email' && mail.state === 'expired') toast.error(GONE)
+}
+
+// The ways in, or the app, depending on whether someone is signed in.
 function SessionGate(): React.JSX.Element {
   // undefined until the saved session has loaded, so sign-in never flashes.
   const [session, setSession] = useState<Session | null | undefined>(undefined)
-  // The way in that shows when no one is signed in, and the email typed so far, which carries
-  // between signing in and resetting your password. A reset link that was used or has expired
-  // opens on resetting your password, to send a new one.
-  const [door, setDoor] = useState<'sign-in' | 'join' | 'reset'>(
-    resetLink === 'expired' ? 'reset' : 'sign-in'
+  const link = sentLink(useRoute())
+  // The way in that shows when no one is signed in. 'link' is the screen for the link in the
+  // address, or signing in when there is none. A reset link that was used or has expired opens on
+  // resetting your password, to send a new one. The email typed so far carries between them.
+  const resetExpired = mail?.kind === 'recovery' && mail.state === 'expired'
+  const [door, setDoor] = useState<'link' | 'sign-in' | 'sign-up' | 'reset'>(
+    resetExpired ? 'reset' : signInNote ? 'sign-in' : 'link'
   )
+  // Another link in the address (pasted over this one) shows its own screen.
+  const linkKey = link ? `${link.kind}/${link.code}` : ''
+  const [shownLink, setShownLink] = useState(linkKey)
+  if (linkKey !== shownLink) {
+    setShownLink(linkKey)
+    if (linkKey) setDoor('link')
+  }
   const [email, setEmail] = useState('')
-  const [linkExpired, setLinkExpired] = useState(resetLink === 'expired')
+  const [linkExpired, setLinkExpired] = useState(resetExpired)
+  const [note, setNote] = useState(signInNote)
+  // The join link someone is signing up from, so they ask to join once they're in.
+  const [joining, setJoining] = useState<Joining>()
   // A reset link that works signs you in on the web app, to choose a new password before the app
   // opens. Supabase also says so with PASSWORD_RECOVERY, and it tells the app's other tabs too.
-  const [choosing, setChoosing] = useState(resetLink === 'open')
+  const [choosing, setChoosing] = useState(mail?.kind === 'recovery' && mail.state === 'open')
 
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event, next) => {
       setSession(next)
-      // After joining or a reset, signing out later lands on sign in.
-      if (next) setDoor('sign-in')
+      // Signing out later lands on sign in, or on the link the address still holds.
+      if (next) setDoor('link')
       if (event === 'PASSWORD_RECOVERY') setChoosing(true)
       // Saving the new password, here or in another tab, or signing out ends choosing one.
       if (event === 'USER_UPDATED' || !next) setChoosing(false)
@@ -86,9 +145,23 @@ function SessionGate(): React.JSX.Element {
     return () => data.subscription.unsubscribe()
   }, [])
 
+  // Once the saved session has loaded, Supabase has taken its tokens out of the address, so the
+  // page can change: the join link someone signed up from opens again, to ask to join.
+  const known = session !== undefined
+  useEffect(() => {
+    if (!known || !OPENED.join) return
+    navigate(`/join/${OPENED.join}`)
+    OPENED.join = null
+  }, [known])
+  const signedIn = !!session
+  useEffect(() => {
+    if (signedIn) tellAboutLink()
+  }, [signedIn])
+
   const go = (to: typeof door) => (typed?: string) => {
     if (typed !== undefined) setEmail(typed)
     setLinkExpired(false)
+    setNote(undefined)
     setDoor(to)
   }
 
@@ -96,18 +169,51 @@ function SessionGate(): React.JSX.Element {
   if (session && choosing)
     return <NewPassword email={session.user.email} onDone={() => setChoosing(false)} />
   if (session) return <Workspace key={session.user.id} />
-  if (door === 'join') return <Join onSignIn={go('sign-in')} />
   if (door === 'reset')
     return <ResetPassword email={email} expired={linkExpired} onSignIn={go('sign-in')} />
-  return <SignIn email={email} onJoin={go('join')} onForgot={go('reset')} />
+  if (door === 'sign-up')
+    return (
+      <SignUp
+        email={email}
+        joining={link?.kind === 'join' && joining?.code === link.code ? joining : undefined}
+        onSignIn={go('sign-in')}
+      />
+    )
+  if (door === 'link' && link?.kind === 'invite')
+    return <Join key={link.code} code={link.code} onSignIn={go('sign-in')} onForgot={go('reset')} />
+  if (door === 'link' && link?.kind === 'join')
+    return (
+      <JoinLinkDoor
+        key={link.code}
+        code={link.code}
+        onSignUp={(from) => {
+          setJoining(from)
+          go('sign-up')()
+        }}
+        onSignIn={(from) => {
+          setJoining(from)
+          go('sign-in')()
+        }}
+        onGone={() => {
+          navigate('/today')
+          go('sign-in')()
+        }}
+      />
+    )
+  return <SignIn email={email} note={note} onSignUp={go('sign-up')} onForgot={go('reset')} />
 }
 
 // How long the app trusts what it loaded before coming back to the window reloads it.
 const STALE_MS = 30_000
 
-// Loads everything the signed-in person can see, then shows the app.
+// Loads everything the signed-in person can see, then shows the app: a link they were sent
+// first, then naming a workspace when they're in none, then the workspace they're in.
 function Workspace(): React.JSX.Element {
   const [state, setState] = useState<'loading' | 'ready' | { error: string }>('loading')
+  // Redraws when the workspace changes: one was created, joined, left or switched to.
+  useDataVersion()
+  const route = useRoute()
+  const link = sentLink(route)
 
   const load = useCallback(() => {
     setState('loading')
@@ -147,9 +253,15 @@ function Workspace(): React.JSX.Element {
 
   if (state === 'loading') return <Opening />
   if (state !== 'ready') return <CouldNotLoad reason={state.error} onRetry={load} />
-  if (!ME.id) return <NotOnATeam onSignOut={() => void signOut()} />
+  if (link?.kind === 'invite') return <AcceptInvite key={link.code} code={link.code} />
+  if (link?.kind === 'join') return <AskToJoin key={link.code} code={link.code} />
+  if (!WORKSPACE.id) return <CreateWorkspaceStep />
+  // A link to a project in another of your workspaces opens that workspace.
+  const elsewhere = route[0] === 'p' && route[1] ? workspaceOfProject(route[1]) : undefined
+  if (elsewhere && elsewhere !== WORKSPACE.id) return <SwitchTo workspace={elsewhere} />
+  // Everything inside starts over in another workspace, so nothing shows the last one's.
   return (
-    <StoreProvider>
+    <StoreProvider key={WORKSPACE.id}>
       <div className="flex h-svh w-full overflow-hidden">
         <div className="min-w-0 flex-1">
           <ShellHost>
@@ -166,4 +278,9 @@ function Workspace(): React.JSX.Element {
       )}
     </StoreProvider>
   )
+}
+
+function SwitchTo({ workspace }: { workspace: string }): React.JSX.Element {
+  useEffect(() => switchWorkspace(workspace), [workspace])
+  return <Opening />
 }

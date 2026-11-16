@@ -19,12 +19,27 @@ import { Textarea } from '@/components/ui/textarea'
 import { PersonAvatar } from '@/components/app/person'
 import { ProjectCover } from '@/components/app/project-cover'
 import { AI_TOOLS as TOOL_LOGOS, ToolLogo } from '@/components/app/tool-logo'
-import { pictureProblem, pictureTypes, removeCover, updateProject, uploadCover } from '@/lib/data'
+import {
+  addProjectMember,
+  pictureProblem,
+  pictureTypes,
+  removeCover,
+  updateProject,
+  uploadCover
+} from '@/lib/data'
 import { PROJECT_TABS } from '@/lib/project-tabs'
 import { navigate } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
-import { DECISIONS, PEOPLE, TIMELINE, change, type Project } from '@/lib/workspace'
+import {
+  DECISIONS,
+  MEMBERS,
+  PEOPLE,
+  TIMELINE,
+  change,
+  firstName,
+  type Project
+} from '@/lib/workspace'
 
 // Project settings, reached from the project's ⋯ in the sidebar: its name, brief and cover, and
 // who's in it. Everyone in a project is a member; nobody leads it.
@@ -37,7 +52,6 @@ const toolsOf = (person: string) =>
 
 export function ProjectSettings({ project, tab: asked }: { project: Project; tab?: string }) {
   const tab = PROJECT_TABS.some(([key]) => key === asked) ? asked : 'general'
-  const { setInviteOpen } = useStore()
   const timeline = TIMELINE[project.id] ?? []
   const [name, setName] = useState(project.name)
   const [brief, setBrief] = useState(project.brief)
@@ -135,42 +149,103 @@ export function ProjectSettings({ project, tab: asked }: { project: Project; tab
           </FieldGroup>
         </FieldSet>
       )}
-      {tab === 'people' && (
-        <div className="max-w-2xl space-y-2">
-          <div className="flex items-center justify-between">
-            <h2 className="type-section">Members</h2>
-            <Button size="sm" variant="outline" onClick={() => setInviteOpen(true)}>
-              <UserPlus />
-              Invite
-            </Button>
-          </div>
+      {tab === 'people' && <People project={project} />}
+    </div>
+  )
+}
+
+// Who's in the project and, under them, who's in the workspace but not in this project yet.
+// Anyone in the project can add them: someone let in through the join link starts with no project.
+function People({ project }: { project: Project }) {
+  const { setInviteOpen } = useStore()
+  const [adding, setAdding] = useState<string | null>(null)
+  const others = MEMBERS.filter((m) => PEOPLE[m] && !project.members.includes(m)).sort((a, b) =>
+    PEOPLE[a].name.localeCompare(PEOPLE[b].name)
+  )
+  const add = async (id: string) => {
+    setAdding(id)
+    await change(() => addProjectMember(project.id, id), `${firstName(id)} added`)
+    setAdding(null)
+  }
+  return (
+    <div className="max-w-2xl space-y-8">
+      <section className="space-y-2">
+        <div className="flex items-center justify-between">
+          <h2 className="type-section">Members</h2>
+          <Button size="sm" variant="outline" onClick={() => setInviteOpen(true)}>
+            <UserPlus />
+            Invite
+          </Button>
+        </div>
+        <ItemGroup>
+          {project.members.map((m, i) => (
+            <div key={m}>
+              {i > 0 && <Separator />}
+              <Item size="sm">
+                <ItemMedia>
+                  <PersonAvatar id={m} className="size-8" />
+                </ItemMedia>
+                <ItemContent>
+                  <ItemTitle>{PEOPLE[m]?.name}</ItemTitle>
+                  <ItemDescription>{PEOPLE[m]?.email}</ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  {toolsOf(m).map((t) => (
+                    <ToolLogo key={t} tool={t} className="size-3.5" />
+                  ))}
+                  {PEOPLE[m]?.role && (
+                    <span className="ml-2 text-sm text-muted-foreground">{PEOPLE[m].role}</span>
+                  )}
+                </ItemActions>
+              </Item>
+            </div>
+          ))}
+        </ItemGroup>
+      </section>
+      {others.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="type-section">Not in this project yet</h2>
           <ItemGroup>
-            {project.members.map((m, i) => (
+            {others.map((m, i) => (
               <div key={m}>
                 {i > 0 && <Separator />}
-                <Item size="sm">
-                  <ItemMedia>
-                    <PersonAvatar id={m} className="size-8" />
-                  </ItemMedia>
-                  <ItemContent>
-                    <ItemTitle>{PEOPLE[m]?.name}</ItemTitle>
-                    <ItemDescription>{PEOPLE[m]?.email}</ItemDescription>
-                  </ItemContent>
-                  <ItemActions>
-                    {toolsOf(m).map((t) => (
-                      <ToolLogo key={t} tool={t} className="size-3.5" />
-                    ))}
-                    {PEOPLE[m]?.role && (
-                      <span className="ml-2 text-sm text-muted-foreground">{PEOPLE[m].role}</span>
-                    )}
-                  </ItemActions>
-                </Item>
+                <AddRow id={m} busy={adding === m} disabled={!!adding} onAdd={() => void add(m)} />
               </div>
             ))}
           </ItemGroup>
-        </div>
+        </section>
       )}
     </div>
+  )
+}
+
+// Someone in the workspace who isn't in this project yet.
+export function AddRow({
+  id,
+  busy,
+  disabled,
+  onAdd
+}: {
+  id: string
+  busy?: boolean
+  disabled?: boolean
+  onAdd: () => void
+}) {
+  return (
+    <Item size="sm">
+      <ItemMedia>
+        <PersonAvatar id={id} className="size-8" />
+      </ItemMedia>
+      <ItemContent>
+        <ItemTitle>{PEOPLE[id]?.name}</ItemTitle>
+        <ItemDescription>{PEOPLE[id]?.email}</ItemDescription>
+      </ItemContent>
+      <ItemActions>
+        <Button size="sm" variant="outline" disabled={disabled} onClick={onAdd}>
+          {busy ? 'Adding…' : 'Add'}
+        </Button>
+      </ItemActions>
+    </Item>
   )
 }
 

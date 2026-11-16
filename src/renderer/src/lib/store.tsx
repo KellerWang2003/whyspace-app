@@ -18,9 +18,12 @@ import {
   ME,
   TASKS,
   WORKSPACE,
+  WORKSPACES,
   change,
+  useDataVersion,
   type Reply,
-  type Task
+  type Task,
+  type Workspace
 } from '@/lib/workspace'
 
 type InboxState = Record<
@@ -56,7 +59,13 @@ type Store = {
   setInboxRead: (id: string, read: boolean) => void
   setInboxDone: (id: string, done: boolean) => void
   setInviteResponse: (id: string, response: 'accepted' | 'declined') => void
-  current: { id: string; name: string } | null
+  // The workspace the app is showing, and every workspace you're in. Switching is
+  // switchWorkspace (lib/workspace.ts).
+  current: Workspace | null
+  workspaces: Workspace[]
+  // The dialog that creates a workspace, or joins one.
+  workspaceOpen: 'create' | 'join' | null
+  setWorkspaceOpen: (open: 'create' | 'join' | null) => void
   inviteOpen: boolean
   setInviteOpen: (open: boolean) => void
   newProjectOpen: boolean
@@ -113,6 +122,10 @@ const without = <T,>(all: Record<string, T>, id: string): Record<string, T> => {
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {
+  // The workspace's name and the list of workspaces come from the loaded data, so the store is
+  // read again whenever that changes.
+  useDataVersion()
+  const [workspaceOpen, setWorkspaceOpen] = useState<'create' | 'join' | null>(null)
   const [inviteOpen, setInviteOpen] = useState(false)
   const [newProjectOpen, setNewProjectOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -204,6 +217,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       )
     },
     current: WORKSPACE.id ? WORKSPACE : null,
+    workspaces: WORKSPACES,
+    workspaceOpen,
+    setWorkspaceOpen,
     inviteOpen,
     setInviteOpen,
     newProjectOpen,

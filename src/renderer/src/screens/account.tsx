@@ -18,6 +18,7 @@ import {
   Field,
   FieldContent,
   FieldDescription,
+  FieldError,
   FieldGroup,
   FieldLabel,
   FieldLegend,
@@ -35,7 +36,9 @@ import {
   ItemTitle
 } from '@/components/ui/item'
 import { Switch } from '@/components/ui/switch'
+import { accountProblem, type Problem } from '@/lib/account-problems'
 import {
+  changeEmail,
   connectedTools,
   errorText,
   pictureProblem,
@@ -47,21 +50,56 @@ import {
   type SettingsPatch
 } from '@/lib/data'
 import { formatDate } from '@/lib/format'
-import { ME, SETTINGS, change, useDataVersion } from '@/lib/workspace'
+import {
+  ACCOUNT_EMAIL,
+  ME,
+  NEW_EMAIL,
+  SETTINGS,
+  change,
+  loadWorkspace,
+  useDataVersion
+} from '@/lib/workspace'
 import { cn } from '@/lib/utils'
 import { Illo } from '@/components/brand/illo/pieces'
 
 // Your own settings: Profile, Connectors and Notifications (Duet's are in app/duet-settings.tsx).
 
+// Your name, photo and the email you sign in with. A new email only counts once you open the
+// link we send there, so until then the field goes back to the one that still works.
 export function Profile() {
   useDataVersion()
   const [name, setName] = useState(ME.name)
+  const [typed, setTyped] = useState<string | null>(null)
+  const [problem, setProblem] = useState<Problem | null>(null)
   const [busy, setBusy] = useState(false)
   const file = useRef<HTMLInputElement>(null)
+  const email = typed ?? ACCOUNT_EMAIL
+  const newName = name.trim()
+  const newEmail = email.trim()
+  const nameChanged = newName !== ME.name
+  const emailChanged = newEmail.toLowerCase() !== ACCOUNT_EMAIL.toLowerCase()
   const save = async () => {
-    if (!name.trim()) return
+    setProblem(null)
     setBusy(true)
-    await change(() => updateProfile(ME.id, { name: name.trim() }), 'Saved')
+    try {
+      if (nameChanged) await updateProfile(ME.id, { name: newName })
+    } catch (e) {
+      toast.error(errorText(e))
+      setBusy(false)
+      return
+    }
+    let sent = false
+    try {
+      if (emailChanged) await changeEmail(newEmail)
+      sent = emailChanged
+    } catch (e) {
+      setProblem(accountProblem(e))
+    }
+    await loadWorkspace().catch(() => undefined)
+    if (sent) {
+      setTyped(null)
+      toast(`We sent a link to ${newEmail}. Open it to finish.`)
+    } else if (nameChanged && !emailChanged) toast('Saved')
     setBusy(false)
   }
   const [uploading, setUploading] = useState(false)
@@ -102,17 +140,35 @@ export function Profile() {
           <FieldLabel htmlFor="pf-name">Full name</FieldLabel>
           <Input id="pf-name" value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <Field>
+        <Field data-invalid={!!problem || undefined}>
           <FieldLabel htmlFor="pf-email">Email</FieldLabel>
-          <Input id="pf-email" value={ME.email} readOnly />
-          <FieldDescription>You sign in with this email.</FieldDescription>
+          <Input
+            id="pf-email"
+            type="email"
+            autoComplete="email"
+            value={email}
+            aria-invalid={!!problem || undefined}
+            onChange={(e) => {
+              setTyped(e.target.value)
+              setProblem(null)
+            }}
+          />
+          {problem ? (
+            <FieldError>{problem.text}</FieldError>
+          ) : (
+            <FieldDescription>
+              {NEW_EMAIL
+                ? `We sent a link to ${NEW_EMAIL}. Your email changes when you open it.`
+                : 'You sign in with this email.'}
+            </FieldDescription>
+          )}
         </Field>
         <Field orientation="horizontal">
           <Button
             onClick={() => void save()}
-            disabled={busy || !name.trim() || name.trim() === ME.name}
+            disabled={busy || !newName || !newEmail || (!nameChanged && !emailChanged)}
           >
-            Save changes
+            {busy ? 'Saving…' : 'Save changes'}
           </Button>
         </Field>
       </FieldGroup>
