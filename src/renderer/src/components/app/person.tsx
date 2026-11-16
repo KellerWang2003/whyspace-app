@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { cn } from '@/lib/utils'
 import { PEOPLE, initials } from '@/lib/workspace'
@@ -22,8 +23,9 @@ function lettersOf(id: string): string {
   return mine
 }
 
-// A member's photo, or their initials until they add one. `agent` draws their Duet instead:
-// its own painted face (app/duet-avatar.tsx), never the person's photo.
+// A member's photo, or their initials until they add one (Settings › Profile) and whenever the
+// photo doesn't load. `agent` draws their Duet instead: its own painted face
+// (app/duet-avatar.tsx), never the person's photo.
 export function PersonAvatar({
   id,
   className,
@@ -34,11 +36,21 @@ export function PersonAvatar({
   agent?: boolean
 }) {
   const p = PEOPLE[id]
+  // The link that didn't load, if one didn't: it ran out, or the photo was changed since.
+  // The next load brings a new link, which gets its own try.
+  const [broken, setBroken] = useState<string>()
   if (agent) return <DuetAvatar owner={id} className={className} />
-  if (p?.photo) {
+  if (p?.photo && p.photo !== broken) {
+    const photo = p.photo
     return (
       <Avatar className={cn('size-6 bg-muted', className)}>
-        <img src={p.photo} alt={p.name} draggable={false} className="size-full object-cover" />
+        <img
+          src={photo}
+          alt={p.name}
+          draggable={false}
+          className="size-full object-cover"
+          onError={() => setBroken(photo)}
+        />
       </Avatar>
     )
   }

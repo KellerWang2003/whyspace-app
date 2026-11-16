@@ -52,6 +52,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { CountBadge, NeedsDot } from '@/components/app/count-badge'
 import { PersonAvatar } from '@/components/app/person'
+import { ProjectCover } from '@/components/app/project-cover'
 import { MARK_COLORS } from '@/components/app/project-icon'
 import { ProjectIconButton } from '@/components/app/project-icon-picker'
 import { MarkTile, ProjectLabel, ProjectMark } from '@/components/app/project-mark'
@@ -70,6 +71,7 @@ import { Count } from '@/app/home'
 import { NeedsFocus, Skipped } from '@/app/needs-focus'
 import { useNeedsItems, useNeedsQueue } from '@/app/needs-model'
 import { ProjectSearch } from '@/app/project-search'
+import { CoverField } from '@/app/project-settings'
 import { Bubble, DuetNote } from '@/app/reply-dialog'
 import { TaskList } from '@/app/task-list'
 import { ThreadIcon, ThreadTag } from '@/app/thread-ui'
@@ -708,6 +710,32 @@ function Places({ project }: { project: Project }) {
             </li>
           ))}
         </ul>
+      </Group>
+      <Group
+        title="Project covers"
+        note="On a project's card in All projects: a painted ribbon in the project's color, until someone in the project uploads a picture. A picture that doesn't load shows the painted one."
+      >
+        <div className="flex flex-col gap-8">
+          <Row>
+            {PROJECTS.map((p) => (
+              <Specimen
+                key={p.id}
+                name={p.name}
+                note={p.cover ? 'A picture' : 'Painted'}
+                className="w-60 overflow-hidden rounded-lg border bg-muted"
+              >
+                <ProjectCover id={p.id} name={p.name} className="h-22" />
+              </Specimen>
+            ))}
+          </Row>
+          <Specimen
+            name="CoverField"
+            note="Project settings › General. A picture saves as soon as it's picked."
+            className="block w-full max-w-2xl"
+          >
+            <CoverField project={project} />
+          </Specimen>
+        </div>
       </Group>
       <Group
         title="Thread tiles"

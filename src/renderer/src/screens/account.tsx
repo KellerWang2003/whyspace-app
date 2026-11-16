@@ -38,6 +38,8 @@ import { Switch } from '@/components/ui/switch'
 import {
   connectedTools,
   errorText,
+  pictureProblem,
+  pictureTypes,
   saveSettings,
   updateProfile,
   uploadPhoto,
@@ -62,24 +64,36 @@ export function Profile() {
     await change(() => updateProfile(ME.id, { name: name.trim() }), 'Saved')
     setBusy(false)
   }
-  const upload = (f: File | undefined) => {
-    if (f) void change(() => uploadPhoto(ME.id, f), 'Photo changed')
+  const [uploading, setUploading] = useState(false)
+  const upload = async (picked: File | undefined) => {
+    if (!picked) return
+    const problem = pictureProblem('avatars', picked)
+    if (problem) return void toast.error(problem)
+    setUploading(true)
+    await change(() => uploadPhoto(ME.id, picked), 'Photo changed')
+    setUploading(false)
   }
   return (
     <FieldSet className="max-w-xl">
       <FieldGroup>
         <div className="flex items-center gap-4">
           <PersonAvatar id={ME.id} className="size-14 [&_[data-slot=avatar-fallback]]:text-base" />
-          <Button variant="outline" size="sm" onClick={() => file.current?.click()}>
-            Change photo
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={uploading}
+            onClick={() => file.current?.click()}
+          >
+            {uploading ? 'Uploading…' : 'Change photo'}
           </Button>
           <input
             ref={file}
             type="file"
-            accept="image/png,image/jpeg,image/webp,image/gif"
+            accept={pictureTypes('avatars')}
+            aria-label="Your photo"
             className="hidden"
             onChange={(e) => {
-              upload(e.target.files?.[0])
+              void upload(e.target.files?.[0])
               e.target.value = ''
             }}
           />
