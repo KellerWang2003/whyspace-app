@@ -7,6 +7,7 @@ import {
   History,
   Image,
   MessageSquare,
+  Play,
   Users,
   type LucideIcon
 } from 'lucide-react'
@@ -41,7 +42,9 @@ const SOURCE_ICON: Record<SourceKind, LucideIcon> = {
   chat: MessageSquare,
   doc: FileText,
   research: BookOpen,
-  test: FlaskConical
+  test: FlaskConical,
+  clip: Play,
+  feedback: Users
 }
 
 // A decision and its why, in a dialog over the project. The one detailed view of a decision:

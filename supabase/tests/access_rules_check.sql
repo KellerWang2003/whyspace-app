@@ -98,10 +98,10 @@ begin
     r := r || E'\nok   Whiskr member: can''t log a decision as someone else';
   end;
   begin
-    insert into public.decisions (project_id, title) values (whiskr, 'A decision with no why');
-    r := r || E'\nFAIL Whiskr member: logged a decision without a why';
+    insert into public.decisions (project_id, title) values (whiskr, 'A decision with no why yet');
+    r := r || E'\nok   Whiskr member: logs a confirmed decision before its why';
   exception when others then
-    r := r || E'\nok   Whiskr member: every decision needs its why';
+    r := r || E'\nFAIL Whiskr member: couldn''t log a confirmed decision without a why (' || sqlerrm || ')';
   end;
   update public.decisions set title = 'Changed by someone else' where id = trevor_decision;
   get diagnostics n = row_count;

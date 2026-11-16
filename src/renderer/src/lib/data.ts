@@ -33,7 +33,9 @@ export const SOURCE_KINDS: { kind: SourceKind; label: string }[] = [
   { kind: 'chat', label: 'Chat' },
   { kind: 'doc', label: 'Doc' },
   { kind: 'research', label: 'Research' },
-  { kind: 'test', label: 'Test' }
+  { kind: 'test', label: 'Test' },
+  { kind: 'clip', label: 'Clip' },
+  { kind: 'feedback', label: 'Feedback' }
 ]
 
 export const sourceKindLabel = (kind: SourceKind): string =>
