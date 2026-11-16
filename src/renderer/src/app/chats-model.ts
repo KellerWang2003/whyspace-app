@@ -214,9 +214,14 @@ function shape(s: ChatsState): Chat[] {
   const here = rows.chats.filter((c) => !s.gone.includes(c.id))
   return here.map((c) => {
     const members = membersOf.get(c.id) ?? []
+    // By name. Someone who isn't in your projects has no name here, and comes last.
     const people = members
       .map((m) => m.profile_id)
-      .sort((a, b) => (PEOPLE[a]?.name ?? '').localeCompare(PEOPLE[b]?.name ?? ''))
+      .sort(
+        (a, b) =>
+          Number(!PEOPLE[a]) - Number(!PEOPLE[b]) ||
+          (PEOPLE[a]?.name ?? '').localeCompare(PEOPLE[b]?.name ?? '')
+      )
     const others = people.filter((p) => p !== ME.id)
     const kept = (messagesOf.get(c.id) ?? []).filter((m) => !s.gone.includes(m.id))
     const saved: ChatMsg[] = kept.map((m) => ({

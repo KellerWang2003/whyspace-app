@@ -121,7 +121,10 @@ import {
 
 const shortName = (project: string) => projectName(project).replace(/\s*\(.*\)$/, '')
 const linkName = (l: Link) => `${shortName(l.project)} · ${threadOf(l.project, l.part).name}`
+// Someone in a group with you who isn't in your projects: no name, role or email comes back for
+// them, so they're "Someone", and you can't message them on their own.
 const personName = (id: string) => PEOPLE[id]?.name ?? 'Someone'
+const roleOf = (id: string) => (PEOPLE[id] ? PEOPLE[id].role : 'They aren’t in your projects.')
 const nameOf = (m: ChatMsg) =>
   m.duet ? (m.who === ME.id ? 'Your Duet' : `${first(m.who)}’s Duet`) : personName(m.who)
 const others = (chat: Chat) => chat.members.filter((p) => p !== ME.id)
@@ -505,7 +508,7 @@ function ChatHeader({ chat, open, onToggle }: { chat: Chat; open: boolean; onTog
   const [doing, setDoing] = useState<'rename' | 'add' | null>(null)
   const other = chat.kind === 'dm' ? others(chat)[0] : undefined
   const sub = other
-    ? PEOPLE[other]?.role
+    ? roleOf(other)
     : [...others(chat).map(first), 'you'].join(', ').replace(/, you$/, ' and you')
   const who = (
     <button
@@ -1536,7 +1539,7 @@ function Profile({ id, onBack }: { id: string; onBack?: () => void }) {
         <PersonAvatar id={id} className="size-14 text-lg" />
         <div className="min-w-0">
           <h2 className="truncate type-heading">{personName(id)}</h2>
-          {p?.role && <p className="truncate text-sm text-muted-foreground">{p.role}</p>}
+          {roleOf(id) && <p className="truncate text-sm text-muted-foreground">{roleOf(id)}</p>}
         </div>
       </div>
       {(p?.email || projects.length > 0) && (
@@ -1555,7 +1558,7 @@ function Profile({ id, onBack }: { id: string; onBack?: () => void }) {
           )}
         </ul>
       )}
-      {id !== ME.id && !here && (
+      {p && id !== ME.id && !here && (
         <Button
           variant="outline"
           size="sm"
@@ -1594,9 +1597,7 @@ function Members({
                 {personName(id)}
                 {id === ME.id && <span className="text-muted-foreground"> (you)</span>}
               </span>
-              <span className="block truncate text-xs text-muted-foreground">
-                {PEOPLE[id]?.role}
-              </span>
+              <span className="block truncate text-xs text-muted-foreground">{roleOf(id)}</span>
             </span>
           </button>
         </li>

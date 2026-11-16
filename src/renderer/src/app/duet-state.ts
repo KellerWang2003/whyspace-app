@@ -15,7 +15,8 @@ import { useStore } from '@/lib/store'
 import { duetOf, sureOf, type DuetLine, type Sure } from './duet'
 import { UNDO_MS } from './work'
 
-export const first = (id: string) => PEOPLE[id]?.name.split(' ')[0] ?? id
+// A first name. Someone who isn't in your projects has no name here.
+export const first = (id: string) => PEOPLE[id]?.name.split(' ')[0] ?? 'Someone'
 
 // A line of what your Duet did: "told Kelly …" or "took …", lowercase so a sentence can start with it.
 // `byYou`: you answered it yourself; otherwise `sure` says how sure your Duet was.
