@@ -65,6 +65,13 @@ async function open(workspaceId: string): Promise<void> {
   showInstead('/today')
 }
 
+// Signing out leaves the page behind too, as Log out does: whoever signs in next starts on Today.
+const signOutToToday = (): void =>
+  void signOut().then(
+    () => navigate('/today'),
+    (e) => toast.error(errorText(e))
+  )
+
 // What's waiting for you: invites sent to your email, and the workspaces you asked to join. It
 // loads again whenever the app does (coming back to the window after a while), so an invite that
 // just arrived shows up and an ask the owner declined goes.
@@ -267,7 +274,7 @@ export function CreateWorkspaceStep() {
         </FieldGroup>
         <p className="text-sm text-muted-foreground">
           Signed in as {ACCOUNT_EMAIL}.{' '}
-          <button type="button" onClick={() => void signOut()} className={LINK}>
+          <button type="button" onClick={signOutToToday} className={LINK}>
             Sign out
           </button>
         </p>
@@ -429,7 +436,10 @@ export function AcceptInvite({ code }: { code: string }) {
   if (problem.other)
     return (
       <Moment title="This invite is for another email" description={problem.text}>
-        <Button onClick={() => void signOut()}>Sign out</Button>
+        {/* The address stays on the invite, so signing in with its email takes it. */}
+        <Button onClick={() => void signOut().catch((e) => toast.error(errorText(e)))}>
+          Sign out
+        </Button>
         <Back />
       </Moment>
     )
