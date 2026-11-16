@@ -8,6 +8,7 @@ Whyspace keeps a team's decisions, and why they were made, beside the tools they
 
 - Electron, with electron-vite
 - React and TypeScript
+- Tailwind CSS and shadcn/ui, copied from the prototype
 - Supabase (auth, Postgres, storage)
 
 ## Run it
@@ -17,6 +18,8 @@ Whyspace keeps a team's decisions, and why they were made, beside the tools they
 3. `npm run dev`
 
 Join with the invite code a teammate sent you, or sign in if you already have an account.
+
+In `npm run dev` there are two more pages: `#/dev` shows every component in every state, and `#/test` shows the decisions AI tools logged through the connector. A build leaves both out.
 
 ## Database
 
@@ -34,7 +37,7 @@ The app only ever has the publishable key. The secret key never goes in this rep
 ## How we work
 
 - The design lives in Figma. The product lives in this repo. If it isn't in the repo, it doesn't exist.
-- Design values come from `tokens.ts`. No raw colors, sizes or radii in components.
+- Design values are theme variables in `src/renderer/src/styles/globals.css`. No raw colors, sizes or radii in components.
 - Keys stay in `.env` files, which are never committed.
 
 ## Working rhythm

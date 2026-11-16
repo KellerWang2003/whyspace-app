@@ -8,29 +8,34 @@ Whyspace remembers what your team decided and why, so everyone, including their 
 
 ## Stack
 
-Electron 44.11 with electron-vite 6.0, React 19.3, TypeScript 5.9, Vite 8.3, plain CSS, and Supabase (Auth, Postgres, Storage, Edge Functions) through supabase-js 2.119. Ask before substituting anything.
+Electron 44.11 with electron-vite 6.0, React 19.3, TypeScript 5.9, Vite 8.3, Tailwind CSS 4 with shadcn/ui (new-york, on radix-ui, with cmdk and Lucide icons), and Supabase (Auth, Postgres, Storage, Edge Functions) through supabase-js 2.119. Ask before substituting anything.
 
-- Screens in `src/renderer/src/screens/`, components in `src/renderer/src/components/` (one per file). Build screens from those components; they're named like the prototype's design system page (`#/design-system`), props too: `<Button variant="outline">`, `<StatusBadge status="inf">`.
-- The Components screen (`#/dev`, only in `npm run dev`) shows every component in every state. When you add or change a component, add its states there and check it next to the design system page.
-- The Supabase client and every query in `src/renderer/src/lib/` (`supabase.ts`, `data.ts`). Anything only Electron can do goes through `lib/platform.ts`, so screens can run on the web later.
-- Styles in `src/renderer/src/styles/`: `theme.ts` turns `tokens.ts` into CSS variables, `components.css` styles the components and `app.css` the screens.
-- The database in `supabase/`: migrations, the `join` Edge Function, the seed and the access rule checks.
+The app copies the prototype's code. Paths below are in `src/renderer/src/`.
+
+- `app/`: the prototype's high-fidelity screens and their parts, with the same file names as its `src/app`. `screens/`: pages the prototype draws elsewhere (sign in and join, All projects, Settings) and the two dev pages. `components/ui/`: shadcn's components, as the prototype has them. `components/app/`: Whyspace's shared components (`<StatusBadge status="inf">`, `<PersonAvatar>`). `components/brand/`: the logo, the painted art and the illustrations. `components/decisions/`: the decision window.
+- To build something, start from the prototype's version and keep its names and props. Use a shadcn component before making a new one.
+- shadcn also needs five small packages: class-variance-authority, clsx, tailwind-merge, tw-animate-css and sonner. Until Keller says yes to them, `lib/pending/` stands in under the same import names (see its README). Import the real names.
+- The Components screen (`#/dev`) is the design system page: the foundations, then every component in every state, like the prototype's `#/design-system`. When you add or change a component, add its states there. The testing page (`#/test`) shows what AI tools logged through the connector. Both only exist in `npm run dev`.
+- Data: the Supabase client is in `lib/supabase.ts` and every query in `lib/data.ts`. `lib/workspace.ts` loads everything you can see when the app opens and shapes it for the screens; `change()` saves, then loads again. Anything only Electron can do goes through `lib/platform.ts`, so screens can run on the web later.
+- Every page has a link: `lib/router.ts` reads the hash, like `#/p/<project>/t/<thread>`.
+- Styles: `styles/globals.css` is the theme (Tailwind 4, CSS first). It holds the colors, fonts, type roles (`type-display` down to `type-caption`) and radii. Components style themselves with Tailwind classes.
+- The database is in `supabase/`: migrations, the `join` Edge Function, the seed and the access rule checks. The seed is the pilot workspace, Litterbox Labs (Whiskr and Recall), with mock data on every screen.
 
 ## Design
 
-Editorial: a paper sheet on a soft gray layer, Geist Serif titles, Instrument Sans text, grays (Forest only on primary actions, checked controls and the ● mark; rose only on deleting and the ▲ mark), round corners, no shadows, Lucide icons at 1.5px. Every value is in `tokens.ts`. The newest design is the prototype in `../whyspace-wireframe` (live at wireframe.whyspace.app). The Figma hi-fi screens are a step behind in places: https://www.figma.com/design/yTmK2BbyS8aArHhbxdrEiP/AI-Studio--Team-8?node-id=8191-522
+Editorial: a paper sheet on a soft gray layer, Geist Serif titles, Instrument Sans text, grays (Forest only on primary actions, checked controls and the ● mark; rose only on deleting and the ▲ mark), round corners, no shadows, Lucide icons at 1.5px. Every value is a theme variable in `styles/globals.css`. The newest design is the high-fidelity prototype in `../whyspace-wireframe` (live at wireframe.whyspace.app). The Figma hi-fi screens are a step behind in places: https://www.figma.com/design/yTmK2BbyS8aArHhbxdrEiP/AI-Studio--Team-8?node-id=8191-522
 
 ## Rules
 
 - Match the design. When the prototype and Figma differ, the prototype wins.
-- Tokens only: never a raw hex, font size, spacing or radius (1px hairlines and 2px focus rings are the exceptions). A value the design needs that isn't there yet becomes a new token in `tokens.ts`.
+- Theme values only: colors, fonts, type sizes, radii and spacing come from the theme's classes (`bg-paper`, `text-muted-foreground`, `type-title`, `rounded-xl`, `p-4`). Never a raw hex, font size or radius (1px hairlines and 2px focus rings are the exceptions). A value the design needs that isn't there yet becomes a new variable in `globals.css`. Code copied from the prototype keeps its few bracket values, like `rounded-[24px]`, until they get a variable; don't add new ones. Painted art, project colors and AI tools' logos keep their own colors. `src/main/index.ts` paints the window in the layer color before the page loads, so change it together with `--color-layer`.
 - Every screen handles empty, loading and error. `docs/states.md` is the source of truth.
 - The database's access rules decide who sees what. Never filter by permission in the app or work around the rules. Showing anything from a project you're not a member of is a bug, not a feature.
 - Every decision shows one mark and its word: ● Confirmed, ◉ From precedent, ○ Guess, ○ Open or ▲ Clash. The shape carries the meaning. A clash replaces the mark of the decision that clashes, and only that decision lists what it clashes with.
-- Words: decisions, never "calls". A thread is a part of a project, never a chat. Knots, never tasks. Everyone is a member. Copy is short, plain and in full sentences.
-- Build only what the task asks for. Not in v1: dark mode, a web or phone version, workshops, health scores. Duet and the overlay come later, so ask first.
+- Words: decisions, never "calls". A thread is a part of a project, never a chat. Knots, never tasks. Everyone is a member. Copy is short, plain and in full sentences. In code a knot is still a task (the `tasks` table, the `Task` type, the `/tasks` link); only the words people see change.
+- Build only what the task asks for. Not in v1: dark mode, a web or phone version, workshops, health scores. Duet shows where the prototype has it (Needs you, Settings › Duet) with the seed's data. Duet's own tab, its AI and the overlay come later, so ask first.
 - Before you say it's done, `npm run typecheck` and `npm run lint` pass with no errors.
 
 ## Don't touch
 
-`.env.local`, the secret key (it lives only in the `join` Edge Function on Supabase; if you ever see it in the app, stop and say so), token names in `tokens.ts`, and migrations that already ran (add a new one instead). No new dependencies without asking. Never push to main, and push or merge only when asked.
+`.env.local`, the secret key (it lives only in the `join` Edge Function on Supabase; if you ever see it in the app, stop and say so), the theme's variable names in `styles/globals.css`, and migrations that already ran (add a new one instead). No new dependencies without asking. Never push to main, and push or merge only when asked.
