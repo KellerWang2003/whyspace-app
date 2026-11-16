@@ -622,7 +622,7 @@ begin
   for update;
 
   if not found then
-    raise exception 'This invite code doesn''t work. It may be used or expired.' using errcode = 'P0002';
+    raise exception 'This invite doesn''t work anymore. It may be used or expired.' using errcode = 'P0002';
   end if;
   -- The join function looks the account up by the invite's email. Checked again here.
   if not exists (
@@ -709,7 +709,7 @@ begin
 
   -- Someone else's invite, picked by its id, looks the same as none at all.
   if not found or (p_code is null and v_invite.email <> v_email) then
-    raise exception 'This invite doesn''t work. It may be used or expired.' using errcode = 'P0002';
+    raise exception 'This invite doesn''t work anymore. It may be used or expired.' using errcode = 'P0002';
   end if;
   if v_invite.email <> v_email then
     raise exception 'This invite is for %. Sign in with that email to use it.', v_invite.email
@@ -1301,12 +1301,14 @@ grant execute on function public.transfer_workspace(uuid, uuid) to authenticated
 grant execute on function public.start_chat(uuid[], text, uuid[], uuid) to authenticated, service_role;
 
 -- Only the Edge Functions, with the server-side key, call these.
+revoke all on function public.accept_invite(text, uuid, text) from public, anon, authenticated;
 revoke all on function public.invite_preview(text) from public, anon, authenticated;
 revoke all on function public.issue_invite_code(uuid) from public, anon, authenticated;
 revoke all on function public.account_of_email(text) from public, anon, authenticated;
 revoke all on function public.join_link_name(text) from public, anon, authenticated;
 revoke all on function public.workspace_files(uuid) from public, anon, authenticated;
 
+grant execute on function public.accept_invite(text, uuid, text) to service_role;
 grant execute on function public.invite_preview(text) to service_role;
 grant execute on function public.issue_invite_code(uuid) to service_role;
 grant execute on function public.account_of_email(text) to service_role;

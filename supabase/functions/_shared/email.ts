@@ -63,7 +63,9 @@ const SERIF = "'Geist Serif', Georgia, 'Times New Roman', serif"
 const SANS = "'Instrument Sans', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"
 
 /** The email as a page and as plain text. Exported so the account templates use the same look. */
-export function renderEmail(email: Pick<Email, 'subject' | 'title' | 'lines' | 'button' | 'footnote'>): {
+export function renderEmail(
+  email: Pick<Email, 'subject' | 'title' | 'lines' | 'button' | 'footnote'>
+): {
   html: string
   text: string
 } {
@@ -140,11 +142,18 @@ const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(don
 
 /** Resend's name for what went wrong, like rate_limit_exceeded. */
 async function errorName(res: Response): Promise<string> {
-  const body = await res.clone().json().catch(() => null)
+  const body = await res
+    .clone()
+    .json()
+    .catch(() => null)
   return typeof body?.name === 'string' ? body.name : ''
 }
 
-async function post(path: string, body: unknown, idempotencyKey?: string): Promise<Response | string> {
+async function post(
+  path: string,
+  body: unknown,
+  idempotencyKey?: string
+): Promise<Response | string> {
   const key = Deno.env.get('RESEND_API_KEY')
   if (!key) {
     console.error('RESEND_API_KEY is not set, so no email was sent.')
@@ -180,7 +189,8 @@ async function problem(res: Response): Promise<string> {
   const name = await errorName(res)
   const detail = await res.text().catch(() => '')
   console.error('Resend refused an email', res.status, detail.slice(0, 500))
-  if (name === 'daily_quota_exceeded') return "Whyspace can't send more email today. Try again tomorrow."
+  if (name === 'daily_quota_exceeded')
+    return "Whyspace can't send more email today. Try again tomorrow."
   if (name === 'monthly_quota_exceeded') return "Whyspace can't send more email this month."
   return NOT_SENT
 }
@@ -209,14 +219,20 @@ async function sendEach(emails: Email[]): Promise<Sent[]> {
  */
 export async function sendEmails(emails: Email[], idempotencyKey?: string): Promise<Sent[]> {
   const results: Sent[] = emails.map(() => ({ ok: false, error: CANT_GET_EMAIL }))
-  const real = emails.map((email, at) => ({ email, at })).filter(({ email }) => !NOWHERE.test(email.to.trim()))
+  const real = emails
+    .map((email, at) => ({ email, at }))
+    .filter(({ email }) => !NOWHERE.test(email.to.trim()))
 
   for (let from = 0; from < real.length; from += 100) {
     const group = real.slice(from, from + 100)
     const put = (sent: Sent[]): void => group.forEach(({ at }, i) => (results[at] = sent[i]))
 
     if (group.length === 1) {
-      put(await sendEach([{ ...group[0].email, idempotencyKey: group[0].email.idempotencyKey ?? idempotencyKey }]))
+      put(
+        await sendEach([
+          { ...group[0].email, idempotencyKey: group[0].email.idempotencyKey ?? idempotencyKey }
+        ])
+      )
       continue
     }
     const res = await post(

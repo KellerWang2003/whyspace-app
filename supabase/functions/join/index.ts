@@ -72,7 +72,7 @@ Deno.serve(async (req) => {
   }
 
   if (action !== 'preview' && action !== 'accept') return reply(400, { error: 'Unknown action.' })
-  if (!code) return reply(400, { error: 'Enter your invite code.' })
+  if (!code) return reply(400, { error: 'Open the link in your invite email again.' })
 
   const { data: invite, error: lookupError } = await admin
     .rpc('invite_preview', { p_code: code })
@@ -82,7 +82,7 @@ Deno.serve(async (req) => {
     return reply(500, { error: SOMETHING_WRONG })
   }
   if (!invite) {
-    return reply(404, { error: "This invite code doesn't work. It may be used or expired." })
+    return reply(404, { error: "This invite doesn't work anymore. It may be used or expired." })
   }
 
   if (action === 'preview') return reply(200, { invite })
@@ -163,7 +163,7 @@ Deno.serve(async (req) => {
     })
     if (!signedIn.user) {
       return reply(401, {
-        error: 'You already have an account with this email. Enter its password.'
+        error: "That password doesn't match your account."
       })
     }
   }

@@ -297,7 +297,9 @@ async function handOver({ me, admin, userId, body }: Call): Promise<Response> {
 // ---- The owner deletes the workspace ------------------------------------------
 
 const groupsOf = <T>(list: T[], size: number): T[][] =>
-  Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size))
+  Array.from({ length: Math.ceil(list.length / size) }, (_, i) =>
+    list.slice(i * size, (i + 1) * size)
+  )
 
 async function deleteWorkspace({ me, admin, userId, body }: Call): Promise<Response> {
   const workspaceId = body.workspace_id
@@ -322,9 +324,12 @@ async function deleteWorkspace({ me, admin, userId, body }: Call): Promise<Respo
     .select('profile_id')
     .eq('workspace_id', workspace.id)
     .is('left_at', null)
-  if (members.error) console.error('listing the workspace\'s members failed', members.error)
+  if (members.error) console.error("listing the workspace's members failed", members.error)
   const people: Person[] = []
-  for (const ids of groupsOf((members.data ?? []).map((m) => m.profile_id as string), 100)) {
+  for (const ids of groupsOf(
+    (members.data ?? []).map((m) => m.profile_id as string),
+    100
+  )) {
     const { data } = await admin.from('profiles').select('id, name, email, user_id').in('id', ids)
     people.push(...((data ?? []) as Person[]))
   }
