@@ -98,7 +98,7 @@ function PersonCard({
     <li
       className={cn(
         'flex flex-col gap-3 border bg-card p-3.5',
-        hifi ? 'rounded-2xl' : 'rounded-xl',
+        hifi ? 'rounded-card' : 'rounded-xl',
         active && 'border-foreground/20'
       )}
     >
@@ -155,6 +155,7 @@ function PersonCard({
 }
 
 // What they're doing now: the tool, the work shimmering while it runs, where it is, and the way into it.
+// Its corners are concentric with the card's (rounded-card-inner).
 function Doing({
   activity: a,
   artifact,
@@ -175,7 +176,7 @@ function Doing({
         : `/p/${a.project}/artifacts/${artifact.id}`
     )
   return (
-    <div className="flex items-start gap-2 rounded-lg bg-muted py-2 pr-1.5 pl-3">
+    <div className="flex items-start gap-2 rounded-card-inner bg-muted py-2 pr-1.5 pl-3">
       <div className="min-w-0 flex-1">
         <p className="text-xs leading-snug">
           <span className="shimmer-text">{a.aiDoing ?? a.doing}</span>

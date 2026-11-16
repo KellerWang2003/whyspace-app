@@ -66,7 +66,7 @@ const labelOf = (item: InboxItem) =>
 const isMine = (t: Task) => t.owner === ME.id || !!t.assignees?.includes(ME.id)
 // A side column card: the faintest gray on the paper. --side-bg lets avatar rings cut out against it.
 const SIDE_CARD =
-  'rounded-[24px] bg-[color-mix(in_oklab,var(--foreground)_2%,var(--background))] p-5 [--side-bg:color-mix(in_oklab,var(--foreground)_2%,var(--background))]'
+  'rounded-card bg-[color-mix(in_oklab,var(--foreground)_2%,var(--background))] p-5 [--side-bg:color-mix(in_oklab,var(--foreground)_2%,var(--background))]'
 
 export function Today() {
   useDataVersion()

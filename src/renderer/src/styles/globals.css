@@ -94,6 +94,29 @@
   --rail-gap: 4px;
   --rail-pad: calc((var(--rail-w) - var(--rail-tile)) / 2);
 
+  /* Concentric corners (Keller, Nov 16). A corner that sits inside another corner takes the outer radius minus the
+     space between them, so the gap stays the same width all the way round. It starts from the window: macOS draws a
+     window that has a title bar with 16px corners (measured on the desktop app's window), and the gray layer
+     shows 8px of itself around the paper sheet, so the sheet's corners are 8px. The web app uses the same values,
+     so both look alike. If the window's corners change (a new title bar), change --window-radius and the sheet
+     follows. */
+  --window-radius: 16px;
+  --sheet-gap: 8px;
+  --sheet-radius: calc(var(--window-radius) - var(--sheet-gap));
+  /* Trays hold paper rows in the gray layer, 5px in from their edges (the Rows and Table trays, the decision map). */
+  --tray-radius: 22px;
+  --tray-pad: 5px;
+  --tray-inner-radius: calc(var(--tray-radius) - var(--tray-pad));
+  /* Menus and popovers hold their items 6px in. */
+  --menu-radius: 16px;
+  --menu-pad: 6px;
+  --menu-item-radius: calc(var(--menu-radius) - var(--menu-pad));
+  /* Cards: the decision card, Needs you, Today's side column, Working now. A box inside a Working now card sits in
+     its 1px border and 14px padding. An artifact's picture sits 12px inside its card (rounded-xl). */
+  --card-radius: 24px;
+  --card-inner-radius: calc(var(--card-radius) - 1px - var(--spacing) * 3.5);
+  --picture-radius: calc(var(--radius) + 4px - var(--spacing) * 3);
+
   /* The layer behind the paper sheet, and the ink count badges. */
   --hifi-layer: var(--color-layer);
   --hifi-badge: var(--color-badge);
@@ -114,6 +137,15 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+  /* Concentric corners, as classes: rounded-window, rounded-sheet, rounded-tray, rounded-card and the corners inside
+     them. lib/utils.ts lists them for cn(), so one can replace another. */
+  --radius-window: var(--window-radius);
+  --radius-sheet: var(--sheet-radius);
+  --radius-tray: var(--tray-radius);
+  --radius-tray-inner: var(--tray-inner-radius);
+  --radius-card: var(--card-radius);
+  --radius-card-inner: var(--card-inner-radius);
+  --radius-picture: var(--picture-radius);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -424,15 +456,17 @@ html[data-resizing] * {
 /* The panel's tabs: text sits further in from the rounded highlight. */
 :root [data-rail-panel] [data-sidebar="menu-sub-button"] { padding-left: 12px; }
 :root [data-rail-panel] [data-sidebar="menu-sub-button"]:not(.pr-7) { padding-right: 12px; }
+/* The paper sheet sits --sheet-gap in from the window, so its corners are concentric with the window's. A project's
+   panel joins it on the left with the same corners. */
 @media (min-width: 768px) {
   :root [data-slot="sidebar-inset"] {
-    margin: 8px 8px 8px 0;
-    border-radius: 20px;
+    margin: var(--sheet-gap) var(--sheet-gap) var(--sheet-gap) 0;
+    border-radius: var(--sheet-radius);
   }
   :root [data-rail-panel] {
-    margin: 8px 0;
+    margin: var(--sheet-gap) 0;
     border-right: 1px solid oklch(0 0 0 / 0.05);
-    border-radius: 20px 0 0 20px;
+    border-radius: var(--sheet-radius) 0 0 var(--sheet-radius);
   }
   :root [data-slot="sidebar-wrapper"]:has([data-rail-panel]) [data-slot="sidebar-inset"] {
     border-top-left-radius: 0;
@@ -573,15 +607,15 @@ html[data-resizing] * {
 /* Menus and dialogs: paper with a faint ring, like a project's hover card in the rail. No shadows. */
 :root :is([data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="context-menu-content"], [data-slot="context-menu-sub-content"], [data-slot="select-content"], [data-slot="popover-content"], [data-slot="hover-card-content"]) {
   border: 0;
-  border-radius: 16px;
+  border-radius: var(--menu-radius);
   background: var(--background);
   box-shadow: 0 0 0 1px var(--hifi-hairline);
 }
-:root :is([data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="context-menu-content"], [data-slot="select-content"]) { padding: 6px; }
+:root :is([data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="context-menu-content"], [data-slot="select-content"]) { padding: var(--menu-pad); }
 :root :is([data-slot="dropdown-menu-item"], [data-slot="dropdown-menu-sub-trigger"], [data-slot="dropdown-menu-checkbox-item"], [data-slot="dropdown-menu-radio-item"], [data-slot="context-menu-item"], [data-slot="select-item"]) {
   min-height: 2.125rem;
   gap: 0.625rem;
-  border-radius: 10px;
+  border-radius: var(--menu-item-radius);
 }
 :root :is([data-slot="dropdown-menu-item"], [data-slot="dropdown-menu-sub-trigger"], [data-slot="context-menu-item"]):not([data-inset]) { padding-inline: 0.625rem; }
 :root :is([data-slot="dropdown-menu-item"], [data-slot="dropdown-menu-sub-trigger"], [data-slot="dropdown-menu-checkbox-item"], [data-slot="dropdown-menu-radio-item"], [data-slot="context-menu-item"], [data-slot="select-item"]):is(:focus, [data-highlighted]) { background: var(--hifi-fill); }
@@ -592,15 +626,15 @@ html[data-resizing] * {
 :root :is([data-slot="dialog-title"], [data-slot="alert-dialog-title"]) { font-family: var(--font-serif); font-size: var(--text-heading); line-height: var(--text-heading--line-height); font-weight: 400; }
 
 /* Rows: paper rows held in the gray layer, rounder at the ends, with room to breathe. Lists opt in with data-rows. */
-:root [data-rows] { background: var(--hifi-layer); border: 0; border-radius: 22px; padding: 5px; gap: 3px; }
+:root [data-rows] { background: var(--hifi-layer); border: 0; border-radius: var(--tray-radius); padding: var(--tray-pad); gap: 3px; }
 :root [data-rows] > * { border: 0; }
 :root [data-rows] > li { background: var(--background); border-radius: 7px; padding: 1rem 1.125rem; gap: 1rem; }
-:root [data-rows] > li:first-child { border-top-left-radius: 18px; border-top-right-radius: 18px; }
-:root [data-rows] > li:last-child { border-bottom-left-radius: 18px; border-bottom-right-radius: 18px; }
+:root [data-rows] > li:first-child { border-top-left-radius: var(--tray-inner-radius); border-top-right-radius: var(--tray-inner-radius); }
+:root [data-rows] > li:last-child { border-bottom-left-radius: var(--tray-inner-radius); border-bottom-right-radius: var(--tray-inner-radius); }
 
 /* Table: one tray. The table sits in the gray layer like the rows do; its labels sit in the tray and the rows are
    paper, split by faint hairlines, rounder at the ends. */
-:root [data-slot="table-container"] { background: var(--hifi-layer); border-radius: 22px; padding: 0 5px 5px; }
+:root [data-slot="table-container"] { background: var(--hifi-layer); border-radius: var(--tray-radius); padding: 0 var(--tray-pad) var(--tray-pad); }
 :root [data-slot="table"] { border-collapse: separate; border-spacing: 0; }
 :root [data-slot="table-header"] tr { background: transparent !important; border: 0; }
 :root [data-slot="table-head"] { height: 2.25rem; color: var(--muted-foreground); font-weight: 500; font-size: 0.75rem; border-radius: 0 !important; }
@@ -608,10 +642,10 @@ html[data-resizing] * {
 :root [data-slot="table-body"] [data-slot="table-cell"] { padding-block: 0.875rem; background: var(--background); border-bottom: 1px solid var(--hifi-hairline); }
 :root [data-slot="table-body"] [data-slot="table-row"]:is(:hover, :focus-visible, [data-state="selected"]) [data-slot="table-cell"] { background: color-mix(in oklab, var(--foreground) 3%, var(--background)); }
 :root [data-slot="table-body"] [data-slot="table-row"]:last-child [data-slot="table-cell"] { border-bottom: 0; }
-:root [data-slot="table-body"] [data-slot="table-row"]:first-child [data-slot="table-cell"]:first-child { border-top-left-radius: 17px; }
-:root [data-slot="table-body"] [data-slot="table-row"]:first-child [data-slot="table-cell"]:last-child { border-top-right-radius: 17px; }
-:root [data-slot="table-body"] [data-slot="table-row"]:last-child [data-slot="table-cell"]:first-child { border-bottom-left-radius: 17px; }
-:root [data-slot="table-body"] [data-slot="table-row"]:last-child [data-slot="table-cell"]:last-child { border-bottom-right-radius: 17px; }
+:root [data-slot="table-body"] [data-slot="table-row"]:first-child [data-slot="table-cell"]:first-child { border-top-left-radius: var(--tray-inner-radius); }
+:root [data-slot="table-body"] [data-slot="table-row"]:first-child [data-slot="table-cell"]:last-child { border-top-right-radius: var(--tray-inner-radius); }
+:root [data-slot="table-body"] [data-slot="table-row"]:last-child [data-slot="table-cell"]:first-child { border-bottom-left-radius: var(--tray-inner-radius); }
+:root [data-slot="table-body"] [data-slot="table-row"]:last-child [data-slot="table-cell"]:last-child { border-bottom-right-radius: var(--tray-inner-radius); }
 
 /* ===== High-fi overlay: the desktop pill and its panel (screens/desktop-overlay.tsx, scenarios/pill.tsx).
    The rail's gray layer with paper rows on it, like the Rows tray; a faint ring instead of a shadow, no blur. */

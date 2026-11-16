@@ -23,7 +23,7 @@ The app copies the prototype's code. Paths below are in `src/renderer/src/`.
 
 ## Design
 
-Editorial: a paper sheet on a soft gray layer, Geist Serif titles, Instrument Sans text, grays (Forest only on primary actions, checked controls and the ● mark; rose only on deleting and the ▲ mark), round corners, no shadows, Lucide icons at 1.5px. Every value is a theme variable in `styles/globals.css`. The newest design is the high-fidelity prototype in `../whyspace-wireframe` (live at wireframe.whyspace.app). The Figma hi-fi screens are a step behind in places: https://www.figma.com/design/yTmK2BbyS8aArHhbxdrEiP/AI-Studio--Team-8?node-id=8191-522
+Editorial: a paper sheet on a soft gray layer, Geist Serif titles, Instrument Sans text, grays (Forest only on primary actions, checked controls and the ● mark; rose only on deleting and the ▲ mark), round corners, no shadows, Lucide icons at 1.5px. Corners are concentric: a corner inside another corner takes the outer radius minus the space between them, starting from the window's own corners (`--window-radius`, with the sheet, tray, card and menu pairs beside it in `globals.css`). Every value is a theme variable in `styles/globals.css`. The newest design is the high-fidelity prototype in `../whyspace-wireframe` (live at wireframe.whyspace.app). The Figma hi-fi screens are a step behind in places: https://www.figma.com/design/yTmK2BbyS8aArHhbxdrEiP/AI-Studio--Team-8?node-id=8191-522
 
 ## Rules
 

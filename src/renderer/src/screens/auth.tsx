@@ -23,12 +23,13 @@ import { cn } from '@/lib/utils'
 // form on the right under the wordmark. The pilot has one workspace and people join it by invite, so
 // there is no sign up.
 
-/** The two halves: art on the left (hidden on narrow screens), the wordmark and the form on the right. */
+/** The two halves: art on the left (hidden on narrow screens), the wordmark and the form on the right. The art
+ *  panel sits the sheet's gap in from the window, so its corners are concentric with the window's, like the sheet. */
 export function AuthSplit({ art, children }: { art?: ReactNode; children: ReactNode }) {
   return (
-    <div className="grid h-svh min-h-0 gap-3 bg-background p-3 md:grid-cols-2">
+    <div className="grid h-svh min-h-0 gap-3 bg-background p-(--sheet-gap) md:grid-cols-2">
       <aside
-        className="relative hidden overflow-hidden rounded-[20px] md:block"
+        className="relative hidden overflow-hidden rounded-sheet md:block"
         style={{ background: INK.wash.leaf }}
       >
         {art}

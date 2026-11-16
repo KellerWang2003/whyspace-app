@@ -76,14 +76,8 @@ export function CardBand({ kind, className }: { kind: CardKind; className?: stri
       data-card-kind={kind}
       className={cn(
         'text-[11px] leading-4 font-semibold',
-        alert ? 'text-[var(--brand-rose-ink)]' : 'text-muted-foreground',
-        hifi
-          ? cn(
-              'block',
-              alert ? 'bg-[color-mix(in_oklab,var(--brand-rose-ink)_9%,transparent)]' : 'bg-muted',
-              className
-            )
-          : 'mb-1.5'
+        alert ? 'text-rose-ink' : 'text-muted-foreground',
+        hifi ? cn('block', alert ? 'bg-rose-ink/9' : 'bg-muted', className) : 'mb-1.5'
       )}
     >
       {CARD_KIND_LABEL[kind]}
@@ -239,7 +233,7 @@ export function NeedsFocus({
       <div
         className={cn(
           'flex w-full flex-col items-center justify-center gap-3 border border-dashed text-center',
-          hifiLook ? 'rounded-[24px] border-foreground/15' : 'rounded-xl',
+          hifiLook ? 'rounded-card border-foreground/15' : 'rounded-xl',
           compact ? 'min-h-36 p-4' : hifiLook ? 'min-h-72 px-8 py-8' : 'min-h-56 p-6'
         )}
       >
@@ -308,7 +302,7 @@ export function NeedsFocus({
             'bg-card',
             hifi
               ? cn(
-                  'rounded-[24px] px-8 pt-6 pb-8 shadow-[0_0_0_1px_oklch(0_0_0/0.05)]',
+                  'rounded-card px-8 pt-6 pb-8 shadow-[0_0_0_1px_oklch(0_0_0/0.05)]',
                   leaving === it.id ? `hifi-${look.motion}-out` : `hifi-${look.motion}`
                 )
               : 'rounded-xl border',
@@ -320,7 +314,7 @@ export function NeedsFocus({
             className={
               compact
                 ? '-mx-4 -mt-4 mb-3 rounded-t-[calc(var(--radius-xl)-1px)] px-4 py-1.5'
-                : '-mx-8 -mt-6 mb-5 rounded-t-[24px] px-8 py-2.5'
+                : '-mx-8 -mt-6 mb-5 rounded-t-card px-8 py-2.5'
             }
           />
           {/* The project and thread on the left, who raised it on the right; Skip sits at the bottom right, beside the suggestions. */}

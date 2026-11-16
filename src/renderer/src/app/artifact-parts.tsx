@@ -259,7 +259,7 @@ export function ArtifactSheet({
         </SheetDescription>
       </SheetHeader>
       <div className="space-y-6 p-4">
-        <div className="h-48 overflow-hidden rounded-xl bg-muted p-4">
+        <div className="h-48 overflow-hidden rounded-xl bg-muted p-3">
           <ArtifactPicture artifact={a} />
         </div>
         <div className="flex items-center gap-2">
