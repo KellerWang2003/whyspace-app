@@ -15,6 +15,24 @@ export const CONNECTOR_URL = import.meta.env.RENDERER_VITE_MCP_URL || 'https://m
 // OAuth Server) and a rewrite in vercel.json, so change the three together.
 export const ALLOW_PATH = '/oauth/consent'
 
+// The tools Whyspace connects first, under the names the database gives them once it has checked
+// where they take people (private.tool_name in supabase/migrations). `page` is where each one adds
+// a connector, and `where` the way from there to pasting its address (Claude's and OpenAI's own
+// help pages, November 2026).
+export type Provider = { name: string; page: string; where: string }
+export const PROVIDERS: Provider[] = [
+  {
+    name: 'Claude',
+    page: 'https://claude.ai/customize/connectors',
+    where: 'Customize › Connectors › Add custom connector'
+  },
+  {
+    name: 'ChatGPT',
+    page: 'https://chatgpt.com/plugins',
+    where: 'Plugins › + › Add custom MCP server'
+  }
+]
+
 /** The request in the address, when the address is the allow page. `id` is null when the link
  *  carries none that could be one. */
 export function allowRequest(): { id: string | null } | null {

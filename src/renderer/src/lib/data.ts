@@ -308,8 +308,9 @@ export async function logDecision(input: NewDecision): Promise<string> {
   return data!.id
 }
 
-// Only the person a decision belongs to can change or confirm it. A confirmed decision needs its why,
-// so confirming one that has none takes the why too. The database writes who confirmed it and when.
+// Only the person a decision belongs to can change or confirm it. The why can come later, and
+// confirming a decision that has none can take the why with it. The database writes who confirmed
+// it and when.
 export async function confirmDecision(id: string, why?: string): Promise<void> {
   const { error } = await supabase
     .from('decisions')
@@ -328,6 +329,21 @@ export async function updateDecision(
   patch: Partial<{ title: string; why: string | null; thread_id: string | null }>
 ): Promise<void> {
   const { error } = await supabase.from('decisions').update(patch).eq('id', id)
+  fail(error)
+}
+
+// Takes a decision of yours out of every list, like a guess an AI tool logged that wasn't one.
+// It stays in the database as withdrawn, so `restoreDecision` can bring it back.
+export async function withdrawDecision(id: string): Promise<void> {
+  const { error } = await supabase
+    .from('decisions')
+    .update({ withdrawn_at: new Date().toISOString() })
+    .eq('id', id)
+  fail(error)
+}
+
+export async function restoreDecision(id: string): Promise<void> {
+  const { error } = await supabase.from('decisions').update({ withdrawn_at: null }).eq('id', id)
   fail(error)
 }
 
@@ -867,6 +883,16 @@ export async function connectedTools(): Promise<ConnectedTool[]> {
 // turns it away from its next request on. Connecting it again starts at the allow page.
 export async function disconnectTool(clientId: string): Promise<void> {
   const { error } = await supabase.auth.oauth.revokeGrant({ clientId })
+  fail(error)
+}
+
+// Puts a chat's summary card away (app/chat-summary.tsx). The database brings it back when the
+// same chat logs another decision.
+export async function reviewToolChat(id: string): Promise<void> {
+  const { error } = await supabase
+    .from('tool_chats')
+    .update({ reviewed_at: new Date().toISOString() })
+    .eq('id', id)
   fail(error)
 }
 

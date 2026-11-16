@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
 import { answerToolRequest, myAccount, signOut, toolRequest, type ToolRequest } from '@/lib/data'
 import { UNNAMED_TOOL, leadsTo, whoIsAsking, type Asking } from '@/lib/tools'
+import { cn } from '@/lib/utils'
 import { initials } from '@/lib/workspace'
 
 // The allow page: where Claude or ChatGPT sends someone who is adding Whyspace to it. They sign in
@@ -216,7 +217,8 @@ export function AllowRequest({
   problem,
   onAllow,
   onCancel,
-  onSwitch
+  onSwitch,
+  className
 }: {
   asking: Known
   account: { email: string; name?: string; photo?: string }
@@ -225,13 +227,20 @@ export function AllowRequest({
   onAllow: () => void
   onCancel: () => void
   onSwitch: () => void
+  // The Components screen shows the request inside its page, not as a page of its own.
+  className?: string
 }) {
   const words = wordsFor(asking)
   // A photo that doesn't load gives way to initials.
   const [broken, setBroken] = useState<string>()
   const photo = account.photo !== broken ? account.photo : undefined
   return (
-    <div className="flex min-h-svh items-start justify-center bg-background px-6 py-16 text-foreground">
+    <div
+      className={cn(
+        'flex min-h-svh items-start justify-center bg-background px-6 py-16 text-foreground',
+        className
+      )}
+    >
       <main className="w-full max-w-[400px]">
         {/* Only a tool at its maker's own address gets its maker's mark. */}
         <Pair name={asking.from === 'maker' ? asking.name : ''} className="justify-center" />

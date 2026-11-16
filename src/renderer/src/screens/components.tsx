@@ -30,6 +30,7 @@ import {
   TableSection,
   TabsSection
 } from './dev/specimens'
+import { ToolsSection } from './dev/tools'
 
 // The Components screen (#/dev, #/dev/<section>), only in `npm run dev`: every component in every
 // state, with the pilot workspace's data. It follows the wireframe's design system page section by
@@ -79,6 +80,7 @@ const PARTS: Part[] = [
   { id: 'rows', label: 'Rows', group: 'Components', render: () => <RowsSection /> },
   { id: 'card', label: 'Decision card', group: 'Components', render: () => <CardSection /> },
   { id: 'needs', label: 'Needs you', group: 'Components', render: () => <NeedsSection /> },
+  { id: 'tools', label: 'AI tools', group: 'Components', render: () => <ToolsSection /> },
   { id: 'messages', label: 'Replies', group: 'Components', render: () => <MessagesSection /> },
   { id: 'table', label: 'Knot table', group: 'Components', render: () => <TableSection /> },
   { id: 'empty', label: 'Empty states', group: 'Components', render: () => <EmptySection /> }

@@ -49,7 +49,7 @@ import {
 } from '@/lib/data'
 import { formatDate } from '@/lib/format'
 import { platform } from '@/lib/platform'
-import { CONNECTOR_URL } from '@/lib/tools'
+import { CONNECTOR_URL, PROVIDERS, type Provider } from '@/lib/tools'
 import { ME, SETTINGS, change, useDataVersion } from '@/lib/workspace'
 import { Illo } from '@/components/brand/illo/pieces'
 
@@ -122,23 +122,6 @@ export function Profile() {
   )
 }
 
-// The tools Whyspace connects first, under the names the database gives them once it has checked
-// where they take people (private.tool_name in supabase/migrations). `page` is where each one adds
-// a connector, and `where` the way from there to pasting its address (Claude's and OpenAI's own
-// help pages, November 2026).
-type Provider = { name: string; page: string; where: string }
-const PROVIDERS: Provider[] = [
-  {
-    name: 'Claude',
-    page: 'https://claude.ai/customize/connectors',
-    where: 'Customize › Connectors › Add custom connector'
-  },
-  {
-    name: 'ChatGPT',
-    page: 'https://chatgpt.com/plugins',
-    where: 'Plugins › + › Add custom MCP server'
-  }
-]
 // Connectors on the way. They sit under the list, grayed out, so people see what's coming;
 // none of them connects yet.
 const COMING_SOON = ['Slack', 'Cursor', 'Figma']

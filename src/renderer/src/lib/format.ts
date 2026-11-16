@@ -109,3 +109,9 @@ export function lengthLabel(startsAt: string, endsAt: string): string {
   const m = minutes % 60
   return m ? `${h} h ${m} min` : `${h} h`
 }
+
+// What someone typed, as a sentence: "students stop reading" becomes "Students stop reading."
+export function sentence(text: string): string {
+  const t = text.trim()
+  return t.charAt(0).toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.')
+}
