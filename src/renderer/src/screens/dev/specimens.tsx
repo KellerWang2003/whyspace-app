@@ -13,8 +13,20 @@ import {
   Pencil,
   Plus,
   Spline,
-  Trash2
+  Trash2,
+  UserPlus
 } from 'lucide-react'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger
+} from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -46,6 +58,7 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
+import { Separator } from '@/components/ui/separator'
 import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
@@ -72,7 +85,7 @@ import { Count } from '@/app/home'
 import { NeedsFocus, Skipped } from '@/app/needs-focus'
 import { useNeedsItems, useNeedsQueue } from '@/app/needs-model'
 import { ProjectSearch } from '@/app/project-search'
-import { CoverField } from '@/app/project-settings'
+import { AddRow, CoverField } from '@/app/project-settings'
 import { Bubble, DuetNote } from '@/app/reply-dialog'
 import { TaskList } from '@/app/task-list'
 import { ThreadIcon, ThreadTag } from '@/app/thread-ui'
@@ -83,6 +96,7 @@ import { useSavedViews, type SavedView } from '@/lib/saved-views'
 import { useStore } from '@/lib/store'
 import { useTasks } from '@/lib/work'
 import { ComingSoon } from '@/screens/account'
+import { AskRow, InviteRow } from '@/screens/settings'
 import {
   ARTIFACTS,
   DECISIONS,
@@ -472,7 +486,7 @@ export const TabsSection = () => <WithPilot body={Tabbed} />
 /* ---------- Menus and dialogs ---------- */
 
 function Overlays({ project }: { project: Project }) {
-  const { openDecision } = useStore()
+  const { openDecision, setInviteOpen, setWorkspaceOpen } = useStore()
   const threads = useThreads(project.id)
   const [open, setOpen] = useState(false)
   const decision = DECISIONS.find((d) => d.project === project.id && d.why)
@@ -570,6 +584,29 @@ function Overlays({ project }: { project: Project }) {
               </DialogContent>
             </Dialog>
           </Specimen>
+          <Specimen name="AlertDialog" note="Asks before a step that's hard to take back">
+            <AlertDialog>
+              <AlertDialogTrigger
+                render={
+                  <Button variant="outline" size="sm">
+                    New link
+                  </Button>
+                }
+              />
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Make a new join link?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    The link you shared before stops working.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                  <AlertDialogAction>Make a new link</AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          </Specimen>
           {decision && (
             <Specimen name="Decision sheet">
               <Button variant="outline" size="sm" onClick={() => openDecision(decision.id)}>
@@ -577,6 +614,18 @@ function Overlays({ project }: { project: Project }) {
               </Button>
             </Specimen>
           )}
+          <Specimen name="Invite people" note="Emails, a project and the join link">
+            <Button variant="outline" size="sm" onClick={() => setInviteOpen(true)}>
+              <UserPlus />
+              Invite people
+            </Button>
+          </Specimen>
+          <Specimen name="New workspace" note="Create one, or join one instead">
+            <Button variant="outline" size="sm" onClick={() => setWorkspaceOpen('create')}>
+              <Plus />
+              New workspace
+            </Button>
+          </Specimen>
         </Row>
       </Group>
       <Group title="Toast">
@@ -787,7 +836,13 @@ export const PlacesSection = () => <WithPilot body={Places} />
 
 /* ---------- Rows ---------- */
 
+// When the sample ask and invite below were made, and when the invite stops working.
+const SAMPLE_SENT = new Date().toISOString()
+const SAMPLE_ENDS = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString()
+
 function Rows({ project }: { project: Project }) {
+  // A teammate stands in for someone who asked to join, and for someone to add to the project.
+  const teammate = Object.values(PEOPLE).find((p) => p.id !== ME.id)
   return (
     <>
       <Group title="While you were away" note="A project's home">
@@ -806,6 +861,48 @@ function Rows({ project }: { project: Project }) {
           <ComingSoon />
         </ItemGroup>
       </Group>
+      {teammate && (
+        <Group
+          title="Waiting to join"
+          note="Settings › Members. Someone who asked through the join link, for the owner to answer, and an emailed invite nobody has used yet."
+        >
+          <ItemGroup className="max-w-2xl">
+            <AskRow
+              ask={{
+                id: 'ds-ask',
+                person: teammate.id,
+                name: teammate.name,
+                email: teammate.email,
+                at: SAMPLE_SENT
+              }}
+              onDecline={() => toast('Declined')}
+              onLetIn={() => toast(`${first(teammate.id)} is in`)}
+            />
+            <Separator />
+            <InviteRow
+              invite={{
+                id: 'ds-invite',
+                email: 'new.teammate@whiskr.example',
+                project: project.id,
+                by: ME.id,
+                at: SAMPLE_SENT,
+                expires: SAMPLE_ENDS
+              }}
+              onCancel={() => toast('Invite cancelled')}
+            />
+          </ItemGroup>
+        </Group>
+      )}
+      {teammate && (
+        <Group
+          title="Add to a project"
+          note="Project settings › People. Someone in the workspace who isn't in the project yet."
+        >
+          <ItemGroup className="max-w-2xl">
+            <AddRow id={teammate.id} onAdd={() => toast(`${first(teammate.id)} added`)} />
+          </ItemGroup>
+        </Group>
+      )}
     </>
   )
 }
