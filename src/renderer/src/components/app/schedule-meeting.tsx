@@ -128,7 +128,11 @@ function MeetingForm({
         {!fixed && !editing && (
           <Field>
             <FieldLabel>Project</FieldLabel>
-            <Select value={project} onValueChange={setProject}>
+            <Select
+              items={MY_PROJECTS.map((p) => ({ value: p.id, label: p.name }))}
+              value={project}
+              onValueChange={(v) => v !== null && setProject(v)}
+            >
               <SelectTrigger className="w-full">
                 <SelectValue />
               </SelectTrigger>

@@ -117,11 +117,13 @@ export function RailSidebar({ at }: { at?: string[] } = {}) {
             </div>
             <div className="flex-1" />
             <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <RailButton label={current?.name ?? 'Account'} tip={false} className="mt-1">
-                  <PersonAvatar id={ME.id} className="size-8" />
-                </RailButton>
-              </DropdownMenuTrigger>
+              <DropdownMenuTrigger
+                render={
+                  <RailButton label={current?.name ?? 'Account'} tip={false} className="mt-1">
+                    <PersonAvatar id={ME.id} className="size-8" />
+                  </RailButton>
+                }
+              />
               <AccountMenuContent side="right" align="end" />
             </DropdownMenu>
           </nav>
@@ -259,10 +261,10 @@ const RAIL =
 // The open tab: a darker gray tile, its icon in full ink and its name in medium. The other icons stay quiet
 // gray until hovered, and hover is a lighter gray, so a hovered tab never reads as the open one.
 const TAB =
-  'group/tab relative flex h-(--rail-tile) w-full shrink-0 items-center rounded-lg text-left text-sidebar-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring data-[state=open]:bg-sidebar-accent'
+  'group/tab relative flex h-(--rail-tile) w-full shrink-0 items-center rounded-lg text-left text-sidebar-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent'
 const TAB_OPEN = 'bg-sidebar-foreground/[0.07] hover:bg-sidebar-foreground/[0.07]'
 const ICON_QUIET =
-  'text-muted-foreground group-hover/tab:text-sidebar-foreground group-focus-visible/tab:text-sidebar-foreground group-data-[state=open]/tab:text-sidebar-foreground'
+  'text-muted-foreground group-hover/tab:text-sidebar-foreground group-focus-visible/tab:text-sidebar-foreground group-data-popup-open/tab:text-sidebar-foreground'
 
 // A rail tab: an icon with its badge. Hover shows its name, or a `card` when given (projects).
 function RailButton({
@@ -442,26 +444,28 @@ function ProjectPanel({ id, name, route }: { id: string; name: string; route: st
           }
         />
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              aria-label={`${name} settings`}
-              className="flex size-6 items-center justify-center rounded-md hover:bg-sidebar-accent"
-            >
-              <MoreHorizontal className="size-4" />
-            </button>
-          </DropdownMenuTrigger>
+          <DropdownMenuTrigger
+            render={
+              <button
+                aria-label={`${name} settings`}
+                className="flex size-6 items-center justify-center rounded-md hover:bg-sidebar-accent"
+              >
+                <MoreHorizontal className="size-4" />
+              </button>
+            }
+          />
           <DropdownMenuContent side="right" align="start" className="w-48">
             <DropdownMenuLabel className="text-xs text-muted-foreground">
               Settings
             </DropdownMenuLabel>
             {PROJECT_TABS.map(([key, label]) => (
-              <DropdownMenuItem key={key} onSelect={() => navigate(`/p/${id}/settings/${key}`)}>
+              <DropdownMenuItem key={key} onClick={() => navigate(`/p/${id}/settings/${key}`)}>
                 {label}
               </DropdownMenuItem>
             ))}
             <DropdownMenuSeparator />
             <PinItem id={id} />
-            <DropdownMenuItem onSelect={() => archive(id, name)}>
+            <DropdownMenuItem onClick={() => archive(id, name)}>
               <Archive />
               Archive
             </DropdownMenuItem>
@@ -486,7 +490,7 @@ function archive(id: string, name: string) {
 function PinItem({ id }: { id: string }) {
   const pinned = usePinned(id)
   return (
-    <DropdownMenuItem onSelect={() => setPinned(id, !pinned)}>
+    <DropdownMenuItem onClick={() => setPinned(id, !pinned)}>
       {pinned ? <PinOff /> : <Pin />}
       {pinned ? 'Unpin from rail' : 'Pin to rail'}
     </DropdownMenuItem>

@@ -11,7 +11,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Toggle } from '@/components/ui/toggle'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { PersonAvatar } from '@/components/app/person'
@@ -99,6 +99,7 @@ export function Calendar({
   const all = useEvents()
   const today = dateOfDay(todayDay)
   const rootRef = useRef<HTMLElement>(null)
+  const anchorRef = useRef<HTMLDivElement>(null)
   const [view, setView] = useState<View>('week')
   const [cursor, setCursor] = useState(today)
   const [others, setOthers] = useState(true)
@@ -220,11 +221,10 @@ export function Calendar({
             </Toggle>
           )}
           <ToggleGroup
-            type="single"
             variant="outline"
             size="sm"
-            value={view}
-            onValueChange={(v) => {
+            value={[view]}
+            onValueChange={([v]) => {
               if (v) {
                 closePopover()
                 setView(v as View)
@@ -252,19 +252,19 @@ export function Calendar({
       )}
 
       <Popover open={!!current} onOpenChange={(o) => !o && closePopover()}>
-        <PopoverAnchor asChild>
-          <div
-            aria-hidden
-            className="pointer-events-none absolute"
-            style={detail?.box ?? { left: 0, top: 0 }}
-          />
-        </PopoverAnchor>
+        <div
+          ref={anchorRef}
+          aria-hidden
+          className="pointer-events-none absolute"
+          style={detail?.box ?? { left: 0, top: 0 }}
+        />
         <PopoverContent
+          anchor={anchorRef}
           side="right"
           align="start"
           collisionPadding={12}
           className="w-72 p-0"
-          onOpenAutoFocus={(e) => e.preventDefault()}
+          initialFocus={false}
         >
           {current && (
             <EventDetail
@@ -867,14 +867,16 @@ function MoreInDay({
   const [open, setOpen] = useState(false)
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          onClick={(ev) => ev.stopPropagation()}
-          className="w-fit rounded px-1 text-left text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
-        >
-          +{hidden} more
-        </button>
-      </PopoverTrigger>
+      <PopoverTrigger
+        render={
+          <button
+            onClick={(ev) => ev.stopPropagation()}
+            className="w-fit rounded px-1 text-left text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            +{hidden} more
+          </button>
+        }
+      />
       <PopoverContent align="start" className="w-60 space-y-1 p-2">
         <p className="px-1 pb-1 text-xs text-muted-foreground">
           {fmtDay(day, { weekday: 'long', month: 'short', day: 'numeric' })}

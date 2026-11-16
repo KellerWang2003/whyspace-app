@@ -265,7 +265,7 @@ function ThreadsPanel({ project }: { project: Project }) {
       {archived.length > 0 && (
         <Collapsible>
           <CollapsibleTrigger className="group flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
-            <ChevronRight className="size-3.5 transition-transform group-data-[state=open]:rotate-90" />
+            <ChevronRight className="size-3.5 transition-transform group-data-panel-open:rotate-90" />
             Archived<span className="tabular-nums">{archived.length}</span>
           </CollapsibleTrigger>
           <CollapsibleContent>

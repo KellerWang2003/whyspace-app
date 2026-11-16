@@ -44,8 +44,13 @@ export function StandingInstructions({ className }: { className?: string }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <FieldLabel htmlFor="standing-scope">Standing instructions</FieldLabel>
         <Select
+          items={[
+            { value: EVERY_CHAT, label: 'Every chat' },
+            ...MY_PROJECTS.map((p) => ({ value: p.id, label: `Only ${p.name}` }))
+          ]}
           value={scope}
           onValueChange={(v) => {
+            if (v === null) return
             setScope(v)
             setCopied(false)
           }}
@@ -53,7 +58,7 @@ export function StandingInstructions({ className }: { className?: string }) {
           <SelectTrigger id="standing-scope" size="sm" className="w-auto">
             <SelectValue />
           </SelectTrigger>
-          <SelectContent position="popper" align="end">
+          <SelectContent alignItemWithTrigger={false} align="end">
             <SelectItem value={EVERY_CHAT}>Every chat</SelectItem>
             {MY_PROJECTS.map((p) => (
               <SelectItem key={p.id} value={p.id}>

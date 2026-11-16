@@ -439,18 +439,20 @@ export function Skipped({ queue, compact }: { queue: NeedsQueue; compact?: boole
   if (!queue.skipped.length) return null
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          className={cn(
-            'inline-flex items-center gap-1 text-muted-foreground tabular-nums transition-colors hover:text-foreground data-[state=open]:text-foreground',
-            compact ? 'text-xs' : 'text-sm'
-          )}
-        >
-          {queue.skipped.length} skipped
-          <ChevronDown className={compact ? 'size-3' : 'size-3.5'} />
-        </button>
-      </PopoverTrigger>
+      <PopoverTrigger
+        render={
+          <button
+            type="button"
+            className={cn(
+              'inline-flex items-center gap-1 text-muted-foreground tabular-nums transition-colors hover:text-foreground data-popup-open:text-foreground',
+              compact ? 'text-xs' : 'text-sm'
+            )}
+          >
+            {queue.skipped.length} skipped
+            <ChevronDown className={compact ? 'size-3' : 'size-3.5'} />
+          </button>
+        }
+      />
       <PopoverContent align="end" className="w-96 max-w-[calc(100vw-2rem)] p-1.5">
         <ul className="flex flex-col">
           {queue.skipped.map((it) => (

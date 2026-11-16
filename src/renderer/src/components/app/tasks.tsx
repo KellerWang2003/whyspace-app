@@ -356,14 +356,14 @@ export function TasksView({
           <DropdownMenuCheckboxItem
             checked={due === 'week'}
             onCheckedChange={(c) => v.setFilters({ due: c ? 'week' : 'any' })}
-            onSelect={(e) => e.preventDefault()}
+            closeOnClick={false}
           >
             Due this week
           </DropdownMenuCheckboxItem>
           {changed && (
             <>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={v.resetFilters}>Clear filters</DropdownMenuItem>
+              <DropdownMenuItem onClick={v.resetFilters}>Clear filters</DropdownMenuItem>
             </>
           )}
         </DropdownMenuSubContent>
@@ -653,12 +653,14 @@ function AssigneePicker({
 }) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-accent/60">
-          <MiniStack ids={ids} />
-          <span className="min-w-0 flex-1 truncate">{namesOf(ids)}</span>
-        </button>
-      </DropdownMenuTrigger>
+      <DropdownMenuTrigger
+        render={
+          <button className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-accent/60">
+            <MiniStack ids={ids} />
+            <span className="min-w-0 flex-1 truncate">{namesOf(ids)}</span>
+          </button>
+        }
+      />
       <DropdownMenuContent align="start" className="w-52">
         {members
           .flatMap((id) => (PEOPLE[id] ? [PEOPLE[id]] : []))
@@ -669,7 +671,7 @@ function AssigneePicker({
                 key={p.id}
                 checked={on}
                 disabled={on && ids.length === 1}
-                onSelect={(e) => e.preventDefault()}
+                closeOnClick={false}
                 onCheckedChange={(v) =>
                   onChange(v ? [...ids, p.id] : ids.filter((x) => x !== p.id))
                 }
@@ -742,19 +744,21 @@ export function TaskSheet({
         style={{ right: sideWidth - 4 }}
       />
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="absolute top-2.5 right-11 size-7 text-muted-foreground"
-            aria-label="Open as"
-          >
-            <ModeIcon />
-          </Button>
-        </DropdownMenuTrigger>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon"
+              className="absolute top-2.5 right-11 size-7 text-muted-foreground"
+              aria-label="Open as"
+            >
+              <ModeIcon />
+            </Button>
+          }
+        />
         <DropdownMenuContent align="end">
           {OPEN_MODES.map(([m, label, Icon]) => (
-            <DropdownMenuItem key={m} onSelect={() => setMode(m)}>
+            <DropdownMenuItem key={m} onClick={() => setMode(m)}>
               <Icon />
               {label}
               {m === mode && <Check className="ml-auto" />}
@@ -824,7 +828,19 @@ export function TaskSheet({
       <aside className="flex min-h-0 flex-col gap-6 overflow-y-auto border-l px-5 pt-14 pb-8">
         <div className="flex flex-col gap-1">
           <Prop label="Status">
-            <Select value={t.status} onValueChange={(v) => onChange({ status: v as TaskStatus })}>
+            <Select
+              items={STATUS_BOARD.map((s) => ({
+                value: s,
+                label: (
+                  <>
+                    <TaskStatusIcon status={s} />
+                    {TASK_STATUS_LABEL[s]}
+                  </>
+                )
+              }))}
+              value={t.status}
+              onValueChange={(v) => v && onChange({ status: v as TaskStatus })}
+            >
               <SelectTrigger size="sm" className={PROP_TRIGGER}>
                 <SelectValue />
               </SelectTrigger>
@@ -903,7 +919,7 @@ export function TaskSheet({
       <Sheet open={!!t} onOpenChange={(o) => !o && onClose()}>
         <SheetContent
           resizeKey="task"
-          onOpenAutoFocus={(e) => e.preventDefault()}
+          initialFocus={false}
           className="w-[920px] gap-0 overflow-hidden sm:max-w-[920px]"
         >
           {body}
@@ -914,7 +930,7 @@ export function TaskSheet({
   return (
     <Dialog open={!!t} onOpenChange={(o) => !o && onClose()}>
       <DialogContent
-        onOpenAutoFocus={(e) => e.preventDefault()}
+        initialFocus={false}
         className={cn(
           'gap-0 overflow-hidden p-0',
           mode === 'full'
@@ -954,7 +970,19 @@ function StartWith({
     <section className="space-y-3 rounded-xl bg-muted/60 p-4">
       <div className="flex items-center gap-2">
         <span className="text-sm font-medium">Start with</span>
-        <Select value={tool} onValueChange={(v) => onChange({ tool: v })}>
+        <Select
+          items={[...new Set([tool, ...AI_TOOLS])].map((x) => ({
+            value: x,
+            label: (
+              <>
+                <ToolLogo tool={x} />
+                {x}
+              </>
+            )
+          }))}
+          value={tool}
+          onValueChange={(v) => v && onChange({ tool: v })}
+        >
           <SelectTrigger
             size="sm"
             className="h-8 w-auto gap-2 border-transparent bg-background shadow-none dark:bg-background"

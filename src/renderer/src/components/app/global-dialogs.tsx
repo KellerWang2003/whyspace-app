@@ -114,11 +114,13 @@ function NewProjectDialog() {
             </Field>
           </FieldGroup>
           <DialogFooter className="mt-6">
-            <DialogClose asChild>
-              <Button type="button" variant="outline">
-                Cancel
-              </Button>
-            </DialogClose>
+            <DialogClose
+              render={
+                <Button type="button" variant="outline">
+                  Cancel
+                </Button>
+              }
+            />
             <Button type="submit" disabled={!name.trim() || busy}>
               {busy ? 'Creating…' : 'Create project'}
             </Button>
@@ -221,7 +223,11 @@ function InviteDialog() {
               {MY_PROJECTS.length > 1 && (
                 <Field>
                   <FieldLabel>Project</FieldLabel>
-                  <Select value={projectId} onValueChange={setPicked}>
+                  <Select
+                    items={MY_PROJECTS.map((p) => ({ value: p.id, label: p.name }))}
+                    value={projectId}
+                    onValueChange={(v) => v !== null && setPicked(v)}
+                  >
                     <SelectTrigger className="w-full">
                       <SelectValue />
                     </SelectTrigger>
@@ -250,11 +256,13 @@ function InviteDialog() {
               {error && <FieldError>{error}</FieldError>}
             </FieldGroup>
             <DialogFooter className="mt-6">
-              <DialogClose asChild>
-                <Button type="button" variant="outline">
-                  Cancel
-                </Button>
-              </DialogClose>
+              <DialogClose
+                render={
+                  <Button type="button" variant="outline">
+                    Cancel
+                  </Button>
+                }
+              />
               <Button type="submit" disabled={busy || !projectId}>
                 {busy ? 'Creating…' : 'Create invite codes'}
               </Button>

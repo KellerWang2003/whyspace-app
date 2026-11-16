@@ -270,16 +270,18 @@ export function ArtifactSheet({
             </Button>
           )}
           <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                size="icon-sm"
-                variant="outline"
-                aria-label="More"
-                className={cn(!(a.url || a.file) && 'ml-auto')}
-              >
-                <MoreHorizontal />
-              </Button>
-            </DropdownMenuTrigger>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  size="icon-sm"
+                  variant="outline"
+                  aria-label="More"
+                  className={cn(!(a.url || a.file) && 'ml-auto')}
+                >
+                  <MoreHorizontal />
+                </Button>
+              }
+            />
             <DropdownMenuContent align="end">
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>Move to thread</DropdownMenuSubTrigger>
@@ -288,7 +290,7 @@ export function ArtifactSheet({
                     <DropdownMenuItem
                       key={t.id}
                       disabled={t.part === a.part}
-                      onSelect={() => onMove(t.part)}
+                      onClick={() => onMove(t.part)}
                     >
                       {t.name}
                     </DropdownMenuItem>
@@ -296,10 +298,10 @@ export function ArtifactSheet({
                 </DropdownMenuSubContent>
               </DropdownMenuSub>
               {a.url && (
-                <DropdownMenuItem onSelect={() => setEditing(true)}>Edit link</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setEditing(true)}>Edit link</DropdownMenuItem>
               )}
               <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onSelect={onRemove}>
+              <DropdownMenuItem variant="destructive" onClick={onRemove}>
                 Remove from Whyspace
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -524,7 +526,11 @@ export function AddArtifactDialog({
         </Tabs>
         <div className="space-y-1.5">
           <Label className="text-xs text-muted-foreground">Thread</Label>
-          <Select value={target} onValueChange={setTo}>
+          <Select
+            items={threads.map((t) => ({ value: t.part, label: t.name }))}
+            value={target}
+            onValueChange={(v) => v !== null && setTo(v)}
+          >
             <SelectTrigger className="w-full">
               <SelectValue placeholder="Pick a thread" />
             </SelectTrigger>

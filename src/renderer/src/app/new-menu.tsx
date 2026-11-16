@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useState, type ReactElement } from 'react'
 import { CalendarPlus, ListTodo, Plus, Spline } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -21,7 +21,7 @@ export function NewMenu({
   thread
 }: {
   project: { id: string; name: string }
-  trigger?: ReactNode
+  trigger?: ReactElement
   side?: 'right' | 'bottom'
   align?: 'start' | 'end'
   thread?: string
@@ -31,24 +31,26 @@ export function NewMenu({
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          {trigger ?? (
-            <Button variant="outline" size="sm">
-              <Plus />
-              New
-            </Button>
-          )}
-        </DropdownMenuTrigger>
+        <DropdownMenuTrigger
+          render={
+            trigger ?? (
+              <Button variant="outline" size="sm">
+                <Plus />
+                New
+              </Button>
+            )
+          }
+        />
         <DropdownMenuContent side={side} align={align} className="w-44">
-          <DropdownMenuItem onSelect={() => setDialog('schedule')}>
+          <DropdownMenuItem onClick={() => setDialog('schedule')}>
             <CalendarPlus />
             Schedule meeting
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setDialog('task')}>
+          <DropdownMenuItem onClick={() => setDialog('task')}>
             <ListTodo />
             New knot
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setDialog('thread')}>
+          <DropdownMenuItem onClick={() => setDialog('thread')}>
             <Spline />
             New thread
           </DropdownMenuItem>
