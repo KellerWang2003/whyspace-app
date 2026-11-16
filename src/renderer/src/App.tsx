@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ShellHost } from '@/components/app/app-shell'
+import { TitleBar } from '@/components/app/title-bar'
 import { GlobalDialogs } from '@/components/app/global-dialogs'
 import { DecisionSheetHost } from '@/components/decisions/decision-sheet'
 import { ProjectPage } from '@/app/project'
@@ -17,9 +18,11 @@ import { Join, NewPassword, ResetPassword, SignIn } from '@/screens/auth'
 import { Projects } from '@/screens/projects'
 import { SettingsPage } from '@/screens/settings-page'
 
-// Only in `npm run dev`: the Components screen and the testing page. A build leaves both out.
+// Only in `npm run dev`: the Components screen, the testing page and the debug tab that opens them.
+// A build leaves all three out.
 const Components = import.meta.env.DEV ? lazy(() => import('@/screens/components')) : null
 const Testing = import.meta.env.DEV ? lazy(() => import('@/screens/testing')) : null
+const DebugTab = import.meta.env.DEV ? lazy(() => import('@/components/app/debug-tab')) : null
 
 // Every page has a link you can paste (lib/router.ts). Today is the page after signing in.
 function Screen(): React.JSX.Element {
@@ -48,6 +51,7 @@ export default function App(): React.JSX.Element {
   if (configProblem) return <NotSetUp problem={configProblem} />
   return (
     <TooltipProvider>
+      <TitleBar />
       <SessionGate />
       <Toaster position="bottom-right" />
     </TooltipProvider>
@@ -155,6 +159,11 @@ function Workspace(): React.JSX.Element {
       </div>
       <DecisionSheetHost />
       <GlobalDialogs />
+      {DebugTab && (
+        <Suspense fallback={null}>
+          <DebugTab />
+        </Suspense>
+      )}
     </StoreProvider>
   )
 }

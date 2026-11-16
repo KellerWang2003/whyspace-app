@@ -78,7 +78,11 @@ export function RailSidebar({ at }: { at?: string[] } = {}) {
             <RailSheetTab at={route.join('/')} />
             {/* The Whyspace mark alone, 22px wide (about 15px clear each side of the rail), centered on the panel title's line. */}
             {/* The panel is a sheet set 8px down, so the mark drops the same 8px. */}
-            <div className="mt-2 flex h-9 w-full shrink-0 items-center justify-center">
+            {/* Under the desktop app's title bar the sheet starts at the bar, so the mark drops nothing (globals.css). */}
+            <div
+              data-rail-logo
+              className="mt-2 flex h-9 w-full shrink-0 items-center justify-center"
+            >
               <WhyspaceMark className="w-[22px]" />
             </div>
             {/* Same divider as the one above the pinned projects. */}
