@@ -5,9 +5,14 @@
 // notifications), it goes here with what the web app does instead.
 
 const isDesktop = typeof window !== 'undefined' && 'electron' in window
+const isMac = isDesktop && window.electron.process.platform === 'darwin'
 
 export const platform = {
   kind: isDesktop ? ('desktop' as const) : ('web' as const),
+
+  // The desktop app on a Mac has no title bar of its own: the page draws one (components/app/title-bar.tsx)
+  // and the window's buttons sit in it. The web app and other systems keep their own.
+  titleBar: isMac,
 
   // Opens a link (like a file attached to a decision) in the person's browser.
   // In the desktop app, the main process sends new windows to the default browser.

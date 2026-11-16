@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ShellHost } from '@/components/app/app-shell'
+import { TitleBar } from '@/components/app/title-bar'
 import { GlobalDialogs } from '@/components/app/global-dialogs'
 import { DecisionSheetHost } from '@/components/decisions/decision-sheet'
 import { ProjectPage } from '@/app/project'
@@ -48,6 +49,7 @@ export default function App(): React.JSX.Element {
   if (configProblem) return <NotSetUp problem={configProblem} />
   return (
     <TooltipProvider>
+      <TitleBar />
       <SessionGate />
       <Toaster position="bottom-right" />
     </TooltipProvider>

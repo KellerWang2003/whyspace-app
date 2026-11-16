@@ -117,6 +117,11 @@
   --card-inner-radius: calc(var(--card-radius) - 1px - var(--spacing) * 3.5);
   --picture-radius: calc(var(--radius) + 4px - var(--spacing) * 3);
 
+  /* The desktop app's own title bar on a Mac (components/app/title-bar.tsx): its height, and the room the
+     window's close, minimize and zoom buttons take at its left. src/main/index.ts places the buttons: change both. */
+  --titlebar-h: 40px;
+  --titlebar-inset: 88px;
+
   /* The layer behind the paper sheet, and the ink count badges. */
   --hifi-layer: var(--color-layer);
   --hifi-badge: var(--color-badge);
@@ -658,3 +663,19 @@ html[data-resizing] * {
 :root [data-overlay] [data-rows] > li:first-child { border-top-left-radius: 16px; border-top-right-radius: 16px; }
 :root [data-overlay] [data-rows] > li:last-child { border-bottom-left-radius: 16px; border-bottom-right-radius: 16px; }
 :root [data-overlay] [data-overlay-side] { background: var(--background); border: 0; border-radius: 16px; padding: 0.75rem 0.875rem; }
+
+/* The desktop app's title bar on a Mac (components/app/title-bar.tsx). The bar is the layer itself: the rail and
+   the sheet start under it, and the whole bar moves the window, except its buttons. */
+:root [data-title-bar] { -webkit-app-region: drag; app-region: drag; }
+:root [data-title-bar] :is(button, a, input) { -webkit-app-region: no-drag; app-region: no-drag; }
+/* Anything that can sit over the bar stays clickable: the debug tab when it's dragged to the top edge, and
+   menus, popovers and dialogs that open up there. */
+:root :is([data-no-drag], [role="dialog"], [role="menu"], [role="listbox"], [data-slot$="-content"]) { -webkit-app-region: no-drag; app-region: no-drag; }
+:root[data-titlebar] [data-slot="sidebar-wrapper"] { padding-top: var(--titlebar-h); }
+:root[data-titlebar] [data-slot="sidebar-container"] { top: var(--titlebar-h); height: calc(100svh - var(--titlebar-h)); }
+/* The sheet and the project panel meet the bar, so the logo drops its 8px with them. */
+:root[data-titlebar] [data-rail-logo] { margin-top: 0; }
+@media (min-width: 768px) {
+  :root[data-titlebar] [data-slot="sidebar-inset"],
+  :root[data-titlebar] [data-rail-panel] { margin-top: 0; }
+}

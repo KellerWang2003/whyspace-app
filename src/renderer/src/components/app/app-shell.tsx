@@ -12,6 +12,8 @@ import { SidebarInset, SidebarProvider, SidebarTrigger, useSidebar } from '@/com
 import { ResizeHandle } from '@/components/app/resize-handle'
 import { usePanelWidth } from '@/lib/use-panel-width'
 import { RailSidebar } from '@/app/rail-sidebar'
+import { TitleBarControls } from '@/components/app/title-bar'
+import { platform } from '@/lib/platform'
 import { setPanelCollapsed, usePanelCollapsed } from '@/app/rail-state'
 import { useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
@@ -105,6 +107,7 @@ function Shell({ children }: { children: ReactNode }) {
       }
     >
       <CloseSheetOnNavigate />
+      <TitleBarControls />
       <RailSidebar />
       {!railOnly && <SidebarResizer width={sidebarWidth} onWidth={setSidebarWidth} />}
       {children}
@@ -144,6 +147,8 @@ function CloseSheetOnNavigate() {
 function FloatingTrigger() {
   const { state, isMobile } = useSidebar()
   if (!isMobile && state === 'expanded') return null
+  // The desktop app's title bar has its own sidebar button.
+  if (!isMobile && platform.titleBar) return null
   return <SidebarTrigger className="absolute top-3 left-3 z-20" />
 }
 
@@ -155,6 +160,8 @@ function UnfoldButton() {
   const folded = usePanelCollapsed()
   const { state, isMobile } = useSidebar()
   if (route[0] !== 'p' || !folded || isMobile || state !== 'expanded') return null
+  // The desktop app's title bar has the button instead.
+  if (platform.titleBar) return null
   return (
     <button
       onClick={() => setPanelCollapsed(false)}
