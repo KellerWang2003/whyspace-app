@@ -52,6 +52,9 @@ function readResetLink(): 'open' | 'expired' | null {
 
 export const resetLink = readResetLink()
 
+/** An address on this Supabase project, for the few pages anyone may read without signing in. */
+export const projectUrl = (path: string): string => `${url.replace(/\/+$/, '')}${path}`
+
 export const supabase = createClient<Database>(
   configProblem ? 'http://localhost' : url,
   configProblem ? 'not-configured' : publishableKey,

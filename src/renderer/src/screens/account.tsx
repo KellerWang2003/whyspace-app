@@ -18,6 +18,7 @@ import {
   Field,
   FieldContent,
   FieldDescription,
+  FieldError,
   FieldGroup,
   FieldLabel,
   FieldLegend,
@@ -42,10 +43,12 @@ import {
   pictureProblem,
   pictureTypes,
   saveSettings,
+  toolSignIn,
   updateProfile,
   uploadPhoto,
   type ConnectedTool,
-  type SettingsPatch
+  type SettingsPatch,
+  type ToolSignIn
 } from '@/lib/data'
 import { formatDate } from '@/lib/format'
 import { platform } from '@/lib/platform'
@@ -137,6 +140,8 @@ export function AiTools() {
   const [error, setError] = useState<string | null>(null)
   const [connecting, setConnecting] = useState<Provider | null>(null)
   const [managing, setManaging] = useState<ConnectedTool | null>(null)
+  // Whether tools can sign people in at all, for the Connect dialog to say when they can't yet.
+  const [signIn, setSignIn] = useState<ToolSignIn>('unknown')
   // The connections on the list so far, to tell when a new one comes in.
   const known = useRef<Set<string> | null>(null)
 
@@ -152,9 +157,11 @@ export function AiTools() {
   // Reads the list again and keeps what's on the page when that doesn't work.
   const again = useCallback(() => {
     connectedTools().then(show, () => undefined)
+    void toolSignIn().then(setSignIn)
   }, [show])
   useEffect(() => {
     connectedTools().then(show, (e) => setError(errorText(e)))
+    void toolSignIn().then(setSignIn)
   }, [show])
   // Connecting happens in the AI tool and on Whyspace's allow page, so coming back to this
   // window reads the list again.
@@ -224,7 +231,11 @@ export function AiTools() {
         <ComingSoon except={rows.map((r) => r.name)} />
       </ItemGroup>
       <StandingInstructions className="pt-4" />
-      <ConnectDialog provider={connecting} onOpenChange={(o) => !o && setConnecting(null)} />
+      <ConnectDialog
+        provider={connecting}
+        signIn={signIn}
+        onOpenChange={(o) => !o && setConnecting(null)}
+      />
       <ManageDialog
         tool={managing}
         onOpenChange={(o) => !o && setManaging(null)}
@@ -260,12 +271,16 @@ export function ComingSoon({ except = [] }: { except?: string[] }) {
 }
 
 // Connect: add Whyspace in the tool as a custom connector, then allow it on Whyspace's allow page
-// (screens/allow-tool.tsx). The tool opens that page by itself.
+// (screens/allow-tool.tsx). The tool opens that page by itself. While Whyspace's sign-in for AI
+// tools is switched off, the tool can't get that far, so the dialog says so. It still shows the
+// way, because the app only knows what Supabase's own page told it a moment ago.
 export function ConnectDialog({
   provider: p,
+  signIn = 'unknown',
   onOpenChange
 }: {
   provider: Provider | null
+  signIn?: ToolSignIn
   onOpenChange: (open: boolean) => void
 }) {
   const [copied, setCopied] = useState(false)
@@ -311,6 +326,11 @@ export function ConnectDialog({
             <Button className="w-full" onClick={() => platform.openExternal(p.page)}>
               Continue in {p.name}
             </Button>
+            {(signIn === 'off' || signIn === 'no-registration') && (
+              <FieldError className="text-center">
+                Connecting isn’t switched on for Whyspace yet, so {p.name} can’t finish.
+              </FieldError>
+            )}
           </>
         )}
       </DialogContent>

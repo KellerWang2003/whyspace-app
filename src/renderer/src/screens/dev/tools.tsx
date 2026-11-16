@@ -4,7 +4,7 @@ import { ToolLogo } from '@/components/app/tool-logo'
 import { Pair, ProviderTile } from '@/components/app/tool-pair'
 import { ChatCard } from '@/app/chat-summary'
 import { chatSummaries, useChatSummaries } from '@/app/chat-summary-model'
-import { connectedTools, type ConnectedTool } from '@/lib/data'
+import { connectedTools, type ConnectedTool, type ToolSignIn } from '@/lib/data'
 import { PROVIDERS, UNNAMED_TOOL, type Provider } from '@/lib/tools'
 import { ME } from '@/lib/workspace'
 import { ConnectDialog, ManageDialog } from '@/screens/account'
@@ -83,9 +83,11 @@ export function ToolsSection() {
   )
 }
 
-// Connect and Manage, as Settings › Connectors opens them. Manage needs a tool you connected.
+// Connect and Manage, as Settings › Connectors opens them. Connect also as it reads while
+// Whyspace's sign-in for AI tools is switched off. Manage needs a tool you connected.
 function Dialogs() {
   const [connecting, setConnecting] = useState<Provider | null>(null)
+  const [signIn, setSignIn] = useState<ToolSignIn>('on')
   const [tools, setTools] = useState<ConnectedTool[]>([])
   const [managing, setManaging] = useState<ConnectedTool | null>(null)
   useEffect(() => {
@@ -104,18 +106,41 @@ function Dialogs() {
       <Row>
         {PROVIDERS.map((p) => (
           <Specimen key={p.name} name="ConnectDialog">
-            <Button variant="outline" size="sm" onClick={() => setConnecting(p)}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setSignIn('on')
+                setConnecting(p)
+              }}
+            >
               Connect {p.name}
             </Button>
           </Specimen>
         ))}
+        <Specimen name="ConnectDialog" note="Connecting isn’t switched on yet">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setSignIn('off')
+              setConnecting(PROVIDERS[0])
+            }}
+          >
+            Connect {PROVIDERS[0].name}
+          </Button>
+        </Specimen>
         <Specimen name="ManageDialog" note={tool ? undefined : 'Needs a tool you connected.'}>
           <Button variant="outline" size="sm" disabled={!tool} onClick={() => setManaging(tool)}>
             Manage {tool?.name ?? 'a tool'}
           </Button>
         </Specimen>
       </Row>
-      <ConnectDialog provider={connecting} onOpenChange={(o) => !o && setConnecting(null)} />
+      <ConnectDialog
+        provider={connecting}
+        signIn={signIn}
+        onOpenChange={(o) => !o && setConnecting(null)}
+      />
       <ManageDialog
         tool={managing}
         onOpenChange={(o) => !o && setManaging(null)}

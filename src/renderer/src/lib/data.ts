@@ -3,7 +3,7 @@
 import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js'
 import { platform } from './platform'
 import { WEB_APP_URL } from './router'
-import { supabase } from './supabase'
+import { projectUrl, supabase } from './supabase'
 import type { Database, Tables } from './database.types'
 
 type Enums = Database['public']['Enums']
@@ -877,6 +877,26 @@ export async function connectedTools(): Promise<ConnectedTool[]> {
   const { data, error } = await supabase.rpc('my_connected_tools')
   fail(error)
   return data ?? []
+}
+
+// Whether AI tools can sign people in to Whyspace. Supabase's sign-in server for tools is a switch
+// in its dashboard (Authentication › OAuth Server), off until someone turns it on, and a tool can
+// only add itself when the server also lets tools register. Its own page says which, and anyone
+// may read it. 'unknown' when the page can't be read, so nothing says "off" that didn't see it.
+export type ToolSignIn = 'on' | 'no-registration' | 'off' | 'unknown'
+
+export async function toolSignIn(): Promise<ToolSignIn> {
+  try {
+    const res = await fetch(projectUrl('/auth/v1/.well-known/oauth-authorization-server'))
+    // Supabase only has the page while the server is switched on.
+    if (res.status === 404) return 'off'
+    if (!res.ok) return 'unknown'
+    const said: unknown = await res.json()
+    if (!said || typeof said !== 'object' || !('authorization_endpoint' in said)) return 'unknown'
+    return 'registration_endpoint' in said ? 'on' : 'no-registration'
+  } catch {
+    return 'unknown'
+  }
 }
 
 // Disconnects a tool. Supabase forgets that you allowed it and ends its sign-in, so the connector
