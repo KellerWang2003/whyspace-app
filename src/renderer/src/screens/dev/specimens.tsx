@@ -461,7 +461,7 @@ function Tabbed({ project }: { project: Project }) {
           </div>
         </Tabs>
       </Group>
-      <Group title="Saved views">
+      <Group title="Saved views" note="Deleting one says so in a toast, with Undo.">
         <ViewPills v={views} />
       </Group>
     </>
@@ -579,12 +579,34 @@ function Overlays({ project }: { project: Project }) {
           )}
         </Row>
       </Group>
-      <Group title="Toast">
-        <Specimen name="toast">
-          <Button variant="outline" size="sm" onClick={() => toast('Decision confirmed')}>
-            Show a toast
-          </Button>
-        </Specimen>
+      <Group title="Toast" note="Deleting something says so in a toast that can take it back.">
+        <Row>
+          <Specimen name="toast">
+            <Button variant="outline" size="sm" onClick={() => toast('Decision confirmed')}>
+              Show a toast
+            </Button>
+          </Specimen>
+          <Specimen name="With Undo">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                toast('View deleted', { action: { label: 'Undo', onClick: () => undefined } })
+              }
+            >
+              Show a toast with Undo
+            </Button>
+          </Specimen>
+          <Specimen name="toast.error">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => toast.error("Can't reach Whyspace. Check your internet connection.")}
+            >
+              Show a change that failed
+            </Button>
+          </Specimen>
+        </Row>
       </Group>
     </>
   )
