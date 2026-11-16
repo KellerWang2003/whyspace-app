@@ -133,10 +133,14 @@ const PROVIDERS: Provider[] = [
   },
   { id: 'chatgpt', name: 'ChatGPT', custom: 'Settings › Apps › Create', matches: /chatgpt|openai/i }
 ]
+// Connectors on the way. They sit under the list, grayed out, so people see what's coming;
+// none of them connects yet.
+const COMING_SOON = ['Slack', 'Cursor', 'Figma']
 
 // Connectors: the AI tools you connected to Whyspace. Connectors are yours, so they reach every
 // project you're in. A new account has nothing connected yet: the tools strung on one ribbon sit above
-// the list. Under it, the standing instructions to paste into each tool.
+// the list. The list ends with the connectors that are coming soon. Under it, the standing
+// instructions to paste into each tool.
 export function AiTools() {
   const [tools, setTools] = useState<ConnectedTool[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -200,11 +204,34 @@ export function AiTools() {
             </ItemActions>
           </Item>
         ))}
+        <ComingSoon except={rows.map((r) => r.name)} />
       </ItemGroup>
       <StandingInstructions className="pt-4" />
       <ConnectDialog provider={connecting} onOpenChange={(o) => !o && setConnecting(null)} />
       <ManageDialog managing={managing} onOpenChange={(o) => !o && setManaging(null)} />
     </div>
+  )
+}
+
+// The connectors that are on the way: the same rows, grayed out, with "Coming soon" where Connect
+// goes. One that's already in the list above (`except`) isn't shown twice.
+export function ComingSoon({ except = [] }: { except?: string[] }) {
+  return (
+    <>
+      {COMING_SOON.filter((name) => !except.includes(name)).map((name) => (
+        <Item key={name} variant="outline">
+          <ItemMedia variant="icon" className="opacity-60 grayscale">
+            <ToolLogo tool={name} className="size-4" />
+          </ItemMedia>
+          <ItemContent>
+            <ItemTitle className="text-muted-foreground">{name}</ItemTitle>
+          </ItemContent>
+          <ItemActions>
+            <span className="text-sm text-muted-foreground">Coming soon</span>
+          </ItemActions>
+        </Item>
+      ))}
+    </>
   )
 }
 

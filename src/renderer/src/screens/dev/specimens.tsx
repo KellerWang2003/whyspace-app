@@ -35,6 +35,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { ItemGroup } from '@/components/ui/item'
 import { Kbd } from '@/components/ui/kbd'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
@@ -81,6 +82,7 @@ import { ViewPills } from '@/app/view-pills'
 import { useSavedViews, type SavedView } from '@/lib/saved-views'
 import { useStore } from '@/lib/store'
 import { useTasks } from '@/lib/work'
+import { ComingSoon } from '@/screens/account'
 import {
   ARTIFACTS,
   DECISIONS,
@@ -786,14 +788,24 @@ export const PlacesSection = () => <WithPilot body={Places} />
 
 function Rows({ project }: { project: Project }) {
   return (
-    <Group title="While you were away" note="A project's home">
-      <div className="mb-6 max-w-2xl @container">
-        <CaughtForYou project={project} />
-      </div>
-      <div className="max-w-2xl">
-        <CaughtList projectId={project.id} />
-      </div>
-    </Group>
+    <>
+      <Group title="While you were away" note="A project's home">
+        <div className="mb-6 max-w-2xl @container">
+          <CaughtForYou project={project} />
+        </div>
+        <div className="max-w-2xl">
+          <CaughtList projectId={project.id} />
+        </div>
+      </Group>
+      <Group
+        title="Coming soon"
+        note="Settings › Connectors: a connector that's on the way is the same row, grayed out, and doesn't connect yet."
+      >
+        <ItemGroup className="max-w-2xl gap-3">
+          <ComingSoon />
+        </ItemGroup>
+      </Group>
+    </>
   )
 }
 export const RowsSection = () => <WithPilot body={Rows} />
