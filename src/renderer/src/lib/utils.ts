@@ -3,8 +3,12 @@ import { extendTailwindMerge } from 'tailwind-merge'
 
 // type-<role> (styles/globals.css) sets family, size, line height, tracking and weight together,
 // so a later type-* class replaces any earlier text size, font, leading or tracking class.
+// The theme's own radii (rounded-sheet, rounded-card, …) are listed too, so they replace an earlier rounded-* class.
 const twMerge = extendTailwindMerge<'type'>({
   extend: {
+    theme: {
+      radius: ['window', 'sheet', 'tray', 'tray-inner', 'card', 'card-inner', 'picture']
+    },
     classGroups: {
       type: [
         {

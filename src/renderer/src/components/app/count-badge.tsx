@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 
 // Count badges and "needs you" dots: the rail's Today and Chats counts, a project's dot in the rail,
 // and counts at the end of a row (a chat, Waiting for you, a project on Today).
-// A small watercolor pebble in a deep green (--hifi-badge) with a paper number, cut like the brand's painted shapes.
+// A small watercolor pebble in ink (--hifi-badge) with a paper number, cut like the brand's painted shapes.
 
 // What a rail badge cuts out of: the rail sets --tw-ring-color on [data-rail-badge] to the tile behind it,
 // anywhere else --badge-cut (it inherits) or the sidebar. Tailwind's ring color doesn't inherit, so the badge
@@ -95,7 +95,7 @@ export function CountBadge({
       </svg>
       <span
         className={cn(
-          'absolute inset-0 flex items-center justify-center leading-none font-semibold whitespace-nowrap tabular-nums text-[var(--brand-paper)]',
+          'absolute inset-0 flex items-center justify-center leading-none font-semibold whitespace-nowrap tabular-nums text-paper',
           'text-[11px]'
         )}
       >

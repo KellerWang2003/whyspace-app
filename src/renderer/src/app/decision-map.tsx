@@ -854,7 +854,7 @@ export function DecisionMap({
 
   if (!decisions.length)
     return (
-      <div className="rounded-[22px] bg-muted py-12 text-center text-sm text-muted-foreground">
+      <div className="rounded-tray bg-muted py-12 text-center text-sm text-muted-foreground">
         No decisions yet.
       </div>
     )
@@ -874,7 +874,7 @@ export function DecisionMap({
     <div
       ref={boxRef}
       className={cn(
-        'relative h-[max(26rem,calc(100dvh-14.5rem))] touch-none overflow-hidden rounded-[22px] select-none',
+        'relative h-[max(26rem,calc(100dvh-14.5rem))] touch-none overflow-hidden rounded-tray select-none',
         panning ? 'cursor-grabbing' : 'cursor-grab'
       )}
       style={{ background: tray }}

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useState, type ReactNode } from 'react'
 import { Check, MessageCircle, Plus, Search, Spline } from 'lucide-react'
 import { MarkIcon, StatusLegend } from '@/components/app/status-badge'
 import { PIGMENT } from '@/components/brand/hand'
@@ -376,11 +376,77 @@ const RADII: { cls: string; where: string }[] = [
   { cls: 'rounded-sm', where: 'Menu items, keys' },
   { cls: 'rounded-md', where: 'Inputs, menus' },
   { cls: 'rounded-2xl', where: 'Panels inside a card, list rows' },
-  { cls: 'rounded-xl', where: 'Project marks, the page sheet' },
-  { cls: 'rounded-[24px]', where: 'Cards' },
+  { cls: 'rounded-xl', where: 'Project marks, artifact cards' },
+  { cls: 'rounded-card', where: 'Cards' },
+  { cls: 'rounded-sheet', where: 'The page sheet, a project’s panel, the sign-in art' },
   { cls: 'rounded-[var(--hifi-button-radius)]', where: 'Buttons, segmented controls' },
   { cls: 'rounded-full', where: 'Badges, avatars' }
 ]
+
+// Corners inside corners (Keller, Nov 16): the inner radius is the outer radius minus the space between them, so
+// the gap is the same width all the way round. Each pair the screens draw, measured.
+const CONCENTRIC: { name: string; where: string; outer: string; inner: string }[] = [
+  {
+    name: 'rounded-window › rounded-sheet',
+    where: 'The window and the paper sheet',
+    outer: 'rounded-window bg-sidebar p-(--sheet-gap)',
+    inner: 'rounded-sheet bg-background'
+  },
+  {
+    name: 'rounded-tray › rounded-tray-inner',
+    where: 'A tray and its paper rows',
+    outer: 'rounded-tray bg-sidebar p-(--tray-pad)',
+    inner: 'rounded-tray-inner bg-background'
+  },
+  {
+    name: 'rounded-card › rounded-card-inner',
+    where: 'A Working now card and what they’re doing',
+    outer: 'rounded-card border bg-card p-3.5',
+    inner: 'rounded-card-inner bg-muted'
+  },
+  {
+    name: 'rounded-xl › rounded-picture',
+    where: 'An artifact card and its picture',
+    outer: 'rounded-xl bg-muted p-3',
+    inner: 'rounded-picture bg-background'
+  },
+  {
+    name: '--menu-radius › --menu-item-radius',
+    where: 'A menu and its items',
+    outer: 'rounded-(--menu-radius) bg-background p-(--menu-pad) ring-1 ring-border',
+    inner: 'rounded-(--menu-item-radius) bg-muted'
+  }
+]
+
+function ConcentricTile({ name, where, outer, inner }: (typeof CONCENTRIC)[number]) {
+  const [outerRef, o] = useComputed<HTMLDivElement>()
+  const [innerRef, i] = useComputed<HTMLDivElement>()
+  const [gap, setGap] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    const a = outerRef.current?.getBoundingClientRect()
+    const b = innerRef.current?.getBoundingClientRect()
+    if (a && b) setGap(Math.round(b.left - a.left))
+  }, [o, i, outerRef, innerRef])
+  return (
+    <Specimen
+      name={name}
+      note={
+        o &&
+        i &&
+        gap !== null && (
+          <>
+            {px(o.borderTopLeftRadius)}px − {gap}px = {px(i.borderTopLeftRadius)}px,{' '}
+            {where.toLowerCase()}
+          </>
+        )
+      }
+    >
+      <div ref={outerRef} className={cn('flex h-24 w-40', outer)}>
+        <div ref={innerRef} className={cn('flex-1', inner)} />
+      </div>
+    </Specimen>
+  )
+}
 
 function RadiusTile({ cls, where }: { cls: string; where: string }) {
   const [ref, c] = useComputed<HTMLDivElement>()
@@ -404,20 +470,37 @@ function RadiusTile({ cls, where }: { cls: string; where: string }) {
 export function RadiusSection() {
   const base = lengthPx(cssVar('--radius'))
   return (
-    <Group
-      title="Scale"
-      note={
-        <>
-          <Code>--radius</Code> is {base}px
-        </>
-      }
-    >
-      <div className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 xl:grid-cols-4">
-        {RADII.map((r) => (
-          <RadiusTile key={r.cls} {...r} />
-        ))}
-      </div>
-    </Group>
+    <>
+      <Group
+        title="Scale"
+        note={
+          <>
+            <Code>--radius</Code> is {base}px
+          </>
+        }
+      >
+        <div className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 xl:grid-cols-4">
+          {RADII.map((r) => (
+            <RadiusTile key={r.cls} {...r} />
+          ))}
+        </div>
+      </Group>
+      <Group
+        title="Concentric"
+        note={
+          <>
+            A corner inside a corner: the outer radius minus the space between them. It starts from{' '}
+            <Code>--window-radius</Code>, the window’s own corners.
+          </>
+        }
+      >
+        <div className="grid grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-2 xl:grid-cols-3">
+          {CONCENTRIC.map((c) => (
+            <ConcentricTile key={c.name} {...c} />
+          ))}
+        </div>
+      </Group>
+    </>
   )
 }
 

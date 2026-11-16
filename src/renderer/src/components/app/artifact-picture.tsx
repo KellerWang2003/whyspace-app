@@ -2,7 +2,8 @@ import { Code, Play } from 'lucide-react'
 import type { Artifact } from '@/lib/workspace'
 import { cn } from '@/lib/utils'
 
-// Grayscale stand-in for what an artifact looks like, drawn from its kind. Pasted text shows itself.
+// Grayscale stand-in for what an artifact looks like, drawn from its kind. Pasted text shows itself, on a page
+// whose corners are concentric with the card it sits 12px inside (rounded-picture).
 export function ArtifactPicture({
   artifact: a,
   className
@@ -13,7 +14,9 @@ export function ArtifactPicture({
   const bar = 'rounded-sm bg-muted-foreground/20'
   if (a.content)
     return (
-      <article className={cn('h-full overflow-y-auto rounded-lg bg-background p-5', className)}>
+      <article
+        className={cn('h-full overflow-y-auto rounded-picture bg-background p-5', className)}
+      >
         <h3 className="mb-4 text-sm font-semibold">{a.content.heading}</h3>
         <div className="space-y-3">
           {a.content.paragraphs.map((paragraph, index) => (

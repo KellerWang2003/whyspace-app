@@ -119,7 +119,7 @@ export function DecisionCard({
       <section
         data-decision-card
         className={cn(
-          'overflow-hidden rounded-[24px] shadow-[0_0_0_1px_oklch(0_0_0/0.05)]',
+          'overflow-hidden rounded-card shadow-[0_0_0_1px_oklch(0_0_0/0.05)]',
           className
         )}
       >
