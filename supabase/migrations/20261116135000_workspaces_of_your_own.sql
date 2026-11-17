@@ -1,11 +1,14 @@
 -- Workspaces of your own (Keller, Nov 16).
--- Anyone with an account can create a workspace. Litterbox Labs stays the pilot.
+-- Whyspace is invite only for now. Litterbox Labs stays the pilot.
 -- * A workspace has members and one owner. Everyone is a member with the same
 --   rights in projects. Only the owner renames the workspace, deletes it,
 --   removes people from it and hands it to someone else.
--- * The only way into someone else's workspace is an emailed invite, which any
---   member sends. It lets the person straight in, to the workspace and, when it
---   names one, a project. There is no link to join with.
+-- * The only way in is an emailed invite, which any member sends. It lets the
+--   person straight in, to the workspace and, when it names one, a project.
+--   There is no link to join with.
+-- * Creating a workspace is built and closed: only the server may call
+--   create_workspace until a later migration opens it to everyone signed in.
+--   Creating an account without an invite is closed in Supabase Auth.
 -- * Members leave on their own. The owner hands the workspace over first.
 -- * People see a project only when they're in it, as before. Being in a
 --   workspace adds seeing its other members, past and present, so the names on
@@ -115,7 +118,7 @@ as $$
 $$;
 
 -- Your profile, made the first time you need one: when you create a workspace
--- right after signing up, or use an invite sent to your email. A profile already
+-- right after creating your account, or use an invite sent to your email. A profile already
 -- waiting under your email (someone added you before you had an account) becomes yours.
 create function private.ensure_my_profile(p_name text) returns uuid
 language plpgsql volatile security definer set search_path = ''
@@ -674,6 +677,10 @@ $$;
 comment on function public.accept_my_invite(uuid, text) is 'Uses an invite sent to your email, by its id or the code in the email. Returns the workspace.';
 
 -- Creating a workspace -------------------------------------------------------------
+-- Built, and closed for now (Keller, Nov 16): Whyspace is invite only, so nobody
+-- signed in may call this yet (see "Who can call what"). Opening it is one line
+-- in a later migration:
+--   grant execute on function public.create_workspace(text, text) to authenticated;
 
 create function private.create_workspace(p_name text, p_your_name text) returns uuid
 language plpgsql volatile security definer set search_path = ''
@@ -702,7 +709,7 @@ as $$
   select private.create_workspace(p_name, p_your_name)
 $$;
 
-comment on function public.create_workspace(text, text) is 'Creates a workspace with you as its owner. Makes your profile first if you just signed up. Returns the workspace.';
+comment on function public.create_workspace(text, text) is 'Creates a workspace with you as its owner. Makes your profile first if you just created your account. Returns the workspace. Closed for now: nobody signed in may call it until a later migration grants it.';
 
 -- Projects: add someone from the workspace -------------------------------------------
 
@@ -1134,7 +1141,6 @@ comment on function public.start_chat(uuid[], text, uuid[], uuid) is 'Opens your
 
 -- Who can call what --------------------------------------------------------------------
 
-revoke all on function public.create_workspace(text, text) from public, anon;
 revoke all on function public.create_workspace_invite(uuid, text, uuid) from public, anon;
 revoke all on function public.cancel_invite(uuid) from public, anon;
 revoke all on function public.my_invites() from public, anon;
@@ -1146,7 +1152,6 @@ revoke all on function public.remove_member(uuid, uuid) from public, anon;
 revoke all on function public.transfer_workspace(uuid, uuid) from public, anon;
 revoke all on function public.start_chat(uuid[], text, uuid[], uuid) from public, anon;
 
-grant execute on function public.create_workspace(text, text) to authenticated, service_role;
 grant execute on function public.create_workspace_invite(uuid, text, uuid) to authenticated, service_role;
 grant execute on function public.cancel_invite(uuid) to authenticated, service_role;
 grant execute on function public.my_invites() to authenticated, service_role;
@@ -1170,5 +1175,9 @@ grant execute on function public.invite_preview(text) to service_role;
 grant execute on function public.issue_invite_code(uuid) to service_role;
 grant execute on function public.account_of_email(text) to service_role;
 grant execute on function public.workspace_files(uuid) to service_role;
+
+-- Closed for now: creating a workspace. Nobody signed in may call it until it opens.
+revoke all on function public.create_workspace(text, text) from public, anon, authenticated;
+grant execute on function public.create_workspace(text, text) to service_role;
 
 grant execute on all functions in schema private to authenticated, service_role;

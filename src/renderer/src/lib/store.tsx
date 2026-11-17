@@ -63,9 +63,9 @@ type Store = {
   // switchWorkspace (lib/workspace.ts).
   current: Workspace | null
   workspaces: Workspace[]
-  // The dialog that creates a workspace, or joins one.
-  workspaceOpen: 'create' | 'join' | null
-  setWorkspaceOpen: (open: 'create' | 'join' | null) => void
+  // The dialog that creates a workspace.
+  workspaceOpen: boolean
+  setWorkspaceOpen: (open: boolean) => void
   inviteOpen: boolean
   setInviteOpen: (open: boolean) => void
   newProjectOpen: boolean
@@ -125,7 +125,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // The workspace's name and the list of workspaces come from the loaded data, so the store is
   // read again whenever that changes.
   useDataVersion()
-  const [workspaceOpen, setWorkspaceOpen] = useState<'create' | 'join' | null>(null)
+  const [workspaceOpen, setWorkspaceOpen] = useState(false)
   const [inviteOpen, setInviteOpen] = useState(false)
   const [newProjectOpen, setNewProjectOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)

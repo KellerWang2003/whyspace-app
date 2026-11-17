@@ -19,6 +19,7 @@ import {
   signUp,
   type InvitePreview
 } from '@/lib/data'
+import { INVITE_ONLY } from '@/lib/invite-only'
 import { platform } from '@/lib/platform'
 import { replaceRoute } from '@/lib/router'
 import { cn } from '@/lib/utils'
@@ -209,11 +210,16 @@ export function SignIn({
 // Creating an account: your name, your email and a password. Supabase emails a link to confirm the
 // address, and "Check your email" shows until it's opened. The link opens the web app signed in,
 // on naming your workspace (screens/welcome.tsx).
+//
+// Closed for now (lib/invite-only.ts): the page is here and its form is disabled, with a line
+// that says creating an account is coming soon. Someone with an invite creates theirs on Join.
 export function SignUp({
   email: typed = '',
+  closed = INVITE_ONLY,
   onSignIn
 }: {
   email?: string
+  closed?: boolean
   onSignIn: (email: string) => void
 }) {
   const id = useId()
@@ -226,6 +232,7 @@ export function SignUp({
 
   async function create(e: FormEvent) {
     e.preventDefault()
+    if (closed) return
     if (!name.trim()) return setProblem({ text: 'Add your name.', field: 'name' })
     if (!email.trim()) return setProblem({ text: 'Enter your email.', field: 'email' })
     if (password.length < 8)
@@ -292,43 +299,62 @@ export function SignUp({
         </div>
       ) : (
         <form noValidate onSubmit={create} className={FORM}>
-          <h1 className="type-display">Create your account</h1>
+          <div className="space-y-2">
+            <h1 className="type-display">Create your account</h1>
+            {closed && (
+              <p className="text-sm text-muted-foreground">
+                Creating an account is coming soon. For now, ask a teammate to invite you.
+              </p>
+            )}
+          </div>
           <FieldGroup className="gap-5">
-            <Field data-invalid={problem?.field === 'name' || undefined}>
+            <Field
+              data-disabled={closed || undefined}
+              data-invalid={problem?.field === 'name' || undefined}
+            >
               <FieldLabel htmlFor={`${id}-name`}>Name</FieldLabel>
               <Input
                 id={`${id}-name`}
                 autoComplete="name"
                 className="h-10"
+                disabled={closed}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
             </Field>
-            <Field data-invalid={problem?.field === 'email' || undefined}>
+            <Field
+              data-disabled={closed || undefined}
+              data-invalid={problem?.field === 'email' || undefined}
+            >
               <FieldLabel htmlFor={`${id}-email`}>Email</FieldLabel>
               <Input
                 id={`${id}-email`}
                 type="email"
                 autoComplete="email"
                 className="h-10"
+                disabled={closed}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
             </Field>
-            <Field data-invalid={problem?.field === 'password' || undefined}>
+            <Field
+              data-disabled={closed || undefined}
+              data-invalid={problem?.field === 'password' || undefined}
+            >
               <FieldLabel htmlFor={`${id}-pw`}>Password</FieldLabel>
               <Input
                 id={`${id}-pw`}
                 type="password"
                 autoComplete="new-password"
                 className="h-10"
+                disabled={closed}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
-              <FieldDescription>At least 8 characters.</FieldDescription>
+              {!closed && <FieldDescription>At least 8 characters.</FieldDescription>}
             </Field>
             <FieldError>{problem?.text}</FieldError>
-            <Button type="submit" className="h-10" disabled={!!busy}>
+            <Button type="submit" className="h-10" disabled={closed || !!busy}>
               {busy ? 'Creating…' : 'Create account'}
             </Button>
           </FieldGroup>

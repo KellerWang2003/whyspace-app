@@ -11,10 +11,12 @@
 import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import {
+  acceptMyInvite,
   errorText,
   loadWorkspaceRows,
   signedLinks,
   type ArtifactKindRow,
+  type MyInvite,
   type WorkspaceRows
 } from './data'
 import {
@@ -376,6 +378,8 @@ export let ACCOUNT_EMAIL = ''
 export let NEW_EMAIL = ''
 // The invites people in the workspace sent that are still waiting.
 export let INVITES: Invite[] = []
+// The invites sent to your email, for workspaces you're not in yet.
+export let MY_INVITES: MyInvite[] = []
 export let PROJECTS: Project[] = []
 // The projects you're in. The access rules only return those, so it's the same list.
 export let MY_PROJECTS: Project[] = []
@@ -571,6 +575,8 @@ function rowsIn(all: WorkspaceRows, workspaceId: string, meId: string | undefine
   return {
     workspaces: all.workspaces,
     workspaceMembers,
+    // Invites to you are for other workspaces, so they're the same in every one.
+    myInvites: all.myInvites,
     invites: all.invites.filter((i) => i.workspace_id === workspaceId),
     profiles: all.profiles.filter((p) => wasHere(p.id) || p.id === meId),
     projects,
@@ -686,6 +692,7 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
   const wanted = isMine(chosen) ? chosen : remembered()
   WORKSPACE = WORKSPACES.find((w) => w.id === wanted) ?? WORKSPACES[0] ?? NO_WORKSPACE
   PROJECT_WORKSPACE = Object.fromEntries(all.projects.map((p) => [p.id, p.workspace_id]))
+  MY_INVITES = all.myInvites
 
   const rows = rowsIn(all, WORKSPACE.id, me?.id)
   const name = (id: string | null | undefined): string =>
@@ -1080,6 +1087,14 @@ export async function change(work: () => Promise<unknown>, done?: string): Promi
     return false
   }
 }
+
+// Takes an invite sent to your email and opens its workspace. False when it didn't work: a toast
+// said why, and the invites loaded again.
+export const joinWorkspace = (invite: MyInvite): Promise<boolean> =>
+  change(
+    async () => chooseWorkspace(await acceptMyInvite({ id: invite.id })),
+    `You’re in ${invite.workspace_name}`
+  )
 
 // ---- Lookups --------------------------------------------------------------------
 

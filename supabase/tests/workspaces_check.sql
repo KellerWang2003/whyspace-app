@@ -1,15 +1,19 @@
 -- Checks for workspaces of your own (migration workspaces_of_your_own).
 -- Paste into the Supabase SQL editor and run it on a database with the seed,
 -- like the other checks. It makes up people inside one transaction (Nina, who
--- signs up and creates a workspace, Sol and Xavi, whom she invites by email,
+-- creates an account and a workspace, Sol and Xavi, whom she invites by email,
 -- Eve, who is invited nowhere, and a Whiskr member), tries what each should and
 -- shouldn't be able to do, then throws an error on purpose so everything rolls
 -- back. Every line in the error message should start with "ok".
+--
+-- Creating a workspace is closed for now. The check proves that first, then
+-- opens it for itself, inside the same transaction, to check the rest as it
+-- will work once it opens.
 
 do $$
 declare
   r text := '';
-  n_uid uuid := gen_random_uuid();  -- Nina: signs up, creates Tidepool
+  n_uid uuid := gen_random_uuid();  -- Nina: creates an account, then Tidepool
   s_uid uuid := gen_random_uuid();  -- Sol: invited to Tidepool by email
   x_uid uuid := gen_random_uuid();  -- Xavi: invited to Tidepool and one of its projects
   e_uid uuid := gen_random_uuid();  -- Eve: has an account, and no invite
@@ -75,6 +79,29 @@ begin
   select count(*) into n from public.duet_chats where workspace_id is distinct from ws;
   r := r || format(E'\n%s pilot: every Duet chat is in Litterbox Labs (%s aren''t)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
 
+  -- Creating a workspace is closed for now ------------------------------------------
+  perform set_config('role', 'authenticated', true);
+  perform set_config('request.jwt.claims', json_build_object('sub', n_uid, 'role', 'authenticated')::text, true);
+  begin
+    perform public.create_workspace('Tidepool');
+    r := r || E'\nFAIL closed: a new account made a workspace';
+  exception when others then
+    r := r || format(E'\n%s closed: nobody signed in can create a workspace yet (%s)', case when sqlerrm like 'permission denied for function create_workspace%' then 'ok  ' else 'FAIL' end, sqlerrm);
+  end;
+  perform set_config('request.jwt.claims', json_build_object('sub', w_uid, 'role', 'authenticated')::text, true);
+  begin
+    perform public.create_workspace('A second one');
+    r := r || E'\nFAIL closed: someone already in a workspace made another';
+  exception when others then
+    r := r || format(E'\n%s closed: nor can someone who is already in a workspace (%s)', case when sqlerrm like 'permission denied for function create_workspace%' then 'ok  ' else 'FAIL' end, sqlerrm);
+  end;
+  perform set_config('role', 'none', true);
+  select count(*) into n from public.profiles where user_id = n_uid;
+  r := r || format(E'\n%s closed: trying leaves no profile behind (%s)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
+
+  -- From here on, as it will be once creating a workspace opens. This rolls back with the rest.
+  grant execute on function public.create_workspace(text, text) to authenticated;
+
   -- Someone who hasn't confirmed their email ----------------------------------------
   perform set_config('role', 'authenticated', true);
   perform set_config('request.jwt.claims', json_build_object('sub', u_uid, 'role', 'authenticated')::text, true);
@@ -86,7 +113,7 @@ begin
   end;
   perform set_config('role', 'none', true);
 
-  -- Nina signs up and creates Tidepool ---------------------------------------------
+  -- Nina creates an account and Tidepool -------------------------------------------
   perform set_config('role', 'authenticated', true);
   perform set_config('request.jwt.claims', json_build_object('sub', n_uid, 'role', 'authenticated')::text, true);
   select count(*) into n from public.workspaces;
@@ -99,7 +126,7 @@ begin
   end;
   tide := public.create_workspace('Tidepool');
   select id, name into nina, v from public.profiles where user_id = n_uid;
-  r := r || format(E'\n%s new account: creating a workspace made her profile from sign up (%s)', case when v = 'Nina Park' then 'ok  ' else 'FAIL' end, v);
+  r := r || format(E'\n%s new account: creating a workspace made her profile from her account (%s)', case when v = 'Nina Park' then 'ok  ' else 'FAIL' end, v);
   select count(*) into n from public.workspaces where id = tide and owner_id = nina;
   r := r || format(E'\n%s Nina: owns Tidepool (%s)', case when n = 1 then 'ok  ' else 'FAIL' end, n);
   select count(*) into n from public.workspaces;

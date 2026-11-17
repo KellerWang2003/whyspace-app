@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useId, useState, type FormEvent } from 'react'
-import { LogIn as JoinIcon } from 'lucide-react'
+import { useEffect, useId, useState, type FormEvent } from 'react'
+import { LogIn as JoinIcon, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
@@ -22,31 +22,35 @@ import {
   ItemTitle
 } from '@/components/ui/item'
 import { Opening, Rare } from '@/app/rare-states'
-import { Illo } from '@/components/brand/illo/pieces'
 import {
   acceptMyInvite,
   createWorkspace,
   errorCode,
   errorText,
-  myInvites,
   signOut,
   type MyInvite
 } from '@/lib/data'
+import { INVITE_ONLY } from '@/lib/invite-only'
 import { navigate, showInstead } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import {
   ACCOUNT_EMAIL,
+  MY_INVITES,
   WORKSPACE,
   change,
   chooseWorkspace,
+  joinWorkspace,
   loadWorkspace,
   useDataVersion
 } from '@/lib/workspace'
 import { AuthSplit, FORM, LINK, WorkspaceArt } from '@/screens/auth'
 
-// Getting into a workspace once you have an account: naming your own, or taking an invite sent
-// to your email. The step after signing up shows when you're in no workspace yet. The dialog
-// does the same from the account menu, for one more.
+// Getting into a workspace once you have an account: taking an invite sent to your email, or
+// naming your own. "Your workspace" shows when you're in no workspace. The account menu lists
+// your invites too, and its dialog creates one more workspace.
+//
+// Creating a workspace is closed for now (lib/invite-only.ts): the page and the menu say
+// "Coming soon" where the form goes.
 
 // Opens a workspace a link just got you into, on Today. The link has done its job, so Today takes
 // its place: going back doesn't open the link again.
@@ -63,47 +67,23 @@ const signOutToToday = (): void =>
     (e) => toast.error(errorText(e))
   )
 
-// What's waiting for you: invites sent to your email. They load again whenever the app does
-// (coming back to the window after a while), so an invite that just arrived shows up.
-function useWaiting() {
-  const version = useDataVersion()
-  const [invites, setInvites] = useState<MyInvite[]>([])
-  const [problem, setProblem] = useState<string | null>(null)
-  const reload = useCallback(
-    () =>
-      myInvites().then(
-        (next) => {
-          setInvites(next)
-          setProblem(null)
-        },
-        (e) => setProblem(errorText(e))
-      ),
-    []
-  )
-  useEffect(() => {
-    void reload()
-  }, [reload, version])
-  return { invites, problem, reload }
-}
-
 /** An invite sent to your email, with the button that takes it. */
-function InviteItem({
+export function InviteItem({
   invite,
-  action,
   busy,
   disabled,
-  onJoin,
-  size
+  primary,
+  onJoin
 }: {
   invite: MyInvite
-  action: string
   busy: boolean
   disabled: boolean
+  // The main thing to do on the page, when there's no form above it.
+  primary: boolean
   onJoin: () => void
-  size?: 'sm'
 }) {
   return (
-    <Item variant="outline" size={size}>
+    <Item variant="outline" size="sm">
       <ItemMedia variant="icon">
         <JoinIcon />
       </ItemMedia>
@@ -117,26 +97,47 @@ function InviteItem({
         <Button
           type="button"
           size="sm"
-          variant={size ? 'outline' : 'default'}
+          variant={primary ? 'default' : 'outline'}
           disabled={disabled}
           onClick={onJoin}
         >
-          {busy ? 'Joining…' : action}
+          {busy ? 'Joining…' : 'Join'}
         </Button>
       </ItemActions>
     </Item>
   )
 }
 
-// The step after signing up, and whenever you're in no workspace: name your own before you see the
-// app, or join one instead. Same layout as signing in, with the tied cards in the panel.
-export function CreateWorkspaceStep() {
+/** Creating a workspace while it's closed: its row, grayed out, with "Coming soon" where the
+ *  button goes, like a connector that's on the way. */
+export function CreateWorkspaceSoon() {
+  return (
+    <Item variant="outline" size="sm">
+      <ItemMedia variant="icon" className="opacity-60">
+        <Plus />
+      </ItemMedia>
+      <ItemContent>
+        <ItemTitle className="text-muted-foreground">Create a workspace</ItemTitle>
+      </ItemContent>
+      <ItemActions>
+        <span className="text-sm text-muted-foreground">Coming soon</span>
+      </ItemActions>
+    </Item>
+  )
+}
+
+// "Your workspace", whenever you're in none: the invites sent to your email, and creating your
+// own. Same layout as signing in, with the tied cards in the panel. The invites come with
+// everything else the app loads, so one that just arrived shows when you come back to the window.
+// While creating a workspace is closed, its row says "Coming soon" where the form goes.
+export function CreateWorkspaceStep({ closed = INVITE_ONLY }: { closed?: boolean }) {
   const id = useId()
+  useDataVersion()
+  const invites = MY_INVITES
   const [name, setName] = useState('')
   // What's being saved: 'create', or the id of the invite being taken.
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const { invites, problem, reload } = useWaiting()
 
   async function create(e: FormEvent) {
     e.preventDefault()
@@ -153,55 +154,64 @@ export function CreateWorkspaceStep() {
 
   async function join(invite: MyInvite) {
     setBusy(invite.id)
-    const ok = await change(
-      async () => chooseWorkspace(await acceptMyInvite({ id: invite.id })),
-      `You’re in ${invite.workspace_name}`
-    )
-    if (ok) return navigate('/today')
+    if (await joinWorkspace(invite)) return navigate('/today')
     setBusy(null)
-    void reload()
   }
+
+  const waiting = invites.map((invite) => (
+    <InviteItem
+      key={invite.id}
+      invite={invite}
+      busy={busy === invite.id}
+      disabled={!!busy}
+      primary={closed}
+      onJoin={() => void join(invite)}
+    />
+  ))
 
   return (
     <AuthSplit art={<WorkspaceArt />}>
       <div className={FORM}>
-        <h1 className="type-display">Your workspace</h1>
-        <FieldGroup className="gap-5">
-          <form noValidate onSubmit={create} className="contents">
-            <Field data-invalid={!!error || undefined}>
-              <FieldLabel htmlFor={`${id}-name`}>Workspace name</FieldLabel>
-              <Input
-                id={`${id}-name`}
-                autoFocus
-                autoComplete="organization"
-                className="h-10"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-              {error && <FieldError>{error}</FieldError>}
-            </Field>
-            <Button type="submit" className="h-10" disabled={!!busy}>
-              {busy === 'create' ? 'Creating…' : 'Create workspace'}
-            </Button>
-          </form>
-          {(invites.length > 0 || problem) && (
-            <FieldSeparator className="my-0 *:data-[slot=field-separator-content]:bg-transparent">
-              or join your team
-            </FieldSeparator>
+        <div className="space-y-2">
+          <h1 className="type-display">Your workspace</h1>
+          {closed && !invites.length && (
+            <p className="text-sm text-muted-foreground">
+              You’re not in a workspace. Ask a teammate to invite {ACCOUNT_EMAIL}.
+            </p>
           )}
-          {problem && <FieldError>Your invites didn’t load. {problem}</FieldError>}
-          {invites.map((invite) => (
-            <InviteItem
-              key={invite.id}
-              invite={invite}
-              action="Join"
-              size="sm"
-              busy={busy === invite.id}
-              disabled={!!busy}
-              onJoin={() => void join(invite)}
-            />
-          ))}
-        </FieldGroup>
+        </div>
+        {closed ? (
+          <div className="flex flex-col gap-3">
+            {waiting}
+            <CreateWorkspaceSoon />
+          </div>
+        ) : (
+          <FieldGroup className="gap-5">
+            <form noValidate onSubmit={create} className="contents">
+              <Field data-invalid={!!error || undefined}>
+                <FieldLabel htmlFor={`${id}-name`}>Workspace name</FieldLabel>
+                <Input
+                  id={`${id}-name`}
+                  autoFocus
+                  autoComplete="organization"
+                  className="h-10"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+                {error && <FieldError>{error}</FieldError>}
+              </Field>
+              <Button type="submit" className="h-10" disabled={!!busy}>
+                {busy === 'create' ? 'Creating…' : 'Create workspace'}
+              </Button>
+            </form>
+            {invites.length > 0 && (
+              <FieldSeparator className="my-0 *:data-[slot=field-separator-content]:bg-transparent">
+                or join your team
+              </FieldSeparator>
+            )}
+            {waiting}
+          </FieldGroup>
+        )}
         <p className="text-sm text-muted-foreground">
           Signed in as {ACCOUNT_EMAIL}.{' '}
           <button type="button" onClick={signOutToToday} className={LINK}>
@@ -286,24 +296,20 @@ export function AcceptInvite({ code }: { code: string }) {
   )
 }
 
-// Create or join, opened from the account menu.
+// One more workspace, opened from "New workspace" in the account menu.
 export function WorkspaceDialog() {
   const { workspaceOpen, setWorkspaceOpen } = useStore()
-  const close = () => setWorkspaceOpen(null)
+  const close = () => setWorkspaceOpen(false)
   return (
-    <Dialog open={workspaceOpen !== null} onOpenChange={(o) => !o && close()}>
+    <Dialog open={workspaceOpen} onOpenChange={(o) => !o && close()}>
       <DialogContent className="sm:max-w-md">
-        {workspaceOpen === 'join' ? (
-          <JoinWorkspace onCreate={() => setWorkspaceOpen('create')} onClose={close} />
-        ) : (
-          <CreateWorkspace onJoin={() => setWorkspaceOpen('join')} onClose={close} />
-        )}
+        <CreateWorkspace onClose={close} />
       </DialogContent>
     </Dialog>
   )
 }
 
-function CreateWorkspace({ onJoin, onClose }: { onJoin: () => void; onClose: () => void }) {
+function CreateWorkspace({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -342,9 +348,6 @@ function CreateWorkspace({ onJoin, onClose }: { onJoin: () => void; onClose: () 
           </Field>
         </FieldGroup>
         <DialogFooter className="mt-6">
-          <Button type="button" variant="link" className="px-0 sm:mr-auto" onClick={onJoin}>
-            Join one instead
-          </Button>
           <DialogClose
             render={
               <Button type="button" variant="outline">
@@ -357,60 +360,6 @@ function CreateWorkspace({ onJoin, onClose }: { onJoin: () => void; onClose: () 
           </Button>
         </DialogFooter>
       </form>
-    </>
-  )
-}
-
-function JoinWorkspace({ onCreate, onClose }: { onCreate: () => void; onClose: () => void }) {
-  const [busy, setBusy] = useState<string | null>(null)
-  const { invites, problem, reload } = useWaiting()
-
-  async function accept(invite: MyInvite) {
-    setBusy(invite.id)
-    const ok = await change(
-      async () => chooseWorkspace(await acceptMyInvite({ id: invite.id })),
-      `You’re in ${invite.workspace_name}`
-    )
-    setBusy(null)
-    if (!ok) return void reload()
-    onClose()
-    navigate('/today')
-  }
-
-  return (
-    <>
-      <DialogHeader>
-        <Illo name="join" className="mb-1 -ml-1 h-28 self-start" />
-        <DialogTitle>Join a workspace</DialogTitle>
-        {!invites.length && !problem && (
-          <DialogDescription>No invites are waiting for {ACCOUNT_EMAIL}.</DialogDescription>
-        )}
-      </DialogHeader>
-      <FieldGroup>
-        {problem && <FieldError>Your invites didn’t load. {problem}</FieldError>}
-        {invites.map((invite) => (
-          <InviteItem
-            key={invite.id}
-            invite={invite}
-            action="Accept"
-            busy={busy === invite.id}
-            disabled={!!busy}
-            onJoin={() => void accept(invite)}
-          />
-        ))}
-      </FieldGroup>
-      <DialogFooter className="mt-6">
-        <Button type="button" variant="link" className="px-0 sm:mr-auto" onClick={onCreate}>
-          Create one instead
-        </Button>
-        <DialogClose
-          render={
-            <Button type="button" variant="outline">
-              Close
-            </Button>
-          }
-        />
-      </DialogFooter>
     </>
   )
 }

@@ -98,6 +98,7 @@ import { useStore } from '@/lib/store'
 import { useTasks } from '@/lib/work'
 import { ComingSoon, PhotoField } from '@/screens/account'
 import { InviteRow, RoleSelect } from '@/screens/settings'
+import { CreateWorkspaceSoon, InviteItem } from '@/screens/welcome'
 import {
   ARTIFACTS,
   DECISIONS,
@@ -665,8 +666,11 @@ function Overlays({ project }: { project: Project }) {
               Invite people
             </Button>
           </Specimen>
-          <Specimen name="New workspace" note="Create one, or join one instead">
-            <Button variant="outline" size="sm" onClick={() => setWorkspaceOpen('create')}>
+          <Specimen
+            name="New workspace"
+            note="Closed for now: the account menu says Coming soon instead"
+          >
+            <Button variant="outline" size="sm" onClick={() => setWorkspaceOpen(true)}>
               <Plus />
               New workspace
             </Button>
@@ -950,6 +954,27 @@ function Rows({ project }: { project: Project }) {
       >
         <ItemGroup className="max-w-2xl gap-3">
           <ComingSoon />
+        </ItemGroup>
+      </Group>
+      <Group
+        title="Your workspace"
+        note="When you're in no workspace: an invite sent to your email, and creating a workspace, which is closed for now."
+      >
+        <ItemGroup className="max-w-sm gap-3">
+          <InviteItem
+            invite={{
+              id: 'ds-my-invite',
+              workspace_id: '',
+              workspace_name: 'Litterbox Labs',
+              project_name: '',
+              invited_by_name: teammate?.name ?? ''
+            }}
+            busy={false}
+            disabled={false}
+            primary
+            onJoin={() => toast('You’re in Litterbox Labs')}
+          />
+          <CreateWorkspaceSoon />
         </ItemGroup>
       </Group>
       {teammate && (

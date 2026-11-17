@@ -10,13 +10,13 @@
 import { appLink, renderEmail } from '../functions/_shared/email.ts'
 
 const templates: Record<string, Parameters<typeof renderEmail>[0]> = {
-  // Someone signs up. Goes to the new person.
+  // Someone creates an account without an invite, which is closed for now. Goes to the new person.
   'confirm-signup': {
     subject: 'Confirm your email',
     title: 'Confirm your email',
     lines: ['Confirm {{ .Email }} to finish creating your Whyspace account.'],
     button: { label: 'Confirm email', url: '{{ .ConfirmationURL }}' },
-    footnote: "If you didn't sign up for Whyspace, you can ignore this email."
+    footnote: "If you didn't create a Whyspace account, you can ignore this email."
   },
   // Forgot? on the sign-in page. The link opens the web app to choose a new password.
   'reset-password': {

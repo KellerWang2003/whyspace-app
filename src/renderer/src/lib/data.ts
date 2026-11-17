@@ -48,6 +48,8 @@ export async function loadWorkspaceRows() {
   const q = await Promise.all([
     supabase.from('workspaces').select('id, name, owner_id'),
     supabase.from('workspace_members').select('workspace_id, profile_id, joined_at, left_at'),
+    // Invites sent to your email, for workspaces you're not in yet.
+    supabase.rpc('my_invites'),
     // Invites still waiting. Their codes only ever go out in the email, so they aren't here.
     supabase
       .from('invites')
@@ -161,6 +163,7 @@ export async function loadWorkspaceRows() {
   const [
     workspaces,
     workspaceMembers,
+    myInvites,
     invites,
     profiles,
     projects,
@@ -198,6 +201,7 @@ export async function loadWorkspaceRows() {
   return {
     workspaces: workspaces.data ?? [],
     workspaceMembers: workspaceMembers.data ?? [],
+    myInvites: myInvites.data ?? [],
     invites: invites.data ?? [],
     profiles: profiles.data ?? [],
     projects: projects.data ?? [],
@@ -1052,10 +1056,13 @@ async function callFunction<T>(
 
 // ---- Workspaces ---------------------------------------------------------------
 
-// A new workspace, with you as its owner. Right after signing up it makes your profile too,
-// from the name you signed up with. Returns the workspace.
+// A new workspace, with you as its owner. Right after creating your account it makes your profile
+// too, from the name you gave. Returns the workspace.
 export async function createWorkspace(name: string): Promise<string> {
   const { data, error } = await supabase.rpc('create_workspace', { p_name: name.trim() })
+  // While it's closed (lib/invite-only.ts) the database lets nobody call it.
+  if (error && /permission denied for function/i.test(error.message))
+    throw new Error('Creating a workspace is coming soon.')
   fail(error)
   return data!
 }
@@ -1148,17 +1155,12 @@ export async function cancelInvite(inviteId: string): Promise<void> {
   fail(error)
 }
 
+// An invite sent to your email that you haven't used yet. They come with everything else
+// (loadWorkspaceRows).
 export type MyInvite = Database['public']['Functions']['my_invites']['Returns'][number]
 
-// Invites sent to your email that you haven't used yet.
-export async function myInvites(): Promise<MyInvite[]> {
-  const { data, error } = await supabase.rpc('my_invites')
-  fail(error)
-  return data ?? []
-}
-
-// Uses an invite sent to your email: one from the list above (its id) or the link in the
-// email (its code). Returns the workspace it lets you into.
+// Uses an invite sent to your email: one of those (its id) or the link in the email (its code).
+// Returns the workspace it lets you into.
 export async function acceptMyInvite(invite: { id: string } | { code: string }): Promise<string> {
   const { data, error } = await supabase.rpc(
     'accept_my_invite',

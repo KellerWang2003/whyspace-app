@@ -2,10 +2,12 @@ import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { navigate, showInstead, useRoute } from './router'
 import {
+  MY_INVITES,
   PROJECTS,
   WORKSPACE,
   WORKSPACES,
   chosenWorkspace,
+  joinWorkspace,
   leftOnPurpose,
   madeMyself,
   switchWorkspace,
@@ -15,13 +17,38 @@ import {
 } from './workspace'
 
 // What other people did about where you are while the app was open, said once in a toast: an owner
-// took you out of a workspace, and a teammate added you to a project or took you out of one. This
-// is for when you're already here, so the app never changes under you without a word.
+// took you out of a workspace, a teammate added you to a project or took you out of one, and
+// someone invited you to another workspace. This is for when you're already here, so the app never
+// changes under you without a word.
 
 // Opens a page in one of your workspaces, switching to it first when it isn't the one showing.
 function open(workspaceId: string, path: string): void {
   switchWorkspace(workspaceId)
   navigate(path)
+}
+
+// The invites this device has said already, so each is said once. They stay in the account menu.
+const TOLD = 'whyspace.invites-told'
+const told = new Set<string>()
+try {
+  for (const id of JSON.parse(localStorage.getItem(TOLD) ?? '[]')) told.add(String(id))
+} catch {
+  // Without storage each invite is said once every time the app opens.
+}
+const inviteToast = (id: string): string => `invite-${id}`
+// The invites not said yet. Remembers them, and forgets the ones that are used or gone: a toast
+// still offering one of those goes away.
+function newInvites(): typeof MY_INVITES {
+  const fresh = MY_INVITES.filter((i) => !told.has(i.id))
+  for (const id of told) if (!MY_INVITES.some((i) => i.id === id)) toast.dismiss(inviteToast(id))
+  told.clear()
+  for (const i of MY_INVITES) told.add(i.id)
+  try {
+    localStorage.setItem(TOLD, JSON.stringify([...told]))
+  } catch {
+    // See above.
+  }
+  return fresh
 }
 
 /** Call once, where the signed-in app draws. `ready` is true once everything has loaded. */
@@ -30,6 +57,8 @@ export function useWorkspaceNews(ready: boolean): void {
   const route = useRoute()
   // The project whose page is showing, if one is.
   const inProject = route[0] === 'p' ? route[1] : undefined
+  // An invite's own link is being taken. It says "You’re in" itself.
+  const onLink = route[0] === 'invite'
   // The workspaces you were in at the last look, the one that was showing and your projects in it.
   const before = useRef<{ all: Workspace[]; shown: string; projects: Project[] } | null>(null)
 
@@ -73,5 +102,23 @@ export function useWorkspaceNews(ready: boolean): void {
         })
       }
     }
-  }, [ready, version, inProject])
+
+    // An invite to another workspace. With no workspace yet, "Your workspace" lists them instead.
+    if (WORKSPACE.id && !onLink) {
+      for (const invite of newInvites()) {
+        toast(
+          invite.invited_by_name
+            ? `${invite.invited_by_name} invited you to ${invite.workspace_name}`
+            : `You’re invited to ${invite.workspace_name}`,
+          {
+            id: inviteToast(invite.id),
+            action: {
+              label: 'Join',
+              onClick: () => void joinWorkspace(invite).then((ok) => ok && navigate('/today'))
+            }
+          }
+        )
+      }
+    }
+  }, [ready, version, inProject, onLink])
 }

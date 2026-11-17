@@ -1,6 +1,6 @@
 import { AccountExists, errorText } from './data'
 
-// What went wrong with your account (signing up, a reset, a new email), in a sentence, and which
+// What went wrong with your account (creating it, a reset, a new email), in a sentence, and which
 // field it's about. Supabase's error codes first, with its English messages as a fallback.
 export type Problem = {
   text: string
@@ -15,7 +15,7 @@ export function accountProblem(e: unknown): Problem {
   if (e instanceof AccountExists || code === 'user_already_exists')
     return { text: 'This email already has an account. Sign in instead.', field: 'email' }
   if (code === 'signup_disabled' || /signups not allowed/i.test(message))
-    return { text: 'Whyspace isn’t open to new accounts yet. Ask a teammate to invite you.' }
+    return { text: 'Creating an account is coming soon. Ask a teammate to invite you.' }
   if (code === 'email_not_confirmed' || /email not confirmed/i.test(message))
     return { text: 'Confirm your email first.', unconfirmed: true }
   if (code === 'email_exists' || /already been registered/i.test(message))
