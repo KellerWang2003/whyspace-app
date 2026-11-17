@@ -32,7 +32,14 @@ import { FilterMenu, ViewActions, ViewSegments } from '@/components/app/view-tab
 import { ThreadToolbar } from './thread-toolbar'
 import { SortableHead } from '@/components/app/sortable-table'
 import { MiniStack, TaskSheet, TaskStatusIcon, assigneesOf, namesOf } from '@/components/app/tasks'
-import { ME, PEOPLE, TASK_STATUS_LABEL, type Task, type TaskStatus } from '@/lib/workspace'
+import {
+  ME,
+  PEOPLE,
+  STATUS_BOARD,
+  TASK_STATUS_LABEL,
+  type Task,
+  type TaskStatus
+} from '@/lib/workspace'
 import { useSavedViews, type SavedView } from '@/lib/saved-views'
 import { useStore } from '@/lib/store'
 import { useSort, type Sort } from '@/lib/use-sort'
@@ -57,7 +64,9 @@ type Filters = {
   layout: 'list' | 'board'
 }
 const BLANK: Filters = { thread: 'all', status: 'all', owner: 'all', due: 'any', layout: 'list' }
-const SEED: SavedView<Filters>[] = [
+// The views everyone starts with. They're made when the page draws, not when this file loads,
+// because "My open knots" needs to know who is signed in.
+const builtInViews = (): SavedView<Filters>[] => [
   { id: 'all', name: 'All', filters: BLANK, sort: null, locked: true },
   {
     id: 'mine',
@@ -94,7 +103,7 @@ export function TaskList({
   search?: string
 }) {
   // Home keeps saved views; a thread keeps its filters for this visit only.
-  const views = useSavedViews<Filters>(`b-tasks:${projectId}`, SEED, BLANK)
+  const views = useSavedViews<Filters>({ page: 'knots', projectId }, builtInViews(), BLANK)
   const [local, setLocal] = useState<Filters>(BLANK)
   const [localSort, setLocalSort] = useState<Sort<SortKey>>(null)
   const filters = thread ? local : views.active.filters
@@ -156,7 +165,7 @@ export function TaskList({
     filters.status !== 'all' ||
     filters.owner !== 'all' ||
     filters.due !== 'any'
-  const seed = SEED.find((x) => x.id === views.active.id)?.filters ?? BLANK
+  const seed = views.start
   const changed = thread
     ? filtering
     : JSON.stringify({ ...filters, layout: seed.layout }) !== JSON.stringify(seed)
@@ -322,7 +331,7 @@ export function TaskList({
                           onClick={() =>
                             thread
                               ? setLocal({ ...BLANK, layout: filters.layout })
-                              : views.resetFilters()
+                              : views.resetFilters({ layout: filters.layout })
                           }
                         >
                           Clear filters
@@ -462,8 +471,8 @@ export function TaskList({
               </TableBody>
             </Table>
           ) : (
-            <div className="grid grid-cols-4 gap-3">
-              {(['todo', 'prog', 'review', 'done'] as TaskStatus[]).map((st) => {
+            <div className="grid grid-cols-3 gap-3">
+              {STATUS_BOARD.map((st) => {
                 const col = sorted.filter((t) => t.status === st)
                 return (
                   <div key={st} className="flex min-h-40 flex-col gap-2 rounded-xl bg-muted/60 p-2">

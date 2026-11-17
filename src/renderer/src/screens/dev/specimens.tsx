@@ -35,6 +35,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { ItemGroup } from '@/components/ui/item'
 import { Kbd } from '@/components/ui/kbd'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
@@ -52,6 +53,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { CountBadge, NeedsDot } from '@/components/app/count-badge'
 import { PersonAvatar } from '@/components/app/person'
+import { ProjectCover } from '@/components/app/project-cover'
 import { MARK_COLORS } from '@/components/app/project-icon'
 import { ProjectIconButton } from '@/components/app/project-icon-picker'
 import { MarkTile, ProjectLabel, ProjectMark } from '@/components/app/project-mark'
@@ -70,6 +72,7 @@ import { Count } from '@/app/home'
 import { NeedsFocus, Skipped } from '@/app/needs-focus'
 import { useNeedsItems, useNeedsQueue } from '@/app/needs-model'
 import { ProjectSearch } from '@/app/project-search'
+import { CoverField } from '@/app/project-settings'
 import { Bubble, DuetNote } from '@/app/reply-dialog'
 import { TaskList } from '@/app/task-list'
 import { ThreadIcon, ThreadTag } from '@/app/thread-ui'
@@ -79,6 +82,7 @@ import { ViewPills } from '@/app/view-pills'
 import { useSavedViews, type SavedView } from '@/lib/saved-views'
 import { useStore } from '@/lib/store'
 import { useTasks } from '@/lib/work'
+import { ComingSoon, PhotoField } from '@/screens/account'
 import {
   ARTIFACTS,
   DECISIONS,
@@ -401,7 +405,8 @@ export function ChoicesSection() {
 
 /* ---------- Tabs ---------- */
 
-// The saved views a knot list starts with. These are the page's own copies, kept apart from Home's.
+// The saved views a knot list starts with. These are the page's own copies, kept for this visit
+// and never saved, so trying them here leaves your real views alone.
 type NoFilters = Record<string, never>
 const VIEW_SEED: SavedView<NoFilters>[] = [
   { id: 'all', name: 'All', filters: {}, sort: null, locked: true },
@@ -410,7 +415,7 @@ const VIEW_SEED: SavedView<NoFilters>[] = [
 ]
 
 function Tabbed({ project }: { project: Project }) {
-  const views = useSavedViews<NoFilters>('components-screen', VIEW_SEED, {})
+  const views = useSavedViews<NoFilters>(null, VIEW_SEED, {})
   const threads = useThreads(project.id)
   const thread = threads.find((t) => t.name === 'Marketing') ?? threads[0]
   const part = thread?.part ?? ''
@@ -456,7 +461,7 @@ function Tabbed({ project }: { project: Project }) {
           </div>
         </Tabs>
       </Group>
-      <Group title="Saved views">
+      <Group title="Saved views" note="Deleting one says so in a toast, with Undo.">
         <ViewPills v={views} />
       </Group>
     </>
@@ -574,12 +579,34 @@ function Overlays({ project }: { project: Project }) {
           )}
         </Row>
       </Group>
-      <Group title="Toast">
-        <Specimen name="toast">
-          <Button variant="outline" size="sm" onClick={() => toast('Decision confirmed')}>
-            Show a toast
-          </Button>
-        </Specimen>
+      <Group title="Toast" note="Deleting something says so in a toast that can take it back.">
+        <Row>
+          <Specimen name="toast">
+            <Button variant="outline" size="sm" onClick={() => toast('Decision confirmed')}>
+              Show a toast
+            </Button>
+          </Specimen>
+          <Specimen name="With Undo">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                toast('View deleted', { action: { label: 'Undo', onClick: () => undefined } })
+              }
+            >
+              Show a toast with Undo
+            </Button>
+          </Specimen>
+          <Specimen name="toast.error">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => toast.error("Can't reach Whyspace. Check your internet connection.")}
+            >
+              Show a change that failed
+            </Button>
+          </Specimen>
+        </Row>
       </Group>
     </>
   )
@@ -649,6 +676,14 @@ export function PeopleSection() {
           </Row>
         </Group>
       )}
+      <Group
+        title="Your photo"
+        note="Settings › Profile. A photo saves as soon as it's picked, and removing it brings your initials back."
+      >
+        <Specimen name="PhotoField">
+          <PhotoField />
+        </Specimen>
+      </Group>
       <Group title="Together">
         <Row>
           <Specimen name="MiniStack" note="On a knot">
@@ -710,6 +745,32 @@ function Places({ project }: { project: Project }) {
         </ul>
       </Group>
       <Group
+        title="Project covers"
+        note="On a project's card in All projects: a painted ribbon in the project's color, until someone in the project uploads a picture. A picture that doesn't load shows the painted one."
+      >
+        <div className="flex flex-col gap-8">
+          <Row>
+            {PROJECTS.map((p) => (
+              <Specimen
+                key={p.id}
+                name={p.name}
+                note={p.cover ? 'A picture' : 'Painted'}
+                className="w-60 overflow-hidden rounded-lg border bg-muted"
+              >
+                <ProjectCover id={p.id} name={p.name} className="h-22" />
+              </Specimen>
+            ))}
+          </Row>
+          <Specimen
+            name="CoverField"
+            note="Project settings › General. A picture saves as soon as it's picked."
+            className="block w-full max-w-2xl"
+          >
+            <CoverField project={project} />
+          </Specimen>
+        </div>
+      </Group>
+      <Group
         title="Thread tiles"
         note="On a project's home: the thread's icon in its pigment, its confirmed decisions, and what it is for"
       >
@@ -758,14 +819,24 @@ export const PlacesSection = () => <WithPilot body={Places} />
 
 function Rows({ project }: { project: Project }) {
   return (
-    <Group title="While you were away" note="A project's home">
-      <div className="mb-6 max-w-2xl @container">
-        <CaughtForYou project={project} />
-      </div>
-      <div className="max-w-2xl">
-        <CaughtList projectId={project.id} />
-      </div>
-    </Group>
+    <>
+      <Group title="While you were away" note="A project's home">
+        <div className="mb-6 max-w-2xl @container">
+          <CaughtForYou project={project} />
+        </div>
+        <div className="max-w-2xl">
+          <CaughtList projectId={project.id} />
+        </div>
+      </Group>
+      <Group
+        title="Coming soon"
+        note="Settings › Connectors: a connector that's on the way is the same row, grayed out, and doesn't connect yet."
+      >
+        <ItemGroup className="max-w-2xl gap-3">
+          <ComingSoon />
+        </ItemGroup>
+      </Group>
+    </>
   )
 }
 export const RowsSection = () => <WithPilot body={Rows} />

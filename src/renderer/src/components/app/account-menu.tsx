@@ -1,18 +1,31 @@
-import { LogOut, Settings, UserPlus } from 'lucide-react'
+import { Globe, LogOut, Settings, UserPlus } from 'lucide-react'
+import { toast } from 'sonner'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
-import { signOut } from '@/lib/data'
+import { errorText, signOut } from '@/lib/data'
+import { platform } from '@/lib/platform'
 import { navigate } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { ME, PEOPLE } from '@/lib/workspace'
 
-// The account menu under your photo: the workspace, Settings, inviting people and logging out.
-// The pilot has one workspace, so there's no switching and no new workspace here.
+// Whyspace's own site, which "Home page" opens in the browser.
+const HOME_PAGE = 'https://whyspace.app'
+
+// Logging out leaves the page behind too. Whoever signs in next starts on Today, not on a page
+// that may not be theirs to see. If logging out doesn't work, a toast says why.
+const logOut = (): void =>
+  void signOut().then(
+    () => navigate('/today'),
+    (e) => toast.error(errorText(e))
+  )
+
+// The account menu under your photo: the workspace, Settings, inviting people, the home page
+// and logging out. The pilot has one workspace, so there's no switching and no new workspace here.
 export function AccountMenuContent({
   side,
   align
@@ -49,7 +62,11 @@ export function AccountMenuContent({
       <DropdownMenuLabel className="truncate text-xs font-normal text-muted-foreground">
         {ME.email}
       </DropdownMenuLabel>
-      <DropdownMenuItem onClick={() => void signOut()}>
+      <DropdownMenuItem onClick={() => platform.openExternal(HOME_PAGE)}>
+        <Globe />
+        Home page
+      </DropdownMenuItem>
+      <DropdownMenuItem onClick={logOut}>
         <LogOut />
         Log out
       </DropdownMenuItem>

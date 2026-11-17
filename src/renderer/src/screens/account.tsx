@@ -38,6 +38,9 @@ import { Switch } from '@/components/ui/switch'
 import {
   connectedTools,
   errorText,
+  pictureProblem,
+  pictureTypes,
+  removePhoto,
   saveSettings,
   updateProfile,
   uploadPhoto,
@@ -45,7 +48,7 @@ import {
   type SettingsPatch
 } from '@/lib/data'
 import { formatDate } from '@/lib/format'
-import { ME, SETTINGS, change, useDataVersion } from '@/lib/workspace'
+import { ME, PEOPLE, SETTINGS, change, useDataVersion } from '@/lib/workspace'
 import { cn } from '@/lib/utils'
 import { Illo } from '@/components/brand/illo/pieces'
 
@@ -55,35 +58,16 @@ export function Profile() {
   useDataVersion()
   const [name, setName] = useState(ME.name)
   const [busy, setBusy] = useState(false)
-  const file = useRef<HTMLInputElement>(null)
   const save = async () => {
     if (!name.trim()) return
     setBusy(true)
     await change(() => updateProfile(ME.id, { name: name.trim() }), 'Saved')
     setBusy(false)
   }
-  const upload = (f: File | undefined) => {
-    if (f) void change(() => uploadPhoto(ME.id, f), 'Photo changed')
-  }
   return (
     <FieldSet className="max-w-xl">
       <FieldGroup>
-        <div className="flex items-center gap-4">
-          <PersonAvatar id={ME.id} className="size-14 [&_[data-slot=avatar-fallback]]:text-base" />
-          <Button variant="outline" size="sm" onClick={() => file.current?.click()}>
-            Change photo
-          </Button>
-          <input
-            ref={file}
-            type="file"
-            accept="image/png,image/jpeg,image/webp,image/gif"
-            className="hidden"
-            onChange={(e) => {
-              upload(e.target.files?.[0])
-              e.target.value = ''
-            }}
-          />
-        </div>
+        <PhotoField />
         <Field>
           <FieldLabel htmlFor="pf-name">Full name</FieldLabel>
           <Input id="pf-name" value={name} onChange={(e) => setName(e.target.value)} />
@@ -106,6 +90,60 @@ export function Profile() {
   )
 }
 
+// Your photo, as the people you work with see it: your initials until you add one. A photo saves
+// as soon as it's picked, and "Remove photo" brings the initials back.
+export function PhotoField() {
+  useDataVersion()
+  const hasPhoto = !!PEOPLE[ME.id]?.photo
+  const [busy, setBusy] = useState<'uploading' | 'removing' | null>(null)
+  const file = useRef<HTMLInputElement>(null)
+  const upload = async (picked: File | undefined) => {
+    if (!picked) return
+    const problem = pictureProblem('avatars', picked)
+    if (problem) return void toast.error(problem)
+    setBusy('uploading')
+    await change(() => uploadPhoto(ME.id, picked), 'Photo changed')
+    setBusy(null)
+  }
+  const remove = async () => {
+    setBusy('removing')
+    await change(() => removePhoto(ME.id), 'Photo removed')
+    setBusy(null)
+  }
+  return (
+    <div className="flex items-center gap-4">
+      <PersonAvatar id={ME.id} className="size-14 [&_[data-slot=avatar-fallback]]:text-base" />
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="outline" size="sm" disabled={!!busy} onClick={() => file.current?.click()}>
+          {busy === 'uploading' ? 'Uploading…' : hasPhoto ? 'Change photo' : 'Upload a photo'}
+        </Button>
+        {hasPhoto && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-muted-foreground"
+            disabled={!!busy}
+            onClick={() => void remove()}
+          >
+            {busy === 'removing' ? 'Removing…' : 'Remove photo'}
+          </Button>
+        )}
+      </div>
+      <input
+        ref={file}
+        type="file"
+        accept={pictureTypes('avatars')}
+        aria-label="Your photo"
+        className="hidden"
+        onChange={(e) => {
+          void upload(e.target.files?.[0])
+          e.target.value = ''
+        }}
+      />
+    </div>
+  )
+}
+
 // The Whyspace connector's address, once it's live (.env.local). Until then Connect stays off.
 const MCP_URL = import.meta.env.RENDERER_VITE_MCP_URL ?? ''
 
@@ -119,10 +157,14 @@ const PROVIDERS: Provider[] = [
   },
   { id: 'chatgpt', name: 'ChatGPT', custom: 'Settings › Apps › Create', matches: /chatgpt|openai/i }
 ]
+// Connectors on the way. They sit under the list, grayed out, so people see what's coming;
+// none of them connects yet.
+const COMING_SOON = ['Slack', 'Cursor', 'Figma']
 
 // Connectors: the AI tools you connected to Whyspace. Connectors are yours, so they reach every
 // project you're in. A new account has nothing connected yet: the tools strung on one ribbon sit above
-// the list. Under it, the standing instructions to paste into each tool.
+// the list. The list ends with the connectors that are coming soon. Under it, the standing
+// instructions to paste into each tool.
 export function AiTools() {
   const [tools, setTools] = useState<ConnectedTool[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -186,11 +228,34 @@ export function AiTools() {
             </ItemActions>
           </Item>
         ))}
+        <ComingSoon except={rows.map((r) => r.name)} />
       </ItemGroup>
       <StandingInstructions className="pt-4" />
       <ConnectDialog provider={connecting} onOpenChange={(o) => !o && setConnecting(null)} />
       <ManageDialog managing={managing} onOpenChange={(o) => !o && setManaging(null)} />
     </div>
+  )
+}
+
+// The connectors that are on the way: the same rows, grayed out, with "Coming soon" where Connect
+// goes. One that's already in the list above (`except`) isn't shown twice.
+export function ComingSoon({ except = [] }: { except?: string[] }) {
+  return (
+    <>
+      {COMING_SOON.filter((name) => !except.includes(name)).map((name) => (
+        <Item key={name} variant="outline">
+          <ItemMedia variant="icon" className="opacity-60 grayscale">
+            <ToolLogo tool={name} className="size-4" />
+          </ItemMedia>
+          <ItemContent>
+            <ItemTitle className="text-muted-foreground">{name}</ItemTitle>
+          </ItemContent>
+          <ItemActions>
+            <span className="text-sm text-muted-foreground">Coming soon</span>
+          </ItemActions>
+        </Item>
+      ))}
+    </>
   )
 }
 
