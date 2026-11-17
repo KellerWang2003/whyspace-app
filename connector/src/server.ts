@@ -1,0 +1,195 @@
+// The connector's four tools: list projects, and find, get and log decisions. There is no tool that
+// confirms or deletes, and the database turns an AI tool away from everything else too.
+import type { AuthInfo, CallToolResult } from '@modelcontextprotocol/server'
+import { createMcpHandler } from 'mcp-handler'
+import { z } from 'zod'
+import { APP_URL } from './env.js'
+import { FIELDS, INSTRUCTIONS, PROBLEMS, TOOLS, nextSteps } from './words.js'
+import { Refusal, call, forget } from './whyspace.js'
+
+// An id Whyspace handed out. The database has the last word on whether it is a real one.
+const id = z.guid(PROBLEMS.id)
+
+type Decision = { id: string; project_id: string } & Record<string, unknown>
+
+// Each decision goes out with its link in Whyspace, for the tool to hand to the person.
+const withLink = <D extends Decision>(d: D): D & { url: string } => ({
+  ...d,
+  url: `${APP_URL}/#/p/${d.project_id}/decisions/${d.id}`
+})
+
+const answer = (result: unknown): CallToolResult => ({
+  content: [{ type: 'text', text: JSON.stringify(result) }]
+})
+
+const refuse = (message: string): CallToolResult => ({
+  isError: true,
+  content: [{ type: 'text', text: message }]
+})
+
+type Asker = { token: string; userId: string; clientId: string }
+
+function askerOf(authInfo: AuthInfo | undefined): Asker | null {
+  const userId = authInfo?.extra?.userId
+  if (!authInfo?.token || typeof userId !== 'string') return null
+  return { token: authInfo.token, userId, clientId: authInfo.clientId }
+}
+
+// Runs one tool for the member behind the request, and turns Whyspace's refusals into words the
+// tool can pass on.
+async function run(
+  authInfo: AuthInfo | undefined,
+  work: (token: string) => Promise<unknown>
+): Promise<CallToolResult> {
+  const asker = askerOf(authInfo)
+  if (!asker) return refuse('Connect Whyspace first.')
+  try {
+    return answer(await work(asker.token))
+  } catch (e) {
+    if (!(e instanceof Refusal)) {
+      console.error('connector: a tool failed', e)
+      return refuse("Whyspace couldn't do that. Try again in a moment.")
+    }
+    // The member disconnected this tool: check again on the next request, which then asks the
+    // tool to connect again.
+    if (e.kind === 'disconnected') forget(asker)
+    return refuse(e.message)
+  }
+}
+
+// Some tools send null for what they leave out, so every optional field takes null too.
+export const mcp = createMcpHandler(
+  (server) => {
+    server.registerTool(
+      'list_projects',
+      {
+        ...TOOLS.list_projects,
+        inputSchema: z.object({}),
+        annotations: { readOnlyHint: true, openWorldHint: false }
+      },
+      (_args, ctx) => run(ctx.http?.authInfo, (token) => call(token, 'connector_projects'))
+    )
+
+    server.registerTool(
+      'find_decisions',
+      {
+        ...TOOLS.find_decisions,
+        inputSchema: z.object({
+          query: z.string().max(500, PROBLEMS.query).nullish().describe(FIELDS.query),
+          project_id: id.nullish().describe(FIELDS.project_id),
+          thread_id: id.nullish().describe(FIELDS.thread_id),
+          limit: z.number().int().min(1).max(25).nullish().describe(FIELDS.limit)
+        }),
+        annotations: { readOnlyHint: true, openWorldHint: false }
+      },
+      (args, ctx) =>
+        run(ctx.http?.authInfo, async (token) => {
+          const found = await call<{ decisions: Decision[] }>(token, 'connector_find_decisions', {
+            p_query: args.query ?? null,
+            p_project_id: args.project_id ?? null,
+            p_thread_id: args.thread_id ?? null,
+            p_limit: args.limit ?? 8
+          })
+          return { decisions: found.decisions.map(withLink) }
+        })
+    )
+
+    server.registerTool(
+      'get_decision',
+      {
+        ...TOOLS.get_decision,
+        inputSchema: z.object({ decision_id: id.describe(FIELDS.decision_id) }),
+        annotations: { readOnlyHint: true, openWorldHint: false }
+      },
+      (args, ctx) =>
+        run(ctx.http?.authInfo, async (token) =>
+          withLink(
+            await call<Decision>(token, 'connector_decision', { p_decision_id: args.decision_id })
+          )
+        )
+    )
+
+    server.registerTool(
+      'log_decision',
+      {
+        ...TOOLS.log_decision,
+        inputSchema: z.object({
+          project_id: id.nullish().describe(FIELDS.log.project_id),
+          title: z
+            .string()
+            .min(1, PROBLEMS.noTitle)
+            .max(200, PROBLEMS.title)
+            .describe(FIELDS.log.title),
+          why: z.string().max(2000, PROBLEMS.why).nullish().describe(FIELDS.log.why),
+          thread_id: id.nullish().describe(FIELDS.log.thread_id),
+          quote: z.string().max(500, PROBLEMS.quote).nullish().describe(FIELDS.log.quote),
+          chat_id: id.nullish().describe(FIELDS.log.chat_id),
+          chat_title: z
+            .string()
+            .max(120, PROBLEMS.chatTitle)
+            .nullish()
+            .describe(FIELDS.log.chat_title),
+          decision_id: id.nullish().describe(FIELDS.log.decision_id),
+          clashes_with: id.nullish().describe(FIELDS.log.clashes_with),
+          clash_note: z
+            .string()
+            .max(500, PROBLEMS.clashNote)
+            .nullish()
+            .describe(FIELDS.log.clash_note),
+          builds_on: z.array(id).max(5, PROBLEMS.buildsOn).nullish().describe(FIELDS.log.builds_on)
+        }),
+        annotations: {
+          readOnlyHint: false,
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: false
+        }
+      },
+      (args, ctx) =>
+        run(ctx.http?.authInfo, async (token) => {
+          if (!args.project_id && !args.decision_id)
+            throw new Refusal('refused', PROBLEMS.noProject)
+          const logged = await call<{
+            saved: string
+            decision: Decision
+            chat_id: string
+            needs_why: boolean
+            related_confirmed: Decision[]
+          }>(token, 'connector_log_decision', {
+            p_project_id: args.project_id ?? null,
+            p_title: args.title,
+            p_why: args.why ?? null,
+            p_thread_id: args.thread_id ?? null,
+            p_quote: args.quote ?? null,
+            p_chat_id: args.chat_id ?? null,
+            p_chat_title: args.chat_title ?? null,
+            p_decision_id: args.decision_id ?? null,
+            p_clashes_with: args.clashes_with ?? null,
+            p_clash_note: args.clash_note ?? null,
+            p_builds_on: args.builds_on?.length ? args.builds_on : null
+          })
+          // The related confirmed decisions and what to do about them go back every time. That
+          // part is the connector's job, never something the tool has to remember to ask for.
+          return {
+            saved: logged.saved,
+            decision: withLink(logged.decision),
+            chat_id: logged.chat_id,
+            needs_why: logged.needs_why,
+            related_confirmed: logged.related_confirmed.map(withLink),
+            next: nextSteps({
+              saved: logged.saved,
+              needs_why: logged.needs_why,
+              related: logged.related_confirmed.length,
+              clash: logged.decision.mark === 'Clash'
+            })
+          }
+        })
+    )
+  },
+  {
+    serverInfo: { name: 'whyspace', version: '1.0.0' },
+    instructions: INSTRUCTIONS,
+    // No tracing: what a member's tool reads and logs stays between them and Whyspace.
+    telemetry: false
+  }
+)

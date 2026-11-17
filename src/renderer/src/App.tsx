@@ -15,6 +15,7 @@ import { OPENED } from '@/lib/links'
 import { useRoute } from '@/lib/router'
 import { StoreProvider } from '@/lib/store'
 import { configProblem, supabase } from '@/lib/supabase'
+import { allowRequest } from '@/lib/tools'
 import { useWorkspaceNews } from '@/lib/use-workspace-news'
 import {
   WORKSPACE,
@@ -23,6 +24,7 @@ import {
   useDataVersion,
   workspaceOfProject
 } from '@/lib/workspace'
+import { AllowTool } from '@/screens/allow-tool'
 import { Join, NewPassword, ResetPassword, SignIn, SignUp } from '@/screens/auth'
 import { Projects } from '@/screens/projects'
 import { SettingsPage } from '@/screens/settings-page'
@@ -33,6 +35,10 @@ import { AcceptInvite, CreateWorkspaceStep } from '@/screens/welcome'
 const Components = import.meta.env.DEV ? lazy(() => import('@/screens/components')) : null
 const Testing = import.meta.env.DEV ? lazy(() => import('@/screens/testing')) : null
 const DebugTab = import.meta.env.DEV ? lazy(() => import('@/components/app/debug-tab')) : null
+
+// An AI tool sent this browser to the allow page (screens/allow-tool.tsx). Read once: the address
+// doesn't change while the page is open.
+const allowing = allowRequest()
 
 // Every page has a link you can paste (lib/router.ts). Today is the page after signing in.
 function Screen(): React.JSX.Element {
@@ -151,6 +157,17 @@ function SessionGate(): React.JSX.Element {
   if (session === undefined) return <div className="h-svh bg-background" aria-busy="true" />
   if (session && choosing)
     return <NewPassword email={session.user.email} onDone={() => setChoosing(false)} />
+  // Someone adding Whyspace to an AI tool signs in like anyone else, then gets the allow page
+  // instead of the app.
+  if (session && allowing)
+    return (
+      <AllowTool
+        key={session.user.id}
+        id={allowing.id}
+        userId={session.user.id}
+        email={session.user.email ?? ''}
+      />
+    )
   if (session) return <Workspace key={session.user.id} />
   if (door === 'reset')
     return <ResetPassword email={email} expired={linkExpired} onSignIn={go('sign-in')} />

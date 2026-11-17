@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { toast } from 'sonner'
 import { PersonAvatar } from '@/components/app/person'
 import { StandingInstructions } from '@/components/app/standing-instructions'
 import { ToolLogo } from '@/components/app/tool-logo'
-import { WhyspaceIcon } from '@/components/brand/logo'
+import { Pair, ProviderTile } from '@/components/app/tool-pair'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -40,18 +40,23 @@ import { accountProblem, type Problem } from '@/lib/account-problems'
 import {
   changeEmail,
   connectedTools,
+  disconnectTool,
   errorText,
   pictureProblem,
   pictureTypes,
   removePhoto,
   saveSettings,
   sendResetLink,
+  toolSignIn,
   updateProfile,
   uploadPhoto,
   type ConnectedTool,
-  type SettingsPatch
+  type SettingsPatch,
+  type ToolSignIn
 } from '@/lib/data'
 import { formatDate } from '@/lib/format'
+import { platform } from '@/lib/platform'
+import { CONNECTOR_URL, PROVIDERS, type Provider } from '@/lib/tools'
 import {
   ACCOUNT_EMAIL,
   ME,
@@ -62,7 +67,6 @@ import {
   loadWorkspace,
   useDataVersion
 } from '@/lib/workspace'
-import { cn } from '@/lib/utils'
 import { Illo } from '@/components/brand/illo/pieces'
 
 // Your own settings: Profile, Connectors and Notifications (Duet's are in app/duet-settings.tsx).
@@ -223,22 +227,11 @@ export function PhotoField() {
   )
 }
 
-// The Whyspace connector's address, once it's live (.env.local). Until then Connect stays off.
-const MCP_URL = import.meta.env.RENDERER_VITE_MCP_URL ?? ''
-
-type Provider = { id: 'claude' | 'chatgpt'; name: string; custom: string; matches: RegExp }
-const PROVIDERS: Provider[] = [
-  {
-    id: 'claude',
-    name: 'Claude',
-    custom: 'Settings › Connectors › Add custom connector',
-    matches: /claude|anthropic/i
-  },
-  { id: 'chatgpt', name: 'ChatGPT', custom: 'Settings › Apps › Create', matches: /chatgpt|openai/i }
-]
 // Connectors on the way. They sit under the list, grayed out, so people see what's coming;
 // none of them connects yet.
 const COMING_SOON = ['Slack', 'Cursor', 'Figma']
+// A row of the list: a tool you connected, or one of the first tools, still to connect.
+type ToolRow = { key: string; name: string; provider?: Provider; tool?: ConnectedTool }
 
 // Connectors: the AI tools you connected to Whyspace. Connectors are yours, so they reach every
 // project you're in. A new account has nothing connected yet: the tools strung on one ribbon sit above
@@ -248,10 +241,44 @@ export function AiTools() {
   const [tools, setTools] = useState<ConnectedTool[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [connecting, setConnecting] = useState<Provider | null>(null)
-  const [managing, setManaging] = useState<{ name: string; tool: ConnectedTool } | null>(null)
-  useEffect(() => {
-    connectedTools().then(setTools, (e) => setError(errorText(e)))
+  const [managing, setManaging] = useState<ConnectedTool | null>(null)
+  // Whether tools can sign people in at all, for the Connect dialog to say when they can't yet.
+  const [signIn, setSignIn] = useState<ToolSignIn>('unknown')
+  // The connections on the list so far, to tell when a new one comes in.
+  const known = useRef<Set<string> | null>(null)
+
+  // Shows the list as it is now, and says so when a tool was connected since the last look.
+  const show = useCallback((found: ConnectedTool[]) => {
+    const fresh = known.current ? found.filter((t) => !known.current!.has(t.client_id)) : []
+    known.current = new Set(found.map((t) => t.client_id))
+    setTools(found)
+    setError(null)
+    for (const t of fresh) toast(`${t.name} connected`)
+    if (fresh.length) setConnecting(null)
   }, [])
+  // Reads the list again and keeps what's on the page when that doesn't work.
+  const again = useCallback(() => {
+    connectedTools().then(show, () => undefined)
+    void toolSignIn().then(setSignIn)
+  }, [show])
+  useEffect(() => {
+    connectedTools().then(show, (e) => setError(errorText(e)))
+    void toolSignIn().then(setSignIn)
+  }, [show])
+  // Connecting happens in the AI tool and on Whyspace's allow page, so coming back to this
+  // window reads the list again.
+  useEffect(() => {
+    const back = (): void => {
+      if (document.visibilityState === 'visible') again()
+    }
+    window.addEventListener('focus', back)
+    document.addEventListener('visibilitychange', back)
+    return () => {
+      window.removeEventListener('focus', back)
+      document.removeEventListener('visibilitychange', back)
+    }
+  }, [again])
+
   if (error)
     return <p className="text-sm text-muted-foreground">Your connectors didn’t load. {error}</p>
   if (!tools)
@@ -260,46 +287,42 @@ export function AiTools() {
         Loading…
       </p>
     )
-  // The tools Whyspace connects to first, then anything else you connected.
-  const rows = [
-    ...PROVIDERS.map((p) => ({
-      name: p.name,
-      provider: p,
-      tool: tools.find((t) => p.matches.test(t.name))
-    })),
+  // The tools Whyspace connects first, then anything else you connected. A tool goes by the name
+  // the database checked, so nothing else can sit in Claude’s or ChatGPT’s row.
+  const rows: ToolRow[] = [
+    ...PROVIDERS.flatMap((provider): ToolRow[] => {
+      const mine = tools.filter((t) => t.name === provider.name)
+      return mine.length
+        ? mine.map((tool) => ({ key: tool.client_id, name: provider.name, tool }))
+        : [{ key: provider.name, name: provider.name, provider }]
+    }),
     ...tools
-      .filter((t) => !PROVIDERS.some((p) => p.matches.test(t.name)))
-      .map((t) => ({ name: t.name, provider: undefined, tool: t }))
+      .filter((t) => !PROVIDERS.some((p) => p.name === t.name))
+      .map((tool) => ({ key: tool.client_id, name: tool.name, tool }))
   ]
   return (
     <div className="max-w-2xl space-y-4">
       {tools.length === 0 && <Illo name="connect-tools" className="mx-auto my-4 h-24" />}
       <ItemGroup className="gap-3">
         {rows.map((r) => (
-          <Item key={r.name} variant="outline">
+          <Item key={r.key} variant="outline">
             <ItemMedia variant="icon">
               <ToolLogo tool={r.name} className="size-4" />
             </ItemMedia>
             <ItemContent>
               <ItemTitle>{r.name}</ItemTitle>
-              {r.tool ? (
+              {r.tool && (
                 <ItemDescription>Connected {formatDate(r.tool.connected_at)}</ItemDescription>
-              ) : (
-                !MCP_URL && <ItemDescription>Comes with the Whyspace connector.</ItemDescription>
               )}
             </ItemContent>
             <ItemActions>
               {r.tool ? (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setManaging({ name: r.name, tool: r.tool! })}
-                >
+                <Button size="sm" variant="outline" onClick={() => setManaging(r.tool!)}>
                   Manage
                 </Button>
               ) : (
                 r.provider && (
-                  <Button size="sm" disabled={!MCP_URL} onClick={() => setConnecting(r.provider!)}>
+                  <Button size="sm" onClick={() => setConnecting(r.provider!)}>
                     Connect
                   </Button>
                 )
@@ -310,8 +333,19 @@ export function AiTools() {
         <ComingSoon except={rows.map((r) => r.name)} />
       </ItemGroup>
       <StandingInstructions className="pt-4" />
-      <ConnectDialog provider={connecting} onOpenChange={(o) => !o && setConnecting(null)} />
-      <ManageDialog managing={managing} onOpenChange={(o) => !o && setManaging(null)} />
+      <ConnectDialog
+        provider={connecting}
+        signIn={signIn}
+        onOpenChange={(o) => !o && setConnecting(null)}
+      />
+      <ManageDialog
+        tool={managing}
+        onOpenChange={(o) => !o && setManaging(null)}
+        onDisconnected={() => {
+          setManaging(null)
+          again()
+        }}
+      />
     </div>
   )
 }
@@ -338,41 +372,22 @@ export function ComingSoon({ except = [] }: { except?: string[] }) {
   )
 }
 
-function ProviderTile({ name, className }: { name: string; className?: string }) {
-  return (
-    <span
-      className={cn(
-        'flex size-10 shrink-0 items-center justify-center rounded-xl border bg-background',
-        className
-      )}
-    >
-      <ToolLogo tool={name} className="size-5" />
-    </span>
-  )
-}
-
-// The two marks with a thread between them: Whyspace on one end, the tool on the other.
-function Pair({ name }: { name: string }) {
-  return (
-    <div className="flex items-center">
-      <ProviderTile name={name} />
-      <span aria-hidden className="mx-2 w-10 border-t-2 border-dotted border-muted-foreground/40" />
-      <WhyspaceIcon className="size-10" />
-    </div>
-  )
-}
-
-// Connect: add Whyspace in the tool as a custom connector, then allow it on Whyspace's sign-in page.
-function ConnectDialog({
+// Connect: add Whyspace in the tool as a custom connector, then allow it on Whyspace's allow page
+// (screens/allow-tool.tsx). The tool opens that page by itself. While Whyspace's sign-in for AI
+// tools is switched off, the tool can't get that far, so the dialog says so. It still shows the
+// way, because the app only knows what Supabase's own page told it a moment ago.
+export function ConnectDialog({
   provider: p,
+  signIn = 'unknown',
   onOpenChange
 }: {
   provider: Provider | null
+  signIn?: ToolSignIn
   onOpenChange: (open: boolean) => void
 }) {
   const [copied, setCopied] = useState(false)
   const copy = () => {
-    navigator.clipboard?.writeText(MCP_URL).then(
+    navigator.clipboard?.writeText(CONNECTOR_URL).then(
       () => setCopied(true),
       () => toast.error('Copying didn’t work. Select the address and copy it yourself.')
     )
@@ -392,13 +407,13 @@ function ConnectDialog({
               <Pair name={p.name} />
               <DialogTitle className="type-heading">Connect {p.name}</DialogTitle>
               <DialogDescription>
-                In {p.name}, open {p.custom} and paste this address. {p.name} then asks you to sign
-                in to Whyspace and allow it.
+                Paste this address in {p.name} under {p.where}. {p.name} then asks you to sign in to
+                Whyspace and allow it.
               </DialogDescription>
             </DialogHeader>
             <div className="flex items-center gap-1.5 rounded-lg border bg-muted/40 py-1 pr-1 pl-3">
               <code className="min-w-0 flex-1 truncate font-mono text-xs select-all">
-                {MCP_URL}
+                {CONNECTOR_URL}
               </code>
               <Button
                 size="icon"
@@ -410,6 +425,14 @@ function ConnectDialog({
                 {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
               </Button>
             </div>
+            <Button className="w-full" onClick={() => platform.openExternal(p.page)}>
+              Continue in {p.name}
+            </Button>
+            {(signIn === 'off' || signIn === 'no-registration') && (
+              <FieldError className="text-center">
+                Connecting isn’t switched on for Whyspace yet, so {p.name} can’t finish.
+              </FieldError>
+            )}
           </>
         )}
       </DialogContent>
@@ -417,35 +440,49 @@ function ConnectDialog({
   )
 }
 
-// Manage, once connected: whose account and since when. Disconnecting happens in the tool itself.
-function ManageDialog({
-  managing,
-  onOpenChange
+// Manage, once connected: whose account, since when, and Disconnect. Disconnecting ends the tool's
+// sign-in at once, so it has to be allowed again before it reads or logs anything.
+export function ManageDialog({
+  tool,
+  onOpenChange,
+  onDisconnected
 }: {
-  managing: { name: string; tool: ConnectedTool } | null
+  tool: ConnectedTool | null
   onOpenChange: (open: boolean) => void
+  onDisconnected: () => void
 }) {
+  const [busy, setBusy] = useState(false)
+  const disconnect = async (connected: ConnectedTool) => {
+    setBusy(true)
+    try {
+      await disconnectTool(connected.client_id)
+      toast(`${connected.name} disconnected`)
+      onDisconnected()
+    } catch (e) {
+      toast.error(errorText(e))
+    }
+    setBusy(false)
+  }
   return (
-    <Dialog open={!!managing} onOpenChange={onOpenChange}>
+    <Dialog open={!!tool} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-sm">
-        {managing && (
+        {tool && (
           <>
             <DialogHeader className="flex-row items-center gap-3 text-left">
-              <ProviderTile name={managing.name} />
-              <DialogTitle className="type-heading">{managing.name}</DialogTitle>
+              <ProviderTile name={tool.name} />
+              <DialogTitle className="type-heading">{tool.name}</DialogTitle>
               <DialogDescription className="sr-only">
-                Your connection to {managing.name}.
+                Your connection to {tool.name}.
               </DialogDescription>
             </DialogHeader>
             <dl className="divide-y rounded-lg border text-sm">
               <Row label="Account">{ME.email}</Row>
-              <Row label="Connected">{formatDate(managing.tool.connected_at)}</Row>
+              <Row label="Connected">{formatDate(tool.connected_at)}</Row>
             </dl>
-            <p className="text-sm text-muted-foreground">
-              To disconnect, remove Whyspace in {managing.name}’s settings.
-            </p>
             <DialogFooter>
-              <Button onClick={() => onOpenChange(false)}>Done</Button>
+              <Button variant="outline" disabled={busy} onClick={() => void disconnect(tool)}>
+                {busy ? 'Disconnecting…' : 'Disconnect'}
+              </Button>
             </DialogFooter>
           </>
         )}

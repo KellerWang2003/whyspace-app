@@ -1,0 +1,223 @@
+// Everything the connector asks of Whyspace's database. Each call goes to one of the
+// connector_... functions with the member's own token, so the database's access rules decide what
+// comes back (supabase/migrations: connector_for_ai_tools). The connector never filters by who may
+// see what, and it has no other way in.
+import { createClient, type JWK } from '@supabase/supabase-js'
+import { AUTH_SERVER, SUPABASE_KEY, SUPABASE_URL, configProblem } from './env.js'
+
+const supabase = createClient(
+  configProblem ? 'http://localhost' : SUPABASE_URL,
+  configProblem ? 'not-configured' : SUPABASE_KEY,
+  { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }
+)
+
+/**
+ * refused: Whyspace understood and said no, with the reason. disconnected: the member took this
+ * tool's access away. signin: the token ran out. down: Whyspace can't be reached right now.
+ * failed: something else went wrong.
+ */
+type RefusalKind = 'refused' | 'disconnected' | 'signin' | 'down' | 'failed'
+
+/** Why Whyspace said no, in words an AI tool can pass on. */
+export class Refusal extends Error {
+  readonly kind: RefusalKind
+
+  constructor(kind: RefusalKind, message: string) {
+    super(message)
+    this.kind = kind
+  }
+}
+
+const down = (): Refusal =>
+  new Refusal('down', "Whyspace can't be reached right now. Try again in a moment.")
+
+// The database's own refusals, as it words them. Ours are written for people; these aren't.
+const databaseWording = /^(permission denied|new row violates|insufficient privilege)/i
+
+function refusalOf(
+  fn: string,
+  status: number,
+  error: { code?: string; message?: string }
+): Refusal {
+  const code = error.code ?? ''
+  const message = error.message ?? ''
+  if (code === '28000') return new Refusal('disconnected', message)
+  if (status === 401 || /^PGRST30[123]$/.test(code))
+    return new Refusal('signin', 'This sign-in to Whyspace ran out. Connect Whyspace again.')
+  if (status === 0 || status >= 500 || code === '57014' || code.startsWith('08')) return down()
+  if (code === '22P02')
+    return new Refusal(
+      'refused',
+      "That id isn't one Whyspace knows. Use the ids from list_projects and find_decisions."
+    )
+  if (['42501', '22023', 'P0001'].includes(code) && message && !databaseWording.test(message))
+    return new Refusal('refused', message)
+  console.error(`whyspace: ${fn} failed`, status, code, message)
+  return new Refusal('failed', "Whyspace couldn't do that. Try again in a moment.")
+}
+
+/** Calls one of the connector's database functions as the member the token belongs to. */
+export async function call<T>(
+  token: string,
+  fn: string,
+  args: Record<string, unknown> = {}
+): Promise<T> {
+  const { data, error, status } = await supabase
+    .rpc(fn, args)
+    .setHeader('Authorization', `Bearer ${token}`)
+    .abortSignal(AbortSignal.timeout(12_000))
+  if (error) throw refusalOf(fn, status, error)
+  return data as T
+}
+
+// Who is asking ---------------------------------------------------------------------------------
+
+/** A connected AI tool and the member it works for. */
+export type Who = {
+  token: string
+  userId: string
+  clientId: string
+  /** Claude, ChatGPT, or the name another tool registered with. */
+  tool: string
+  /** The member's name, for the tool to address them. */
+  name?: string
+  scopes: string[]
+  expiresAt?: number
+}
+
+function headerOf(token: string): { alg?: unknown; kid?: unknown } | null {
+  try {
+    const header: unknown = JSON.parse(
+      Buffer.from(token.split('.')[0] ?? '', 'base64url').toString()
+    )
+    return typeof header === 'object' && header !== null ? header : null
+  } catch {
+    return null
+  }
+}
+
+// The public keys Supabase signs tokens with, kept ten minutes. A token signed with a key that
+// isn't among them makes the connector look again, at most once a minute, so a made-up token
+// can't send it to Supabase every time.
+const KEYS_MS = 10 * 60_000
+const LOOK_AGAIN_MS = 60_000
+let signing: { keys: JWK[]; at: number } | null = null
+let loading: Promise<JWK[]> | null = null
+
+async function loadKeys(): Promise<JWK[]> {
+  const response = await fetch(`${AUTH_SERVER}/.well-known/jwks.json`, {
+    headers: { apikey: SUPABASE_KEY },
+    signal: AbortSignal.timeout(5_000)
+  })
+  if (!response.ok) throw new Error(`The signing keys answered ${response.status}.`)
+  const body = (await response.json()) as { keys?: unknown }
+  return Array.isArray(body.keys) ? (body.keys as JWK[]) : []
+}
+
+/** The key a token names, or null when it isn't one of Supabase's. Throws when they can't be read. */
+async function signingKey(kid: string): Promise<JWK | null> {
+  const age = signing ? Date.now() - signing.at : Infinity
+  const known = signing?.keys.find((key) => key.kid === kid)
+  if (known && age < KEYS_MS) return known
+  if (!known && age < LOOK_AGAIN_MS) return null
+  loading ??= loadKeys().finally(() => {
+    loading = null
+  })
+  const keys = await loading
+  signing = { keys, at: Date.now() }
+  return keys.find((key) => key.kid === kid) ?? null
+}
+
+type Hello = { tool: string; name?: string; email_owed?: boolean }
+
+// One hello per member and tool for each running copy of the connector, kept a few minutes. The
+// database still checks the connection on every call, so this only saves a round trip.
+const HELLO_MS = 5 * 60_000
+const hellos = new Map<string, Hello & { until: number }>()
+
+async function hello(token: string, key: string): Promise<Hello> {
+  const known = hellos.get(key)
+  if (known && known.until > Date.now()) return known
+  const fresh = await call<Hello>(token, 'connector_hello')
+  if (hellos.size > 500) hellos.clear()
+  hellos.set(key, { ...fresh, until: Date.now() + HELLO_MS })
+  if (fresh.email_owed) await sayConnected(token)
+  return fresh
+}
+
+// The "[Tool] can now use your Whyspace" email. An Edge Function sends it, because the email key
+// lives there. It goes out once for each connection; a failure here never blocks the tool.
+async function sayConnected(token: string): Promise<void> {
+  try {
+    await fetch(`${SUPABASE_URL}/functions/v1/tool-connected`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, apikey: SUPABASE_KEY },
+      signal: AbortSignal.timeout(4_000)
+    })
+  } catch (e) {
+    console.error('whyspace: the connected email could not be asked for', e)
+  }
+}
+
+/** Forget a hello, so the next request checks the connection again. */
+export function forget(who: Pick<Who, 'userId' | 'clientId'>): void {
+  hellos.delete(`${who.userId}:${who.clientId}`)
+}
+
+/**
+ * Reads the token an AI tool sent. Answers null when it isn't a working token from a connected
+ * tool (the tool then has to connect again), and throws a Refusal when Whyspace can't be reached.
+ */
+export async function identify(token: string | undefined): Promise<Who | null> {
+  if (!token) return null
+  // Supabase signs tokens with a key pair. Anything else isn't one of its tokens.
+  const header = headerOf(token)
+  if (!header || typeof header.kid !== 'string') return null
+  if (header.alg !== 'ES256' && header.alg !== 'RS256') return null
+
+  let key: JWK | null
+  try {
+    key = await signingKey(header.kid)
+  } catch (e) {
+    console.error('whyspace: the signing keys could not be read', e)
+    throw down()
+  }
+  if (!key) return null
+
+  let claims: Record<string, unknown>
+  try {
+    // With the key handed over, this checks the signature and the expiry without asking Supabase.
+    const { data, error } = await supabase.auth.getClaims(token, { jwks: { keys: [key] } })
+    if (error || !data) return null
+    claims = data.claims as Record<string, unknown>
+  } catch {
+    // The token doesn't fit the key it names.
+    return null
+  }
+
+  // A person's own session has no client_id. Only an AI tool's token comes in here.
+  const userId = claims.sub
+  const clientId = claims.client_id
+  if (typeof userId !== 'string' || typeof clientId !== 'string' || !userId || !clientId)
+    return null
+
+  let greeting: Hello
+  try {
+    greeting = await hello(token, `${userId}:${clientId}`)
+  } catch (e) {
+    if (e instanceof Refusal && (e.kind === 'disconnected' || e.kind === 'signin')) return null
+    if (e instanceof Refusal && e.kind === 'refused')
+      console.error('whyspace: the hello was refused:', e.message)
+    throw down()
+  }
+
+  return {
+    token,
+    userId,
+    clientId,
+    tool: greeting.tool,
+    name: greeting.name,
+    scopes: typeof claims.scope === 'string' ? claims.scope.split(' ').filter(Boolean) : [],
+    expiresAt: typeof claims.exp === 'number' ? claims.exp : undefined
+  }
+}

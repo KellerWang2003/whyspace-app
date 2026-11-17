@@ -103,6 +103,8 @@ export type Decision = {
   tool?: string
   // The tool that logged it. Empty when a member logged it in Whyspace.
   loggedByTool?: string
+  // The AI chat it was logged from (TOOL_CHATS), for the summary card. Only your own chats load.
+  chat?: string
   when?: string
   // When the team decided it, and when it was logged (later, for a decision logged after the fact).
   at: string
@@ -804,6 +806,7 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
       by: first(deciders[0] ?? d.author_id) || undefined,
       tool: d.logged_by_tool ?? sources.find((s) => s.tool)?.tool ?? undefined,
       loggedByTool: d.logged_by_tool ?? undefined,
+      chat: d.tool_chat_id ?? undefined,
       when: dayLabel(d.decided_at, now),
       at: d.decided_at,
       loggedAt: d.created_at,

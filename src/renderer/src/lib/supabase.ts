@@ -36,6 +36,9 @@ export const configProblem: string | null =
       ? `That is the secret key. Put the publishable key (sb_publishable_...) in ${onVercel ? "the Vercel project's environment variables" : '.env.local'} instead, and keep the secret key out of the app.`
       : null
 
+/** An address on this Supabase project, for the few pages anyone may read without signing in. */
+export const projectUrl = (path: string): string => `${url.replace(/\/+$/, '')}${path}`
+
 export const supabase = createClient<Database>(
   configProblem ? 'http://localhost' : url,
   configProblem ? 'not-configured' : publishableKey,
