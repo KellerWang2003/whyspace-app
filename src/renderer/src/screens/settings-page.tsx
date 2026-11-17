@@ -3,6 +3,7 @@ import { SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem } from '@/comp
 import { DuetSettings } from '@/app/duet-settings'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
+import { useDataVersion } from '@/lib/workspace'
 import { AiTools, Notifications, Profile } from '@/screens/account'
 import { General, Members } from '@/screens/settings'
 
@@ -24,11 +25,21 @@ const ALIAS: Record<string, string> = { 'ai-tools': 'connectors', general: 'work
 const sectionOf = (tab?: string) =>
   SECTIONS.find((s) => s.id === (ALIAS[tab ?? ''] ?? tab)) ?? SECTIONS[0]
 export const settingsPath = (tab?: string) => `/settings/${sectionOf(tab).id}`
+// With limited access there is no Members page: you see only the people in your projects, and
+// can't invite anyone. A link to it lands on the workspace's General.
+const sectionsFor = (limited: boolean) =>
+  limited ? SECTIONS.filter((s) => s.id !== 'members') : SECTIONS
+const shownSection = (tab: string | undefined, limited: boolean) => {
+  const section = sectionOf(tab)
+  return limited && section.id === 'members' ? sectionOf('workspace') : section
+}
 
 // The side panel beside the rail while Settings is open.
 export function SettingsPanel({ route }: { route: string[] }) {
+  useDataVersion()
   const { current } = useStore()
-  const open = sectionOf(route[1]).id
+  const limited = !!current?.limited
+  const open = shownSection(route[1], limited).id
   const groups = [
     ['account', 'Account'],
     ['workspace', current?.name ?? 'Workspace']
@@ -49,14 +60,16 @@ export function SettingsPanel({ route }: { route: string[] }) {
             >
               {label}
             </li>
-            {SECTIONS.filter((s) => s.group === g).map((s) => (
-              <SidebarMenuSubItem key={s.id}>
-                <SidebarMenuSubButton
-                  isActive={s.id === open}
-                  render={<a href={`#/settings/${s.id}`}>{s.label}</a>}
-                />
-              </SidebarMenuSubItem>
-            ))}
+            {sectionsFor(limited)
+              .filter((s) => s.group === g)
+              .map((s) => (
+                <SidebarMenuSubItem key={s.id}>
+                  <SidebarMenuSubButton
+                    isActive={s.id === open}
+                    render={<a href={`#/settings/${s.id}`}>{s.label}</a>}
+                  />
+                </SidebarMenuSubItem>
+              ))}
           </div>
         ))}
       </SidebarMenuSub>
@@ -65,7 +78,9 @@ export function SettingsPanel({ route }: { route: string[] }) {
 }
 
 export function SettingsPage({ tab }: { tab?: string }) {
-  const section = sectionOf(tab)
+  useDataVersion()
+  const { current } = useStore()
+  const section = shownSection(tab, !!current?.limited)
   return (
     <AppShell crumbs={[{ label: 'Settings' }, { label: section.label }]}>
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-6 sm:p-8">

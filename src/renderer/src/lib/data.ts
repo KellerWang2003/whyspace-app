@@ -17,30 +17,50 @@ export type ArtifactKindRow = Enums['artifact_kind']
 export type ClashAnswer = Enums['clash_answer']
 export type ViewsPage = Enums['views_page']
 
-function fail(error: { message: string } | null): void {
-  if (error) throw new Error(error.message)
+// The database's own functions refuse with a sentence written for the person reading it, and a
+// code that says what kind of refusal it is (42501: not allowed, P0002: not here anymore).
+function fail(error: { message: string; code?: string } | null): void {
+  if (error) throw Object.assign(new Error(error.message), { code: error.code })
 }
+
+// The kind of refusal behind an error from the database, when it has one.
+export const errorCode = (e: unknown): string | undefined =>
+  e && typeof e === 'object' && 'code' in e && typeof e.code === 'string' ? e.code : undefined
+
+const CANT_REACH = "Can't reach Whyspace. Check your internet connection."
+const SOMETHING_WRONG = 'Something went wrong. Try again in a moment.'
 
 // The sentence to show a person when something they tried didn't work.
 export function errorText(e: unknown): string {
   if (e instanceof Error && e.message) {
-    if (/failed to fetch|network/i.test(e.message)) {
-      return "Can't reach Whyspace. Check your internet connection."
-    }
+    if (/failed to fetch|network/i.test(e.message)) return CANT_REACH
     if (/row-level security|permission denied/i.test(e.message)) {
       return "You can't change that. Only the person it belongs to can."
     }
     return e.message
   }
-  return 'Something went wrong. Try again in a moment.'
+  return SOMETHING_WRONG
 }
 
 // Everything the app shows, in one go. Every query is scoped by the access rules:
-// projects you're a member of, the people in them, and what's in those projects.
-// Chats and your chats with your Duet load beside it (loadChatRows, loadDuetRows).
+// the workspaces you're in and who else is in them, the projects you're in (every project,
+// for a member of the workspace) and what's in those projects. Chats and your chats with your
+// Duet load beside it (loadChatRows, loadDuetRows).
 export async function loadWorkspaceRows() {
   const q = await Promise.all([
-    supabase.from('workspaces').select('id, name'),
+    supabase.from('workspaces').select('id, name, owner_id'),
+    supabase
+      .from('workspace_members')
+      .select('workspace_id, profile_id, joined_at, left_at, limited'),
+    // Invites sent to your email, for workspaces you're not in yet.
+    supabase.rpc('my_invites'),
+    // Invites still waiting. Their codes only ever go out in the email, so they aren't here.
+    supabase
+      .from('invites')
+      .select('id, workspace_id, project_id, email, invited_by, expires_at, created_at')
+      .is('accepted_at', null)
+      .gt('expires_at', new Date().toISOString())
+      .order('created_at'),
     supabase.from('profiles').select('id, user_id, name, email, title, avatar_path'),
     supabase
       .from('projects')
@@ -146,6 +166,9 @@ export async function loadWorkspaceRows() {
   for (const r of q) fail(r.error)
   const [
     workspaces,
+    workspaceMembers,
+    myInvites,
+    invites,
     profiles,
     projects,
     members,
@@ -181,6 +204,9 @@ export async function loadWorkspaceRows() {
   loadedToolNews = toolNews(toolChats.data ?? [])
   return {
     workspaces: workspaces.data ?? [],
+    workspaceMembers: workspaceMembers.data ?? [],
+    myInvites: myInvites.data ?? [],
+    invites: invites.data ?? [],
     profiles: profiles.data ?? [],
     projects: projects.data ?? [],
     members: members.data ?? [],
@@ -885,11 +911,15 @@ export async function markAnswerSaved(id: string, decisionId: string): Promise<v
 
 // ---- Chats --------------------------------------------------------------------
 
-// Your chats: DMs and groups, who is in them, the threads they talk about and what was said.
-// Only a chat's members see it, and a note to yourself comes back only to you.
+// Your chats in every workspace you're in: DMs and groups, who is in them, the threads they talk
+// about and what was said. Only a chat's members see it, and a note to yourself comes back only
+// to you. The screens show the chats of the workspace that's showing (app/chats-model.ts).
 export async function loadChatRows() {
   const q = await Promise.all([
-    supabase.from('chats').select('id, kind, name, created_by, created_at').order('created_at'),
+    supabase
+      .from('chats')
+      .select('id, workspace_id, kind, name, created_by, created_at')
+      .order('created_at'),
     supabase.from('chat_members').select('chat_id, profile_id, joined_at, last_read_at'),
     supabase.from('chat_threads').select('chat_id, thread_id, linked_at').order('linked_at'),
     supabase
@@ -976,14 +1006,17 @@ export async function markChatRead(chatId: string, meId: string, at: string): Pr
   fail(error)
 }
 
-// One person and no name opens your DM with them (the one you have, if any). Anything else
-// starts a group, linked to the threads it talks about. Returns the chat's id.
+// One person and no name opens your DM with them in a workspace (the one you have there, if
+// any). Anything else starts a group, linked to the threads it talks about. It takes anyone you
+// can see in the workspace. Returns the chat's id.
 export async function startChat(
+  workspaceId: string,
   people: string[],
   name?: string,
   threadIds?: string[]
 ): Promise<string> {
   const { data, error } = await supabase.rpc('start_chat', {
+    p_workspace_id: workspaceId,
     p_people: people,
     ...(name?.trim() ? { p_name: name.trim() } : {}),
     ...(threadIds?.length ? { p_thread_ids: threadIds } : {})
@@ -1010,7 +1043,7 @@ export async function renameChat(chatId: string, name: string): Promise<void> {
   fail(error)
 }
 
-// Adds people to a group you're in. The access rules take only people you share a project with.
+// Adds people to a group you're in. The access rules take anyone you can see in its workspace.
 export async function addChatMembers(chatId: string, people: string[]): Promise<void> {
   const { error } = await supabase
     .from('chat_members')
@@ -1042,12 +1075,13 @@ export async function deleteChatMessage(id: string): Promise<void> {
 
 // ---- Duet ---------------------------------------------------------------------
 
-// Your chats with your Duet, latest first, and what each answer cites. Only you see them.
+// Your chats with your Duet in every workspace you're in, latest first, and what each answer
+// cites. Only you see them. The Duet tab shows the ones of the workspace that's showing.
 export async function loadDuetRows() {
   const q = await Promise.all([
     supabase
       .from('duet_chats')
-      .select('id, title, created_at, updated_at')
+      .select('id, workspace_id, title, created_at, updated_at')
       .order('updated_at', { ascending: false }),
     supabase
       .from('duet_messages')
@@ -1065,11 +1099,12 @@ export async function loadDuetRows() {
 
 export type DuetRows = Awaited<ReturnType<typeof loadDuetRows>>
 
-// A new chat with your Duet. It has no title of its own: it's named by its first question.
-export async function startDuetChat(): Promise<string> {
+// A new chat with your Duet in a workspace. It has no title of its own: it's named by its first
+// question.
+export async function startDuetChat(workspaceId: string): Promise<string> {
   const { data, error } = await supabase
     .from('duet_chats')
-    .insert({ title: null })
+    .insert({ title: null, workspace_id: workspaceId })
     .select('id')
     .single()
   fail(error)
@@ -1344,11 +1379,6 @@ export async function answerToolRequest(id: string, answer: 'allow' | 'refuse'):
   return data.redirect_url
 }
 
-export async function renameWorkspace(id: string, name: string): Promise<void> {
-  const { error } = await supabase.from('workspaces').update({ name: name.trim() }).eq('id', id)
-  fail(error)
-}
-
 export type Hit = Database['public']['Functions']['search_all']['Returns'][number]
 
 // Word search across what you can see: projects, threads, decisions, knots and artifacts.
@@ -1358,14 +1388,180 @@ export async function searchAll(query: string, limit = 30): Promise<Hit[]> {
   return data ?? []
 }
 
+// ---- Edge Functions -----------------------------------------------------------
+
+// What an Edge Function said when it refused: its sentence, and the kind of refusal.
+class Refused extends Error {
+  constructor(
+    message: string,
+    readonly status: number
+  ) {
+    super(message)
+  }
+}
+// The thing asked about isn't there anymore, like a used invite.
+const isGone = (e: unknown): boolean => e instanceof Refused && e.status === 404
+// What the person typed was refused (a wrong password, one that's too easy to guess), so the
+// field it came from is the one to mark.
+export const isTheirAnswer = (e: unknown): boolean =>
+  e instanceof Refused && (e.status === 400 || e.status === 401)
+
+// The Edge Functions hold what the app must never have: the secret key (join) and the key that
+// sends email (workspace). The app asks them, and when they refuse they answer with a sentence.
+async function callFunction<T>(
+  name: 'join' | 'workspace',
+  body: Record<string, unknown>
+): Promise<T> {
+  const { data, error } = await supabase.functions.invoke(name, { body })
+  if (!error) return data as T
+  if (error instanceof FunctionsHttpError) {
+    const reply = await error.context.json().catch(() => null)
+    throw new Refused(
+      typeof reply?.error === 'string' ? reply.error : SOMETHING_WRONG,
+      error.context.status
+    )
+  }
+  if (error instanceof FunctionsFetchError) throw new Error(CANT_REACH)
+  throw new Error(SOMETHING_WRONG)
+}
+
+// ---- Workspaces ---------------------------------------------------------------
+
+// A new workspace, with you as its owner. Right after creating your account it makes your profile
+// too, from the name you gave. Returns the workspace.
+export async function createWorkspace(name: string): Promise<string> {
+  const { data, error } = await supabase.rpc('create_workspace', { p_name: name.trim() })
+  // While it's closed (lib/invite-only.ts) the database lets nobody call it.
+  if (error && /permission denied for function/i.test(error.message))
+    throw new Error('Creating a workspace is coming soon.')
+  fail(error)
+  return data!
+}
+
+// Only the owner renames the workspace. For anyone else the database changes nothing.
+export async function renameWorkspace(id: string, name: string): Promise<void> {
+  const { data, error } = await supabase
+    .from('workspaces')
+    .update({ name: name.trim() })
+    .eq('id', id)
+    .select('id')
+  fail(error)
+  if (!data?.length) throw new Error('Only the owner can rename the workspace.')
+}
+
+// Leave a workspace and all its projects. What you decided stays. The owner hands it over first.
+export async function leaveWorkspace(workspaceId: string): Promise<void> {
+  const { error } = await supabase.rpc('leave_workspace', { p_workspace_id: workspaceId })
+  fail(error)
+}
+
+// The owner removes someone from the workspace and all its projects. What they decided stays.
+export async function removeMember(workspaceId: string, profileId: string): Promise<void> {
+  const { error } = await supabase.rpc('remove_member', {
+    p_workspace_id: workspaceId,
+    p_profile_id: profileId
+  })
+  fail(error)
+}
+
+// The owner makes someone with limited access a member. They join every project.
+export async function makeMember(workspaceId: string, profileId: string): Promise<void> {
+  const { error } = await supabase.rpc('make_member', {
+    p_workspace_id: workspaceId,
+    p_profile_id: profileId
+  })
+  fail(error)
+}
+
+// The owner limits a member to one project. They leave the others, and what they decided stays.
+export async function limitMember(
+  workspaceId: string,
+  profileId: string,
+  projectId: string
+): Promise<void> {
+  const { error } = await supabase.rpc('limit_member', {
+    p_workspace_id: workspaceId,
+    p_profile_id: profileId,
+    p_project_id: projectId
+  })
+  fail(error)
+}
+
+// The owner hands the workspace to another member, who becomes its owner and gets an email.
+export async function handOverWorkspace(workspaceId: string, profileId: string): Promise<void> {
+  await callFunction('workspace', {
+    action: 'hand-over',
+    workspace_id: workspaceId,
+    profile_id: profileId
+  })
+}
+
+// The owner deletes the workspace. Its projects, decisions and files go with it, and everyone
+// in it gets an email.
+export async function deleteWorkspace(workspaceId: string): Promise<void> {
+  await callFunction('workspace', { action: 'delete', workspace_id: workspaceId })
+}
+
+// A member of the workspace adds someone with limited access to one more project.
+export async function addProjectMember(projectId: string, profileId: string): Promise<void> {
+  const { error } = await supabase.rpc('add_project_member', {
+    p_project_id: projectId,
+    p_profile_id: profileId
+  })
+  fail(error)
+}
+
+// A member of the workspace takes someone with limited access out of a project, or someone with
+// limited access leaves one. Their last project takes them out of the workspace too. What they
+// decided stays.
+export async function removeProjectMember(projectId: string, profileId: string): Promise<void> {
+  const { error } = await supabase.rpc('remove_project_member', {
+    p_project_id: projectId,
+    p_profile_id: profileId
+  })
+  fail(error)
+}
+
 // ---- Invites ------------------------------------------------------------------
 
-// Any member can invite someone to their project. Returns the code, shown once.
-export async function createInvite(projectId: string, email: string): Promise<string> {
-  const { data, error } = await supabase.rpc('create_invite', {
-    p_project_id: projectId,
-    p_email: email
+// What happened to each address: an invite email went out, the person already had limited access
+// and went straight into the project, or it didn't work, with the reason.
+export type InviteResult = { email: string; status: 'sent' | 'added' | 'failed'; error?: string }
+
+// Any member invites people by email: to the whole workspace, as members, or to one project,
+// with limited access. The workspace Edge Function sends each address a link that lets them
+// straight in.
+export async function sendInvites(
+  workspaceId: string,
+  emails: string[],
+  projectId: string | null
+): Promise<InviteResult[]> {
+  const { results } = await callFunction<{ results: InviteResult[] }>('workspace', {
+    action: 'invite',
+    workspace_id: workspaceId,
+    emails,
+    project_id: projectId
   })
+  return results
+}
+
+// Whoever sent an invite, or the owner, cancels it. Its link stops working.
+export async function cancelInvite(inviteId: string): Promise<void> {
+  const { error } = await supabase.rpc('cancel_invite', { p_invite_id: inviteId })
+  fail(error)
+}
+
+// An invite sent to your email that you haven't used yet. They come with everything else
+// (loadWorkspaceRows).
+export type MyInvite = Database['public']['Functions']['my_invites']['Returns'][number]
+
+// Uses an invite sent to your email: one of those (its id) or the link in the email (its code).
+// Returns the workspace it lets you into.
+export async function acceptMyInvite(invite: { id: string } | { code: string }): Promise<string> {
+  const { data, error } = await supabase.rpc(
+    'accept_my_invite',
+    'id' in invite ? { p_invite_id: invite.id } : { p_code: invite.code }
+  )
   fail(error)
   return data!
 }
@@ -1375,41 +1571,92 @@ export type InvitePreview = {
   name: string | null
   title: string | null
   has_account: boolean
-  project_name: string
+  workspace_id: string
   workspace_name: string
+  project_id: string | null
+  project_name: string | null
   invited_by_name: string | null
   expires_at: string
 }
 
-// The join Edge Function holds the secret key, so the app never needs it.
-async function callJoin<T>(body: Record<string, string>): Promise<T> {
-  const { data, error } = await supabase.functions.invoke('join', { body })
-  if (!error) return data as T
-  if (error instanceof FunctionsHttpError) {
-    const reply = await error.context.json().catch(() => null)
-    throw new Error(reply?.error ?? 'Something went wrong. Try again in a moment.')
+// What an invite link is for, before you sign in. Null when it's used or has expired.
+export async function previewInvite(code: string): Promise<InvitePreview | null> {
+  try {
+    const { invite } = await callFunction<{ invite: InvitePreview }>('join', {
+      action: 'preview',
+      code
+    })
+    return invite
+  } catch (e) {
+    if (isGone(e)) return null
+    throw e
   }
-  if (error instanceof FunctionsFetchError) {
-    throw new Error("Can't reach Whyspace. Check your internet connection.")
-  }
-  throw new Error(error.message)
 }
 
-export async function previewInvite(code: string): Promise<InvitePreview> {
-  const { invite } = await callJoin<{ invite: InvitePreview }>({ action: 'preview', code })
-  return invite
+// Makes the account for an invite, or checks the password of the one its email already has, and
+// lets it into the workspace. Sign in with the same email and password after.
+export async function acceptInvite(
+  code: string,
+  name: string,
+  password: string
+): Promise<{ email: string; workspace_id: string; project_id: string | null }> {
+  return callFunction('join', { action: 'accept', code, name, password })
 }
 
-// Creates the account for the invite, then signs in with it.
-export async function joinWithInvite(code: string, name: string, password: string): Promise<void> {
-  const { email } = await callJoin<{ email: string }>({ action: 'accept', code, name, password })
-  const { error } = await supabase.auth.signInWithPassword({ email, password })
-  fail(error)
+// ---- Your account ---------------------------------------------------------------
+
+// Where the link in an account email lands: the web app, since the desktop app has no address
+// of its own. A link only lands where Supabase allows it: its Site URL, https://app.whyspace.app,
+// and anything in its Redirect URLs. Otherwise Supabase sends it to the Site URL. What comes
+// after the ? says what the link was for, and lib/links.ts reads it when the app opens.
+function landing(query: Record<string, string | undefined> = {}): string {
+  const origin = platform.kind === 'web' ? window.location.origin : WEB_APP_URL
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(query)) if (value) params.set(key, value)
+  const rest = params.toString()
+  return rest ? `${origin}/?${rest}` : origin
+}
+
+// Thrown by signUp when the email already has an account, so the screen can offer signing in.
+export class AccountExists extends Error {
+  constructor() {
+    super('This email already has an account. Sign in instead.')
+  }
+}
+
+// Creates your account. Supabase emails a link to confirm the address, which opens the web app
+// signed in. These throw Supabase's own error, whose code says what went wrong.
+export async function signUp(input: {
+  name: string
+  email: string
+  password: string
+}): Promise<void> {
+  const { data, error } = await supabase.auth.signUp({
+    email: input.email.trim(),
+    password: input.password,
+    options: {
+      data: { name: input.name.trim() },
+      emailRedirectTo: landing({ link: 'confirm' })
+    }
+  })
+  if (error) throw error
+  // Supabase answers as if it worked when the email is taken, with an account nobody can sign
+  // in to (it has no identities), and sends nothing. Saying so beats waiting for an email.
+  if (data.user && data.user.identities?.length === 0) throw new AccountExists()
+}
+
+export async function resendConfirmation(email: string): Promise<void> {
+  const { error } = await supabase.auth.resend({
+    type: 'signup',
+    email: email.trim(),
+    options: { emailRedirectTo: landing({ link: 'confirm' }) }
+  })
+  if (error) throw error
 }
 
 export async function signIn(email: string, password: string): Promise<void> {
   const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
-  fail(error)
+  if (error) throw error
 }
 
 export async function signOut(): Promise<void> {
@@ -1419,16 +1666,25 @@ export async function signOut(): Promise<void> {
 
 // Forgot your password: Supabase emails a link that opens the web app, signed in, to choose a new
 // password (App.tsx). The desktop app sends people there too, then they sign in with the new
-// password. A link only lands where Supabase allows it: its Site URL, https://app.whyspace.app,
-// and anything in its Redirect URLs. Otherwise Supabase sends it to the Site URL. These throw
-// Supabase's own error, whose code says what went wrong.
+// password.
 export async function sendResetLink(email: string): Promise<void> {
-  const redirectTo = platform.kind === 'web' ? window.location.origin : WEB_APP_URL
-  const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo })
+  const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+    redirectTo: landing()
+  })
   if (error) throw error
 }
 
 export async function setNewPassword(password: string): Promise<void> {
   const { error } = await supabase.auth.updateUser({ password })
+  if (error) throw error
+}
+
+// Changes the email you sign in with. Supabase emails the new address a link, and nothing
+// changes until it's opened. Then the database moves your profile to the new address too.
+export async function changeEmail(email: string): Promise<void> {
+  const { error } = await supabase.auth.updateUser(
+    { email: email.trim() },
+    { emailRedirectTo: landing({ link: 'email' }) }
+  )
   if (error) throw error
 }

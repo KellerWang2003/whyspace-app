@@ -145,7 +145,7 @@ export function ProjectHome({
                 )}
               </div>
               <aside aria-label="About this project" className="space-y-8">
-                <Members project={project} />
+                <People project={project} />
                 {!noThreads && <ThreadsPanel project={project} />}
               </aside>
             </div>
@@ -278,23 +278,26 @@ function ThreadsPanel({ project }: { project: Project }) {
   )
 }
 
-// Members: avatars, with invite as + in the header, like Threads.
-function Members({ project }: { project: Project }) {
-  const { setInviteOpen } = useStore()
+// People: the avatars of everyone in the project, with invite as + in the header, like Threads.
+// The + is for members of the workspace: with limited access you can't invite.
+function People({ project }: { project: Project }) {
+  const { current, inviteToProject } = useStore()
   return (
     <section className="flex flex-col gap-3">
       <div className="flex min-h-8 items-center gap-2">
-        <h2 className="type-section">Members</h2>
+        <h2 className="type-section">People</h2>
         <span className="text-sm text-muted-foreground tabular-nums">{project.members.length}</span>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="ml-auto text-muted-foreground"
-          aria-label="Invite people"
-          onClick={() => setInviteOpen(true)}
-        >
-          <Plus />
-        </Button>
+        {!current?.limited && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="ml-auto text-muted-foreground"
+            aria-label="Invite people"
+            onClick={() => inviteToProject(project.id)}
+          >
+            <Plus />
+          </Button>
+        )}
       </div>
       <div className="flex items-center -space-x-1.5">
         {project.members.map((id) => (

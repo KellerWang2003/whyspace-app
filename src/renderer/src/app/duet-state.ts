@@ -10,12 +10,21 @@ import {
   type DuetRows
 } from '@/lib/data'
 import { navigate } from '@/lib/router'
-import { ME, PEOPLE, SETTINGS, decisionById, projectName, useDataVersion } from '@/lib/workspace'
+import {
+  ME,
+  PEOPLE,
+  SETTINGS,
+  WORKSPACE,
+  WORKSPACES,
+  decisionById,
+  projectName,
+  useDataVersion
+} from '@/lib/workspace'
 import { useStore } from '@/lib/store'
 import { duetOf, sureOf, type DuetLine, type Sure } from './duet'
 import { UNDO_MS } from './work'
 
-// A first name. Someone who isn't in your projects has no name here.
+// A first name. Someone the workspace hasn't loaded yet has no name here.
 export const first = (id: string) => PEOPLE[id]?.name.split(' ')[0] ?? 'Someone'
 
 // A line of what your Duet did: "told Kelly …" or "took …", lowercase so a sentence can start with it.
@@ -96,7 +105,8 @@ export function useReply(): string | null {
 // ---- Your chats with your Duet ------------------------------------------------------
 
 // Your chats with your Duet, listed in the Duet tab. They are saved (lib/data.ts) and only you see
-// them. Until the Duet's AI is built the app writes the Duet's side too
+// them. A chat is about one workspace, and the tab lists the chats of the workspace that's showing.
+// Until the Duet's AI is built the app writes the Duet's side too
 // (components/app/conversation.ts), so asking saves your question and the answer to it.
 // A chat can be renamed and deleted. Deleting waits a few seconds, so Undo can take it back.
 
@@ -198,13 +208,14 @@ const group = <T, K extends keyof T>(rows: T[], key: K) => {
 }
 
 // Latest first, by what was said last. A chat you just wrote in moves to the top at once, and one
-// you rename stays where it is.
-function shape(s: DuetChatsState): DuetChat[] {
+// you rename stays where it is. What loaded is your chats in every workspace you're in; these are
+// the ones in `workspace`.
+function shape(s: DuetChatsState, workspace: string): DuetChat[] {
   if (!s.rows) return []
   const messagesOf = group(s.rows.messages, 'chat_id')
   const refsOf = group(s.rows.refs, 'message_id')
   return s.rows.chats
-    .filter((c) => !s.gone.includes(c.id))
+    .filter((c) => c.workspace_id === workspace && !s.gone.includes(c.id))
     .map((c) => {
       const saved: DuetMsg[] = (messagesOf.get(c.id) ?? []).map((m) => ({
         id: m.id,
@@ -225,21 +236,33 @@ function shape(s: DuetChatsState): DuetChat[] {
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
 }
 
-// The list keeps its identity until the chats change, so screens can compare it.
-let shaped: { from: DuetChatsState; list: DuetChat[] } | null = null
+// The list keeps its identity until the chats change or another workspace shows, so screens can
+// compare it.
+let shaped: { from: DuetChatsState; workspace: string; list: DuetChat[] } | null = null
 const chatsOf = (s: DuetChatsState): DuetChat[] => {
   const from = shaped?.from
+  const workspace = WORKSPACE.id
   if (
     !shaped ||
+    shaped.workspace !== workspace ||
     from?.rows !== s.rows ||
     from?.sending !== s.sending ||
     from?.titles !== s.titles ||
     from?.gone !== s.gone
   )
-    shaped = { from: s, list: shape(s) }
+    shaped = { from: s, workspace, list: shape(s, workspace) }
   return shaped.list
 }
-export const useDuetChats = (): DuetChat[] => chatsOf(useDuetChatsState())
+export function useDuetChats(): DuetChat[] {
+  useDataVersion()
+  return chatsOf(useDuetChatsState())
+}
+// The other workspace of yours a chat with your Duet is about, when it isn't the one showing. A
+// link to it opens that workspace, like a link to a project there.
+export const duetChatElsewhere = (id?: string): string | undefined => {
+  const at = chats.rows?.chats.find((c) => c.id === id)?.workspace_id
+  return at && at !== WORKSPACE.id && WORKSPACES.some((w) => w.id === at) ? at : undefined
+}
 // The chat on #/duet that isn't saved yet: what you just asked, until it has its own link.
 const NONE: DuetMsg[] = []
 export const useNewDuetChat = (): DuetMsg[] => useDuetChatsState().sending[NEW] ?? NONE
@@ -267,7 +290,8 @@ let seq = 0
 let line: Promise<unknown> = Promise.resolve()
 
 // You ask your Duet. Your message shows at once with your Duet thinking, then both save: your
-// question and `answer`. `chatId`: the chat it's said in; none starts a new chat, on #/duet.
+// question and `answer`. `chatId`: the chat it's said in; none starts a new chat, on #/duet, in
+// the workspace that was showing when you asked.
 // `show`: open that chat first (Ask Duet on a decision).
 // Resolves to whether your question saved, so a box can give the words back when it didn't.
 export function askDuet(
@@ -278,6 +302,7 @@ export function askDuet(
 ): Promise<boolean> {
   const words = question.trim()
   if (!words) return Promise.resolve(false)
+  const workspace = WORKSPACE.id
   const run = line.then(async () => {
     const key = chatId ?? NEW
     if (show) navigate(chatId ? `/duet/${chatId}` : '/duet')
@@ -288,7 +313,7 @@ export function askDuet(
     let id = chatId
     let said = false
     try {
-      id ??= await startDuetChat()
+      id ??= await startDuetChat(workspace)
       await addDuetMessage({ chatId: id, role: 'member', body: words })
       said = true
       await addDuetMessage({
@@ -319,13 +344,14 @@ export function askDuet(
 // Open in Duet, on While you were away: a chat that opens on the same list, for one project or all
 // of them. It opens the one you already have for it, so the list doesn't fill up with copies.
 export async function openCaught(projectId?: string): Promise<void> {
+  const workspace = WORKSPACE.id
   if (chats.status !== 'ready') await loadChats()
   const have = chatsOf(chats).find(
     (c) => c.msgs.length === 1 && c.msgs[0].caught && c.msgs[0].caught.project === projectId
   )
   if (have) return navigate(`/duet/${have.id}`)
   try {
-    const id = await startDuetChat()
+    const id = await startDuetChat(workspace)
     const name = projectId ? projectName(projectId).replace(/\s*\(.*\)$/, '') : ''
     await addDuetMessage({
       chatId: id,

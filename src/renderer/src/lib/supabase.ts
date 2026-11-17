@@ -1,5 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import type { Database } from './database.types'
+// Read first: the address is read (lib/links.ts) before the client below takes the tokens out of it.
+import './links'
 import { platform } from './platform'
 
 const url = import.meta.env.RENDERER_VITE_SUPABASE_URL ?? ''
@@ -34,24 +36,6 @@ export const configProblem: string | null =
       ? `That is the secret key. Put the publishable key (sb_publishable_...) in ${onVercel ? "the Vercel project's environment variables" : '.env.local'} instead, and keep the secret key out of the app.`
       : null
 
-// A password reset link from the email opens the web app with the result in the address:
-// #access_token=…&type=recovery when it works, or #error_code=otp_expired&… when it was used or has
-// expired. Read here, before the client below takes the tokens out of the address. App.tsx then
-// shows "Choose a new password", or the reset screen to send a new link.
-function readResetLink(): 'open' | 'expired' | null {
-  if (platform.kind !== 'web') return null
-  const params = new URLSearchParams(window.location.hash.slice(1))
-  if (params.get('type') === 'recovery' && params.get('access_token')) return 'open'
-  if (params.get('error_code') || params.get('error_description')) {
-    // Takes the error out of the address, so it doesn't read as a page link (lib/router.ts).
-    history.replaceState(history.state, '', window.location.pathname + window.location.search)
-    return 'expired'
-  }
-  return null
-}
-
-export const resetLink = readResetLink()
-
 /** An address on this Supabase project, for the few pages anyone may read without signing in. */
 export const projectUrl = (path: string): string => `${url.replace(/\/+$/, '')}${path}`
 
@@ -62,8 +46,9 @@ export const supabase = createClient<Database>(
     auth: {
       persistSession: true,
       autoRefreshToken: true,
-      // Only the web app opens from a link: a password reset link signs in there to choose a new
-      // password. The desktop app never does, so it ignores its address.
+      // Only the web app opens from a link: a link from an account email signs in there (to
+      // choose a new password, or after confirming an email). The desktop app never does, so it
+      // ignores its address.
       detectSessionInUrl: platform.kind === 'web'
     }
   }

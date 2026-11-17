@@ -17,7 +17,7 @@ Whyspace keeps a team's decisions, and why they were made, beside the tools they
 2. Copy `.env.example` to `.env.local` and fill in the project URL and publishable key from Supabase (Project Settings, API Keys).
 3. `npm run dev`
 
-Join with the invite code a teammate sent you, or sign in if you already have an account.
+Whyspace is invite only for now. Open the link in the invite email a teammate sent you, or sign in if you already have an account.
 
 In `npm run dev` there are two more pages: `#/dev` shows every component in every state, and `#/test` shows the decisions AI tools logged through the connector. A build leaves both out.
 
@@ -30,6 +30,18 @@ The same app runs in the browser at app.whyspace.app.
 - `npm run dev:web` serves it on your computer, with the same `.env.local`.
 - `npm run build:web` builds it into `out/web`.
 - Vercel builds and deploys it from GitHub, using `vercel.json`. Pushes to `main` go to app.whyspace.app, and every other branch gets a preview link. The Vercel project has the same two variables as `.env.local`: `RENDERER_VITE_SUPABASE_URL` and `RENDERER_VITE_SUPABASE_PUBLISHABLE_KEY`.
+
+## Workspaces
+
+Everything lives in a workspace. The pilot's is Litterbox Labs.
+
+- A workspace has one owner. The owner renames it, deletes it, changes people's roles, removes people and can hand it to someone else.
+- Members are in every project. They start projects and invite people.
+- Someone invited to one project has limited access. They see only the projects they were invited to and the people in them, and can't invite or start projects. Their account menu says "Limited access".
+- People join by an emailed invite, from the owner or any member: Invite people, then "Whole workspace" or one project. The email's link lets them straight in, with a name and a password, or with their own password if they already have an account. An invite works for 14 days, and its sender or the owner can send it again or cancel it. There is no link to share.
+- The emails go out through Resend, from the `workspace` Edge Function. Its key is the `RESEND_API_KEY` secret on Supabase (Edge Functions › Secrets).
+
+Creating an account without an invite and creating a workspace are built and closed: both pages are there, disabled, and say "Coming soon". Opening them takes three switches, listed in `src/renderer/src/lib/invite-only.ts`: `RENDERER_VITE_INVITE_ONLY=false` in `.env.local` and in the Vercel project, "Allow new users to sign up" turned on in Supabase (Authentication), and a one-line migration that lets people create a workspace.
 
 ## AI tools
 
@@ -45,14 +57,16 @@ Claude and ChatGPT connect to Whyspace through the connector in `connector/`, wh
 Everything for Supabase lives in `supabase/`:
 
 - `migrations/`: the tables, the access rules, invites and file storage, in the order they were applied. The ones named `app_*` add what every screen needs: project and thread looks, pins and settings, artifacts, meetings, milestones, knot and decision details, the AI chats decisions came from, chats, Duet, Today's notices and summaries, saved views, photo, cover and upload stores, word search and connected AI tools. The ones named `connector_*` add the connector's own functions and close everything else to an AI tool's token.
-- `functions/join/`: the Edge Function that checks and accepts invite codes. It is the only code that holds the secret key, and it runs on Supabase's servers, not in the app.
+- `functions/join/`: the Edge Function that checks and accepts the code in an invite email, and makes the account for someone new. It holds the secret key, and it runs on Supabase's servers, not in the app.
+- `functions/workspace/`: the Edge Function that sends invites, hands a workspace to a new owner and deletes one, with the emails that go with each. It holds the secret key too, and sends through Resend with the `RESEND_API_KEY` secret.
 - `functions/tool-connected/`: the Edge Function that emails you the first time a tool you connected talks to Whyspace. It holds no secret key: it checks the tool's token through the database, the way the connector does, so it is deployed with JWT verification off. It sends through Resend with the `RESEND_API_KEY` secret.
 - `functions/_shared/`: what the Edge Functions share to send email and answer requests.
 - `seed.sql`: Litterbox Labs, with the Whiskr and Recall projects. Part 1 is four weeks of decisions and knots. Part 2 fills every other screen with mock data. Running it again skips what's already in.
 - `tests/access_rules_check.sql` and `tests/access_rules_check_app.sql`: check the access rules as different people. Paste each into the SQL editor, the first one first. They undo everything they change.
 - `tests/access_rules_check_connector.sql`: checks what an AI tool's token can and can't reach, the same way.
+- `tests/workspaces_check.sql`: checks workspaces the same way: who gets in with an invite, what a member and someone with limited access each see, and what only the owner can do.
 
-The access rules: members see and add things in their own projects, nobody outside a project sees anything in it, and only the person who logged a decision can edit or delete it. Your settings, your AI chats, your Duet and your notices are yours alone, and chats belong to the people in them. The why can come later: a decision can be logged or confirmed without it.
+The access rules: people see and add things in the projects they're in, nobody outside a project sees anything in it, and only the person who logged a decision can edit or delete it. A member of a workspace is in every one of its projects. Someone with limited access is only in the projects they were invited to. Your settings, your AI chats, your Duet and your notices are yours alone, and chats belong to the people in them. You chat with anyone you can see in a workspace, whatever projects they're in: everyone in it for a member, and with limited access the members, the people in your projects and the people in your chats. The why can come later: a decision can be logged or confirmed without it.
 
 The app only ever has the publishable key. The secret key never goes in this repo or in `.env.local`.
 

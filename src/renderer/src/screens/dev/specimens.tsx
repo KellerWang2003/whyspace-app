@@ -13,8 +13,20 @@ import {
   Pencil,
   Plus,
   Spline,
-  Trash2
+  Trash2,
+  UserPlus
 } from 'lucide-react'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger
+} from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -46,11 +58,13 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
+import { Separator } from '@/components/ui/separator'
 import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { AccessField } from '@/components/app/access-field'
 import { Greeting, Jumpstarts, Messages as DuetMessages } from '@/components/app/ask-whyspace'
 import { CANT_ANSWER, SUGGESTIONS } from '@/components/app/conversation'
 import { CountBadge, NeedsDot } from '@/components/app/count-badge'
@@ -76,7 +90,7 @@ import { Count } from '@/app/home'
 import { NeedsFocus, Skipped, Suggestions } from '@/app/needs-focus'
 import { useNeedsItems, useNeedsQueue } from '@/app/needs-model'
 import { ProjectSearch } from '@/app/project-search'
-import { CoverField } from '@/app/project-settings'
+import { AddRow, CoverField, MemberRow } from '@/app/project-settings'
 import { Bubble, DuetNote } from '@/app/reply-dialog'
 import { TaskList } from '@/app/task-list'
 import { ThreadIcon, ThreadTag } from '@/app/thread-ui'
@@ -88,6 +102,8 @@ import { useSavedViews, type SavedView } from '@/lib/saved-views'
 import { useStore } from '@/lib/store'
 import { useTasks } from '@/lib/work'
 import { ComingSoon, PhotoField } from '@/screens/account'
+import { InviteRow, LimitDialog, RoleSelect } from '@/screens/settings'
+import { CreateWorkspaceSoon, InviteItem } from '@/screens/welcome'
 import {
   ARTIFACTS,
   DECISIONS,
@@ -291,6 +307,9 @@ export function InputsSection() {
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState<TaskStatus>('prog')
   const project = pilotProject()
+  const [whole, setWhole] = useState('')
+  const [joins, setJoins] = useState(project?.id ?? '')
+  const teammate = Object.values(PEOPLE).find((p) => p.id !== ME.id)
   return (
     <>
       <Group title="Text">
@@ -344,6 +363,41 @@ export function InputsSection() {
             </SelectContent>
           </Select>
         </Specimen>
+      </Group>
+      {teammate && (
+        <Group
+          title="Select that acts"
+          note="Settings › Members, for the owner. It reads what they have, Member or Limited access. Picking the other one changes it, Owner hands the workspace over and Remove takes them out, each after asking."
+        >
+          <Row>
+            <Specimen name="RoleSelect" note="A member">
+              <RoleSelect
+                person={{ ...teammate, signedIn: true, limited: false }}
+                onMember={() => undefined}
+                onLimit={() => toast(`${first(teammate.id)} now has limited access`)}
+                onOwner={() => toast(`${first(teammate.id)} now owns the workspace`)}
+                onRemove={() => toast(`${first(teammate.id)} removed`)}
+              />
+            </Specimen>
+            <Specimen name="RoleSelect" note="Limited access, and hasn't signed in: no Owner">
+              <RoleSelect
+                person={{ ...teammate, signedIn: false, limited: true }}
+                onMember={() => toast(`${first(teammate.id)} is now a member`)}
+                onOwner={() => undefined}
+                onRemove={() => toast(`${first(teammate.id)} removed`)}
+              />
+            </Specimen>
+          </Row>
+        </Group>
+      )}
+      <Group
+        title="Access"
+        note="Invite people. The whole workspace makes a member, who is in every project. One project gives limited access."
+      >
+        <div className="grid max-w-2xl gap-6 sm:grid-cols-2">
+          <AccessField value={whole} onChange={setWhole} />
+          <AccessField value={joins} onChange={setJoins} />
+        </div>
       </Group>
       <Group title="Copy a line" note="Settings › Connectors and the testing page">
         <StandingInstructions className="max-w-xl" />
@@ -480,9 +534,11 @@ export const TabsSection = () => <WithPilot body={Tabbed} />
 /* ---------- Menus and dialogs ---------- */
 
 function Overlays({ project }: { project: Project }) {
-  const { openDecision } = useStore()
+  const { openDecision, setInviteOpen, setWorkspaceOpen } = useStore()
   const threads = useThreads(project.id)
   const [open, setOpen] = useState(false)
+  const [limiting, setLimiting] = useState(false)
+  const teammate = Object.values(PEOPLE).find((p) => p.id !== ME.id)
   const decision = DECISIONS.find((d) => d.project === project.id && d.why)
   return (
     <>
@@ -578,6 +634,52 @@ function Overlays({ project }: { project: Project }) {
               </DialogContent>
             </Dialog>
           </Specimen>
+          <Specimen name="AlertDialog" note="Asks before a step that's hard to take back">
+            <AlertDialog>
+              <AlertDialogTrigger
+                render={
+                  <Button variant="outline" size="sm">
+                    Leave workspace
+                  </Button>
+                }
+              />
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Leave the workspace?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    You leave all its projects. What you decided stays.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                  <AlertDialogAction>Leave workspace</AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          </Specimen>
+          <Specimen name="AlertDialog, removing" note="Rose only where something is taken away">
+            <AlertDialog>
+              <AlertDialogTrigger
+                render={
+                  <Button variant="outline" size="sm">
+                    Remove from project
+                  </Button>
+                }
+              />
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Remove them from {project.name}?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    They stop seeing this project. What they decided stays.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                  <AlertDialogAction variant="destructive">Remove</AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          </Specimen>
           {decision && (
             <Specimen name="Decision sheet">
               <Button variant="outline" size="sm" onClick={() => openDecision(decision.id)}>
@@ -585,9 +687,42 @@ function Overlays({ project }: { project: Project }) {
               </Button>
             </Specimen>
           )}
+          <Specimen name="Invite people" note="Emails, and the whole workspace or one project">
+            <Button variant="outline" size="sm" onClick={() => setInviteOpen(true)}>
+              <UserPlus />
+              Invite people
+            </Button>
+          </Specimen>
+          {teammate && (
+            <Specimen name="Limit access" note="The owner picks the one project a member keeps">
+              <Button variant="outline" size="sm" onClick={() => setLimiting(true)}>
+                Limit access
+              </Button>
+              <LimitDialog
+                person={limiting ? teammate : null}
+                onClose={() => setLimiting(false)}
+                onLimit={() => {
+                  setLimiting(false)
+                  toast(`${first(teammate.id)} now has limited access`)
+                }}
+              />
+            </Specimen>
+          )}
+          <Specimen
+            name="New workspace"
+            note="Closed for now: the account menu says Coming soon instead"
+          >
+            <Button variant="outline" size="sm" onClick={() => setWorkspaceOpen(true)}>
+              <Plus />
+              New workspace
+            </Button>
+          </Specimen>
         </Row>
       </Group>
-      <Group title="Toast" note="Deleting something says so in a toast that can take it back.">
+      <Group
+        title="Toast"
+        note="Deleting something says so in a toast that can take it back. News about your workspaces comes with where to go."
+      >
         <Row>
           <Specimen name="toast">
             <Button variant="outline" size="sm" onClick={() => toast('Decision confirmed')}>
@@ -603,6 +738,19 @@ function Overlays({ project }: { project: Project }) {
               }
             >
               Show a toast with Undo
+            </Button>
+          </Specimen>
+          <Specimen name="With where to go" note="A teammate added you to a project">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                toast(`You were added to ${project.name}`, {
+                  action: { label: 'Open', onClick: () => undefined }
+                })
+              }
+            >
+              Show a toast with an action
             </Button>
           </Specimen>
           <Specimen name="toast.error">
@@ -825,7 +973,13 @@ export const PlacesSection = () => <WithPilot body={Places} />
 
 /* ---------- Rows ---------- */
 
+// When the sample invites below were made, and when they stop working.
+const SAMPLE_SENT = new Date().toISOString()
+const SAMPLE_ENDS = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString()
+
 function Rows({ project }: { project: Project }) {
+  // A teammate stands in for whoever sent an invite, and for someone to add to the project.
+  const teammate = Object.values(PEOPLE).find((p) => p.id !== ME.id)
   return (
     <>
       <Group title="While you were away" note="A project's home">
@@ -844,6 +998,88 @@ function Rows({ project }: { project: Project }) {
           <ComingSoon />
         </ItemGroup>
       </Group>
+      <Group
+        title="Your workspace"
+        note="When you're in no workspace: an invite sent to your email, and creating a workspace, which is closed for now."
+      >
+        <ItemGroup className="max-w-sm gap-3">
+          <InviteItem
+            invite={{
+              id: 'ds-my-invite',
+              workspace_id: '',
+              workspace_name: 'Litterbox Labs',
+              project_name: '',
+              invited_by_name: teammate?.name ?? ''
+            }}
+            busy={false}
+            disabled={false}
+            primary
+            onJoin={() => toast('You’re in Litterbox Labs')}
+          />
+          <CreateWorkspaceSoon />
+        </ItemGroup>
+      </Group>
+      {teammate && (
+        <Group
+          title="Invited"
+          note="Settings › Members. An emailed invite nobody has used yet: one to a single project, as its sender sees it, one to the whole workspace while it sends again, and one as everyone else sees it."
+        >
+          <ItemGroup className="max-w-2xl">
+            <InviteRow
+              invite={{
+                id: 'ds-invite',
+                email: 'new.teammate@whiskr.example',
+                project: project.id,
+                by: ME.id,
+                at: SAMPLE_SENT,
+                expires: SAMPLE_ENDS
+              }}
+              onSendAgain={() => toast('Invite sent again')}
+              onCancel={() => toast('Invite cancelled')}
+            />
+            <Separator />
+            <InviteRow
+              invite={{
+                id: 'ds-invite-sending',
+                email: 'sending.again@whiskr.example',
+                by: ME.id,
+                at: SAMPLE_SENT,
+                expires: SAMPLE_ENDS
+              }}
+              sending
+              disabled
+              onSendAgain={() => undefined}
+              onCancel={() => undefined}
+            />
+            <Separator />
+            <InviteRow
+              invite={{
+                id: 'ds-invite-theirs',
+                email: 'someone.elses@whiskr.example',
+                by: teammate.id,
+                at: SAMPLE_SENT,
+                expires: SAMPLE_ENDS
+              }}
+            />
+          </ItemGroup>
+        </Group>
+      )}
+      {teammate && (
+        <Group
+          title="In a project"
+          note="Project settings › People. A member of the workspace, who is in every project and has no menu. Someone with limited access, with the menu that takes them out of the project, and you with limited access, who can leave. Under them, someone with limited access who isn't in the project yet."
+        >
+          <ItemGroup className="max-w-2xl">
+            <MemberRow id={ME.id} />
+            <Separator />
+            <MemberRow id={teammate.id} onRemove={() => toast(`${first(teammate.id)} removed`)} />
+            <Separator />
+            <MemberRow id={ME.id} onRemove={() => toast(`You left ${project.name}`)} />
+            <Separator />
+            <AddRow id={teammate.id} onAdd={() => toast(`${first(teammate.id)} added`)} />
+          </ItemGroup>
+        </Group>
+      )}
     </>
   )
 }

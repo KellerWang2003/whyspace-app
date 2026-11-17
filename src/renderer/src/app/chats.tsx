@@ -75,6 +75,7 @@ import {
   PEOPLE,
   decisionById,
   projectName,
+  switchWorkspace,
   useDataVersion,
   type Decision
 } from '@/lib/workspace'
@@ -90,6 +91,7 @@ import {
   activityOf,
   addToChat,
   chatById,
+  chatElsewhere,
   chatFor,
   closeOpenedFor,
   deleteMessage,
@@ -123,10 +125,10 @@ import {
 
 const shortName = (project: string) => projectName(project).replace(/\s*\(.*\)$/, '')
 const linkName = (l: Link) => `${shortName(l.project)} · ${threadOf(l.project, l.part).name}`
-// Someone in a group with you who isn't in your projects: no name, role or email comes back for
-// them, so they're "Someone", and you can't message them on their own.
+// You see who the people in your chats are. Someone a teammate just added to a group is
+// "Someone" until the workspace has loaded again, which it does by itself.
 const personName = (id: string) => PEOPLE[id]?.name ?? 'Someone'
-const roleOf = (id: string) => (PEOPLE[id] ? PEOPLE[id].role : 'They aren’t in your projects.')
+const roleOf = (id: string) => PEOPLE[id]?.role ?? ''
 const nameOf = (m: ChatMsg) =>
   m.duet ? (m.who === ME.id ? 'Your Duet' : `${first(m.who)}’s Duet`) : personName(m.who)
 const others = (chat: Chat) => chat.members.filter((p) => p !== ME.id)
@@ -253,6 +255,11 @@ function ChatFace({ chat, size = 'size-5' }: { chat: Chat; size?: string }) {
 export function ChatsPage({ id, item }: { id?: string; item?: string }) {
   const s = useChatsState()
   const chat = useChats().find((c) => c.id === id)
+  // A link to a chat in another of your workspaces opens that workspace.
+  const elsewhere = chat ? undefined : chatElsewhere(id)
+  useEffect(() => {
+    if (elsewhere) switchWorkspace(elsewhere)
+  }, [elsewhere])
   const [making, setMaking] = useState(false)
   // Opening a chat picks up what teammates said since the app loaded, and so does coming back to
   // the window. Seeing a message arrive while you watch comes with live chat.
@@ -279,7 +286,7 @@ export function ChatsPage({ id, item }: { id?: string; item?: string }) {
     <AppShell crumbs={[{ label: 'Chats' }, ...(chat ? [{ label: chat.name }] : [])]}>
       {chat ? (
         <ChatView key={chat.id} chat={chat} item={item} />
-      ) : !s.rows && s.status !== 'error' ? (
+      ) : (!s.rows && s.status !== 'error') || elsewhere ? (
         <p className="p-6 text-sm text-muted-foreground sm:p-8" role="status">
           Loading…
         </p>
@@ -623,10 +630,11 @@ function GroupMenu({
   )
 }
 
-// Add people to a group: anyone in your projects who isn't in it yet.
+// Add people to a group: anyone you can chat with who isn't in it yet. With no one left, a member
+// can invite someone new. Only members invite, so with limited access there's no button.
 function AddPeopleDialog({ chat, onClose }: { chat: Chat; onClose: () => void }) {
   useDataVersion()
-  const { setInviteOpen } = useStore()
+  const { current, setInviteOpen } = useStore()
   // Who is in the group may have changed since the chat loaded.
   useEffect(() => refreshChats(), [])
   const people = teammates().filter((id) => !chat.members.includes(id))
@@ -660,26 +668,32 @@ function AddPeopleDialog({ chat, onClose }: { chat: Chat; onClose: () => void })
           />
         ) : (
           <p className="text-sm text-muted-foreground">
-            Everyone in your projects is already here.
+            {current?.limited
+              ? 'Everyone you can chat with is already here.'
+              : 'Everyone in this workspace is already here.'}
           </p>
         )}
-        <DialogFooter>
-          {people.length ? (
+        {people.length ? (
+          <DialogFooter>
             <Button disabled={!chosen.length || adding} onClick={() => void add()}>
               {adding ? 'Adding…' : 'Add'}
             </Button>
-          ) : (
-            <Button
-              variant="outline"
-              onClick={() => {
-                onClose()
-                setInviteOpen(true)
-              }}
-            >
-              Invite people
-            </Button>
-          )}
-        </DialogFooter>
+          </DialogFooter>
+        ) : (
+          !current?.limited && (
+            <DialogFooter>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  onClose()
+                  setInviteOpen(true)
+                }}
+              >
+                Invite people
+              </Button>
+            </DialogFooter>
+          )
+        )}
       </DialogContent>
     </Dialog>
   )
@@ -1596,7 +1610,8 @@ function Profile({ id, onBack }: { id: string; onBack?: () => void }) {
           )}
         </ul>
       )}
-      {p && id !== ME.id && !here && (
+      {/* Someone who left the workspace keeps their name on what they wrote, without a chat. */}
+      {teammates().includes(id) && !here && (
         <Button
           variant="outline"
           size="sm"
@@ -1722,7 +1737,8 @@ function BesideDecision({
   )
 }
 
-// New chat: pick people. One person is a DM; a name, a link or more people make a group.
+// New chat: pick people, anyone you can see in the workspace. One person is a DM; a name, a link
+// or more people make a group.
 function NewChatDialog({
   open,
   onOpenChange
@@ -1731,15 +1747,11 @@ function NewChatDialog({
   onOpenChange: (open: boolean) => void
 }) {
   useDataVersion()
-  const { current, setInviteOpen, setNewProjectOpen } = useStore()
+  const { current, setInviteOpen } = useStore()
   const people = teammates()
-  // With no one to pick, the way to someone to chat with: people in a project of yours, or a
-  // project to bring them into.
-  const next = MY_PROJECTS.length
-    ? { label: 'Invite people', open: () => setInviteOpen(true) }
-    : current
-      ? { label: 'New project', open: () => setNewProjectOpen(true) }
-      : undefined
+  // With no one to pick, the way to someone to chat with is to invite them. Only members invite,
+  // so with limited access there's no button.
+  const canInvite = !!current && !current.limited
   const [picked, setPicked] = useState<string[]>([])
   const [name, setName] = useState('')
   const [links, setPickedLinks] = useState<Link[]>([])
@@ -1783,7 +1795,7 @@ function NewChatDialog({
             <EmptyHeader>
               <Illo name="no-chats" className="mb-3 h-28" />
               <EmptyTitle>No one to chat with yet</EmptyTitle>
-              <EmptyDescription>You can chat with people in your projects.</EmptyDescription>
+              <EmptyDescription>You can chat with anyone in this workspace.</EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : (
@@ -1829,15 +1841,15 @@ function NewChatDialog({
             </Button>
           </DialogFooter>
         ) : (
-          next && (
+          canInvite && (
             <DialogFooter>
               <Button
                 onClick={() => {
                   close(false)
-                  next.open()
+                  setInviteOpen(true)
                 }}
               >
-                {next.label}
+                Invite people
               </Button>
             </DialogFooter>
           )

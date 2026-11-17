@@ -29,12 +29,13 @@ import { PersonAvatar } from '@/components/app/person'
 import { RenameDialog } from '@/components/app/rename-dialog'
 import { Illo } from '@/components/brand/illo/pieces'
 import { navigate, useRoute } from '@/lib/router'
-import { ME } from '@/lib/workspace'
+import { ME, switchWorkspace } from '@/lib/workspace'
 import { DuetFaceMaker } from './duet-avatar'
 import { PIGMENT_HEX, useDuetFace } from './duet-face'
 import { DuetDecided } from './duet-lines'
 import {
   deleteDuetChat,
+  duetChatElsewhere,
   lastDuetChat,
   loadDuetChats,
   refreshDuetChats,
@@ -75,6 +76,11 @@ export function DuetPage({ view }: { view?: string }) {
 function DuetChat({ id }: { id?: string }) {
   const s = useDuetChatsState()
   const chat = useDuetChats().find((c) => c.id === id)
+  // A link to a chat in another of your workspaces opens that workspace.
+  const elsewhere = chat ? undefined : duetChatElsewhere(id)
+  useEffect(() => {
+    if (elsewhere) switchWorkspace(elsewhere)
+  }, [elsewhere])
   const convo = useConversation(id)
   // Every new chat opens on your Duet, wearing its face color.
   const face = useDuetFace(ME.id)
@@ -95,7 +101,7 @@ function DuetChat({ id }: { id?: string }) {
   }, [count, answered])
 
   if (id && !chat) {
-    if (!s.rows && s.status !== 'error')
+    if ((!s.rows && s.status !== 'error') || elsewhere)
       return (
         <p className="p-6 text-sm text-muted-foreground sm:p-8" role="status">
           Loading…

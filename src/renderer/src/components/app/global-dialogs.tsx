@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, Copy } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -10,28 +10,24 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
-import { createInvite, createProject, errorText } from '@/lib/data'
-import { MY_PROJECTS, change, projectName } from '@/lib/workspace'
-import { navigate, useRoute } from '@/lib/router'
+import { createProject, errorText, sendInvites, type InviteResult } from '@/lib/data'
+import { MY_PROJECTS, change, loadWorkspace, madeProject, projectName } from '@/lib/workspace'
+import { navigate } from '@/lib/router'
 import { useStore } from '@/lib/store'
+import { cn } from '@/lib/utils'
 import { ReplyDialog } from '@/app/reply-dialog'
 import { SearchPanel } from '@/app/search'
 import { SpotArt } from '@/components/brand/spot-art'
+import { AccessField } from '@/components/app/access-field'
 import { NewProjectIconButton } from '@/components/app/project-icon-picker'
 import { defaultIcon, type ProjectIcon } from '@/components/app/project-icon'
+import { WorkspaceDialog } from '@/screens/welcome'
 
-// Everything the nav opens on top of the current screen lives here, so Search, New project, Invite
-// and replying to a teammate work from any page.
+// Everything the nav opens on top of the current screen lives here, so Search, New project, Invite,
+// a new workspace and replying to a teammate work from any page.
 export function GlobalDialogs() {
   return (
     <>
@@ -39,11 +35,12 @@ export function GlobalDialogs() {
       <ReplyDialog />
       <NewProjectDialog />
       <InviteDialog />
+      <WorkspaceDialog />
     </>
   )
 }
 
-// A new project in your workspace, with you as its first member.
+// A new project in your workspace. Every member of the workspace is in it from the start.
 function NewProjectDialog() {
   const { newProjectOpen, setNewProjectOpen, current } = useStore()
   const [name, setName] = useState('')
@@ -63,6 +60,7 @@ function NewProjectDialog() {
     let id = ''
     const ok = await change(async () => {
       id = await createProject(current.id, name, brief, icon.icon ?? 'star', icon.color)
+      madeProject(id)
     }, 'Project created')
     setBusy(false)
     if (!ok) return
@@ -131,49 +129,57 @@ function NewProjectDialog() {
   )
 }
 
-// Any member can invite someone to their project. Each code works once, for 14 days, and only with
-// the email it was made for, so it's shown here once to send yourself.
+// Any member invites people by email. Each address gets an email with a link that lets them
+// straight in: into the whole workspace, as a member, or into the one project picked here, with
+// limited access. The wireframe has a Role field in that place. Opened from a project, the dialog
+// starts on that project. The email is the only way in: there is no link to copy.
 function InviteDialog() {
-  const { inviteOpen, setInviteOpen } = useStore()
-  const [first, second] = useRoute()
-  const here = first === 'p' && MY_PROJECTS.some((p) => p.id === second) ? second : undefined
+  const { inviteOpen, setInviteOpen, inviteProject, current } = useStore()
+  // What the invite gives: a project, or empty for the whole workspace.
   const [picked, setPicked] = useState<string | null>(null)
-  const projectId = picked ?? here ?? MY_PROJECTS[0]?.id ?? ''
+  const from = MY_PROJECTS.some((p) => p.id === inviteProject) ? inviteProject : null
+  const projectId = picked ?? from ?? ''
   const [emails, setEmails] = useState('')
-  const [codes, setCodes] = useState<{ email: string; code: string }[] | null>(null)
+  const [results, setResults] = useState<InviteResult[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const close = () => {
+  const again = () => {
     setEmails('')
-    setCodes(null)
+    setResults(null)
     setError(null)
+  }
+  const close = () => {
+    again()
     setPicked(null)
     setInviteOpen(false)
   }
 
   const send = async () => {
+    if (!current) return
     const list = [
       ...new Set(
         emails
           .split(/[\s,;]+/)
-          .map((e) => e.trim())
+          .map((e) => e.trim().toLowerCase())
           .filter(Boolean)
       )
     ]
-    if (!list.length) {
-      setError('Enter at least one email.')
-      return
-    }
+    if (!list.length) return setError('Enter at least one email.')
+    if (list.length > 20) return setError('Invite up to 20 people at a time.')
     setBusy(true)
     setError(null)
-    const made: { email: string; code: string }[] = []
     try {
-      for (const email of list) made.push({ email, code: await createInvite(projectId, email) })
+      const sent = await sendInvites(current.id, list, projectId || null)
+      // The invites that went out are on the Members page, and anyone added is in the project.
+      await loadWorkspace().catch(() => undefined)
+      if (sent.every((r) => r.status === 'sent')) {
+        close()
+        toast(sent.length === 1 ? 'Invite sent' : 'Invites sent')
+      } else setResults(sent)
     } catch (e) {
       setError(errorText(e))
     }
     setBusy(false)
-    if (made.length) setCodes(made)
   }
 
   return (
@@ -181,32 +187,31 @@ function InviteDialog() {
       <DialogContent className="sm:max-w-lg" aria-describedby={undefined}>
         <DialogHeader className="gap-3">
           <SpotArt name="invite" className="-ml-1 h-28 self-start" />
-          <DialogTitle>Invite people to {projectName(projectId) || 'a project'}</DialogTitle>
+          <DialogTitle>Invite people to {current?.name}</DialogTitle>
         </DialogHeader>
-        {codes ? (
+        {results ? (
           <div className="flex flex-col gap-4">
-            <p className="text-sm">
-              Send each code to its person. It works once, for 14 days, and only with that email.
-            </p>
             <ul className="flex flex-col divide-y rounded-lg border">
-              {codes.map((c) => (
-                <CodeRow key={c.code} {...c} />
+              {results.map((r) => (
+                <li key={r.email} className="px-3 py-2">
+                  <span className="block truncate text-sm">{r.email}</span>
+                  <span
+                    className={cn(
+                      'block text-sm',
+                      r.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'
+                    )}
+                  >
+                    {r.status === 'sent'
+                      ? 'Invite sent.'
+                      : r.status === 'added'
+                        ? `Added to ${projectName(projectId)}.`
+                        : (r.error ?? 'The email couldn’t be sent.')}
+                  </span>
+                </li>
               ))}
             </ul>
-            <p className="text-xs text-muted-foreground">
-              You won’t see these codes again after you close this.
-            </p>
-            {error && <FieldError>{error}</FieldError>}
             <DialogFooter>
-              <Button
-                variant="ghost"
-                className="sm:mr-auto sm:-ml-3"
-                onClick={() => {
-                  setCodes(null)
-                  setEmails('')
-                  setError(null)
-                }}
-              >
+              <Button variant="ghost" className="sm:mr-auto sm:-ml-3" onClick={again}>
                 Invite someone else
               </Button>
               <Button onClick={close}>Done</Button>
@@ -220,27 +225,6 @@ function InviteDialog() {
             }}
           >
             <FieldGroup>
-              {MY_PROJECTS.length > 1 && (
-                <Field>
-                  <FieldLabel>Project</FieldLabel>
-                  <Select
-                    items={MY_PROJECTS.map((p) => ({ value: p.id, label: p.name }))}
-                    value={projectId}
-                    onValueChange={(v) => v !== null && setPicked(v)}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {MY_PROJECTS.map((p) => (
-                        <SelectItem key={p.id} value={p.id}>
-                          {p.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Field>
-              )}
               <Field>
                 <FieldLabel htmlFor="inv-emails">Emails</FieldLabel>
                 <Textarea
@@ -251,8 +235,8 @@ function InviteDialog() {
                   placeholder="trevor@whiskr.example, kelly@whiskr.example"
                   autoFocus
                 />
-                <FieldDescription>Everyone you invite joins as a member.</FieldDescription>
               </Field>
+              <AccessField value={projectId} onChange={setPicked} />
               {error && <FieldError>{error}</FieldError>}
             </FieldGroup>
             <DialogFooter className="mt-6">
@@ -263,43 +247,13 @@ function InviteDialog() {
                   </Button>
                 }
               />
-              <Button type="submit" disabled={busy || !projectId}>
-                {busy ? 'Creating…' : 'Create invite codes'}
+              <Button type="submit" disabled={busy}>
+                {busy ? 'Sending…' : 'Send invites'}
               </Button>
             </DialogFooter>
           </form>
         )}
       </DialogContent>
     </Dialog>
-  )
-}
-
-function CodeRow({ email, code }: { email: string; code: string }) {
-  const [copied, setCopied] = useState(false)
-  const [failed, setFailed] = useState(false)
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(code)
-      setCopied(true)
-    } catch {
-      setFailed(true)
-    }
-  }
-  return (
-    <li className="flex items-center gap-3 px-3 py-2">
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm">{email}</span>
-        <span className="block font-mono text-sm tracking-wide select-all">{code}</span>
-        {failed && (
-          <span className="block text-xs text-muted-foreground">
-            Copying didn’t work. Select the code and copy it yourself.
-          </span>
-        )}
-      </span>
-      <Button size="sm" variant="outline" onClick={() => void copy()}>
-        {copied ? <Check /> : <Copy />}
-        {copied ? 'Copied' : 'Copy code'}
-      </Button>
-    </li>
   )
 }

@@ -20,9 +20,12 @@ import { useStore } from '@/lib/store'
 import {
   CLASHES,
   ME,
+  MEMBERS,
   MY_PROJECTS,
   PEOPLE,
   THREADS,
+  WORKSPACE,
+  WORKSPACES,
   decisionById,
   getDataVersion,
   loadWorkspace,
@@ -36,14 +39,16 @@ import { threadsNow } from './threads'
 import { UNDO_MS } from './work'
 
 // Chats: Whyspace's own chat, a tab of its own in the rail. Chat belongs to people, not projects:
-// DMs, plus groups anyone makes and links to the threads they talk about. Your Duet has its own tab,
-// outside Chats. Each chat is one flat conversation with quote replies.
+// DMs, plus groups anyone makes and links to the threads they talk about. You chat with anyone you
+// can see in the workspace, whatever projects they're in. Your Duet has its own tab, outside Chats.
+// Each chat is one flat conversation with quote replies.
 // A teammate's question to your Duet is their message in a chat with you, the same question Today
 // shows. A clash of yours opens as your Duet's message in your DM with the other owner. Decisions
 // said in a group are caught as guesses for whoever said them, and a Duet answers for its person
 // from their confirmed decisions.
-// Chats are saved (lib/data.ts) and load beside the workspace. A message you send saves at once;
-// one a teammate sends shows the next time the app loads, which coming back to the window does.
+// Chats are saved (lib/data.ts) and load beside the workspace. A chat is in one workspace, and the
+// list shows the chats of the workspace that's showing. A message you send saves at once; one a
+// teammate sends shows the next time the app loads, which coming back to the window does.
 // What's yours you can change: a message's words, a group's name and who is in it. Deleting a
 // message and leaving a group wait a few seconds, so Undo can take them back.
 
@@ -171,11 +176,28 @@ async function load(then?: () => Partial<ChatsState>): Promise<void> {
     if (n > landed) {
       landed = n
       set({ status: 'ready', rows, error: undefined, ...then?.(), gone: hiddenAfter(n) })
+      meet(rows)
     } else if (then) set(then())
   } catch (e) {
     if (who !== person) return
     set({ ...(!state.rows && { status: 'error' as const, error: errorText(e) }), ...then?.() })
   }
+}
+
+// Someone a teammate just added to a chat of yours may be new to you. You see who the people in
+// your chats are, so the workspace loads once more to bring their name and photo.
+let asked = ''
+function meet(rows: ChatRows) {
+  const here = new Set(rows.chats.filter((c) => c.workspace_id === WORKSPACE.id).map((c) => c.id))
+  const unknown = [
+    ...new Set(rows.members.filter((m) => here.has(m.chat_id)).map((m) => m.profile_id))
+  ]
+    .filter((id) => !PEOPLE[id])
+    .sort()
+    .join()
+  if (!unknown || unknown === asked) return
+  asked = unknown
+  void loadWorkspace().catch(() => undefined)
 }
 
 export const loadChats = () => load()
@@ -213,10 +235,11 @@ function shape(s: ChatsState): Chat[] {
   const threadsOf = byKey(rows.threads, 'chat_id')
   const messagesOf = byKey(rows.messages, 'chat_id')
   const cardsOf = byKey(rows.cards, 'message_id')
-  const here = rows.chats.filter((c) => !s.gone.includes(c.id))
+  // What loaded is your chats in every workspace you're in. These are the ones in this one.
+  const here = rows.chats.filter((c) => c.workspace_id === WORKSPACE.id && !s.gone.includes(c.id))
   return here.map((c) => {
     const members = membersOf.get(c.id) ?? []
-    // By name. Someone who isn't in your projects has no name here, and comes last.
+    // By name. Someone the workspace hasn't loaded yet has no name here, and comes last.
     const people = members
       .map((m) => m.profile_id)
       .sort(
@@ -290,6 +313,12 @@ export function useChats(): Chat[] {
   return chatsOf(useChatsState())
 }
 export const chatById = (id?: string) => chatsOf(state).find((c) => c.id === id)
+// The other workspace of yours a chat is in, when it isn't in the one showing. A link to it opens
+// that workspace, like a link to a project there.
+export const chatElsewhere = (id?: string): string | undefined => {
+  const at = state.rows?.chats.find((c) => c.id === id)?.workspace_id
+  return at && at !== WORKSPACE.id && WORKSPACES.some((w) => w.id === at) ? at : undefined
+}
 export const activityOf = (chat: Chat) => Date.parse(chat.at)
 
 // What the list shows. A DM someone else opened and never wrote in isn't a conversation yet, so it
@@ -426,8 +455,9 @@ export async function sendChat(
   return ok
 }
 
-// A new chat: one person and no name is your DM with them (the one you have, if any); anything else
-// is a group. Resolves to the chat's id, or nothing when it couldn't be made.
+// A new chat, in the workspace that's showing: one person and no name is your DM with them there
+// (the one you have, if any); anything else is a group. Resolves to the chat's id, or nothing when
+// it couldn't be made.
 export async function makeChat(
   people: string[],
   name = '',
@@ -435,11 +465,13 @@ export async function makeChat(
 ): Promise<string | undefined> {
   const others = [...new Set(people)].filter((p) => p !== ME.id)
   if (!others.length) return undefined
+  const workspace = WORKSPACE.id
   if (state.status !== 'ready') await load()
   const have = others.length === 1 && !name.trim() && !links.length && dmWith(others[0])
   if (have) return have
   try {
     const id = await startChat(
+      workspace,
       others,
       name,
       links.map((l) => l.part)
@@ -539,11 +571,12 @@ export const linkOptions = (): (Link & { name: string })[] =>
 
 // ---- Changing what's yours --------------------------------------------------------
 
-// Who you can chat with: everyone in your projects.
+// Who you can chat with: everyone you see in the workspace. A member sees everyone in it. With
+// limited access you see the members, the people in your projects and the people in your chats.
 export const teammates = (): string[] =>
-  [...new Set(MY_PROJECTS.flatMap((p) => p.members))]
-    .filter((id) => id !== ME.id && PEOPLE[id])
-    .sort((a, b) => PEOPLE[a].name.localeCompare(PEOPLE[b].name))
+  MEMBERS.filter((id) => id !== ME.id && PEOPLE[id]).sort((a, b) =>
+    PEOPLE[a].name.localeCompare(PEOPLE[b].name)
+  )
 
 // A change that shows at once and saves. The saved one takes over once nothing else is on its way
 // for the same thing; if saving failed, a toast says why and the old one is back.

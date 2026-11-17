@@ -18,9 +18,12 @@ import {
   ME,
   TASKS,
   WORKSPACE,
+  WORKSPACES,
   change,
+  useDataVersion,
   type Reply,
-  type Task
+  type Task,
+  type Workspace
 } from '@/lib/workspace'
 
 type InboxState = Record<
@@ -56,9 +59,19 @@ type Store = {
   setInboxRead: (id: string, read: boolean) => void
   setInboxDone: (id: string, done: boolean) => void
   setInviteResponse: (id: string, response: 'accepted' | 'declined') => void
-  current: { id: string; name: string } | null
+  // The workspace the app is showing, and every workspace you're in. Switching is
+  // switchWorkspace (lib/workspace.ts).
+  current: Workspace | null
+  workspaces: Workspace[]
+  // The dialog that creates a workspace.
+  workspaceOpen: boolean
+  setWorkspaceOpen: (open: boolean) => void
+  // The Invite dialog. It starts on the whole workspace, or on one project when it's opened
+  // from that project (inviteToProject).
   inviteOpen: boolean
   setInviteOpen: (open: boolean) => void
+  inviteProject: string | null
+  inviteToProject: (projectId: string) => void
   newProjectOpen: boolean
   setNewProjectOpen: (open: boolean) => void
   searchOpen: boolean
@@ -113,7 +126,12 @@ const without = <T,>(all: Record<string, T>, id: string): Record<string, T> => {
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {
+  // The workspace's name and the list of workspaces come from the loaded data, so the store is
+  // read again whenever that changes.
+  useDataVersion()
+  const [workspaceOpen, setWorkspaceOpen] = useState(false)
   const [inviteOpen, setInviteOpen] = useState(false)
+  const [inviteProject, setInviteProject] = useState<string | null>(null)
   const [newProjectOpen, setNewProjectOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [inboxState, setInboxState] = useState<InboxState>({})
@@ -232,8 +250,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       )
     },
     current: WORKSPACE.id ? WORKSPACE : null,
+    workspaces: WORKSPACES,
+    workspaceOpen,
+    setWorkspaceOpen,
     inviteOpen,
-    setInviteOpen,
+    setInviteOpen: (open) => {
+      if (open) setInviteProject(null)
+      setInviteOpen(open)
+    },
+    inviteProject,
+    inviteToProject: (projectId) => {
+      setInviteProject(projectId)
+      setInviteOpen(true)
+    },
     newProjectOpen,
     setNewProjectOpen,
     searchOpen,

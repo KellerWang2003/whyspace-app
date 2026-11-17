@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -6,22 +6,29 @@ import { Input } from '@/components/ui/input'
 import { Illo } from '@/components/brand/illo/pieces'
 import { INK } from '@/components/brand/illo/kit'
 import { WhyspaceLockup } from '@/components/brand/logo'
+import { accountProblem, type Problem } from '@/lib/account-problems'
 import {
+  acceptInvite,
   errorText,
-  joinWithInvite,
+  isTheirAnswer,
   previewInvite,
+  resendConfirmation,
   sendResetLink,
   setNewPassword,
   signIn,
+  signUp,
   type InvitePreview
 } from '@/lib/data'
+import { INVITE_ONLY } from '@/lib/invite-only'
 import { platform } from '@/lib/platform'
+import { replaceRoute } from '@/lib/router'
 import { cn } from '@/lib/utils'
+import { chooseWorkspace } from '@/lib/workspace'
 
-// Signing in, joining with an invite and resetting your password (Keller's pick, Nov 11: "Bunting on
-// a wash" from the wireframe's #/playground/system/login). Art on the left in a leaf wash panel, the
-// form on the right under the wordmark. The pilot has one workspace and people join it by invite, so
-// there is no sign up.
+// The ways in: signing in, creating an account, joining with the link from an invite email, and
+// resetting your password (Keller's pick, Nov 11: "Bunting on a wash" from the wireframe's
+// #/playground/system/login). Art on the left in a leaf wash panel, the form on the right under
+// the wordmark. Naming a workspace, or joining one, comes after (screens/welcome.tsx).
 
 /** The two halves: art on the left (hidden on narrow screens), the wordmark and the form on the right. The art
  *  panel sits the sheet's gap in from the window, so its corners are concentric with the window's, like the sheet. */
@@ -46,6 +53,13 @@ export function AuthSplit({ art, children }: { art?: ReactNode; children: ReactN
 export const WelcomeArt = () => (
   <Illo name="welcome" className="absolute inset-x-0 top-[9%] h-auto w-full" />
 )
+/** The tied cards, in the middle of the panel. */
+export const WorkspaceArt = () => (
+  <Illo
+    name="create-workspace"
+    className="absolute top-1/2 left-1/2 h-[46%] -translate-x-1/2 -translate-y-1/2"
+  />
+)
 
 /** The Whyspace lockup: stacked over the form (the main one), or beside the name in a corner. */
 export function Wordmark({
@@ -63,50 +77,78 @@ export function Wordmark({
   )
 }
 
-const FORM = 'flex w-full max-w-[340px] flex-col gap-8'
-const LINK = 'text-foreground underline underline-offset-4'
+export const FORM = 'flex w-full max-w-[340px] flex-col gap-8'
+export const LINK = 'text-foreground underline underline-offset-4'
 
-// "Invalid login credentials" is Supabase's word for a wrong email or password.
-const signInText = (e: unknown) =>
-  e instanceof Error && /invalid login credentials/i.test(e.message)
-    ? 'That email and password don’t match.'
-    : errorText(e)
+// "Invalid login credentials" is Supabase's word for a wrong email or password. An email that
+// isn't confirmed yet gets the offer to send its link again.
+function signInProblem(e: unknown, email: string): Problem {
+  const code = e && typeof e === 'object' && 'code' in e ? e.code : undefined
+  if (
+    code === 'invalid_credentials' ||
+    (e instanceof Error && /invalid login credentials/i.test(e.message))
+  )
+    return { text: 'That email and password don’t match.' }
+  const problem = accountProblem(e)
+  return problem.unconfirmed
+    ? { ...problem, text: `Confirm your email first. We sent a link to ${email.trim()}.` }
+    : problem
+}
 
 export function SignIn({
   email: typed = '',
-  onJoin,
+  note,
+  onSignUp,
   onForgot
 }: {
   email?: string
-  onJoin: () => void
+  // Why you landed here, when a link from an email didn't work.
+  note?: string
+  onSignUp: (email: string) => void
   onForgot: (email: string) => void
 }) {
   const id = useId()
   const [email, setEmail] = useState(typed)
   const [password, setPassword] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState<'in' | 'again' | null>(null)
+  const [problem, setProblem] = useState<Problem | null>(null)
+  const invalid = (!!problem && !problem.unconfirmed) || undefined
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    if (!email.trim() || !password) return setError('Enter your email and password.')
-    setBusy(true)
-    setError(null)
+    if (!email.trim() || !password) return setProblem({ text: 'Enter your email and password.' })
+    setBusy('in')
+    setProblem(null)
     try {
       // Signing in switches the app to Today, so there's nothing else to do here.
       await signIn(email, password)
     } catch (err) {
-      setError(signInText(err))
-      setBusy(false)
+      setProblem(signInProblem(err, email))
+      setBusy(null)
+    }
+  }
+
+  async function sendAgain() {
+    setBusy('again')
+    try {
+      await resendConfirmation(email)
+      toast('New link sent')
+    } catch (err) {
+      setProblem(accountProblem(err))
+    } finally {
+      setBusy(null)
     }
   }
 
   return (
     <AuthSplit art={<WelcomeArt />}>
       <form noValidate onSubmit={submit} className={FORM}>
-        <h1 className="type-display">Welcome back</h1>
+        <div className="space-y-2">
+          <h1 className="type-display">Welcome back</h1>
+          {note && <p className="text-sm text-muted-foreground">{note}</p>}
+        </div>
         <FieldGroup className="gap-5">
-          <Field data-invalid={!!error || undefined}>
+          <Field data-invalid={invalid}>
             <FieldLabel htmlFor={`${id}-email`}>Email</FieldLabel>
             <Input
               id={`${id}-email`}
@@ -117,7 +159,7 @@ export function SignIn({
               onChange={(e) => setEmail(e.target.value)}
             />
           </Field>
-          <Field data-invalid={!!error || undefined}>
+          <Field data-invalid={invalid}>
             <div className="flex items-baseline">
               <FieldLabel htmlFor={`${id}-pw`}>Password</FieldLabel>
               <button
@@ -137,15 +179,27 @@ export function SignIn({
               onChange={(e) => setPassword(e.target.value)}
             />
           </Field>
-          <FieldError>{error}</FieldError>
-          <Button type="submit" className="h-10" disabled={busy}>
-            {busy ? 'Signing in…' : 'Sign in'}
+          {problem && (
+            <FieldError>
+              {problem.text}
+              {problem.unconfirmed && (
+                <>
+                  {' '}
+                  <button type="button" onClick={sendAgain} disabled={!!busy} className={LINK}>
+                    {busy === 'again' ? 'Sending…' : 'Send it again'}
+                  </button>
+                </>
+              )}
+            </FieldError>
+          )}
+          <Button type="submit" className="h-10" disabled={busy === 'in'}>
+            {busy === 'in' ? 'Signing in…' : 'Sign in'}
           </Button>
         </FieldGroup>
         <p className="text-sm text-muted-foreground">
-          Got an invite code?{' '}
-          <button type="button" onClick={onJoin} className={LINK}>
-            Join your team
+          New to Whyspace?{' '}
+          <button type="button" onClick={() => onSignUp(email)} className={LINK}>
+            Create an account
           </button>
         </p>
       </form>
@@ -153,135 +207,160 @@ export function SignIn({
   )
 }
 
-// Joining is invite only: the code says which workspace, project and email it's for.
-export function Join({ onSignIn }: { onSignIn: () => void }) {
+// Creating an account: your name, your email and a password. Supabase emails a link to confirm the
+// address, and "Check your email" shows until it's opened. The link opens the web app signed in,
+// on naming your workspace (screens/welcome.tsx).
+//
+// Closed for now (lib/invite-only.ts): the page is here and its form is disabled, with a line
+// that says creating an account is coming soon. Someone with an invite creates theirs on Join.
+export function SignUp({
+  email: typed = '',
+  closed = INVITE_ONLY,
+  onSignIn
+}: {
+  email?: string
+  closed?: boolean
+  onSignIn: (email: string) => void
+}) {
   const id = useId()
-  const [code, setCode] = useState('')
-  const [invite, setInvite] = useState<InvitePreview | null>(null)
   const [name, setName] = useState('')
+  const [email, setEmail] = useState(typed)
   const [password, setPassword] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [sent, setSent] = useState(false)
+  const [busy, setBusy] = useState<'create' | 'again' | null>(null)
+  const [problem, setProblem] = useState<Problem | null>(null)
 
-  async function check(e: FormEvent) {
+  async function create(e: FormEvent) {
     e.preventDefault()
-    if (!code.trim()) return setError('Enter your invite code.')
-    setBusy(true)
-    setError(null)
+    if (closed) return
+    if (!name.trim()) return setProblem({ text: 'Add your name.', field: 'name' })
+    if (!email.trim()) return setProblem({ text: 'Enter your email.', field: 'email' })
+    if (password.length < 8)
+      return setProblem({ text: 'Use at least 8 characters for your password.', field: 'password' })
+    setBusy('create')
+    setProblem(null)
     try {
-      const found = await previewInvite(code.trim())
-      setInvite(found)
-      setName(found.name ?? '')
+      await signUp({ name, email, password })
+      setSent(true)
     } catch (err) {
-      setError(errorText(err))
+      setProblem(accountProblem(err))
     } finally {
-      setBusy(false)
+      setBusy(null)
     }
   }
 
-  async function join(e: FormEvent) {
-    e.preventDefault()
-    if (!invite?.has_account && !name.trim()) return setError('Add your name.')
-    if (password.length < 8) return setError('Use at least 8 characters for your password.')
-    setBusy(true)
-    setError(null)
+  async function sendAgain() {
+    setBusy('again')
+    setProblem(null)
     try {
-      // Joining signs you in at the end, which switches the app to Today.
-      await joinWithInvite(code.trim(), name.trim(), password)
+      await resendConfirmation(email)
+      toast('New link sent')
     } catch (err) {
-      setError(errorText(err))
-      setBusy(false)
+      setProblem(accountProblem(err))
+    } finally {
+      setBusy(null)
     }
   }
 
-  function another() {
-    setInvite(null)
-    setPassword('')
-    setError(null)
+  function otherEmail() {
+    setSent(false)
+    setProblem(null)
   }
 
   return (
     <AuthSplit art={<WelcomeArt />}>
-      {invite ? (
-        <form noValidate onSubmit={join} className={FORM}>
+      {sent ? (
+        <div className={FORM}>
           <div className="space-y-2">
-            <h1 className="type-display">Join {invite.project_name}</h1>
+            <h1 className="type-display">Check your email</h1>
             <p className="text-sm text-muted-foreground">
-              {invite.invited_by_name
-                ? `${invite.invited_by_name} invited ${invite.email} to ${invite.workspace_name}.`
-                : `This invite is for ${invite.email}, at ${invite.workspace_name}.`}
-              {invite.has_account
-                ? ' You already have an account. Enter its password to join.'
-                : ''}
+              We sent a link to {email.trim()}. Open it to confirm your email.
+              {platform.kind === 'desktop' &&
+                ' It opens in your browser. Then come back and sign in here.'}
             </p>
           </div>
           <FieldGroup className="gap-5">
-            {!invite.has_account && (
-              <Field>
-                <FieldLabel htmlFor={`${id}-name`}>Your name</FieldLabel>
-                <Input
-                  id={`${id}-name`}
-                  autoComplete="name"
-                  className="h-10"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                />
-              </Field>
+            <FieldError>{problem?.text}</FieldError>
+            <Button type="button" className="h-10" onClick={() => onSignIn(email)}>
+              Back to sign in
+            </Button>
+          </FieldGroup>
+          <p className="text-sm text-muted-foreground">
+            Didn’t get it?{' '}
+            <button type="button" onClick={sendAgain} disabled={!!busy} className={LINK}>
+              {busy === 'again' ? 'Sending…' : 'Send it again'}
+            </button>{' '}
+            or{' '}
+            <button type="button" onClick={otherEmail} disabled={!!busy} className={LINK}>
+              use a different email
+            </button>
+            .
+          </p>
+        </div>
+      ) : (
+        <form noValidate onSubmit={create} className={FORM}>
+          <div className="space-y-2">
+            <h1 className="type-display">Create your account</h1>
+            {closed && (
+              <p className="text-sm text-muted-foreground">
+                Creating an account is coming soon. For now, ask a teammate to invite you.
+              </p>
             )}
-            <Field data-invalid={!!error || undefined}>
-              <FieldLabel htmlFor={`${id}-pw`}>
-                {invite.has_account ? 'Password' : 'Choose a password'}
-              </FieldLabel>
+          </div>
+          <FieldGroup className="gap-5">
+            <Field
+              data-disabled={closed || undefined}
+              data-invalid={problem?.field === 'name' || undefined}
+            >
+              <FieldLabel htmlFor={`${id}-name`}>Name</FieldLabel>
+              <Input
+                id={`${id}-name`}
+                autoComplete="name"
+                className="h-10"
+                disabled={closed}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </Field>
+            <Field
+              data-disabled={closed || undefined}
+              data-invalid={problem?.field === 'email' || undefined}
+            >
+              <FieldLabel htmlFor={`${id}-email`}>Email</FieldLabel>
+              <Input
+                id={`${id}-email`}
+                type="email"
+                autoComplete="email"
+                className="h-10"
+                disabled={closed}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </Field>
+            <Field
+              data-disabled={closed || undefined}
+              data-invalid={problem?.field === 'password' || undefined}
+            >
+              <FieldLabel htmlFor={`${id}-pw`}>Password</FieldLabel>
               <Input
                 id={`${id}-pw`}
                 type="password"
-                autoComplete={invite.has_account ? 'current-password' : 'new-password'}
+                autoComplete="new-password"
                 className="h-10"
+                disabled={closed}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
-              {!invite.has_account && <FieldDescription>At least 8 characters.</FieldDescription>}
+              {!closed && <FieldDescription>At least 8 characters.</FieldDescription>}
             </Field>
-            <FieldError>{error}</FieldError>
-            <Button type="submit" className="h-10" disabled={busy}>
-              {busy ? 'Joining…' : `Join ${invite.project_name}`}
+            <FieldError>{problem?.text}</FieldError>
+            <Button type="submit" className="h-10" disabled={closed || !!busy}>
+              {busy ? 'Creating…' : 'Create account'}
             </Button>
           </FieldGroup>
           <p className="text-sm text-muted-foreground">
-            <button type="button" onClick={another} className={LINK}>
-              Use a different code
-            </button>
-          </p>
-        </form>
-      ) : (
-        <form noValidate onSubmit={check} className={FORM}>
-          <div className="space-y-2">
-            <h1 className="type-display">Join your team</h1>
-            <p className="text-sm text-muted-foreground">
-              Enter the invite code a teammate sent you.
-            </p>
-          </div>
-          <FieldGroup className="gap-5">
-            <Field data-invalid={!!error || undefined}>
-              <FieldLabel htmlFor={`${id}-code`}>Invite code</FieldLabel>
-              <Input
-                id={`${id}-code`}
-                placeholder="ABCD-2345"
-                autoComplete="off"
-                spellCheck={false}
-                className="h-10"
-                value={code}
-                onChange={(e) => setCode(e.target.value.toUpperCase())}
-              />
-            </Field>
-            <FieldError>{error}</FieldError>
-            <Button type="submit" className="h-10" disabled={busy}>
-              {busy ? 'Checking…' : 'Continue'}
-            </Button>
-          </FieldGroup>
-          <p className="text-sm text-muted-foreground">
-            Already have an account?{' '}
-            <button type="button" onClick={onSignIn} className={LINK}>
+            Have an account?{' '}
+            <button type="button" onClick={() => onSignIn(email)} className={LINK}>
               Sign in
             </button>
           </p>
@@ -291,23 +370,217 @@ export function Join({ onSignIn }: { onSignIn: () => void }) {
   )
 }
 
-// What went wrong with a reset, and which field it's about. Supabase's error codes first, with its
-// English messages as a fallback.
-type Problem = { text: string; field?: 'email' | 'password' | 'confirm' }
+/** A way in that has nothing to fill in: what happened, in a line or two, and what to do next. */
+function Notice({
+  title,
+  children,
+  actions
+}: {
+  title: string
+  children?: ReactNode
+  actions?: ReactNode
+}) {
+  return (
+    <div className={FORM}>
+      <div className="space-y-2">
+        <h1 className="type-display">{title}</h1>
+        {children && <p className="text-sm text-muted-foreground">{children}</p>}
+      </div>
+      {actions && <div className="flex flex-col gap-3">{actions}</div>}
+    </div>
+  )
+}
 
-function resetProblem(e: unknown): Problem {
-  const code = e && typeof e === 'object' && 'code' in e ? e.code : undefined
-  const message = e instanceof Error ? e.message : ''
-  if (code === 'same_password' || /different from the old password/i.test(message))
-    return { text: 'Use a different password from your old one.', field: 'password' }
-  if (code === 'weak_password') return { text: errorText(e), field: 'password' }
-  if (/invalid format|validate email/i.test(message))
-    return { text: 'That email address doesn’t look right.', field: 'email' }
-  const wait = message.match(/after (\d+) seconds?/i)
-  if (wait) return { text: `Wait ${wait[1]} seconds, then try again.` }
-  if (/rate limit/i.test(message) || (typeof code === 'string' && code.includes('rate_limit')))
-    return { text: 'Too many tries. Wait a few minutes, then try again.' }
-  return { text: errorText(e) }
+const Checking = ({ children }: { children: ReactNode }) => (
+  <p role="status" className="text-sm text-muted-foreground">
+    {children}
+  </p>
+)
+
+// A workspace's name can be long. The button names it only when it fits.
+const joinLabel = (workspace: string) =>
+  workspace.length <= 24 ? `Join ${workspace}` : 'Join the workspace'
+
+// The link in an invite email opens here. It says which workspace (and project) and which email
+// it's for, and whoever holds it reads that inbox, so there's nothing to confirm: your name and a
+// password, and you're in. An email that already has an account joins with its password.
+export function Join({
+  code,
+  onSignIn,
+  onForgot
+}: {
+  code: string
+  onSignIn: (email?: string) => void
+  onForgot: (email: string) => void
+}) {
+  const id = useId()
+  // undefined while the link is checked, null when it doesn't work anymore.
+  const [invite, setInvite] = useState<InvitePreview | null>()
+  const [unchecked, setUnchecked] = useState<string | null>(null)
+  const [tries, setTries] = useState(0)
+  const [name, setName] = useState('')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<Problem | null>(null)
+
+  useEffect(() => {
+    let live = true
+    previewInvite(code).then(
+      (found) => {
+        if (!live) return
+        setInvite(found)
+        setName(found?.name ?? '')
+      },
+      (e) => live && setUnchecked(errorText(e))
+    )
+    return () => {
+      live = false
+    }
+  }, [code, tries])
+
+  async function join(e: FormEvent) {
+    e.preventDefault()
+    if (!invite) return
+    if (!invite.has_account && !name.trim())
+      return setProblem({ text: 'Add your name.', field: 'name' })
+    // An account's password is whatever it is. A new one has to be long enough.
+    if (invite.has_account && !password)
+      return setProblem({ text: 'Enter your password.', field: 'password' })
+    if (!invite.has_account && password.length < 8)
+      return setProblem({ text: 'Use at least 8 characters for your password.', field: 'password' })
+    setBusy(true)
+    setProblem(null)
+    let email: string
+    try {
+      const joined = await acceptInvite(code, name.trim(), password)
+      email = joined.email
+      // The invite is used, so its link has nothing left to do: the app opens on Today, in the
+      // workspace it was for.
+      chooseWorkspace(joined.workspace_id)
+      replaceRoute('/today')
+    } catch (err) {
+      setProblem({ text: errorText(err), field: isTheirAnswer(err) ? 'password' : undefined })
+      return setBusy(false)
+    }
+    try {
+      // Signing in switches the app to Today.
+      await signIn(email, password)
+    } catch {
+      toast('You’re in. Sign in to open Whyspace.')
+      onSignIn(email)
+    }
+  }
+
+  if (unchecked)
+    return (
+      <AuthSplit art={<WelcomeArt />}>
+        <Notice
+          title="Whyspace couldn’t check your invite"
+          actions={
+            <Button
+              className="h-10"
+              onClick={() => {
+                setUnchecked(null)
+                setTries((n) => n + 1)
+              }}
+            >
+              Try again
+            </Button>
+          }
+        >
+          {unchecked}
+        </Notice>
+      </AuthSplit>
+    )
+  if (invite === undefined)
+    return (
+      <AuthSplit art={<WelcomeArt />}>
+        <Checking>Checking your invite…</Checking>
+      </AuthSplit>
+    )
+  if (!invite)
+    return (
+      <AuthSplit art={<WelcomeArt />}>
+        <Notice
+          title="This invite doesn’t work anymore"
+          actions={
+            <Button className="h-10" onClick={() => onSignIn()}>
+              Go to sign in
+            </Button>
+          }
+        >
+          If you already joined, sign in. If not, ask whoever invited you to send a new one.
+        </Notice>
+      </AuthSplit>
+    )
+
+  const where = invite.project_name
+    ? `${invite.project_name} in ${invite.workspace_name}`
+    : invite.workspace_name
+  return (
+    <AuthSplit art={<WelcomeArt />}>
+      <form noValidate onSubmit={join} className={FORM}>
+        <div className="space-y-2">
+          <h1 className="type-display">Join {invite.workspace_name}</h1>
+          <p className="text-sm text-muted-foreground">
+            {invite.invited_by_name
+              ? `${invite.invited_by_name} invited ${invite.email} to ${where}.`
+              : `This invite is for ${invite.email}, to ${where}.`}
+            {invite.has_account ? ' You already have an account. Enter its password to join.' : ''}
+          </p>
+        </div>
+        <FieldGroup className="gap-5">
+          {!invite.has_account && (
+            <Field data-invalid={problem?.field === 'name' || undefined}>
+              <FieldLabel htmlFor={`${id}-name`}>Your name</FieldLabel>
+              <Input
+                id={`${id}-name`}
+                autoComplete="name"
+                className="h-10"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </Field>
+          )}
+          <Field data-invalid={problem?.field === 'password' || undefined}>
+            <div className="flex items-baseline">
+              <FieldLabel htmlFor={`${id}-pw`}>
+                {invite.has_account ? 'Password' : 'Choose a password'}
+              </FieldLabel>
+              {invite.has_account && (
+                <button
+                  type="button"
+                  onClick={() => onForgot(invite.email)}
+                  className="ml-auto text-sm text-muted-foreground hover:text-foreground"
+                >
+                  Forgot?
+                </button>
+              )}
+            </div>
+            <Input
+              id={`${id}-pw`}
+              type="password"
+              autoComplete={invite.has_account ? 'current-password' : 'new-password'}
+              className="h-10"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            {!invite.has_account && <FieldDescription>At least 8 characters.</FieldDescription>}
+          </Field>
+          <FieldError>{problem?.text}</FieldError>
+          <Button type="submit" className="h-10" disabled={busy}>
+            {busy ? 'Joining…' : joinLabel(invite.workspace_name)}
+          </Button>
+        </FieldGroup>
+        <p className="text-sm text-muted-foreground">
+          Not {invite.email}?{' '}
+          <button type="button" onClick={() => onSignIn()} className={LINK}>
+            Sign in with another email
+          </button>
+        </p>
+      </form>
+    </AuthSplit>
+  )
 }
 
 const LINK_EXPIRED: Problem = {
@@ -342,7 +615,7 @@ export function ResetPassword({
       await sendResetLink(email)
       setSent(true)
     } catch (err) {
-      setProblem(resetProblem(err))
+      setProblem(accountProblem(err))
     } finally {
       setBusy(null)
     }
@@ -355,7 +628,7 @@ export function ResetPassword({
       await sendResetLink(email)
       toast('New link sent')
     } catch (err) {
-      setProblem(resetProblem(err))
+      setProblem(accountProblem(err))
     } finally {
       setBusy(null)
     }
@@ -455,7 +728,7 @@ export function NewPassword({ email, onDone }: { email?: string; onDone: () => v
       toast('Password changed')
       onDone()
     } catch (err) {
-      setProblem(resetProblem(err))
+      setProblem(accountProblem(err))
       setBusy(false)
     }
   }

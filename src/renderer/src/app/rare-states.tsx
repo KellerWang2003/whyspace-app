@@ -78,24 +78,7 @@ export function CouldNotLoad({ reason, onRetry }: { reason: string; onRetry: () 
   )
 }
 
-// Signed in, but nobody has invited this account yet.
-export function NotOnATeam({ onSignOut }: { onSignOut: () => void }) {
-  return (
-    <div className="flex h-svh bg-background">
-      <Rare
-        art="join"
-        title="Your account isn’t on a team yet"
-        description="Sign out, then join with the invite code a teammate sent you."
-        action={
-          <Button variant="outline" onClick={onSignOut}>
-            Sign out
-          </Button>
-        }
-      />
-    </div>
-  )
-}
-
+// One of the rare moments on a page of its own: the art, what happened and what to do next.
 export function Rare({
   art,
   title,

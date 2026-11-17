@@ -87,11 +87,15 @@ function PinButton({ id, name }: { id: string; name: string }) {
   )
 }
 
+// Every project you're in. For a member of the workspace that's every project there is. With
+// limited access it's the ones you were added to, and there's no "New project": starting one is
+// for members.
 export function Projects() {
   useDataVersion()
   const { current, setNewProjectOpen } = useStore()
   const projects = MY_PROJECTS
   const archived = PROJECTS.filter((p) => p.archived)
+  const canStart = !current?.limited
 
   return (
     <AppShell crumbs={[{ label: current?.name ?? '' }, { label: 'All projects' }]}>
@@ -99,10 +103,12 @@ export function Projects() {
         <PageHeader
           title="All projects"
           actions={
-            <Button onClick={() => setNewProjectOpen(true)}>
-              <Plus />
-              New project
-            </Button>
+            canStart && (
+              <Button onClick={() => setNewProjectOpen(true)}>
+                <Plus />
+                New project
+              </Button>
+            )
           }
         />
         {projects.length === 0 ? (
@@ -111,12 +117,14 @@ export function Projects() {
               <Illo name="no-projects" className="mb-3 h-20" />
               <EmptyTitle>No projects yet</EmptyTitle>
             </EmptyHeader>
-            <EmptyContent>
-              <Button onClick={() => setNewProjectOpen(true)}>
-                <Plus />
-                New project
-              </Button>
-            </EmptyContent>
+            {canStart && (
+              <EmptyContent>
+                <Button onClick={() => setNewProjectOpen(true)}>
+                  <Plus />
+                  New project
+                </Button>
+              </EmptyContent>
+            )}
           </Empty>
         ) : (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,380px),1fr))] items-start gap-6">

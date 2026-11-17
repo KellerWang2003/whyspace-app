@@ -1,4 +1,13 @@
-import { Globe, LogOut, PictureInPicture2, Settings, UserPlus } from 'lucide-react'
+import {
+  Check,
+  Globe,
+  LogIn as JoinIcon,
+  LogOut,
+  PictureInPicture2,
+  Plus,
+  Settings,
+  UserPlus
+} from 'lucide-react'
 import { toast } from 'sonner'
 import {
   DropdownMenuContent,
@@ -6,12 +15,20 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
-import { errorText, signOut } from '@/lib/data'
+import { errorText, signOut, type MyInvite } from '@/lib/data'
+import { INVITE_ONLY } from '@/lib/invite-only'
 import { platform } from '@/lib/platform'
 import { navigate } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
-import { ME, PEOPLE } from '@/lib/workspace'
+import {
+  ACCOUNT_EMAIL,
+  MEMBERS,
+  MY_INVITES,
+  PEOPLE,
+  joinWorkspace,
+  switchWorkspace
+} from '@/lib/workspace'
 
 // Whyspace's own site, which "Home page" opens in the browser.
 const HOME_PAGE = 'https://whyspace.app'
@@ -24,10 +41,16 @@ const logOut = (): void =>
     (e) => toast.error(errorText(e))
   )
 
-// The account menu under your photo: the workspace, Settings, inviting people, the overlay, the
-// home page and logging out. The pilot has one workspace, so there's no switching and no new
-// workspace here. The overlay opens as a page until it has its own window that floats over other
-// apps.
+// Taking an invite opens its workspace on Today.
+const join = (invite: MyInvite): void =>
+  void joinWorkspace(invite).then((ok) => ok && navigate('/today'))
+
+// The account menu under your photo: the workspace you're in, Settings, inviting people and the
+// overlay, then your workspaces to switch between, the ones you're invited to and a new one, then
+// the home page and logging out. Creating a workspace is closed for now, so "New workspace" says
+// "Coming soon". With limited access the workspace says so where its members are counted, and
+// there is no "Invite people": only members invite. The overlay opens as a page until it has its
+// own window that floats over other apps.
 export function AccountMenuContent({
   side,
   align
@@ -35,8 +58,8 @@ export function AccountMenuContent({
   side: 'top' | 'right'
   align: 'start' | 'end'
 }) {
-  const { current, setInviteOpen } = useStore()
-  const members = Object.keys(PEOPLE).length
+  const { current, workspaces, setInviteOpen, setWorkspaceOpen } = useStore()
+  const members = MEMBERS.filter((id) => !PEOPLE[id]?.limited).length
   return (
     <DropdownMenuContent className="w-72" side={side} align={align}>
       {current && (
@@ -46,7 +69,9 @@ export function AccountMenuContent({
             <div className="grid leading-tight">
               <span className="truncate">{current.name}</span>
               <span className="text-xs font-normal text-muted-foreground">
-                {members} {members === 1 ? 'member' : 'members'}
+                {current.limited
+                  ? 'Limited access'
+                  : `${members} ${members === 1 ? 'member' : 'members'}`}
               </span>
             </div>
           </DropdownMenuLabel>
@@ -54,10 +79,12 @@ export function AccountMenuContent({
             <Settings />
             Settings
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => setInviteOpen(true)}>
-            <UserPlus />
-            Invite people
-          </DropdownMenuItem>
+          {!current.limited && (
+            <DropdownMenuItem onClick={() => setInviteOpen(true)}>
+              <UserPlus />
+              Invite people
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem onClick={() => navigate('/overlay')}>
             <PictureInPicture2 />
             Overlay
@@ -66,8 +93,34 @@ export function AccountMenuContent({
         </>
       )}
       <DropdownMenuLabel className="truncate text-xs font-normal text-muted-foreground">
-        {ME.email}
+        {ACCOUNT_EMAIL}
       </DropdownMenuLabel>
+      {workspaces.map((w) => (
+        <DropdownMenuItem
+          key={w.id}
+          onClick={() => {
+            if (w.id === current?.id) return
+            switchWorkspace(w.id)
+            navigate('/projects')
+          }}
+        >
+          <WorkspaceMark name={w.name} className="size-5 text-[10px]" />
+          <span className="truncate">{w.name}</span>
+          {w.id === current?.id && <Check className="ml-auto" />}
+        </DropdownMenuItem>
+      ))}
+      {MY_INVITES.map((invite) => (
+        <DropdownMenuItem key={invite.id} onClick={() => join(invite)}>
+          <JoinIcon />
+          <span className="truncate">Join {invite.workspace_name}</span>
+        </DropdownMenuItem>
+      ))}
+      <DropdownMenuItem disabled={INVITE_ONLY} onClick={() => setWorkspaceOpen(true)}>
+        <Plus />
+        New workspace
+        {INVITE_ONLY && <span className="ml-auto text-xs">Coming soon</span>}
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
       <DropdownMenuItem onClick={() => platform.openExternal(HOME_PAGE)}>
         <Globe />
         Home page

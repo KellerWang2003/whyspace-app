@@ -20,6 +20,19 @@ export function navigate(path: string) {
   window.location.hash = path
 }
 
+// Changes the page in the address without showing it yet, for a link that has done its job (a
+// used invite): whatever opens next reads the new page.
+export function replaceRoute(path: string) {
+  history.replaceState(history.state, '', `${location.pathname}${location.search}#${path}`)
+}
+
+// The same, shown right away: the new page takes the place of the one in the address, so going
+// back doesn't open the old one again.
+export function showInstead(path: string) {
+  replaceRoute(path)
+  window.dispatchEvent(new HashChangeEvent('hashchange'))
+}
+
 // Where the web app lives. The desktop app has no address of its own, so the links it hands
 // out (a page to share, the password reset email) open the web app.
 export const WEB_APP_URL = 'https://app.whyspace.app'
