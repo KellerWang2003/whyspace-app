@@ -180,17 +180,19 @@ function Pebble({ f, id }: { f: DuetFace; id: string }) {
           </Layer>
         )}
       </span>
-      {/* The grin it shows on hover: happy eyes and an open smile. */}
+      {/* The grin it shows on hover: happy eyes and an open smile. A face with no mouth only gets the happy eyes. */}
       <Layer className="duet-joy">
         {arc(L)}
         {arc(R)}
-        <path
-          d="M26 38 Q32 39.5 38 38 Q37 46 32 46 Q27 46 26 38 Z"
-          fill={ink}
-          stroke={ink}
-          strokeWidth={1.4}
-          strokeLinejoin="round"
-        />
+        {f.mouth !== 'none' && (
+          <path
+            d="M26 38 Q32 39.5 38 38 Q37 46 32 46 Q27 46 26 38 Z"
+            fill={ink}
+            stroke={ink}
+            strokeWidth={1.4}
+            strokeLinejoin="round"
+          />
+        )}
       </Layer>
     </span>
   )
