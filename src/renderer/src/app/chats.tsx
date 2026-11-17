@@ -91,12 +91,14 @@ import {
   addToChat,
   chatById,
   chatFor,
+  closeOpenedFor,
   deleteMessage,
   editMessage,
   foldReplies,
   isListed,
   lastChat,
   leaveChat,
+  leftChats,
   linkOptions,
   loadChats,
   makeChat,
@@ -266,6 +268,8 @@ export function ChatsPage({ id, item }: { id?: string; item?: string }) {
       document.removeEventListener('visibilitychange', refresh)
     }
   }, [id])
+  // Leaving Chats ends what you opened a chat for.
+  useEffect(() => leftChats, [])
   // Chats opens on the chat you had open last. It takes this page's place, so Back leaves Chats.
   const last = id ? undefined : lastChat()
   useEffect(() => {
@@ -331,8 +335,8 @@ function sideOf(item?: string): Side | undefined {
 }
 
 // What a chat touches: decisions said or shown in it, and the threads it's linked to plus the threads
-// of those decisions.
-function relatedOf(chat: Chat, msgs: ChatMsg[]) {
+// of those decisions. `beside`: decisions opened beside the chat, whose threads show too.
+function relatedOf(chat: Chat, msgs: ChatMsg[], beside: Decision[] = []) {
   const said = [
     ...new Set(
       msgs
@@ -341,7 +345,7 @@ function relatedOf(chat: Chat, msgs: ChatMsg[]) {
     )
   ]
   const threads: Link[] = []
-  for (const l of [...chat.links, ...said.map((id) => standing(id)!)]) {
+  for (const l of [...chat.links, ...said.map((id) => standing(id)!), ...beside]) {
     if (l.part && !threads.some((t) => t.project === l.project && t.part === l.part))
       threads.push({ project: l.project, part: l.part })
   }
@@ -388,9 +392,19 @@ function ChatView({ chat, item }: { chat: Chat; item?: string }) {
   const wroteAfter = (m: ChatMsg) =>
     msgs.slice(msgs.indexOf(m) + 1).some((x) => x.who === ME.id && !x.duet)
   const waiting = pending.filter((m) => (m.ask ? !answered.includes(m.ask) : !wroteAfter(m)))
-  // Replying quotes the newest question or conversation waiting on you, until you pick another or clear it.
+  // Replying quotes what you opened the chat for, while that waits on you: the question you pressed
+  // Reply on, or the conversation about the clash, also when you wrote here since. Opened to talk
+  // about a decision, it quotes nothing. With nothing in mind, or once what you came for no longer
+  // waits, it quotes the newest question or conversation waiting on you. Either way until you pick
+  // another or clear it.
+  const { openedFor } = useChatsState()
+  const what = openedFor?.chat === chat.id ? openedFor.what : undefined
+  const opened = what
+    ? pending.find((m) => (m.ask ? m.ask === what && !answered.includes(what) : m.clash === what))
+    : undefined
+  const byDefault = opened ?? (standing(what) ? undefined : waiting[waiting.length - 1])
   const [quote, setQuote] = useState<string | null | undefined>(undefined)
-  const quoteId = quote === undefined ? waiting[waiting.length - 1]?.id : (quote ?? undefined)
+  const quoteId = quote === undefined ? byDefault?.id : (quote ?? undefined)
   const quoted = msgs.find((m) => m.id === quoteId)
   const quotedBy = (m: ChatMsg) => msgs.find((x) => x.id === m.quote)
   // The message of yours you're changing. When you're done, you're back in the box.
@@ -413,9 +427,13 @@ function ChatView({ chat, item }: { chat: Chat; item?: string }) {
   // Quoting a question that waits on you answers it: Today and the reply window see it too.
   const send = async (text: string) => {
     const ask = quoted?.ask && waiting.some((m) => m.id === quoted.id) ? quoted.ask : undefined
+    // What you opened the chat for is said once this is sent: an answer quotes its question, and
+    // anything you write goes to the conversation about a clash.
+    const said = !!opened && (!opened.ask || quoted?.id === opened.id)
     setQuote(undefined)
     if (ask) setAnswered((all) => [...all, ask])
     const ok = await sendChat(chat, text, quoted?.id, ask)
+    if (ok && said) closeOpenedFor()
     if (!ok && ask) setAnswered((all) => all.filter((x) => x !== ask))
     return ok
   }
@@ -1337,7 +1355,17 @@ function ChatSide({
   side: Side
   onOpen: (to?: string) => void
 }) {
-  const { said, threads } = relatedOf(chat, msgs)
+  // A decision opened beside the chat shows here with its thread, also before the chat touches it:
+  // the one in the link, and the one you opened the chat to talk about, for that visit.
+  const { openedFor } = useChatsState()
+  const beside = [
+    ...new Set([side.focus, openedFor?.chat === chat.id ? openedFor.what : undefined])
+  ]
+    .map(standing)
+    .filter((d): d is Decision => !!d)
+  const { said, threads } = relatedOf(chat, msgs, beside)
+  // One whose thread is gone shows under its project.
+  const loose = beside.filter((d) => !d.part && !said.includes(d.id))
   const artifacts = useArtifactsOf([...new Set(threads.map((t) => t.project))])
   return (
     <aside
@@ -1395,7 +1423,16 @@ function ChatSide({
                 )
               )
             })}
-            {said.length === 0 && threads.length === 0 && (
+            {loose.map((d) => (
+              <SideSection key={d.id} title={shortName(d.project)}>
+                <BesideDecision
+                  d={d}
+                  focused={d.id === side.focus}
+                  onFocus={() => onOpen(d.id === side.focus ? 'decisions' : d.id)}
+                />
+              </SideSection>
+            ))}
+            {said.length === 0 && threads.length === 0 && loose.length === 0 && (
               <p className="px-2 text-sm text-muted-foreground">No decisions yet.</p>
             )}
           </div>

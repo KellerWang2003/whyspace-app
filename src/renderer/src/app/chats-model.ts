@@ -100,7 +100,8 @@ export type Chat = {
 
 // What was loaded, and what changes here before it's saved: messages on their way, chats you just
 // read, links, names and words you just changed, what you're deleting or leaving (`gone`, by id,
-// hidden while Undo can still take it back), and the chat open last.
+// hidden while Undo can still take it back), the chat open last, and the one thing you opened a chat
+// for (`openedFor`, see openChatFor).
 export type ChatsState = {
   status: 'idle' | 'loading' | 'ready' | 'error'
   error?: string
@@ -112,6 +113,7 @@ export type ChatsState = {
   edits: Record<string, string>
   gone: string[]
   last?: string
+  openedFor?: { chat: string; what: string }
 }
 const EMPTY: ChatsState = {
   status: 'idle',
@@ -301,8 +303,10 @@ export const lastChat = () => {
   if (chats.some((c) => c.id === state.last)) return state.last
   return chats.filter((c) => isListed(c)).sort((a, b) => activityOf(b) - activityOf(a))[0]?.id
 }
+// Opening another chat ends what you opened the last one for.
 export const setLastChat = (id: string) => {
-  if (state.last !== id) set({ last: id })
+  if (state.last === id) return
+  set({ last: id, openedFor: state.openedFor?.chat === id ? state.openedFor : undefined })
 }
 
 // The chat a teammate's question was asked in. One asked somewhere else (Slack) has no chat here.
@@ -448,11 +452,33 @@ export async function makeChat(
   }
 }
 
-// Where Reply and Talk with go: the chat the conversation lives in, else your DM with them.
+// "Reply" on a teammate's question, "Ask Trevor why" on a clash and "Talk with Christine" on a review
+// open a chat for one thing. `what` names it: the question, the clash, or the decision to talk about.
+// On that visit the chat's box quotes that question or that clash's conversation, and nothing else
+// that waits on you there, so your words go where you meant them. The visit ends when you've said
+// it (a decision to talk about takes the whole visit), open another chat or leave Chats.
+// `item`: what opens beside the chat.
+export function openChatFor(chat: string, what?: string, item?: string) {
+  set({ openedFor: what ? { chat, what } : undefined })
+  navigate(`/chats/${chat}${item ? `/${item}` : ''}`)
+}
+// You said what you opened the chat to say. The box is back to quoting the newest thing that waits
+// on you.
+export const closeOpenedFor = () => {
+  if (state.openedFor) set({ openedFor: undefined })
+}
+// You left Chats. While developing, React also runs this once on arriving, so it only counts when
+// that chat isn't the page showing anymore.
+export const leftChats = () => {
+  const chat = state.openedFor?.chat
+  if (chat && !window.location.hash.startsWith(`#/chats/${chat}`)) set({ openedFor: undefined })
+}
+
+// Where Talk with and Message go: the chat the conversation lives in, else your DM with them.
 // `item`: what opens beside the chat, like the decision you're talking about.
 export async function chatFor(chatId: string | undefined, who: string, item?: string) {
   const id = chatId && chatById(chatId) ? chatId : await makeChat([who])
-  if (id) navigate(`/chats/${id}${item ? `/${item}` : ''}`)
+  if (id) openChatFor(id, item, item)
 }
 
 // Where you answer a teammate's question: the chat it was asked in. One asked somewhere else has no
@@ -460,7 +486,7 @@ export async function chatFor(chatId: string | undefined, who: string, item?: st
 export async function replyTo(l: Pick<DuetLine, 'id'>) {
   if (state.status !== 'ready') await load()
   const chat = chatOfLine(l)
-  if (chat) navigate(`/chats/${chat}`)
+  if (chat) openChatFor(chat, l.id)
   else openReply(l.id)
 }
 
@@ -470,7 +496,7 @@ export async function talkOver(mine: Decision, theirs: Decision) {
   const clash = CLASHES.find((c) => c.open && c.decision === mine.id)
   if (state.status !== 'ready') await load()
   const opened = clash && chatsOf(state).find((c) => c.msgs.some((m) => m.clash === clash.id))?.id
-  if (opened) return navigate(`/chats/${opened}`)
+  if (opened) return openChatFor(opened, clash.id)
   const id = await makeChat([theirs.owner])
   if (!id) return
   if (clash) {
@@ -487,7 +513,7 @@ export async function talkOver(mine: Decision, theirs: Decision) {
       toast.error(errorText(e))
     }
   }
-  navigate(`/chats/${id}`)
+  openChatFor(id, clash?.id)
 }
 
 // Links a chat to a thread it talks about, or takes the link away. It shows at once and saves.

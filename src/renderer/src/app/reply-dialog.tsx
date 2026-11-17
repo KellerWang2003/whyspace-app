@@ -8,7 +8,6 @@ import { PersonAvatar } from '@/components/app/person'
 import { StatusIcon } from '@/components/app/status-badge'
 import { answerAsk } from '@/lib/data'
 import { sentence } from '@/lib/format'
-import { navigate } from '@/lib/router'
 import {
   DECISIONS,
   DUET_LOG,
@@ -25,7 +24,7 @@ import { useStore } from '@/lib/store'
 import { useStatusOf } from '@/lib/work'
 import { cn } from '@/lib/utils'
 import { whenOf } from './caught-model'
-import { chatOfLine, useChats } from './chats-model'
+import { chatOfLine, openChatFor, useChats } from './chats-model'
 import { closeReply, first, levelNow, useReply } from './duet-state'
 import { answerSuggestion, saveAnswer } from './together'
 
@@ -102,7 +101,7 @@ function Conversation({ ask }: { ask: DuetLine }) {
             {[shortName(ask.project), ask.where].filter(Boolean).join(' · ')}
           </DialogDescription>
         </div>
-        <OpenInChats chat={chat} />
+        <OpenInChats chat={chat} ask={ask.id} />
       </header>
 
       <div
@@ -162,9 +161,9 @@ function Conversation({ ask }: { ask: DuetLine }) {
   )
 }
 
-// The same conversation, full size, in Chats. Not for a question asked outside Whyspace: it has no
-// chat here.
-function OpenInChats({ chat }: { chat?: string }) {
+// The same conversation, full size, in Chats, with the question ready to answer. Not for a question
+// asked outside Whyspace: it has no chat here.
+function OpenInChats({ chat, ask }: { chat?: string; ask: string }) {
   if (!chat) return null
   return (
     <Button
@@ -173,7 +172,7 @@ function OpenInChats({ chat }: { chat?: string }) {
       className="ml-auto shrink-0 text-muted-foreground"
       onClick={() => {
         closeReply()
-        navigate(`/chats/${chat}`)
+        openChatFor(chat, ask)
       }}
     >
       Open in Chats
