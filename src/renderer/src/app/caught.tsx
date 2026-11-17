@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, MessageCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { PersonAvatar } from '@/components/app/person'
 import { MarkIcon, StatusIcon } from '@/components/app/status-badge'
@@ -15,13 +15,15 @@ import { useStore } from '@/lib/store'
 import { useStatusOf } from '@/lib/work'
 import { cn } from '@/lib/utils'
 import { isEmpty, sinceLabel, useCaught, whenOf, type Caught } from './caught-model'
-import { first, openReply } from './duet-state'
+import { talkOver } from './chats-model'
+import { first, openCaught, openReply } from './duet-state'
 import { SureMark } from './sure-mark'
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const shortName = (project: string) => projectName(project).replace(/\s*\(.*\)$/, '')
 
-// Home's card, While you were away: the week in a line, then the list.
+// Home's card, While you were away: the week in a line, then the list. Open in Duet puts the same
+// list in a chat with your Duet.
 export function CaughtForYou({ project }: { project: Project }) {
   useDataVersion()
   return (
@@ -31,6 +33,15 @@ export function CaughtForYou({ project }: { project: Project }) {
           <PersonAvatar id={ME.id} agent className="size-6" />
           While you were away
         </h2>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="ml-auto text-muted-foreground"
+          onClick={() => void openCaught(project.id)}
+        >
+          <MessageCircle />
+          Open in Duet
+        </Button>
       </div>
       {WEEK_SUMMARY[project.id] && <p className="leading-relaxed">{WEEK_SUMMARY[project.id]}</p>}
       <AtAGlance projectId={project.id} />
@@ -39,6 +50,7 @@ export function CaughtForYou({ project }: { project: Project }) {
 }
 
 // At a glance: one plain line per group, each opening into its list.
+// The whole list is in your Duet chat (Open in Duet).
 type Kind = 'clashes' | 'waiting' | 'answered' | 'confirmed'
 const KINDS: Kind[] = ['clashes', 'waiting', 'answered', 'confirmed']
 const countOf = (c: Caught, k: Kind) => c[k].length
@@ -172,8 +184,8 @@ export function CaughtList({
               sub={[`${first(t.other)} confirmed “${t.theirs.title}”`, ...where(t.project)]}
               onOpen={() => openDecision(t.mine.id)}
               action={
-                <Button size="xs" variant="outline" onClick={() => openDecision(t.mine.id)}>
-                  Settle it
+                <Button size="xs" variant="outline" onClick={() => void talkOver(t.mine, t.theirs)}>
+                  Talk it over
                 </Button>
               }
             />

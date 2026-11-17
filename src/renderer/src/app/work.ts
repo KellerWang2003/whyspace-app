@@ -26,7 +26,8 @@ export const projectNameOf = (projectId: string) =>
 export const useAllTasks = useTasks
 
 // Removing an artifact waits a few seconds so Undo can take it back. Until then it's only hidden.
-const UNDO_MS = 5000
+// Leaving a group and deleting a message or a chat with your Duet wait the same way.
+export const UNDO_MS = 5000
 let hidden: ReadonlySet<string> = new Set()
 const listeners = new Set<() => void>()
 const setHidden = (next: Set<string>) => {
