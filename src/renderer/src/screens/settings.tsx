@@ -49,6 +49,8 @@ import {
   errorText,
   handOverWorkspace,
   leaveWorkspace,
+  limitMember,
+  makeMember,
   removeMember,
   renameWorkspace,
   sendInvites
@@ -61,6 +63,7 @@ import {
   MEMBERS,
   MY_PROJECTS,
   PEOPLE,
+  PROJECTS,
   WORKSPACE,
   change,
   firstName,
@@ -74,9 +77,11 @@ import {
 import { useSort } from '@/lib/use-sort'
 import { useStore } from '@/lib/store'
 
-// Workspace settings: its name, and everyone in it. A workspace has one owner, who renames it,
-// deletes it, removes people from it and can hand it to someone else. Everyone else is a member:
-// there are no other roles. People get in by an emailed invite, which any member sends.
+// Workspace settings: its name, and everyone in it. It works like a Figma team. Members are in
+// every project and invite people by email. Someone invited to one project has limited access:
+// they see only the projects they were added to and the people in them. One member owns the
+// workspace: the owner renames it, deletes it, removes people from it, changes who is a member
+// and can hand it to someone else.
 
 const isOwner = () => !!ME.id && WORKSPACE.ownerId === ME.id
 const first = (name: string) => name.split(' ')[0]
@@ -330,35 +335,48 @@ function DeleteWorkspace({ open, onClose }: Asked) {
 }
 
 const MEMBER = { value: 'member', label: 'Member' }
+const LIMITED = { value: 'limited', label: 'Limited access' }
 const OWNER = { value: 'owner', label: 'Owner' }
 const REMOVE = { value: 'remove', label: 'Remove from workspace' }
 
-// The owner's Role select on someone else's row. It always reads Member: picking Owner hands the
-// workspace to them, and picking Remove takes them out of it, each after asking. Someone who
-// hasn't signed in can't own the workspace, so they have no Owner to pick.
+// The owner's Role select on someone else's row. It reads what they have, Member or Limited
+// access. Picking the other one changes it, picking Owner hands the workspace to them, and
+// picking Remove takes them out of it, each after asking. Someone who hasn't signed in can't own
+// the workspace, so they have no Owner to pick, and in a workspace with no project there is
+// nothing to limit a member to (no `onLimit`).
 export function RoleSelect({
   person,
+  onMember,
+  onLimit,
   onOwner,
   onRemove
 }: {
   person: Person
+  onMember: () => void
+  onLimit?: () => void
   onOwner: () => void
   onRemove: () => void
 }) {
+  const now = person.limited ? LIMITED : MEMBER
+  const canLimit = !!person.limited || !!onLimit
   return (
     <Select
-      items={person.signedIn ? [MEMBER, OWNER, REMOVE] : [MEMBER, REMOVE]}
-      value={MEMBER.value}
+      items={[MEMBER, ...(canLimit ? [LIMITED] : []), ...(person.signedIn ? [OWNER] : []), REMOVE]}
+      value={now.value}
       onValueChange={(v) => {
+        if (v === now.value) return
+        if (v === MEMBER.value) onMember()
+        if (v === LIMITED.value) onLimit?.()
         if (v === OWNER.value) onOwner()
         if (v === REMOVE.value) onRemove()
       }}
     >
-      <SelectTrigger size="sm" className="w-32" aria-label={`${person.name}’s role`}>
+      <SelectTrigger size="sm" className="w-36" aria-label={`${person.name}’s role`}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent align="end" alignItemWithTrigger={false}>
         <SelectItem value={MEMBER.value}>{MEMBER.label}</SelectItem>
+        {canLimit && <SelectItem value={LIMITED.value}>{LIMITED.label}</SelectItem>}
         {person.signedIn && <SelectItem value={OWNER.value}>{OWNER.label}</SelectItem>}
         <SelectSeparator />
         <SelectItem
@@ -372,8 +390,70 @@ export function RoleSelect({
   )
 }
 
-// An emailed invite nobody has used yet. Its sender and the owner can send it again, with a new
-// link that works for another 14 days, or cancel it.
+// The owner limits a member to one project, picked here. They leave the others.
+export function LimitDialog({
+  person,
+  busy,
+  onLimit,
+  onClose
+}: {
+  person: Person | null
+  busy?: boolean
+  onLimit: (projectId: string) => void
+  onClose: () => void
+}) {
+  const shown = useLast(person)
+  const [picked, setPicked] = useState<string | null>(null)
+  const keeps = MY_PROJECTS.find((p) => p.id === picked) ?? MY_PROJECTS[0]
+  const close = () => {
+    setPicked(null)
+    onClose()
+  }
+  return (
+    <Dialog open={!!person} onOpenChange={(o) => !o && close()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Limit {shown?.name}’s access?</DialogTitle>
+          <DialogDescription>
+            {shown && first(shown.name)} keeps one project and leaves the others. What they decided
+            stays.
+          </DialogDescription>
+        </DialogHeader>
+        {keeps && (
+          <Field>
+            <FieldLabel>Project</FieldLabel>
+            <Select
+              items={MY_PROJECTS.map((p) => ({ value: p.id, label: p.name }))}
+              value={keeps.id}
+              onValueChange={(v) => v !== null && setPicked(v)}
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {MY_PROJECTS.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
+        <DialogFooter>
+          <DialogClose render={<Button variant="outline">Cancel</Button>} />
+          <Button disabled={busy || !keeps} onClick={() => keeps && onLimit(keeps.id)}>
+            {busy ? 'Limiting…' : 'Limit access'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// An emailed invite nobody has used yet. One to a single project says so: it gives limited
+// access. Its sender and the owner can send it again, with a new link that works for another 14
+// days, or cancel it.
 export function InviteRow({
   invite,
   sending,
@@ -394,7 +474,7 @@ export function InviteRow({
         <ItemDescription>
           {[
             firstName(invite.by) && `Invited by ${firstName(invite.by)}`,
-            invite.project && projectName(invite.project),
+            invite.project && `${projectName(invite.project) || 'One project'} only`,
             `Works until ${formatDate(invite.expires)}`
           ]
             .filter(Boolean)
@@ -425,23 +505,40 @@ export function InviteRow({
   )
 }
 
-// Everyone in the workspace, then the invites that haven't been used yet.
+// Everyone in the workspace, then the invites that haven't been used yet. Someone with limited
+// access has the projects they're in under their name. The owner changes who is a member here.
+// With limited access yourself you don't get this page (screens/settings-page.tsx): you only see
+// some of the people, and can't invite anyone.
 export function Members() {
   useDataVersion()
   const { setInviteOpen } = useStore()
   const owner = isOwner()
-  const people = MEMBERS.flatMap((id) => (PEOPLE[id] ? [PEOPLE[id]] : []))
-  const roleOf = (id: string) => (id === WORKSPACE.ownerId ? 'Owner' : 'Member')
+  // The owner, then the members, then the people with limited access, each by name. It's the
+  // order the table starts in, and what Role sorts by.
+  const ROLES = [OWNER.label, MEMBER.label, LIMITED.label]
+  const rank = (p: Person) => (p.id === WORKSPACE.ownerId ? 0 : p.limited ? 2 : 1)
+  const people = MEMBERS.flatMap((id) => (PEOPLE[id] ? [PEOPLE[id]] : [])).sort(
+    (a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)
+  )
+  const limited = people.filter((p) => p.limited).length
+  const members = people.length - limited
   const { sorted, sort, toggle } = useSort(people, {
     name: (p) => p.name,
     email: (p) => p.email,
-    role: (p) => roleOf(p.id)
+    role: rank
   })
-  // The member the owner is about to hand the workspace to, or take out of it.
+  const projectsOf = (id: string) =>
+    PROJECTS.filter((p) => p.members.includes(id))
+      .map((p) => p.name)
+      .join(', ')
+  // Who the owner is about to hand the workspace to, take out of it, make a member or limit.
   const [heir, setHeir] = useState<Person | null>(null)
   const [leaver, setLeaver] = useState<Person | null>(null)
+  const [joiner, setJoiner] = useState<Person | null>(null)
+  const [limiting, setLimiting] = useState<Person | null>(null)
   const heirShown = useLast(heir)
   const leaverShown = useLast(leaver)
+  const joinerShown = useLast(joiner)
   // The invite or member being answered.
   const [busy, setBusy] = useState<string | null>(null)
   const answer = async (id: string, work: () => Promise<unknown>, done: string) => {
@@ -464,17 +561,15 @@ export function Members() {
     }
     setSending(null)
   }
-  // Whoever sent an invite, and the owner, can send it again or cancel it. Sending it again to a
-  // project takes being in that project.
+  // Whoever sent an invite, and the owner, can send it again or cancel it.
   const mine = (invite: Invite) => owner || invite.by === ME.id
-  const canResend = (invite: Invite) =>
-    mine(invite) && (!invite.project || MY_PROJECTS.some((p) => p.id === invite.project))
   return (
     <div className="space-y-8">
       <div className="space-y-4">
         <div className="flex items-center">
           <span className="text-sm text-muted-foreground">
-            {people.length} {people.length === 1 ? 'member' : 'members'}
+            {members} {members === 1 ? 'member' : 'members'}
+            {limited > 0 && ` · ${limited} with limited access`}
           </span>
           <Button size="sm" className="ml-auto" onClick={() => setInviteOpen(true)}>
             <Plus />
@@ -490,7 +585,7 @@ export function Members() {
               <SortableHead id="email" sort={sort} onSort={toggle}>
                 Email
               </SortableHead>
-              <SortableHead id="role" sort={sort} onSort={toggle} className="w-40">
+              <SortableHead id="role" sort={sort} onSort={toggle} className="w-44">
                 Role
               </SortableHead>
             </TableRow>
@@ -501,7 +596,14 @@ export function Members() {
                 <TableCell>
                   <div className="flex items-center gap-2">
                     <PersonAvatar id={p.id} />
-                    {p.name}
+                    <div className="min-w-0">
+                      <div>{p.name}</div>
+                      {p.limited && (
+                        <div className="text-xs whitespace-normal text-muted-foreground">
+                          {projectsOf(p.id)}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </TableCell>
                 <TableCell className="text-muted-foreground">{p.email}</TableCell>
@@ -509,12 +611,14 @@ export function Members() {
                   {owner && p.id !== ME.id ? (
                     <RoleSelect
                       person={p}
+                      onMember={() => setJoiner(p)}
+                      onLimit={MY_PROJECTS.length > 0 ? () => setLimiting(p) : undefined}
                       onOwner={() => setHeir(p)}
                       onRemove={() => setLeaver(p)}
                     />
                   ) : (
                     <span className="flex h-8 items-center text-muted-foreground">
-                      {roleOf(p.id)}
+                      {ROLES[rank(p)]}
                     </span>
                   )}
                 </TableCell>
@@ -535,7 +639,7 @@ export function Members() {
                   invite={invite}
                   sending={sending === invite.id}
                   disabled={!!busy || !!sending}
-                  onSendAgain={canResend(invite) ? () => void sendAgain(invite) : undefined}
+                  onSendAgain={mine(invite) ? () => void sendAgain(invite) : undefined}
                   onCancel={
                     mine(invite)
                       ? () =>
@@ -548,6 +652,50 @@ export function Members() {
           </ItemGroup>
         </section>
       )}
+
+      <AlertDialog open={!!joiner} onOpenChange={(o) => !o && setJoiner(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Make {joinerShown?.name} a member?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {joinerShown && first(joinerShown.name)} joins every project in {WORKSPACE.name} and
+              can invite people.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={!!busy}
+              onClick={() => {
+                if (!joiner) return
+                const next = joiner
+                void answer(
+                  next.id,
+                  () => makeMember(WORKSPACE.id, next.id),
+                  `${first(next.name)} is now a member`
+                ).then(() => setJoiner(null))
+              }}
+            >
+              {busy && busy === joiner?.id ? 'Saving…' : 'Make member'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <LimitDialog
+        person={limiting}
+        busy={!!busy && busy === limiting?.id}
+        onClose={() => setLimiting(null)}
+        onLimit={(projectId) => {
+          if (!limiting) return
+          const next = limiting
+          void answer(
+            next.id,
+            () => limitMember(WORKSPACE.id, next.id, projectId),
+            `${first(next.name)} now has limited access`
+          ).then(() => setLimiting(null))
+        }}
+      />
 
       <AlertDialog open={!!heir} onOpenChange={(o) => !o && setHeir(null)}>
         <AlertDialogContent>

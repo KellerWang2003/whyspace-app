@@ -10,18 +10,18 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { createProject, errorText, sendInvites, type InviteResult } from '@/lib/data'
 import { MY_PROJECTS, change, loadWorkspace, madeProject, projectName } from '@/lib/workspace'
-import { navigate, useRoute } from '@/lib/router'
+import { navigate } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { ReplyDialog } from '@/app/reply-dialog'
 import { SearchPanel } from '@/app/search'
 import { SpotArt } from '@/components/brand/spot-art'
-import { ProjectField } from '@/components/app/project-field'
+import { AccessField } from '@/components/app/access-field'
 import { NewProjectIconButton } from '@/components/app/project-icon-picker'
 import { defaultIcon, type ProjectIcon } from '@/components/app/project-icon'
 import { WorkspaceDialog } from '@/screens/welcome'
@@ -40,7 +40,7 @@ export function GlobalDialogs() {
   )
 }
 
-// A new project in your workspace, with you as its first member.
+// A new project in your workspace. Every member of the workspace is in it from the start.
 function NewProjectDialog() {
   const { newProjectOpen, setNewProjectOpen, current } = useStore()
   const [name, setName] = useState('')
@@ -130,16 +130,15 @@ function NewProjectDialog() {
 }
 
 // Any member invites people by email. Each address gets an email with a link that lets them
-// straight into the workspace, and into the project picked here. The wireframe has a Role field in
-// that place, but everyone is a member, and people only see the projects they're in. The email is
-// the only way in: there is no link to copy.
+// straight in: into the whole workspace, as a member, or into the one project picked here, with
+// limited access. The wireframe has a Role field in that place. Opened from a project, the dialog
+// starts on that project. The email is the only way in: there is no link to copy.
 function InviteDialog() {
-  const { inviteOpen, setInviteOpen, current } = useStore()
-  const [first, second] = useRoute()
-  const here = first === 'p' && MY_PROJECTS.some((p) => p.id === second) ? second : undefined
-  // The project they join too. Empty is the workspace only.
+  const { inviteOpen, setInviteOpen, inviteProject, current } = useStore()
+  // What the invite gives: a project, or empty for the whole workspace.
   const [picked, setPicked] = useState<string | null>(null)
-  const projectId = picked ?? here ?? MY_PROJECTS[0]?.id ?? ''
+  const from = MY_PROJECTS.some((p) => p.id === inviteProject) ? inviteProject : null
+  const projectId = picked ?? from ?? ''
   const [emails, setEmails] = useState('')
   const [results, setResults] = useState<InviteResult[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -236,9 +235,8 @@ function InviteDialog() {
                   placeholder="trevor@whiskr.example, kelly@whiskr.example"
                   autoFocus
                 />
-                <FieldDescription>Everyone you invite joins as a member.</FieldDescription>
               </Field>
-              {MY_PROJECTS.length > 0 && <ProjectField value={projectId} onChange={setPicked} />}
+              <AccessField value={projectId} onChange={setPicked} />
               {error && <FieldError>{error}</FieldError>}
             </FieldGroup>
             <DialogFooter className="mt-6">

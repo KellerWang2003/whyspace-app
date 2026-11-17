@@ -44,16 +44,22 @@ export type Person = {
   photo?: string
   // They have an account. The seed's mock people don't, so they can't own a workspace.
   signedIn?: boolean
+  // They have limited access to the workspace showing: only the projects they were added to.
+  limited?: boolean
 }
 
-// A workspace you're in. Its one owner renames it, deletes it, removes people from it and can
-// hand it to someone else. Everyone else is a member.
-export type Workspace = { id: string; name: string; ownerId: string }
+// A workspace you're in. It works like a Figma team: its members are in every project, and
+// someone invited to one project has limited access, so they see only the projects they were
+// added to and the people in them, and can't invite people or start projects. Its one owner, a
+// member, also renames it, deletes it, removes people from it, changes who is a member and can
+// hand it to someone else. `limited` is your own access.
+export type Workspace = { id: string; name: string; ownerId: string; limited: boolean }
 // An invite that was emailed and hasn't been used yet.
 export type Invite = {
   id: string
   email: string
-  // The project it also lets them into, when it names one.
+  // The one project it lets them into, with limited access. Without one it's to the whole
+  // workspace, and makes a member.
   project?: string
   // Who sent it.
   by: string
@@ -362,7 +368,7 @@ export const SETTINGS_TABS = [
 
 // ---- The data -------------------------------------------------------------------
 
-const NO_WORKSPACE: Workspace = { id: '', name: '', ownerId: '' }
+const NO_WORKSPACE: Workspace = { id: '', name: '', ownerId: '', limited: false }
 // Every workspace you're in, in the order you joined them, and the one the app is showing.
 // With no workspace yet (a new account, or after leaving your only one) WORKSPACE.id is empty.
 export let WORKSPACES: Workspace[] = []
@@ -370,6 +376,9 @@ export let WORKSPACE: Workspace = NO_WORKSPACE
 // Everyone who is or was in the workspace, so the names on old decisions stay. MEMBERS is who's
 // in it now.
 export const PEOPLE: Record<string, Person> = {}
+// Everyone in the workspace now that you can see: its members and the people with limited access
+// (PEOPLE[id].limited). With limited access yourself, that's the members and the people in your
+// projects.
 export let MEMBERS: string[] = []
 export let ME: Person = { id: '', name: '', email: '', role: '' }
 // The email you sign in with. A new account has it before it has a profile.
@@ -680,7 +689,12 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
     all.workspaceMembers.filter((m) => m.profile_id === me?.id).map((m) => [m.workspace_id, m])
   )
   WORKSPACES = all.workspaces
-    .map((w) => ({ id: w.id, name: w.name, ownerId: w.owner_id ?? '' }))
+    .map((w) => ({
+      id: w.id,
+      name: w.name,
+      ownerId: w.owner_id ?? '',
+      limited: joined.get(w.id)?.limited ?? false
+    }))
     .sort((a, b) =>
       (joined.get(a.id)?.joined_at ?? '').localeCompare(joined.get(b.id)?.joined_at ?? '')
     )
@@ -700,6 +714,7 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
   const first = (id: string | null | undefined): string => name(id).split(' ')[0]
 
   // People
+  const limited = new Set(rows.workspaceMembers.filter((m) => m.limited).map((m) => m.profile_id))
   for (const k of Object.keys(PEOPLE)) delete PEOPLE[k]
   for (const p of rows.profiles) {
     PEOPLE[p.id] = {
@@ -708,7 +723,8 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
       email: p.email,
       role: p.title ?? '',
       photo: p.avatar_path ? photos[p.avatar_path] : undefined,
-      signedIn: !!p.user_id
+      signedIn: !!p.user_id,
+      limited: limited.has(p.id)
     }
   }
   ME = me ? PEOPLE[me.id] : { id: '', name: '', email: '', role: '' }

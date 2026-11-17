@@ -42,12 +42,15 @@ export function errorText(e: unknown): string {
 }
 
 // Everything the app shows, in one go. Every query is scoped by the access rules:
-// the workspaces you're in and who else is in them, the projects you're a member of, and
-// what's in those projects. Duet and chats load on their own pages.
+// the workspaces you're in and who else is in them, the projects you're in (every project,
+// for a member of the workspace) and what's in those projects. Duet and chats load on their
+// own pages.
 export async function loadWorkspaceRows() {
   const q = await Promise.all([
     supabase.from('workspaces').select('id, name, owner_id'),
-    supabase.from('workspace_members').select('workspace_id, profile_id, joined_at, left_at'),
+    supabase
+      .from('workspace_members')
+      .select('workspace_id, profile_id, joined_at, left_at, limited'),
     // Invites sent to your email, for workspaces you're not in yet.
     supabase.rpc('my_invites'),
     // Invites still waiting. Their codes only ever go out in the email, so they aren't here.
@@ -1093,6 +1096,29 @@ export async function removeMember(workspaceId: string, profileId: string): Prom
   fail(error)
 }
 
+// The owner makes someone with limited access a member. They join every project.
+export async function makeMember(workspaceId: string, profileId: string): Promise<void> {
+  const { error } = await supabase.rpc('make_member', {
+    p_workspace_id: workspaceId,
+    p_profile_id: profileId
+  })
+  fail(error)
+}
+
+// The owner limits a member to one project. They leave the others, and what they decided stays.
+export async function limitMember(
+  workspaceId: string,
+  profileId: string,
+  projectId: string
+): Promise<void> {
+  const { error } = await supabase.rpc('limit_member', {
+    p_workspace_id: workspaceId,
+    p_profile_id: profileId,
+    p_project_id: projectId
+  })
+  fail(error)
+}
+
 // The owner hands the workspace to another member, who becomes its owner and gets an email.
 export async function handOverWorkspace(workspaceId: string, profileId: string): Promise<void> {
   await callFunction('workspace', {
@@ -1108,7 +1134,7 @@ export async function deleteWorkspace(workspaceId: string): Promise<void> {
   await callFunction('workspace', { action: 'delete', workspace_id: workspaceId })
 }
 
-// Any member of a project adds someone from its workspace to it.
+// A member of the workspace adds someone with limited access to one more project.
 export async function addProjectMember(projectId: string, profileId: string): Promise<void> {
   const { error } = await supabase.rpc('add_project_member', {
     p_project_id: projectId,
@@ -1117,8 +1143,9 @@ export async function addProjectMember(projectId: string, profileId: string): Pr
   fail(error)
 }
 
-// Any member of a project removes someone from it, or leaves it themselves. What they decided
-// stays, and the last person in a project can't leave it.
+// A member of the workspace takes someone with limited access out of a project, or someone with
+// limited access leaves one. Their last project takes them out of the workspace too. What they
+// decided stays.
 export async function removeProjectMember(projectId: string, profileId: string): Promise<void> {
   const { error } = await supabase.rpc('remove_project_member', {
     p_project_id: projectId,
@@ -1129,12 +1156,13 @@ export async function removeProjectMember(projectId: string, profileId: string):
 
 // ---- Invites ------------------------------------------------------------------
 
-// What happened to each address: an invite email went out, the person was already in the
-// workspace and went straight into the project, or it didn't work, with the reason.
+// What happened to each address: an invite email went out, the person already had limited access
+// and went straight into the project, or it didn't work, with the reason.
 export type InviteResult = { email: string; status: 'sent' | 'added' | 'failed'; error?: string }
 
-// Any member invites people by email: to the workspace and, when one is picked, to a project
-// they're in. The workspace Edge Function sends each address a link that lets them straight in.
+// Any member invites people by email: to the whole workspace, as members, or to one project,
+// with limited access. The workspace Edge Function sends each address a link that lets them
+// straight in.
 export async function sendInvites(
   workspaceId: string,
   emails: string[],

@@ -2219,18 +2219,21 @@ export type Database = {
         Row: {
           joined_at: string
           left_at: string | null
+          limited: boolean
           profile_id: string
           workspace_id: string
         }
         Insert: {
           joined_at?: string
           left_at?: string | null
+          limited?: boolean
           profile_id: string
           workspace_id: string
         }
         Update: {
           joined_at?: string
           left_at?: string | null
+          limited?: boolean
           profile_id?: string
           workspace_id?: string
         }
@@ -2351,6 +2354,18 @@ export type Database = {
       }
       issue_invite_code: { Args: { p_invite_id: string }; Returns: string }
       leave_workspace: { Args: { p_workspace_id: string }; Returns: undefined }
+      limit_member: {
+        Args: {
+          p_profile_id: string
+          p_project_id: string
+          p_workspace_id: string
+        }
+        Returns: undefined
+      }
+      make_member: {
+        Args: { p_profile_id: string; p_workspace_id: string }
+        Returns: undefined
+      }
       my_connected_tools: {
         Args: never
         Returns: {

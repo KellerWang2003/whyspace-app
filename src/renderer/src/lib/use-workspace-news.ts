@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { navigate, showInstead, useRoute } from './router'
 import {
+  ME,
   MY_INVITES,
   PROJECTS,
   WORKSPACE,
@@ -17,9 +18,10 @@ import {
 } from './workspace'
 
 // What other people did about where you are while the app was open, said once in a toast: an owner
-// took you out of a workspace, a teammate added you to a project or took you out of one, and
-// someone invited you to another workspace. This is for when you're already here, so the app never
-// changes under you without a word.
+// took you out of a workspace, made you a member of it, limited your access or handed it to you,
+// a teammate added you to a project or took you out of one, and someone invited you to another
+// workspace. This is for when you're already here, so the app never changes under you without a
+// word.
 
 // Opens a page in one of your workspaces, switching to it first when it isn't the one showing.
 function open(workspaceId: string, path: string): void {
@@ -59,13 +61,27 @@ export function useWorkspaceNews(ready: boolean): void {
   const inProject = route[0] === 'p' ? route[1] : undefined
   // An invite's own link is being taken. It says "You’re in" itself.
   const onLink = route[0] === 'invite'
-  // The workspaces you were in at the last look, the one that was showing and your projects in it.
-  const before = useRef<{ all: Workspace[]; shown: string; projects: Project[] } | null>(null)
+  // The workspaces you were in at the last look, the one that was showing, whether you owned it
+  // or had limited access to it, and your projects in it.
+  const before = useRef<{
+    all: Workspace[]
+    shown: string
+    owned: boolean
+    limited: boolean
+    projects: Project[]
+  } | null>(null)
 
   useEffect(() => {
     if (!ready) return
     const was = before.current
-    before.current = { all: WORKSPACES, shown: WORKSPACE.id, projects: PROJECTS }
+    const owned = !!ME.id && WORKSPACE.ownerId === ME.id
+    before.current = {
+      all: WORKSPACES,
+      shown: WORKSPACE.id,
+      owned,
+      limited: WORKSPACE.limited,
+      projects: PROJECTS
+    }
 
     if (was) {
       for (const w of was.all) {
@@ -86,17 +102,37 @@ export function useWorkspaceNews(ready: boolean): void {
       }
     }
 
-    // Your projects, as long as the same workspace is still showing: another workspace has its own.
-    if (was && was.shown === WORKSPACE.id) {
-      for (const p of was.projects) {
+    // The rest is about the workspace showing, as long as it's still the same one: another
+    // workspace has its own access and its own projects.
+    const prior = was && WORKSPACE.id && was.shown === WORKSPACE.id ? was : null
+    // The owner handed it to you, made you a member or limited you to one project. Your projects
+    // change with your access, so they aren't said one by one.
+    const handed = !!prior && owned && !prior.owned
+    const access = !!prior && (handed || prior.limited !== WORKSPACE.limited)
+    if (access) {
+      toast(
+        handed
+          ? `You now own ${WORKSPACE.name}`
+          : WORKSPACE.limited
+            ? `You now have limited access to ${WORKSPACE.name}`
+            : `You’re now a member of ${WORKSPACE.name}`
+      )
+      // The project that was showing may not be yours to see anymore.
+      if (inProject && !PROJECTS.some((p) => p.id === inProject)) showInstead('/projects')
+    }
+
+    // Your projects, with limited access. A member is in every project, so a project a teammate
+    // starts isn't news about them.
+    if (prior && !access && WORKSPACE.limited) {
+      for (const p of prior.projects) {
         if (PROJECTS.some((now) => now.id === p.id) || leftOnPurpose(p.id)) continue
         // Someone in it took you out.
         toast(`You’re no longer in ${p.name}`)
         if (inProject === p.id) showInstead('/projects')
       }
       for (const p of PROJECTS) {
-        if (was.projects.some((then) => then.id === p.id) || madeMyself(p.id)) continue
-        // A teammate added you, or its only member left the workspace and it came to you.
+        if (prior.projects.some((then) => then.id === p.id) || madeMyself(p.id)) continue
+        // A member added you.
         toast(`You were added to ${p.name}`, {
           action: { label: 'Open', onClick: () => navigate(`/p/${p.id}/home`) }
         })

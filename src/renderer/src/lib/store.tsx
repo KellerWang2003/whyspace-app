@@ -66,8 +66,12 @@ type Store = {
   // The dialog that creates a workspace.
   workspaceOpen: boolean
   setWorkspaceOpen: (open: boolean) => void
+  // The Invite dialog. It starts on the whole workspace, or on one project when it's opened
+  // from that project (inviteToProject).
   inviteOpen: boolean
   setInviteOpen: (open: boolean) => void
+  inviteProject: string | null
+  inviteToProject: (projectId: string) => void
   newProjectOpen: boolean
   setNewProjectOpen: (open: boolean) => void
   searchOpen: boolean
@@ -127,6 +131,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useDataVersion()
   const [workspaceOpen, setWorkspaceOpen] = useState(false)
   const [inviteOpen, setInviteOpen] = useState(false)
+  const [inviteProject, setInviteProject] = useState<string | null>(null)
   const [newProjectOpen, setNewProjectOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [inboxState, setInboxState] = useState<InboxState>({})
@@ -221,7 +226,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     workspaceOpen,
     setWorkspaceOpen,
     inviteOpen,
-    setInviteOpen,
+    setInviteOpen: (open) => {
+      if (open) setInviteProject(null)
+      setInviteOpen(open)
+    },
+    inviteProject,
+    inviteToProject: (projectId) => {
+      setInviteProject(projectId)
+      setInviteOpen(true)
+    },
     newProjectOpen,
     setNewProjectOpen,
     searchOpen,

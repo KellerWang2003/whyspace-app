@@ -12,7 +12,14 @@ import { platform } from '@/lib/platform'
 import { navigate } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
-import { ACCOUNT_EMAIL, MEMBERS, MY_INVITES, joinWorkspace, switchWorkspace } from '@/lib/workspace'
+import {
+  ACCOUNT_EMAIL,
+  MEMBERS,
+  MY_INVITES,
+  PEOPLE,
+  joinWorkspace,
+  switchWorkspace
+} from '@/lib/workspace'
 
 // Whyspace's own site, which "Home page" opens in the browser.
 const HOME_PAGE = 'https://whyspace.app'
@@ -32,6 +39,8 @@ const join = (invite: MyInvite): void =>
 // The account menu under your photo: the workspace you're in, Settings and inviting people, then
 // your workspaces to switch between, the ones you're invited to and a new one, then the home page
 // and logging out. Creating a workspace is closed for now, so "New workspace" says "Coming soon".
+// With limited access the workspace says so where its members are counted, and there is no
+// "Invite people": only members invite.
 export function AccountMenuContent({
   side,
   align
@@ -40,7 +49,7 @@ export function AccountMenuContent({
   align: 'start' | 'end'
 }) {
   const { current, workspaces, setInviteOpen, setWorkspaceOpen } = useStore()
-  const members = MEMBERS.length
+  const members = MEMBERS.filter((id) => !PEOPLE[id]?.limited).length
   return (
     <DropdownMenuContent className="w-72" side={side} align={align}>
       {current && (
@@ -50,7 +59,9 @@ export function AccountMenuContent({
             <div className="grid leading-tight">
               <span className="truncate">{current.name}</span>
               <span className="text-xs font-normal text-muted-foreground">
-                {members} {members === 1 ? 'member' : 'members'}
+                {current.limited
+                  ? 'Limited access'
+                  : `${members} ${members === 1 ? 'member' : 'members'}`}
               </span>
             </div>
           </DropdownMenuLabel>
@@ -58,10 +69,12 @@ export function AccountMenuContent({
             <Settings />
             Settings
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => setInviteOpen(true)}>
-            <UserPlus />
-            Invite people
-          </DropdownMenuItem>
+          {!current.limited && (
+            <DropdownMenuItem onClick={() => setInviteOpen(true)}>
+              <UserPlus />
+              Invite people
+            </DropdownMenuItem>
+          )}
           <DropdownMenuSeparator />
         </>
       )}

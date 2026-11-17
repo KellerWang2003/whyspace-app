@@ -115,9 +115,12 @@ export function RailSidebar({ at }: { at?: string[] } = {}) {
                 {inRail.map((p) => (
                   <RailProject key={p.id} id={p.id} name={p.name} active={p.id === openId} />
                 ))}
-                <RailButton label="New project" onClick={() => setNewProjectOpen(true)}>
-                  <Plus className="size-4 text-muted-foreground" />
-                </RailButton>
+                {/* Starting a project is for members of the workspace. */}
+                {!current?.limited && (
+                  <RailButton label="New project" onClick={() => setNewProjectOpen(true)}>
+                    <Plus className="size-4 text-muted-foreground" />
+                  </RailButton>
+                )}
               </div>
             </div>
             <div className="flex-1" />

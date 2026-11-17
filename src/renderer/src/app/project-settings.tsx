@@ -53,7 +53,9 @@ import {
   ME,
   MEMBERS,
   PEOPLE,
+  PROJECTS,
   TIMELINE,
+  WORKSPACE,
   change,
   firstName,
   leavingOnPurpose,
@@ -61,7 +63,7 @@ import {
 } from '@/lib/workspace'
 
 // Project settings, reached from the project's ⋯ in the sidebar: its name, brief and cover, and
-// who's in it. Everyone in a project is a member; nobody leads it.
+// who's in it. Nobody leads a project.
 
 // The AI tools each member works in, from the decisions they logged.
 const toolsOf = (person: string) =>
@@ -173,39 +175,57 @@ export function ProjectSettings({ project, tab: asked }: { project: Project; tab
   )
 }
 
-// Who's in the project and, under them, who's in the workspace but not in this project yet.
-// Everyone in a project has the same say, so anyone in it can add someone, take someone out of
-// it or leave it. A project needs someone in it, so its last member can't leave.
+// Who's in the project. The workspace's members are in every project, so they come first and
+// have no menu: only the owner changes that, in Settings › Members. Under them are the people
+// with limited access who were let into this one, then the ones who weren't yet. Any member
+// invites someone to the project, adds someone with limited access or takes them out of it. With
+// limited access you see who's here and can leave. Someone's only project is all they have in
+// the workspace, so going from it takes them out of the workspace too.
 function People({ project }: { project: Project }) {
-  const { setInviteOpen } = useStore()
+  const { current, inviteToProject } = useStore()
+  const member = !current?.limited
   const [adding, setAdding] = useState<string | null>(null)
-  // The member about to be taken out of the project: someone else, or you, leaving.
-  const [leaver, setLeaver] = useState<string | null>(null)
-  // Kept while the dialog closes, so its words don't blank on the way out.
-  const [shown, setShown] = useState<string | null>(null)
+  // Who is about to be taken out of the project: someone else, or you, leaving. With whether it
+  // is their only project and the workspace's name, kept so the dialog's words don't change
+  // while it closes.
+  type Leaver = { id: string; only: boolean; workspace: string }
+  const [leaver, setLeaver] = useState<Leaver | null>(null)
+  const [shown, setShown] = useState<Leaver | null>(null)
   if (leaver && leaver !== shown) setShown(leaver)
-  const leaving = shown === ME.id
+  const ask = (id: string) =>
+    setLeaver({
+      id,
+      only: PROJECTS.filter((p) => p.members.includes(id)).length === 1,
+      workspace: WORKSPACE.name
+    })
+  const leaving = shown?.id === ME.id
   const [removing, setRemoving] = useState(false)
   const remove = async () => {
     if (!leaver) return
-    const me = leaver === ME.id
+    const { id, only, workspace } = leaver
+    const me = id === ME.id
     setRemoving(true)
-    if (me) leavingOnPurpose(project.id)
+    // Leaving your only project is leaving the workspace, and neither is news to you.
+    if (me) leavingOnPurpose(only ? WORKSPACE.id : project.id)
     const ok = await change(
       async () => {
-        await removeProjectMember(project.id, leaver)
+        await removeProjectMember(project.id, id)
         // You no longer see a project you left, so its page closes before the lists catch up.
-        if (me) navigate('/projects')
+        if (me) navigate(only ? '/today' : '/projects')
       },
-      me ? `You left ${project.name}` : `${firstName(leaver)} removed`
+      me ? `You left ${only ? workspace : project.name}` : `${firstName(id)} removed`
     )
     if (me && !ok) leavingOnPurpose('')
     setRemoving(false)
     setLeaver(null)
   }
-  const others = MEMBERS.filter((m) => PEOPLE[m] && !project.members.includes(m)).sort((a, b) =>
-    PEOPLE[a].name.localeCompare(PEOPLE[b].name)
-  )
+  const members = project.members.filter((m) => !PEOPLE[m]?.limited)
+  const limited = project.members.filter((m) => PEOPLE[m]?.limited)
+  const others = member
+    ? MEMBERS.filter((m) => PEOPLE[m]?.limited && !project.members.includes(m)).sort((a, b) =>
+        PEOPLE[a].name.localeCompare(PEOPLE[b].name)
+      )
+    : []
   const add = async (id: string) => {
     setAdding(id)
     await change(() => addProjectMember(project.id, id), `${firstName(id)} added`)
@@ -214,37 +234,53 @@ function People({ project }: { project: Project }) {
   return (
     <div className="max-w-2xl space-y-8">
       <section className="space-y-2">
-        <div className="flex items-center justify-between">
+        <div className="flex min-h-8 items-center justify-between">
           <h2 className="type-section">Members</h2>
-          <Button size="sm" variant="outline" onClick={() => setInviteOpen(true)}>
-            <UserPlus />
-            Invite
-          </Button>
+          {member && (
+            <Button size="sm" variant="outline" onClick={() => inviteToProject(project.id)}>
+              <UserPlus />
+              Invite
+            </Button>
+          )}
         </div>
         <ItemGroup>
-          {project.members.map((m, i) => (
+          {members.map((m, i) => (
             <div key={m}>
               {i > 0 && <Separator />}
-              <MemberRow
-                id={m}
-                onRemove={project.members.length > 1 ? () => setLeaver(m) : undefined}
-              />
+              <MemberRow id={m} />
             </div>
           ))}
         </ItemGroup>
       </section>
+      {limited.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="type-section">Limited access</h2>
+          <ItemGroup>
+            {limited.map((m, i) => (
+              <div key={m}>
+                {i > 0 && <Separator />}
+                <MemberRow id={m} onRemove={member || m === ME.id ? () => ask(m) : undefined} />
+              </div>
+            ))}
+          </ItemGroup>
+        </section>
+      )}
       <AlertDialog open={!!leaver} onOpenChange={(o) => !o && setLeaver(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
               {leaving
                 ? `Leave ${project.name}?`
-                : `Remove ${shown ? PEOPLE[shown]?.name : ''} from ${project.name}?`}
+                : `Remove ${shown ? (PEOPLE[shown.id]?.name ?? '') : ''} from ${project.name}?`}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {leaving
-                ? 'You stop seeing this project. What you decided stays.'
-                : 'They stop seeing this project. What they decided stays.'}
+                ? shown?.only
+                  ? `It’s your only project, so you leave ${shown.workspace} too. What you decided stays.`
+                  : 'You stop seeing this project. What you decided stays.'
+                : shown?.only
+                  ? `It’s their only project, so they leave ${shown.workspace} too. What they decided stays.`
+                  : 'They stop seeing this project. What they decided stays.'}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -282,8 +318,9 @@ function People({ project }: { project: Project }) {
   )
 }
 
-// Someone in the project: the AI tools they work in, what they do, and a menu to take them out of
-// the project (or, on your own row, to leave it). The last member has no menu: they can't leave.
+// Someone in the project: the AI tools they work in, what they do, and, for someone with limited
+// access, a menu to take them out of the project (or, on your own row, to leave it). A member of
+// the workspace has no menu: members are in every project.
 export function MemberRow({ id, onRemove }: { id: string; onRemove?: () => void }) {
   const person = PEOPLE[id]
   return (
@@ -326,7 +363,7 @@ export function MemberRow({ id, onRemove }: { id: string; onRemove?: () => void 
   )
 }
 
-// Someone in the workspace who isn't in this project yet.
+// Someone with limited access to the workspace who isn't in this project yet.
 export function AddRow({
   id,
   busy,

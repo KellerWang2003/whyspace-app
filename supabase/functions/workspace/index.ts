@@ -6,8 +6,9 @@
 //
 //   POST { action: 'invite', workspace_id, emails, project_id? }
 //     -> { results: [{ email, status: 'sent' | 'added' | 'failed', error? }] }
-//        Each address gets an invite email. Someone already in the workspace
-//        is added to the project instead, with no email.
+//        Each address gets an invite email: to the whole workspace, as a
+//        member, or to one project, with limited access. Someone who already
+//        has limited access is added to the project instead, with no email.
 //   POST { action: 'hand-over', workspace_id, profile_id }
 //     -> { ok, emailed }
 //        The owner makes someone else the owner. They get an email.
@@ -99,7 +100,8 @@ async function invite({ me, admin, userId, body }: Call): Promise<Response> {
   if (!emails.length) return reply(400, { error: 'Add at least one email.' })
   if (emails.length > 20) return reply(400, { error: 'Invite up to 20 people at a time.' })
 
-  // Read as the person: only someone in the workspace (and the project) sees them.
+  // Read as the person: only someone in the workspace sees it, and a member, who is the only
+  // one who can invite, sees every project in it.
   const { data: workspace } = await me
     .from('workspaces')
     .select('id, name')
@@ -115,7 +117,7 @@ async function invite({ me, admin, userId, body }: Call): Promise<Response> {
       .eq('id', projectId)
       .maybeSingle<{ id: string; name: string; workspace_id: string }>()
     if (!project || project.workspace_id !== workspace.id) {
-      return reply(403, { error: 'Only members of this project can invite people to it.' })
+      return reply(400, { error: "That project isn't in this workspace." })
     }
     projectName = project.name
   }

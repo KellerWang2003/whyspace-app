@@ -64,10 +64,10 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { AccessField } from '@/components/app/access-field'
 import { CountBadge, NeedsDot } from '@/components/app/count-badge'
 import { PersonAvatar } from '@/components/app/person'
 import { ProjectCover } from '@/components/app/project-cover'
-import { ProjectField } from '@/components/app/project-field'
 import { MARK_COLORS } from '@/components/app/project-icon'
 import { ProjectIconButton } from '@/components/app/project-icon-picker'
 import { MarkTile, ProjectLabel, ProjectMark } from '@/components/app/project-mark'
@@ -97,7 +97,7 @@ import { useSavedViews, type SavedView } from '@/lib/saved-views'
 import { useStore } from '@/lib/store'
 import { useTasks } from '@/lib/work'
 import { ComingSoon, PhotoField } from '@/screens/account'
-import { InviteRow, RoleSelect } from '@/screens/settings'
+import { InviteRow, LimitDialog, RoleSelect } from '@/screens/settings'
 import { CreateWorkspaceSoon, InviteItem } from '@/screens/welcome'
 import {
   ARTIFACTS,
@@ -299,6 +299,7 @@ export function InputsSection() {
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState<TaskStatus>('prog')
   const project = pilotProject()
+  const [whole, setWhole] = useState('')
   const [joins, setJoins] = useState(project?.id ?? '')
   const teammate = Object.values(PEOPLE).find((p) => p.id !== ME.id)
   return (
@@ -358,20 +359,36 @@ export function InputsSection() {
       {teammate && (
         <Group
           title="Select that acts"
-          note="Settings › Members, for the owner. It always reads Member: Owner hands the workspace over and Remove takes them out, each after asking."
+          note="Settings › Members, for the owner. It reads what they have, Member or Limited access. Picking the other one changes it, Owner hands the workspace over and Remove takes them out, each after asking."
         >
-          <Specimen name="RoleSelect">
-            <RoleSelect
-              person={{ ...teammate, signedIn: true }}
-              onOwner={() => toast(`${first(teammate.id)} now owns the workspace`)}
-              onRemove={() => toast(`${first(teammate.id)} removed`)}
-            />
-          </Specimen>
+          <Row>
+            <Specimen name="RoleSelect" note="A member">
+              <RoleSelect
+                person={{ ...teammate, signedIn: true, limited: false }}
+                onMember={() => undefined}
+                onLimit={() => toast(`${first(teammate.id)} now has limited access`)}
+                onOwner={() => toast(`${first(teammate.id)} now owns the workspace`)}
+                onRemove={() => toast(`${first(teammate.id)} removed`)}
+              />
+            </Specimen>
+            <Specimen name="RoleSelect" note="Limited access, and hasn't signed in: no Owner">
+              <RoleSelect
+                person={{ ...teammate, signedIn: false, limited: true }}
+                onMember={() => toast(`${first(teammate.id)} is now a member`)}
+                onOwner={() => undefined}
+                onRemove={() => toast(`${first(teammate.id)} removed`)}
+              />
+            </Specimen>
+          </Row>
         </Group>
       )}
-      <Group title="Project to join" note="Invite people. People only see the projects they're in.">
-        <div className="max-w-sm">
-          <ProjectField value={joins} onChange={setJoins} />
+      <Group
+        title="Access"
+        note="Invite people. The whole workspace makes a member, who is in every project. One project gives limited access."
+      >
+        <div className="grid max-w-2xl gap-6 sm:grid-cols-2">
+          <AccessField value={whole} onChange={setWhole} />
+          <AccessField value={joins} onChange={setJoins} />
         </div>
       </Group>
       <Group title="Copy a line" note="Settings › Connectors and the testing page">
@@ -512,6 +529,8 @@ function Overlays({ project }: { project: Project }) {
   const { openDecision, setInviteOpen, setWorkspaceOpen } = useStore()
   const threads = useThreads(project.id)
   const [open, setOpen] = useState(false)
+  const [limiting, setLimiting] = useState(false)
+  const teammate = Object.values(PEOPLE).find((p) => p.id !== ME.id)
   const decision = DECISIONS.find((d) => d.project === project.id && d.why)
   return (
     <>
@@ -660,12 +679,27 @@ function Overlays({ project }: { project: Project }) {
               </Button>
             </Specimen>
           )}
-          <Specimen name="Invite people" note="Emails and a project">
+          <Specimen name="Invite people" note="Emails, and the whole workspace or one project">
             <Button variant="outline" size="sm" onClick={() => setInviteOpen(true)}>
               <UserPlus />
               Invite people
             </Button>
           </Specimen>
+          {teammate && (
+            <Specimen name="Limit access" note="The owner picks the one project a member keeps">
+              <Button variant="outline" size="sm" onClick={() => setLimiting(true)}>
+                Limit access
+              </Button>
+              <LimitDialog
+                person={limiting ? teammate : null}
+                onClose={() => setLimiting(false)}
+                onLimit={() => {
+                  setLimiting(false)
+                  toast(`${first(teammate.id)} now has limited access`)
+                }}
+              />
+            </Specimen>
+          )}
           <Specimen
             name="New workspace"
             note="Closed for now: the account menu says Coming soon instead"
@@ -980,7 +1014,7 @@ function Rows({ project }: { project: Project }) {
       {teammate && (
         <Group
           title="Invited"
-          note="Settings › Members. An emailed invite nobody has used yet, as its sender sees it, while it sends again, and as everyone else sees it."
+          note="Settings › Members. An emailed invite nobody has used yet: one to a single project, as its sender sees it, one to the whole workspace while it sends again, and one as everyone else sees it."
         >
           <ItemGroup className="max-w-2xl">
             <InviteRow
@@ -1025,14 +1059,14 @@ function Rows({ project }: { project: Project }) {
       {teammate && (
         <Group
           title="In a project"
-          note="Project settings › People. Someone in the project, with the menu that takes them out of it, then you, who can leave, and the only member, who can't. Under them, someone in the workspace who isn't in the project yet."
+          note="Project settings › People. A member of the workspace, who is in every project and has no menu. Someone with limited access, with the menu that takes them out of the project, and you with limited access, who can leave. Under them, someone with limited access who isn't in the project yet."
         >
           <ItemGroup className="max-w-2xl">
+            <MemberRow id={ME.id} />
+            <Separator />
             <MemberRow id={teammate.id} onRemove={() => toast(`${first(teammate.id)} removed`)} />
             <Separator />
             <MemberRow id={ME.id} onRemove={() => toast(`You left ${project.name}`)} />
-            <Separator />
-            <MemberRow id={ME.id} />
             <Separator />
             <AddRow id={teammate.id} onAdd={() => toast(`${first(teammate.id)} added`)} />
           </ItemGroup>
