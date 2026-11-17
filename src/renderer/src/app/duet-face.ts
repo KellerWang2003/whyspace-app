@@ -42,7 +42,8 @@ export function startFace(id: string): DuetFace {
     pigment: pick(PIGMENTS, h),
     shape: pick(SHAPES, h >>> 5),
     eyes: pick(EYES, h >>> 7),
-    mouth: pick(MOUTHS, h >>> 9),
+    // A starting face always has a mouth. No mouth is yours to pick in the face maker (Keller, Nov 17).
+    mouth: pick(MOUTHS, h >>> 9) === 'none' ? 'smile' : pick(MOUTHS, h >>> 9),
     seed: (h % 40) + 1
   }
 }
