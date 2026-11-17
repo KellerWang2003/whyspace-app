@@ -33,15 +33,16 @@ function hash(s: string) {
   for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0
   return h
 }
-const pick = <T>(list: readonly T[], n: number) => list[n % list.length]
+// n is never negative: the hash is unsigned, so it shifts with >>> (a signed >> made some ids pick nothing, Nov 17).
+const pick = <T>(list: readonly T[], n: number) => list[Math.abs(n) % list.length]
 
 export function startFace(id: string): DuetFace {
   const h = hash(id)
   return {
     pigment: pick(PIGMENTS, h),
-    shape: pick(SHAPES, h >> 5),
-    eyes: pick(EYES, h >> 7),
-    mouth: pick(MOUTHS, h >> 9),
+    shape: pick(SHAPES, h >>> 5),
+    eyes: pick(EYES, h >>> 7),
+    mouth: pick(MOUTHS, h >>> 9),
     seed: (h % 40) + 1
   }
 }
