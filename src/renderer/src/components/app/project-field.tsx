@@ -11,9 +11,9 @@ import { MY_PROJECTS } from '@/lib/workspace'
 // The workspace only, as the select's own value. To whoever uses the field it's an empty id.
 const NONE = 'none'
 
-// Which of your projects someone joins along with the workspace: when you invite them by email, and
-// when the owner lets them in. An empty id is the workspace only. People only see the projects
-// they're in, so without one the workspace looks empty to them.
+// Which of your projects someone joins along with the workspace when you invite them by email. An
+// empty id is the workspace only. People only see the projects they're in, so without one the
+// workspace looks empty to them.
 export function ProjectField({
   value,
   onChange

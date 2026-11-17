@@ -1237,42 +1237,6 @@ export type Database = {
           },
         ]
       }
-      join_requests: {
-        Row: {
-          created_at: string
-          id: string
-          profile_id: string
-          workspace_id: string
-        }
-        Insert: {
-          created_at?: string
-          id?: string
-          profile_id: string
-          workspace_id: string
-        }
-        Update: {
-          created_at?: string
-          id?: string
-          profile_id?: string
-          workspace_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "join_requests_profile_id_fkey"
-            columns: ["profile_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "join_requests_workspace_id_fkey"
-            columns: ["workspace_id"]
-            isOneToOne: false
-            referencedRelation: "workspaces"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       knot_assignees: {
         Row: {
           added_at: string
@@ -2291,21 +2255,18 @@ export type Database = {
         Row: {
           created_at: string
           id: string
-          join_code: string
           name: string
           owner_id: string | null
         }
         Insert: {
           created_at?: string
           id?: string
-          join_code?: string
           name: string
           owner_id?: string | null
         }
         Update: {
           created_at?: string
           id?: string
-          join_code?: string
           name?: string
           owner_id?: string | null
         }
@@ -2351,14 +2312,6 @@ export type Database = {
         }
         Returns: undefined
       }
-      ask_to_join: {
-        Args: { p_code: string; p_your_name?: string }
-        Returns: {
-          is_new: boolean
-          request_id: string
-          workspace_id: string
-        }[]
-      }
       cancel_invite: { Args: { p_invite_id: string }; Returns: undefined }
       create_project: {
         Args: {
@@ -2397,24 +2350,7 @@ export type Database = {
         }[]
       }
       issue_invite_code: { Args: { p_invite_id: string }; Returns: string }
-      join_link_name: { Args: { p_code: string }; Returns: string }
-      join_link_preview: {
-        Args: { p_code: string }
-        Returns: {
-          asked: boolean
-          joined: boolean
-          workspace_id: string
-          workspace_name: string
-        }[]
-      }
       leave_workspace: { Args: { p_workspace_id: string }; Returns: undefined }
-      let_in: {
-        Args: { p_project_id?: string; p_request_id: string }
-        Returns: {
-          profile_id: string
-          workspace_id: string
-        }[]
-      }
       my_connected_tools: {
         Args: never
         Returns: {
@@ -2436,15 +2372,6 @@ export type Database = {
           workspace_name: string
         }[]
       }
-      my_join_requests: {
-        Args: never
-        Returns: {
-          created_at: string
-          id: string
-          workspace_id: string
-          workspace_name: string
-        }[]
-      }
       remove_member: {
         Args: { p_profile_id: string; p_workspace_id: string }
         Returns: undefined
@@ -2453,7 +2380,6 @@ export type Database = {
         Args: { p_profile_id: string; p_project_id: string }
         Returns: undefined
       }
-      reset_join_link: { Args: { p_workspace_id: string }; Returns: string }
       search_all: {
         Args: { p_limit?: number; p_query: string }
         Returns: {

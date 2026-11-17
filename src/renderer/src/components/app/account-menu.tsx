@@ -1,6 +1,5 @@
-import { Check, Globe, Hand, LogOut, Plus, Settings, UserPlus } from 'lucide-react'
+import { Check, Globe, LogOut, Plus, Settings, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
-import { CountBadge } from '@/components/app/count-badge'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -12,7 +11,7 @@ import { platform } from '@/lib/platform'
 import { navigate } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
-import { ACCOUNT_EMAIL, ASKS, MEMBERS, switchWorkspace } from '@/lib/workspace'
+import { ACCOUNT_EMAIL, MEMBERS, switchWorkspace } from '@/lib/workspace'
 
 // Whyspace's own site, which "Home page" opens in the browser.
 const HOME_PAGE = 'https://whyspace.app'
@@ -26,8 +25,7 @@ const logOut = (): void =>
   )
 
 // The account menu under your photo: the workspace you're in, Settings and inviting people, then
-// your workspaces to switch between and a new one, then the home page and logging out. When people
-// asked to join with the join link, the owner sees how many, and it opens Members to answer them.
+// your workspaces to switch between and a new one, then the home page and logging out.
 export function AccountMenuContent({
   side,
   align
@@ -58,13 +56,6 @@ export function AccountMenuContent({
             <UserPlus />
             Invite people
           </DropdownMenuItem>
-          {ASKS.length > 0 && (
-            <DropdownMenuItem onClick={() => navigate('/settings/members')}>
-              <Hand />
-              Asked to join
-              <CountBadge n={ASKS.length} className="ml-auto" />
-            </DropdownMenuItem>
-          )}
           <DropdownMenuSeparator />
         </>
       )}

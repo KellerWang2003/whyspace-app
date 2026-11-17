@@ -12,7 +12,7 @@ import { CouldNotLoad, NoAccess, NotSetUp, Opening, WentWrong } from '@/app/rare
 import { Today } from '@/app/today'
 import { errorText } from '@/lib/data'
 import { OPENED } from '@/lib/links'
-import { navigate, useRoute } from '@/lib/router'
+import { useRoute } from '@/lib/router'
 import { StoreProvider } from '@/lib/store'
 import { configProblem, supabase } from '@/lib/supabase'
 import { useWorkspaceNews } from '@/lib/use-workspace-news'
@@ -23,18 +23,10 @@ import {
   useDataVersion,
   workspaceOfProject
 } from '@/lib/workspace'
-import {
-  Join,
-  JoinLinkDoor,
-  NewPassword,
-  ResetPassword,
-  SignIn,
-  SignUp,
-  type Joining
-} from '@/screens/auth'
+import { Join, NewPassword, ResetPassword, SignIn, SignUp } from '@/screens/auth'
 import { Projects } from '@/screens/projects'
 import { SettingsPage } from '@/screens/settings-page'
-import { AcceptInvite, AskToJoin, CreateWorkspaceStep } from '@/screens/welcome'
+import { AcceptInvite, CreateWorkspaceStep } from '@/screens/welcome'
 
 // Only in `npm run dev`: the Components screen, the testing page and the debug tab that opens them.
 // A build leaves all three out.
@@ -76,11 +68,11 @@ export default function App(): React.JSX.Element {
   )
 }
 
-// A link someone was sent, as the page it opens: the one in an invite email (#/invite/<code>) or
-// a workspace's join link (#/join/<code>).
-function sentLink(route: string[]): { kind: 'invite' | 'join'; code: string } | null {
+// The link in an invite email, as the page it opens (#/invite/<code>). It's the only link
+// someone is sent that lets them in.
+function sentLink(route: string[]): { code: string } | null {
   const [kind, code] = route
-  return (kind === 'invite' || kind === 'join') && code ? { kind, code } : null
+  return kind === 'invite' && code ? { code } : null
 }
 
 // What a link from an account email came to, said once. Signed out, it's a note on sign in.
@@ -119,7 +111,7 @@ function SessionGate(): React.JSX.Element {
     resetExpired ? 'reset' : signInNote ? 'sign-in' : 'link'
   )
   // Another link in the address (pasted over this one) shows its own screen.
-  const linkKey = link ? `${link.kind}/${link.code}` : ''
+  const linkKey = link?.code ?? ''
   const [shownLink, setShownLink] = useState(linkKey)
   if (linkKey !== shownLink) {
     setShownLink(linkKey)
@@ -128,8 +120,6 @@ function SessionGate(): React.JSX.Element {
   const [email, setEmail] = useState('')
   const [linkExpired, setLinkExpired] = useState(resetExpired)
   const [note, setNote] = useState(signInNote)
-  // The join link someone is signing up from, so they ask to join once they're in.
-  const [joining, setJoining] = useState<Joining>()
   // A reset link that works signs you in on the web app, to choose a new password before the app
   // opens. Supabase also says so with PASSWORD_RECOVERY, and it tells the app's other tabs too.
   const [choosing, setChoosing] = useState(mail?.kind === 'recovery' && mail.state === 'open')
@@ -146,14 +136,6 @@ function SessionGate(): React.JSX.Element {
     return () => data.subscription.unsubscribe()
   }, [])
 
-  // Once the saved session has loaded, Supabase has taken its tokens out of the address, so the
-  // page can change: the join link someone signed up from opens again, to ask to join.
-  const known = session !== undefined
-  useEffect(() => {
-    if (!known || !OPENED.join) return
-    navigate(`/join/${OPENED.join}`)
-    OPENED.join = null
-  }, [known])
   const signedIn = !!session
   useEffect(() => {
     if (signedIn) tellAboutLink()
@@ -172,35 +154,9 @@ function SessionGate(): React.JSX.Element {
   if (session) return <Workspace key={session.user.id} />
   if (door === 'reset')
     return <ResetPassword email={email} expired={linkExpired} onSignIn={go('sign-in')} />
-  if (door === 'sign-up')
-    return (
-      <SignUp
-        email={email}
-        joining={link?.kind === 'join' && joining?.code === link.code ? joining : undefined}
-        onSignIn={go('sign-in')}
-      />
-    )
-  if (door === 'link' && link?.kind === 'invite')
+  if (door === 'sign-up') return <SignUp email={email} onSignIn={go('sign-in')} />
+  if (door === 'link' && link)
     return <Join key={link.code} code={link.code} onSignIn={go('sign-in')} onForgot={go('reset')} />
-  if (door === 'link' && link?.kind === 'join')
-    return (
-      <JoinLinkDoor
-        key={link.code}
-        code={link.code}
-        onSignUp={(from) => {
-          setJoining(from)
-          go('sign-up')()
-        }}
-        onSignIn={(from) => {
-          setJoining(from)
-          go('sign-in')()
-        }}
-        onGone={() => {
-          navigate('/today')
-          go('sign-in')()
-        }}
-      />
-    )
   return <SignIn email={email} note={note} onSignUp={go('sign-up')} onForgot={go('reset')} />
 }
 
@@ -236,7 +192,7 @@ function Workspace(): React.JSX.Element {
     }
   }, [])
 
-  // What a workspace's owner did about you meanwhile, and who asked to join yours, said in a toast.
+  // What a workspace's owner or a teammate did about you meanwhile, said in a toast.
   useWorkspaceNews(state === 'ready')
 
   // Teammates change things too. Coming back to Whyspace after a while picks up their changes.
@@ -257,8 +213,7 @@ function Workspace(): React.JSX.Element {
 
   if (state === 'loading') return <Opening />
   if (state !== 'ready') return <CouldNotLoad reason={state.error} onRetry={load} />
-  if (link?.kind === 'invite') return <AcceptInvite key={link.code} code={link.code} />
-  if (link?.kind === 'join') return <AskToJoin key={link.code} code={link.code} />
+  if (link) return <AcceptInvite key={link.code} code={link.code} />
   if (!WORKSPACE.id) return <CreateWorkspaceStep />
   // A link to a project in another of your workspaces opens that workspace.
   const elsewhere = route[0] === 'p' && route[1] ? workspaceOfProject(route[1]) : undefined

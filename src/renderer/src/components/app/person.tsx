@@ -25,18 +25,15 @@ function lettersOf(id: string): string {
 
 // A member's photo, or their initials until they add one (Settings › Profile) and whenever the
 // photo doesn't load. `agent` draws their Duet instead: its own painted face
-// (app/duet-avatar.tsx), never the person's photo. `name` is for someone who isn't in the
-// workspace yet (they asked to join): their initials come from it.
+// (app/duet-avatar.tsx), never the person's photo.
 export function PersonAvatar({
   id,
   className,
-  agent,
-  name
+  agent
 }: {
   id: string
   className?: string
   agent?: boolean
-  name?: string
 }) {
   const p = PEOPLE[id]
   // The link that didn't load, if one didn't: it ran out, or the photo was changed since.
@@ -59,8 +56,8 @@ export function PersonAvatar({
   }
   return (
     <Avatar className={cn('size-6', className)}>
-      <AvatarFallback className="text-[10px]" aria-label={p?.name ?? name}>
-        {lettersOf(id) || initials(name ?? '') || '?'}
+      <AvatarFallback className="text-[10px]" aria-label={p?.name}>
+        {lettersOf(id) || '?'}
       </AvatarFallback>
     </Avatar>
   )

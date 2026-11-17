@@ -29,7 +29,6 @@ import {
   ItemContent,
   ItemDescription,
   ItemGroup,
-  ItemMedia,
   ItemTitle
 } from '@/components/ui/item'
 import {
@@ -44,25 +43,19 @@ import { Separator } from '@/components/ui/separator'
 import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/components/ui/table'
 import { SortableHead } from '@/components/app/sortable-table'
 import { PersonAvatar } from '@/components/app/person'
-import { ProjectField } from '@/components/app/project-field'
-import { copyLink } from '@/lib/copy-link'
 import {
   cancelInvite,
   deleteWorkspace,
-  dropJoinRequest,
   errorText,
   handOverWorkspace,
   leaveWorkspace,
-  letIn,
   removeMember,
   renameWorkspace,
-  resetJoinLink,
   sendInvites
 } from '@/lib/data'
 import { formatDate } from '@/lib/format'
-import { linkTo, navigate } from '@/lib/router'
+import { navigate } from '@/lib/router'
 import {
-  ASKS,
   INVITES,
   ME,
   MEMBERS,
@@ -75,16 +68,15 @@ import {
   loadWorkspace,
   projectName,
   useDataVersion,
-  type Ask,
   type Invite,
   type Person
 } from '@/lib/workspace'
 import { useSort } from '@/lib/use-sort'
 import { useStore } from '@/lib/store'
 
-// Workspace settings: its name and join link, and everyone in it. A workspace has one owner, who
-// renames it, deletes it, makes a new join link, lets people in and can hand it to someone else.
-// Everyone else is a member: there are no other roles.
+// Workspace settings: its name, and everyone in it. A workspace has one owner, who renames it,
+// deletes it, removes people from it and can hand it to someone else. Everyone else is a member:
+// there are no other roles. People get in by an emailed invite, which any member sends.
 
 const isOwner = () => !!ME.id && WORKSPACE.ownerId === ME.id
 const first = (name: string) => name.split(' ')[0]
@@ -112,8 +104,7 @@ export function General() {
   const owner = isOwner()
   const [name, setName] = useState(WORKSPACE.name)
   const [busy, setBusy] = useState(false)
-  const [asking, setAsking] = useState<'link' | 'leave' | 'delete' | null>(null)
-  const link = linkTo(`/join/${WORKSPACE.joinCode}`)
+  const [asking, setAsking] = useState<'leave' | 'delete' | null>(null)
   const save = async () => {
     setBusy(true)
     await change(() => renameWorkspace(WORKSPACE.id, name), 'Saved')
@@ -135,24 +126,6 @@ export function General() {
             {owner
               ? 'Everyone in the workspace sees this name.'
               : 'Only the owner can rename the workspace.'}
-          </FieldDescription>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="wg-url">Join link</FieldLabel>
-          <div className="flex gap-2">
-            <Input id="wg-url" readOnly value={link} className="font-mono text-xs" />
-            <Button variant="outline" onClick={() => void copyLink(link)}>
-              Copy link
-            </Button>
-            {owner && (
-              <Button variant="outline" onClick={() => setAsking('link')}>
-                New link
-              </Button>
-            )}
-          </div>
-          <FieldDescription>
-            Anyone with this link can ask to join.{' '}
-            {owner ? 'You let them in from Members.' : 'The owner lets them in.'}
           </FieldDescription>
         </Field>
         <Field orientation="horizontal">
@@ -178,7 +151,6 @@ export function General() {
           )}
         </Field>
       </FieldGroup>
-      <NewLink open={asking === 'link'} onClose={done} />
       {owner ? (
         <HandOverAndLeave open={asking === 'leave'} onClose={done} />
       ) : (
@@ -190,33 +162,6 @@ export function General() {
 }
 
 type Asked = { open: boolean; onClose: () => void }
-
-// The owner makes a new join link. The one already shared stops working.
-function NewLink({ open, onClose }: Asked) {
-  const [busy, setBusy] = useState(false)
-  const make = async () => {
-    setBusy(true)
-    await change(() => resetJoinLink(WORKSPACE.id), 'New join link made')
-    setBusy(false)
-    onClose()
-  }
-  return (
-    <AlertDialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Make a new join link?</AlertDialogTitle>
-          <AlertDialogDescription>The link you shared before stops working.</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction disabled={busy} onClick={() => void make()}>
-            {busy ? 'Making…' : 'Make a new link'}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  )
-}
 
 // A member leaves the workspace and all its projects. What they decided stays.
 function Leave({ open, onClose }: Asked) {
@@ -427,47 +372,6 @@ export function RoleSelect({
   )
 }
 
-// Someone who asked to join through the join link, with the owner's two answers.
-export function AskRow({
-  ask,
-  busy,
-  disabled,
-  onDecline,
-  onLetIn
-}: {
-  ask: Ask
-  busy?: boolean
-  disabled?: boolean
-  onDecline: () => void
-  onLetIn: () => void
-}) {
-  return (
-    <Item size="sm">
-      <ItemMedia>
-        <PersonAvatar id={ask.person} name={ask.name} className="size-8" />
-      </ItemMedia>
-      <ItemContent>
-        <ItemTitle>{ask.name}</ItemTitle>
-        <ItemDescription>{ask.email}</ItemDescription>
-      </ItemContent>
-      <ItemActions>
-        <Button
-          size="sm"
-          variant="ghost"
-          className="text-muted-foreground"
-          disabled={disabled}
-          onClick={onDecline}
-        >
-          Decline
-        </Button>
-        <Button size="sm" disabled={disabled} onClick={onLetIn}>
-          {busy ? 'Letting in…' : 'Let in'}
-        </Button>
-      </ItemActions>
-    </Item>
-  )
-}
-
 // An emailed invite nobody has used yet. Its sender and the owner can send it again, with a new
 // link that works for another 14 days, or cancel it.
 export function InviteRow({
@@ -521,8 +425,7 @@ export function InviteRow({
   )
 }
 
-// Everyone in the workspace, then who's waiting to get in: people who asked with the join link
-// (the owner lets them in) and invites that haven't been used yet.
+// Everyone in the workspace, then the invites that haven't been used yet.
 export function Members() {
   useDataVersion()
   const { setInviteOpen } = useStore()
@@ -539,12 +442,8 @@ export function Members() {
   const [leaver, setLeaver] = useState<Person | null>(null)
   const heirShown = useLast(heir)
   const leaverShown = useLast(leaver)
-  // The person who asked that the owner is letting in.
-  const [letting, setLetting] = useState<Ask | null>(null)
-  // The ask, invite or member being answered. Declining is the one answer with no words of its
-  // own on the button, so it's told apart from letting in.
+  // The invite or member being answered.
   const [busy, setBusy] = useState<string | null>(null)
-  const [declining, setDeclining] = useState(false)
   const answer = async (id: string, work: () => Promise<unknown>, done: string) => {
     setBusy(id)
     const ok = await change(work, done)
@@ -625,36 +524,6 @@ export function Members() {
         </Table>
       </div>
 
-      {ASKS.length > 0 && (
-        <section className="space-y-2">
-          <h2 className="type-section">Asked to join</h2>
-          <ItemGroup>
-            {ASKS.map((a, i) => (
-              <div key={a.id}>
-                {i > 0 && <Separator />}
-                <AskRow
-                  ask={a}
-                  busy={busy === a.id && !declining}
-                  disabled={!!busy}
-                  onDecline={() => {
-                    setDeclining(true)
-                    void answer(a.id, () => dropJoinRequest(a.id), 'Declined').then(() =>
-                      setDeclining(false)
-                    )
-                  }}
-                  onLetIn={() =>
-                    // With a project to offer, the owner picks one first.
-                    MY_PROJECTS.length
-                      ? setLetting(a)
-                      : void answer(a.id, () => letIn(a.id), `${first(a.name)} is in`)
-                  }
-                />
-              </div>
-            ))}
-          </ItemGroup>
-        </section>
-      )}
-
       {INVITES.length > 0 && (
         <section className="space-y-2">
           <h2 className="type-section">Invited</h2>
@@ -685,8 +554,8 @@ export function Members() {
           <AlertDialogHeader>
             <AlertDialogTitle>Make {heirShown?.name} the owner?</AlertDialogTitle>
             <AlertDialogDescription>
-              {heirShown && first(heirShown.name)} can rename and delete {WORKSPACE.name} and let
-              people in. You become a member.
+              {heirShown && first(heirShown.name)} can rename and delete {WORKSPACE.name} and remove
+              people. You become a member.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -740,61 +609,6 @@ export function Members() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-
-      <LetIn
-        ask={letting}
-        busy={!!letting && busy === letting.id}
-        onClose={() => setLetting(null)}
-        onLetIn={(projectId) => {
-          if (!letting) return
-          const asked = letting
-          // Done or not, the list behind is fresh: someone already answered is gone from it.
-          void answer(
-            asked.id,
-            () => letIn(asked.id, projectId),
-            `${first(asked.name)} is in`
-          ).then(() => setLetting(null))
-        }}
-      />
     </div>
-  )
-}
-
-// The owner lets someone in and picks which of their own projects the person joins too, so the
-// workspace isn't empty when they open it. With no projects to offer, Let in doesn't ask.
-export function LetIn({
-  ask,
-  busy,
-  onClose,
-  onLetIn
-}: {
-  ask: Ask | null
-  busy?: boolean
-  onClose: () => void
-  onLetIn: (projectId: string | null) => void
-}) {
-  const shown = useLast(ask)
-  // The project they join too, picked for this person. Empty is the workspace only.
-  const [picked, setPicked] = useState<{ ask: string; project: string } | null>(null)
-  const projectId = picked && picked.ask === shown?.id ? picked.project : (MY_PROJECTS[0]?.id ?? '')
-  return (
-    <Dialog open={!!ask} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Let {shown && first(shown.name)} in</DialogTitle>
-          <DialogDescription>{shown?.email}</DialogDescription>
-        </DialogHeader>
-        <ProjectField
-          value={projectId}
-          onChange={(project) => shown && setPicked({ ask: shown.id, project })}
-        />
-        <DialogFooter>
-          <DialogClose render={<Button variant="outline">Cancel</Button>} />
-          <Button disabled={busy} onClick={() => onLetIn(projectId || null)}>
-            {busy ? 'Letting in…' : 'Let in'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   )
 }

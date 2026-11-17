@@ -1,5 +1,5 @@
-// Getting into Whyspace before you have an account: with the code from an
-// invite email, or by opening a workspace's join link.
+// Getting into Whyspace before you have an account, with the code from an
+// invite email. It's the only way in: there is no link to join with.
 //
 // This runs on Supabase's servers, so it can hold the secret key. The app only
 // ever has the publishable key.
@@ -11,9 +11,6 @@
 //     -> makes the account for the invite's email (or checks the password of an
 //        account that already exists), links it to the person's profile and
 //        lets them into the workspace. The app signs in right after.
-//   POST { action: 'link', code }
-//     -> { workspace: { name } }: what a join link is for, to show before
-//        signing in. Asking to join comes after, in the workspace function.
 //
 // Deployed with verify_jwt off: the person has no account yet. The invite code,
 // which only ever travels in the invite email, proves they read that inbox.
@@ -57,19 +54,6 @@ Deno.serve(async (req) => {
 
   const url = Deno.env.get('SUPABASE_URL')!
   const admin = createClient(url, secretKey(), noSession)
-
-  if (action === 'link') {
-    if (!code) return reply(400, { error: 'Open the join link again.' })
-    const { data: name, error } = await admin.rpc('join_link_name', { p_code: code })
-    if (error) {
-      console.error('join_link_name failed', error)
-      return reply(500, { error: SOMETHING_WRONG })
-    }
-    if (!name) {
-      return reply(404, { error: "This join link doesn't work anymore. Ask for a new one." })
-    }
-    return reply(200, { workspace: { name } })
-  }
 
   if (action !== 'preview' && action !== 'accept') return reply(400, { error: 'Unknown action.' })
   if (!code) return reply(400, { error: 'Open the link in your invite email again.' })
@@ -140,7 +124,7 @@ Deno.serve(async (req) => {
   }
 
   if (account && !account.confirmed) {
-    // They signed up with this email but never confirmed it. The invite code came
+    // They started an account with this email but never confirmed it. The invite code came
     // from that inbox, so it's confirmed now, with the password they just chose.
     const updated = await admin.auth.admin.updateUserById(account.user_id, {
       password,

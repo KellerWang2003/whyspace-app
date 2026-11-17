@@ -8,8 +8,6 @@ import { platform } from './platform'
 //   email) goes through Supabase and comes back with the result after the #: tokens that sign
 //   you in when it worked, or an error when it was used or has expired. Supabase's error doesn't
 //   say which email the link was from, so the confirm links say it themselves, with ?link=.
-// - ?join=<code>: the join link someone created their account from, picked up again once they
-//   have confirmed their email.
 // - ?w=<workspace>: the workspace an email is about, so the app opens in it.
 
 export type AccountLink = {
@@ -19,18 +17,15 @@ export type AccountLink = {
   state: 'open' | 'expired' | 'half'
 }
 
-type Opened = { link: AccountLink | null; join: string | null; workspace: string | null }
+type Opened = { link: AccountLink | null; workspace: string | null }
 
-const JOIN_CODE = /^[a-z0-9]{8,40}$/
-const INVITE_CODE = /^[A-Z0-9]{4}(-[A-Z0-9]{4}){1,5}$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 function read(): Opened {
-  if (platform.kind !== 'web') return { link: null, join: null, workspace: null }
+  if (platform.kind !== 'web') return { link: null, workspace: null }
   const query = new URLSearchParams(window.location.search)
   const hash = new URLSearchParams(window.location.hash.slice(1))
   const tag = query.get('link')
-  const join = query.get('join')?.trim().toLowerCase() ?? ''
   const workspace = query.get('w')?.trim() ?? ''
 
   let link: AccountLink | null = null
@@ -54,8 +49,8 @@ function read(): Opened {
 
   // Takes what was read out of the address, and leaves the tokens for the Supabase client
   // (lib/supabase.ts), which reads them next.
-  if (spent || query.has('link') || query.has('join') || query.has('w')) {
-    for (const key of ['link', 'join', 'w']) query.delete(key)
+  if (spent || query.has('link') || query.has('w')) {
+    for (const key of ['link', 'w']) query.delete(key)
     const rest = query.toString()
     history.replaceState(
       history.state,
@@ -64,23 +59,8 @@ function read(): Opened {
     )
   }
 
-  return {
-    link,
-    join: JOIN_CODE.test(join) ? join : null,
-    workspace: UUID.test(workspace) ? workspace : null
-  }
+  return { link, workspace: UUID.test(workspace) ? workspace : null }
 }
 
-// Read once, as the app starts. `join` and `workspace` are used once and then emptied.
+// Read once, as the app starts. `workspace` is used once and then emptied.
 export const OPENED: Opened = read()
-
-// The page a pasted link or code opens: a join link (or just its code) asks to join, and the
-// link from an invite email accepts the invite. Null when it's neither.
-export function pathOfLink(pasted: string): string | null {
-  const text = pasted.trim()
-  const join = text.match(/\/join\/([a-z0-9]{8,40})(?![a-z0-9])/i)?.[1] ?? text
-  if (JOIN_CODE.test(join.toLowerCase())) return `/join/${join.toLowerCase()}`
-  const invite = text.match(/\/invite\/([a-z0-9-]{9,40})(?![a-z0-9-])/i)?.[1] ?? text
-  if (INVITE_CODE.test(invite.toUpperCase())) return `/invite/${invite.toUpperCase()}`
-  return null
-}

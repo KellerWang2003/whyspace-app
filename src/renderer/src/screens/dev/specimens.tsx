@@ -97,7 +97,7 @@ import { useSavedViews, type SavedView } from '@/lib/saved-views'
 import { useStore } from '@/lib/store'
 import { useTasks } from '@/lib/work'
 import { ComingSoon, PhotoField } from '@/screens/account'
-import { AskRow, InviteRow, LetIn, RoleSelect } from '@/screens/settings'
+import { InviteRow, RoleSelect } from '@/screens/settings'
 import {
   ARTIFACTS,
   DECISIONS,
@@ -106,7 +106,6 @@ import {
   PROJECTS,
   TASKS,
   TASK_STATUS_LABEL,
-  type Ask,
   type Project,
   type Status,
   type TaskStatus
@@ -369,10 +368,7 @@ export function InputsSection() {
           </Specimen>
         </Group>
       )}
-      <Group
-        title="Project to join"
-        note="Invite people, and letting in someone who asked. People only see the projects they're in."
-      >
+      <Group title="Project to join" note="Invite people. People only see the projects they're in.">
         <div className="max-w-sm">
           <ProjectField value={joins} onChange={setJoins} />
         </div>
@@ -615,20 +611,20 @@ function Overlays({ project }: { project: Project }) {
               <AlertDialogTrigger
                 render={
                   <Button variant="outline" size="sm">
-                    New link
+                    Leave workspace
                   </Button>
                 }
               />
               <AlertDialogContent>
                 <AlertDialogHeader>
-                  <AlertDialogTitle>Make a new join link?</AlertDialogTitle>
+                  <AlertDialogTitle>Leave the workspace?</AlertDialogTitle>
                   <AlertDialogDescription>
-                    The link you shared before stops working.
+                    You leave all its projects. What you decided stays.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                   <AlertDialogCancel>Cancel</AlertDialogCancel>
-                  <AlertDialogAction>Make a new link</AlertDialogAction>
+                  <AlertDialogAction>Leave workspace</AlertDialogAction>
                 </AlertDialogFooter>
               </AlertDialogContent>
             </AlertDialog>
@@ -663,7 +659,7 @@ function Overlays({ project }: { project: Project }) {
               </Button>
             </Specimen>
           )}
-          <Specimen name="Invite people" note="Emails, a project and the join link">
+          <Specimen name="Invite people" note="Emails and a project">
             <Button variant="outline" size="sm" onClick={() => setInviteOpen(true)}>
               <UserPlus />
               Invite people
@@ -698,14 +694,13 @@ function Overlays({ project }: { project: Project }) {
               Show a toast with Undo
             </Button>
           </Specimen>
-          <Specimen name="With where to go" note="Someone asked to join a workspace you own">
+          <Specimen name="With where to go" note="A teammate added you to a project">
             <Button
               variant="outline"
               size="sm"
               onClick={() =>
-                toast('Someone asked to join your workspace', {
-                  duration: 10_000,
-                  action: { label: 'See who asked', onClick: () => undefined }
+                toast(`You were added to ${project.name}`, {
+                  action: { label: 'Open', onClick: () => undefined }
                 })
               }
             >
@@ -932,24 +927,13 @@ export const PlacesSection = () => <WithPilot body={Places} />
 
 /* ---------- Rows ---------- */
 
-// When the sample ask and invite below were made, and when the invite stops working.
+// When the sample invites below were made, and when they stop working.
 const SAMPLE_SENT = new Date().toISOString()
 const SAMPLE_ENDS = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString()
 
 function Rows({ project }: { project: Project }) {
-  // A teammate stands in for someone who asked to join, and for someone to add to the project.
+  // A teammate stands in for whoever sent an invite, and for someone to add to the project.
   const teammate = Object.values(PEOPLE).find((p) => p.id !== ME.id)
-  const ask: Ask | null = teammate
-    ? {
-        id: 'ds-ask',
-        workspace: '',
-        person: teammate.id,
-        name: teammate.name,
-        email: teammate.email,
-        at: SAMPLE_SENT
-      }
-    : null
-  const [letting, setLetting] = useState<Ask | null>(null)
   return (
     <>
       <Group title="While you were away" note="A project's home">
@@ -968,14 +952,12 @@ function Rows({ project }: { project: Project }) {
           <ComingSoon />
         </ItemGroup>
       </Group>
-      {teammate && ask && (
+      {teammate && (
         <Group
-          title="Waiting to join"
-          note="Settings › Members. Someone who asked through the join link: Let in asks which project they join too. Then an emailed invite nobody has used yet, as its sender sees it, while it sends again, and as everyone else sees it."
+          title="Invited"
+          note="Settings › Members. An emailed invite nobody has used yet, as its sender sees it, while it sends again, and as everyone else sees it."
         >
           <ItemGroup className="max-w-2xl">
-            <AskRow ask={ask} onDecline={() => toast('Declined')} onLetIn={() => setLetting(ask)} />
-            <Separator />
             <InviteRow
               invite={{
                 id: 'ds-invite',
@@ -1013,14 +995,6 @@ function Rows({ project }: { project: Project }) {
               }}
             />
           </ItemGroup>
-          <LetIn
-            ask={letting}
-            onClose={() => setLetting(null)}
-            onLetIn={() => {
-              toast(`${first(teammate.id)} is in`)
-              setLetting(null)
-            }}
-          />
         </Group>
       )}
       {teammate && (

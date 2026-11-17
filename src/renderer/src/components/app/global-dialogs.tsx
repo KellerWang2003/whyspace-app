@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { Check, Link2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
@@ -14,10 +13,9 @@ import {
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { copyLink } from '@/lib/copy-link'
 import { createProject, errorText, sendInvites, type InviteResult } from '@/lib/data'
 import { MY_PROJECTS, change, loadWorkspace, madeProject, projectName } from '@/lib/workspace'
-import { linkTo, navigate, useRoute } from '@/lib/router'
+import { navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { ReplyDialog } from '@/app/reply-dialog'
@@ -133,8 +131,8 @@ function NewProjectDialog() {
 
 // Any member invites people by email. Each address gets an email with a link that lets them
 // straight into the workspace, and into the project picked here. The wireframe has a Role field in
-// that place, but everyone is a member, and people only see the projects they're in. Copy link
-// copies the workspace's join link instead, for anyone to ask to join.
+// that place, but everyone is a member, and people only see the projects they're in. The email is
+// the only way in: there is no link to copy.
 function InviteDialog() {
   const { inviteOpen, setInviteOpen, current } = useStore()
   const [first, second] = useRoute()
@@ -146,7 +144,6 @@ function InviteDialog() {
   const [results, setResults] = useState<InviteResult[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [copied, setCopied] = useState(false)
   const again = () => {
     setEmails('')
     setResults(null)
@@ -155,7 +152,6 @@ function InviteDialog() {
   const close = () => {
     again()
     setPicked(null)
-    setCopied(false)
     setInviteOpen(false)
   }
 
@@ -246,17 +242,6 @@ function InviteDialog() {
               {error && <FieldError>{error}</FieldError>}
             </FieldGroup>
             <DialogFooter className="mt-6">
-              <Button
-                type="button"
-                variant="ghost"
-                className="sm:mr-auto sm:-ml-3"
-                onClick={() =>
-                  current && void copyLink(linkTo(`/join/${current.joinCode}`)).then(setCopied)
-                }
-              >
-                {copied ? <Check /> : <Link2 />}
-                {copied ? 'Copied' : 'Copy link'}
-              </Button>
               <DialogClose
                 render={
                   <Button type="button" variant="outline">

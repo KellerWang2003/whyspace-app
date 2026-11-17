@@ -46,13 +46,8 @@ export function errorText(e: unknown): string {
 // what's in those projects. Duet and chats load on their own pages.
 export async function loadWorkspaceRows() {
   const q = await Promise.all([
-    supabase.from('workspaces').select('id, name, owner_id, join_code'),
+    supabase.from('workspaces').select('id, name, owner_id'),
     supabase.from('workspace_members').select('workspace_id, profile_id, joined_at, left_at'),
-    // Who asked to join: the owner sees these, and you see your own.
-    supabase
-      .from('join_requests')
-      .select('id, workspace_id, profile_id, created_at')
-      .order('created_at'),
     // Invites still waiting. Their codes only ever go out in the email, so they aren't here.
     supabase
       .from('invites')
@@ -166,7 +161,6 @@ export async function loadWorkspaceRows() {
   const [
     workspaces,
     workspaceMembers,
-    joinRequests,
     invites,
     profiles,
     projects,
@@ -202,7 +196,6 @@ export async function loadWorkspaceRows() {
   return {
     workspaces: workspaces.data ?? [],
     workspaceMembers: workspaceMembers.data ?? [],
-    joinRequests: joinRequests.data ?? [],
     invites: invites.data ?? [],
     profiles: profiles.data ?? [],
     projects: projects.data ?? [],
@@ -900,7 +893,7 @@ class Refused extends Error {
     super(message)
   }
 }
-// The thing asked about isn't there anymore, like a used invite or an old join link.
+// The thing asked about isn't there anymore, like a used invite.
 const isGone = (e: unknown): boolean => e instanceof Refused && e.status === 404
 // What the person typed was refused (a wrong password, one that's too easy to guess), so the
 // field it came from is the one to mark.
@@ -945,12 +938,6 @@ export async function renameWorkspace(id: string, name: string): Promise<void> {
     .select('id')
   fail(error)
   if (!data?.length) throw new Error('Only the owner can rename the workspace.')
-}
-
-// The owner makes a new join link, and the old one stops working.
-export async function resetJoinLink(workspaceId: string): Promise<void> {
-  const { error } = await supabase.rpc('reset_join_link', { p_workspace_id: workspaceId })
-  fail(error)
 }
 
 // Leave a workspace and all its projects. What you decided stays. The owner hands it over first.
@@ -1087,62 +1074,6 @@ export async function acceptInvite(
   return callFunction('join', { action: 'accept', code, name, password })
 }
 
-// ---- The join link --------------------------------------------------------------
-
-export type JoinLink = Database['public']['Functions']['join_link_preview']['Returns'][number]
-
-// What a join link is for, once you're signed in: the workspace, and whether you're in it or
-// have already asked. Null when the link doesn't work anymore.
-export async function joinLinkPreview(code: string): Promise<JoinLink | null> {
-  const { data, error } = await supabase.rpc('join_link_preview', { p_code: code })
-  fail(error)
-  return data?.[0] ?? null
-}
-
-// The same before you sign in: only the workspace's name. Null when the link doesn't work anymore.
-export async function joinLinkName(code: string): Promise<string | null> {
-  try {
-    const { workspace } = await callFunction<{ workspace: { name: string } }>('join', {
-      action: 'link',
-      code
-    })
-    return workspace.name
-  } catch (e) {
-    if (isGone(e)) return null
-    throw e
-  }
-}
-
-// Asks to join the workspace behind a join link. The owner gets an email and lets you in.
-export async function askToJoin(code: string): Promise<void> {
-  await callFunction('workspace', { action: 'ask', code })
-}
-
-export type MyJoinRequest = Database['public']['Functions']['my_join_requests']['Returns'][number]
-
-// The workspaces you asked to join and are waiting on.
-export async function myJoinRequests(): Promise<MyJoinRequest[]> {
-  const { data, error } = await supabase.rpc('my_join_requests')
-  fail(error)
-  return data ?? []
-}
-
-// The owner lets someone who asked into the workspace, and into one of the owner's projects when
-// one is picked, so the workspace isn't empty when they open it. They get an email.
-export async function letIn(requestId: string, projectId: string | null = null): Promise<void> {
-  await callFunction('workspace', {
-    action: 'let-in',
-    request_id: requestId,
-    project_id: projectId
-  })
-}
-
-// The owner declines someone who asked, or you take back your own ask.
-export async function dropJoinRequest(requestId: string): Promise<void> {
-  const { error } = await supabase.from('join_requests').delete().eq('id', requestId)
-  fail(error)
-}
-
 // ---- Your account ---------------------------------------------------------------
 
 // Where the link in an account email lands: the web app, since the desktop app has no address
@@ -1165,20 +1096,18 @@ export class AccountExists extends Error {
 }
 
 // Creates your account. Supabase emails a link to confirm the address, which opens the web app
-// signed in. `joinCode` is the join link you came from: the link carries it, to pick up after.
-// These throw Supabase's own error, whose code says what went wrong.
+// signed in. These throw Supabase's own error, whose code says what went wrong.
 export async function signUp(input: {
   name: string
   email: string
   password: string
-  joinCode?: string
 }): Promise<void> {
   const { data, error } = await supabase.auth.signUp({
     email: input.email.trim(),
     password: input.password,
     options: {
       data: { name: input.name.trim() },
-      emailRedirectTo: landing({ link: 'confirm', join: input.joinCode })
+      emailRedirectTo: landing({ link: 'confirm' })
     }
   })
   if (error) throw error
@@ -1187,11 +1116,11 @@ export async function signUp(input: {
   if (data.user && data.user.identities?.length === 0) throw new AccountExists()
 }
 
-export async function resendConfirmation(email: string, joinCode?: string): Promise<void> {
+export async function resendConfirmation(email: string): Promise<void> {
   const { error } = await supabase.auth.resend({
     type: 'signup',
     email: email.trim(),
-    options: { emailRedirectTo: landing({ link: 'confirm', join: joinCode }) }
+    options: { emailRedirectTo: landing({ link: 'confirm' }) }
   })
   if (error) throw error
 }

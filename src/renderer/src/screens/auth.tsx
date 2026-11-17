@@ -11,7 +11,6 @@ import {
   acceptInvite,
   errorText,
   isTheirAnswer,
-  joinLinkName,
   previewInvite,
   resendConfirmation,
   sendResetLink,
@@ -25,11 +24,10 @@ import { replaceRoute } from '@/lib/router'
 import { cn } from '@/lib/utils'
 import { chooseWorkspace } from '@/lib/workspace'
 
-// The ways in: signing in, creating an account, joining with the link from an invite email, asking
-// to join with a join link, and resetting your password (Keller's pick, Nov 11: "Bunting on a wash"
-// from the wireframe's #/playground/system/login). Art on the left in a leaf wash panel, the form on
-// the right under the wordmark. Anyone can create an account. Naming a workspace, or joining one,
-// comes after (screens/welcome.tsx).
+// The ways in: signing in, creating an account, joining with the link from an invite email, and
+// resetting your password (Keller's pick, Nov 11: "Bunting on a wash" from the wireframe's
+// #/playground/system/login). Art on the left in a leaf wash panel, the form on the right under
+// the wordmark. Naming a workspace, or joining one, comes after (screens/welcome.tsx).
 
 /** The two halves: art on the left (hidden on narrow screens), the wordmark and the form on the right. The art
  *  panel sits the sheet's gap in from the window, so its corners are concentric with the window's, like the sheet. */
@@ -208,19 +206,14 @@ export function SignIn({
   )
 }
 
-// The join link someone came from. They ask to join its workspace once they have an account.
-export type Joining = { code: string; name: string }
-
 // Creating an account: your name, your email and a password. Supabase emails a link to confirm the
 // address, and "Check your email" shows until it's opened. The link opens the web app signed in,
-// on naming your workspace (screens/welcome.tsx), or on asking to join the one you came for.
+// on naming your workspace (screens/welcome.tsx).
 export function SignUp({
   email: typed = '',
-  joining,
   onSignIn
 }: {
   email?: string
-  joining?: Joining
   onSignIn: (email: string) => void
 }) {
   const id = useId()
@@ -240,7 +233,7 @@ export function SignUp({
     setBusy('create')
     setProblem(null)
     try {
-      await signUp({ name, email, password, joinCode: joining?.code })
+      await signUp({ name, email, password })
       setSent(true)
     } catch (err) {
       setProblem(accountProblem(err))
@@ -253,7 +246,7 @@ export function SignUp({
     setBusy('again')
     setProblem(null)
     try {
-      await resendConfirmation(email, joining?.code)
+      await resendConfirmation(email)
       toast('New link sent')
     } catch (err) {
       setProblem(accountProblem(err))
@@ -299,14 +292,7 @@ export function SignUp({
         </div>
       ) : (
         <form noValidate onSubmit={create} className={FORM}>
-          <div className="space-y-2">
-            <h1 className="type-display">Create your account</h1>
-            {joining && (
-              <p className="text-sm text-muted-foreground">
-                Then you can ask to join {joining.name}.
-              </p>
-            )}
-          </div>
+          <h1 className="type-display">Create your account</h1>
           <FieldGroup className="gap-5">
             <Field data-invalid={problem?.field === 'name' || undefined}>
               <FieldLabel htmlFor={`${id}-name`}>Name</FieldLabel>
@@ -564,93 +550,6 @@ export function Join({
           </button>
         </p>
       </form>
-    </AuthSplit>
-  )
-}
-
-// A join link, opened before signing in: the workspace it's for, and the two ways on. Asking to
-// join needs an account, and the owner lets you in.
-export function JoinLinkDoor({
-  code,
-  onSignUp,
-  onSignIn,
-  onGone
-}: {
-  code: string
-  onSignUp: (joining: Joining) => void
-  onSignIn: (joining: Joining) => void
-  // The link doesn't work anymore, and they chose to go on without it.
-  onGone: () => void
-}) {
-  // undefined while the link is checked, null when it doesn't work anymore.
-  const [workspace, setWorkspace] = useState<string | null>()
-  const [unchecked, setUnchecked] = useState<string | null>(null)
-  const [tries, setTries] = useState(0)
-
-  useEffect(() => {
-    let live = true
-    joinLinkName(code).then(
-      (found) => live && setWorkspace(found),
-      (e) => live && setUnchecked(errorText(e))
-    )
-    return () => {
-      live = false
-    }
-  }, [code, tries])
-
-  return (
-    <AuthSplit art={<WelcomeArt />}>
-      {unchecked ? (
-        <Notice
-          title="Whyspace couldn’t check the link"
-          actions={
-            <Button
-              className="h-10"
-              onClick={() => {
-                setUnchecked(null)
-                setTries((n) => n + 1)
-              }}
-            >
-              Try again
-            </Button>
-          }
-        >
-          {unchecked}
-        </Notice>
-      ) : workspace === undefined ? (
-        <Checking>Checking the link…</Checking>
-      ) : workspace === null ? (
-        <Notice
-          title="This join link doesn’t work anymore"
-          actions={
-            <Button className="h-10" onClick={onGone}>
-              Go to sign in
-            </Button>
-          }
-        >
-          Ask for a new one.
-        </Notice>
-      ) : (
-        <Notice
-          title={`Ask to join ${workspace}`}
-          actions={
-            <>
-              <Button className="h-10" onClick={() => onSignUp({ code, name: workspace })}>
-                Create an account
-              </Button>
-              <Button
-                variant="outline"
-                className="h-10"
-                onClick={() => onSignIn({ code, name: workspace })}
-              >
-                Sign in
-              </Button>
-            </>
-          }
-        >
-          Create an account or sign in, then ask to join. The owner lets you in.
-        </Notice>
-      )}
     </AuthSplit>
   )
 }

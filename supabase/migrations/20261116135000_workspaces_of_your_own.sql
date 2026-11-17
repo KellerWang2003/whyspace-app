@@ -1,11 +1,11 @@
 -- Workspaces of your own (Keller, Nov 16).
--- Anyone can sign up and create a workspace. Litterbox Labs stays the pilot.
+-- Anyone with an account can create a workspace. Litterbox Labs stays the pilot.
 -- * A workspace has members and one owner. Everyone is a member with the same
 --   rights in projects. Only the owner renames the workspace, deletes it,
---   changes its join link, lets people in and hands it to someone else.
--- * An emailed invite lets someone straight in, to the workspace and, when it
---   names one, a project. The join link lets anyone ask to join, and the owner
---   lets them in.
+--   removes people from it and hands it to someone else.
+-- * The only way into someone else's workspace is an emailed invite, which any
+--   member sends. It lets the person straight in, to the workspace and, when it
+--   names one, a project. There is no link to join with.
 -- * Members leave on their own. The owner hands the workspace over first.
 -- * People see a project only when they're in it, as before. Being in a
 --   workspace adds seeing its other members, past and present, so the names on
@@ -34,29 +34,10 @@ join public.projects p on p.id = m.project_id
 group by p.workspace_id, m.profile_id
 on conflict do nothing;
 
--- A new letter-and-number code for a join link, like 7kq2m9xw4hbt.
-create function private.new_join_code() returns text
-language plpgsql volatile security definer set search_path = ''
-as $$
-declare
-  alphabet constant text := 'abcdefghjkmnpqrstuvwxyz23456789';
-  bytes bytea := extensions.gen_random_bytes(12);
-  code text := '';
-begin
-  for i in 0..11 loop
-    code := code || substr(alphabet, (get_byte(bytes, i) % 31) + 1, 1);
-  end loop;
-  return code;
-end;
-$$;
-
 alter table public.workspaces
-  add column owner_id uuid references public.profiles (id) on delete restrict,
-  add column join_code text not null unique default private.new_join_code()
-    constraint workspaces_join_code_check check (join_code ~ '^[a-z0-9]{8,40}$');
+  add column owner_id uuid references public.profiles (id) on delete restrict;
 
-comment on column public.workspaces.owner_id is 'The one owner. They rename and delete the workspace, change its join link, let people in and can hand it to another member.';
-comment on column public.workspaces.join_code is 'The code in the join link (app.whyspace.app/#/join/<code>). Anyone with it can ask to join; the owner lets them in.';
+comment on column public.workspaces.owner_id is 'The one owner. They rename and delete the workspace, remove people from it and can hand it to another member.';
 create index workspaces_owner_id_idx on public.workspaces (owner_id);
 
 -- A workspace that's already here goes to whoever joined first with an account.
@@ -133,9 +114,9 @@ as $$
     and (select auth.jwt()) ->> 'client_id' is null
 $$;
 
--- Your profile, made the first time you need one: when you create a workspace or
--- ask to join one right after signing up. A profile already waiting under your
--- email (someone added you before you had an account) becomes yours.
+-- Your profile, made the first time you need one: when you create a workspace
+-- right after signing up, or use an invite sent to your email. A profile already
+-- waiting under your email (someone added you before you had an account) becomes yours.
 create function private.ensure_my_profile(p_name text) returns uuid
 language plpgsql volatile security definer set search_path = ''
 as $$
@@ -206,14 +187,13 @@ $$;
 create trigger project_members_join_workspace after insert on public.project_members
   for each row execute function private.join_workspace_with_project();
 
--- Only the functions below change who owns a workspace or its join link.
+-- Only the functions below change who owns a workspace.
 create function private.guard_workspace() returns trigger
 language plpgsql set search_path = ''
 as $$
 begin
   if current_user in ('authenticated', 'anon')
      and (new.owner_id is distinct from old.owner_id
-          or new.join_code is distinct from old.join_code
           or new.id is distinct from old.id
           or new.created_at is distinct from old.created_at) then
     raise exception 'Only the workspace''s name can change here.' using errcode = '42501';
@@ -270,39 +250,7 @@ create policy "The owner renames the workspace" on public.workspaces
 create policy "The owner deletes the workspace" on public.workspaces
   for delete to authenticated using (private.is_workspace_owner(id));
 
--- Join requests ------------------------------------------------------------------------
-
-create table public.join_requests (
-  id uuid primary key default gen_random_uuid(),
-  workspace_id uuid not null references public.workspaces (id) on delete cascade,
-  profile_id uuid not null references public.profiles (id) on delete cascade,
-  created_at timestamptz not null default now(),
-  unique (workspace_id, profile_id)
-);
-comment on table public.join_requests is 'Someone who opened the join link and asked to join. The owner lets them in or declines.';
-create index join_requests_profile_id_idx on public.join_requests (profile_id);
-
-alter table public.join_requests enable row level security;
-
-create policy "The owner and the asker see a request" on public.join_requests
-  for select to authenticated
-  using (private.is_workspace_owner(workspace_id) or profile_id = (select private.my_profile_id()));
-
-create policy "The owner declines and the asker withdraws" on public.join_requests
-  for delete to authenticated
-  using (private.is_workspace_owner(workspace_id) or profile_id = (select private.my_profile_id()));
-
-create function private.asks_to_join_my_workspace(p_profile_id uuid) returns boolean
-language sql stable security definer set search_path = ''
-as $$
-  select exists (
-    select 1 from public.join_requests r
-    join public.workspaces w on w.id = r.workspace_id
-    where r.profile_id = p_profile_id and w.owner_id = private.my_profile_id()
-  )
-$$;
-
--- People: you see everyone in your workspaces, and the owner sees who's asking.
+-- People: you see everyone in your workspaces.
 drop policy "See yourself and the people you work with" on public.profiles;
 
 create policy "See yourself and the people you work with" on public.profiles
@@ -311,7 +259,6 @@ create policy "See yourself and the people you work with" on public.profiles
     user_id = (select auth.uid())
     or private.shares_project_with(id)
     or private.shares_workspace_with(id)
-    or private.asks_to_join_my_workspace(id)
   );
 
 drop policy "See photos of people you work with" on storage.objects;
@@ -324,7 +271,6 @@ create policy "See photos of people you work with" on storage.objects
       private.try_uuid((storage.foldername(name))[1]) = (select private.my_profile_id())
       or private.shares_project_with(private.try_uuid((storage.foldername(name))[1]))
       or private.shares_workspace_with(private.try_uuid((storage.foldername(name))[1]))
-      or private.asks_to_join_my_workspace(private.try_uuid((storage.foldername(name))[1]))
     )
   );
 
@@ -593,9 +539,6 @@ begin
   update public.invites
   set accepted_at = now(), accepted_by = p_profile_id
   where id = p_invite.id;
-  -- Asking to join is answered too.
-  delete from public.join_requests
-  where workspace_id = p_invite.workspace_id and profile_id = p_profile_id;
   return p_invite.workspace_id;
 end;
 $$;
@@ -659,7 +602,7 @@ $$;
 
 comment on function public.accept_invite(text, uuid, text) is 'Links an account to its profile and puts it in the invite''s workspace and project. Server only: called by the join Edge Function. Returns the workspace.';
 
--- Invites waiting for you, so a new account can join instead of starting a workspace.
+-- Invites waiting for you: someone who already has an account joins from the app too.
 create function private.my_invites()
 returns table (id uuid, workspace_id uuid, workspace_name text, project_name text, invited_by_name text)
 language sql stable security definer set search_path = ''
@@ -760,173 +703,6 @@ as $$
 $$;
 
 comment on function public.create_workspace(text, text) is 'Creates a workspace with you as its owner. Makes your profile first if you just signed up. Returns the workspace.';
-
--- The join link ------------------------------------------------------------------------
-
--- For someone signed in: the workspace, and whether they're in or already asked.
-create function private.join_link_preview(p_code text)
-returns table (workspace_id uuid, workspace_name text, joined boolean, asked boolean)
-language sql stable security definer set search_path = ''
-as $$
-  select
-    w.id,
-    w.name,
-    private.is_workspace_member(w.id),
-    exists (
-      select 1 from public.join_requests r
-      where r.workspace_id = w.id and r.profile_id = private.my_profile_id()
-    )
-  from public.workspaces w
-  where w.join_code = lower(btrim(coalesce(p_code, '')))
-    and (select auth.uid()) is not null
-    and (select auth.jwt()) ->> 'client_id' is null
-$$;
-
-create function public.join_link_preview(p_code text)
-returns table (workspace_id uuid, workspace_name text, joined boolean, asked boolean)
-language sql stable security invoker set search_path = ''
-as $$
-  select * from private.join_link_preview(p_code)
-$$;
-
-comment on function public.join_link_preview(text) is 'What a join link is for, for someone signed in: the workspace, and whether you''re in or already asked.';
-
--- For someone not signed in yet, through the join Edge Function: only the name.
-create function public.join_link_name(p_code text) returns text
-language sql stable security invoker set search_path = ''
-as $$
-  select w.name from public.workspaces w
-  where w.join_code = lower(btrim(coalesce(p_code, '')))
-    and coalesce(auth.jwt() ->> 'role', '') = 'service_role'
-$$;
-
-comment on function public.join_link_name(text) is 'The name of the workspace behind a join link. Server only: called by the join Edge Function.';
-
-create function private.ask_to_join(p_code text, p_your_name text)
-returns table (request_id uuid, workspace_id uuid, is_new boolean)
-language plpgsql volatile security definer set search_path = ''
-as $$
-declare
-  v_ws uuid;
-  v_me uuid;
-  v_id uuid;
-begin
-  select w.id into v_ws from public.workspaces w where w.join_code = lower(btrim(coalesce(p_code, '')));
-  if not found then
-    raise exception 'This join link doesn''t work anymore. Ask for a new one.' using errcode = 'P0002';
-  end if;
-  v_me := private.ensure_my_profile(p_your_name);
-  if private.in_workspace(v_ws, v_me) then
-    raise exception 'You''re already in this workspace.' using errcode = '23505';
-  end if;
-
-  select r.id into v_id from public.join_requests r where r.workspace_id = v_ws and r.profile_id = v_me;
-  if found then
-    return query select v_id, v_ws, false;
-    return;
-  end if;
-
-  if (select count(*) from public.join_requests r where r.profile_id = v_me) >= 10 then
-    raise exception 'You''ve asked to join a lot of workspaces. Wait for an answer first.' using errcode = '54000';
-  end if;
-  insert into public.join_requests (workspace_id, profile_id) values (v_ws, v_me) returning id into v_id;
-  return query select v_id, v_ws, true;
-end;
-$$;
-
-create function public.ask_to_join(p_code text, p_your_name text default null)
-returns table (request_id uuid, workspace_id uuid, is_new boolean)
-language sql volatile security invoker set search_path = ''
-as $$
-  select * from private.ask_to_join(p_code, p_your_name)
-$$;
-
-comment on function public.ask_to_join(text, text) is 'Asks to join the workspace behind a join link. The owner lets you in. is_new is false when you had already asked.';
-
--- What you've asked to join, with the workspace's name (you can't see the workspace yet).
-create function private.my_join_requests()
-returns table (id uuid, workspace_id uuid, workspace_name text, created_at timestamptz)
-language sql stable security definer set search_path = ''
-as $$
-  select r.id, r.workspace_id, w.name, r.created_at
-  from public.join_requests r
-  join public.workspaces w on w.id = r.workspace_id
-  where r.profile_id = private.my_profile_id()
-  order by r.created_at
-$$;
-
-create function public.my_join_requests()
-returns table (id uuid, workspace_id uuid, workspace_name text, created_at timestamptz)
-language sql stable security invoker set search_path = ''
-as $$
-  select * from private.my_join_requests()
-$$;
-
-comment on function public.my_join_requests() is 'The workspaces you asked to join and are waiting on.';
-
--- Returns who was let in, and where. With one of the owner's projects they join it too,
--- so the workspace isn't empty when they open it.
-create function private.let_in(p_request_id uuid, p_project_id uuid)
-returns table (workspace_id uuid, profile_id uuid)
-language plpgsql volatile security definer set search_path = ''
-as $$
-declare
-  v_request public.join_requests;
-begin
-  select * into v_request from public.join_requests r where r.id = p_request_id for update;
-  if not found then
-    raise exception 'This request isn''t here anymore.' using errcode = 'P0002';
-  end if;
-  if not private.is_workspace_owner(v_request.workspace_id) then
-    raise exception 'Only the owner can let people in.' using errcode = '42501';
-  end if;
-  if p_project_id is not null and (
-    not private.is_project_member(p_project_id)
-    or private.project_workspace(p_project_id) is distinct from v_request.workspace_id
-  ) then
-    raise exception 'Pick one of your projects in this workspace.' using errcode = '22023';
-  end if;
-  perform private.add_to_workspace(v_request.workspace_id, v_request.profile_id);
-  if p_project_id is not null then
-    insert into public.project_members (project_id, profile_id)
-    values (p_project_id, v_request.profile_id)
-    on conflict do nothing;
-  end if;
-  delete from public.join_requests r where r.id = p_request_id;
-  return query select v_request.workspace_id, v_request.profile_id;
-end;
-$$;
-
-create function public.let_in(p_request_id uuid, p_project_id uuid default null)
-returns table (workspace_id uuid, profile_id uuid)
-language sql volatile security invoker set search_path = ''
-as $$
-  select * from private.let_in(p_request_id, p_project_id)
-$$;
-
-comment on function public.let_in(uuid, uuid) is 'The owner lets someone who asked into the workspace, and into one of the owner''s projects when one is given. Returns their profile and the workspace.';
-
-create function private.reset_join_link(p_workspace_id uuid) returns text
-language plpgsql volatile security definer set search_path = ''
-as $$
-declare
-  v_code text := private.new_join_code();
-begin
-  if not private.is_workspace_owner(p_workspace_id) then
-    raise exception 'Only the owner can change the join link.' using errcode = '42501';
-  end if;
-  update public.workspaces set join_code = v_code where id = p_workspace_id;
-  return v_code;
-end;
-$$;
-
-create function public.reset_join_link(p_workspace_id uuid) returns text
-language sql volatile security invoker set search_path = ''
-as $$
-  select private.reset_join_link(p_workspace_id)
-$$;
-
-comment on function public.reset_join_link(uuid) is 'The owner makes a new join link. The old one stops working.';
 
 -- Projects: add someone from the workspace -------------------------------------------
 
@@ -1358,16 +1134,11 @@ comment on function public.start_chat(uuid[], text, uuid[], uuid) is 'Opens your
 
 -- Who can call what --------------------------------------------------------------------
 
+revoke all on function public.create_workspace(text, text) from public, anon;
 revoke all on function public.create_workspace_invite(uuid, text, uuid) from public, anon;
 revoke all on function public.cancel_invite(uuid) from public, anon;
 revoke all on function public.my_invites() from public, anon;
 revoke all on function public.accept_my_invite(uuid, text) from public, anon;
-revoke all on function public.create_workspace(text, text) from public, anon;
-revoke all on function public.join_link_preview(text) from public, anon;
-revoke all on function public.ask_to_join(text, text) from public, anon;
-revoke all on function public.my_join_requests() from public, anon;
-revoke all on function public.let_in(uuid, uuid) from public, anon;
-revoke all on function public.reset_join_link(uuid) from public, anon;
 revoke all on function public.add_project_member(uuid, uuid) from public, anon;
 revoke all on function public.remove_project_member(uuid, uuid) from public, anon;
 revoke all on function public.leave_workspace(uuid) from public, anon;
@@ -1375,16 +1146,11 @@ revoke all on function public.remove_member(uuid, uuid) from public, anon;
 revoke all on function public.transfer_workspace(uuid, uuid) from public, anon;
 revoke all on function public.start_chat(uuid[], text, uuid[], uuid) from public, anon;
 
+grant execute on function public.create_workspace(text, text) to authenticated, service_role;
 grant execute on function public.create_workspace_invite(uuid, text, uuid) to authenticated, service_role;
 grant execute on function public.cancel_invite(uuid) to authenticated, service_role;
 grant execute on function public.my_invites() to authenticated, service_role;
 grant execute on function public.accept_my_invite(uuid, text) to authenticated, service_role;
-grant execute on function public.create_workspace(text, text) to authenticated, service_role;
-grant execute on function public.join_link_preview(text) to authenticated, service_role;
-grant execute on function public.ask_to_join(text, text) to authenticated, service_role;
-grant execute on function public.my_join_requests() to authenticated, service_role;
-grant execute on function public.let_in(uuid, uuid) to authenticated, service_role;
-grant execute on function public.reset_join_link(uuid) to authenticated, service_role;
 grant execute on function public.add_project_member(uuid, uuid) to authenticated, service_role;
 grant execute on function public.remove_project_member(uuid, uuid) to authenticated, service_role;
 grant execute on function public.leave_workspace(uuid) to authenticated, service_role;
@@ -1397,14 +1163,12 @@ revoke all on function public.accept_invite(text, uuid, text) from public, anon,
 revoke all on function public.invite_preview(text) from public, anon, authenticated;
 revoke all on function public.issue_invite_code(uuid) from public, anon, authenticated;
 revoke all on function public.account_of_email(text) from public, anon, authenticated;
-revoke all on function public.join_link_name(text) from public, anon, authenticated;
 revoke all on function public.workspace_files(uuid) from public, anon, authenticated;
 
 grant execute on function public.accept_invite(text, uuid, text) to service_role;
 grant execute on function public.invite_preview(text) to service_role;
 grant execute on function public.issue_invite_code(uuid) to service_role;
 grant execute on function public.account_of_email(text) to service_role;
-grant execute on function public.join_link_name(text) to service_role;
 grant execute on function public.workspace_files(uuid) to service_role;
 
 grant execute on all functions in schema private to authenticated, service_role;

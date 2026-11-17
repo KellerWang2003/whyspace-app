@@ -44,19 +44,9 @@ export type Person = {
   signedIn?: boolean
 }
 
-// A workspace you're in. Its one owner renames it, deletes it, changes its join link, lets
-// people in and can hand it to someone else. Everyone else is a member.
-export type Workspace = { id: string; name: string; ownerId: string; joinCode: string }
-// Someone who opened the join link and asked to join. Only the owner sees these.
-export type Ask = {
-  id: string
-  // The workspace they asked to join.
-  workspace: string
-  person: string
-  name: string
-  email: string
-  at: string
-}
+// A workspace you're in. Its one owner renames it, deletes it, removes people from it and can
+// hand it to someone else. Everyone else is a member.
+export type Workspace = { id: string; name: string; ownerId: string }
 // An invite that was emailed and hasn't been used yet.
 export type Invite = {
   id: string
@@ -368,7 +358,7 @@ export const SETTINGS_TABS = [
 
 // ---- The data -------------------------------------------------------------------
 
-const NO_WORKSPACE: Workspace = { id: '', name: '', ownerId: '', joinCode: '' }
+const NO_WORKSPACE: Workspace = { id: '', name: '', ownerId: '' }
 // Every workspace you're in, in the order you joined them, and the one the app is showing.
 // With no workspace yet (a new account, or after leaving your only one) WORKSPACE.id is empty.
 export let WORKSPACES: Workspace[] = []
@@ -382,11 +372,8 @@ export let ME: Person = { id: '', name: '', email: '', role: '' }
 export let ACCOUNT_EMAIL = ''
 // The address you asked to change it to, until you open the link we sent there.
 export let NEW_EMAIL = ''
-// Who asked to join the workspace (for its owner), and the invites still waiting.
-export let ASKS: Ask[] = []
+// The invites people in the workspace sent that are still waiting.
 export let INVITES: Invite[] = []
-// Who asked to join any workspace you own, the ones the app isn't showing too.
-export let ALL_ASKS: Ask[] = []
 export let PROJECTS: Project[] = []
 // The projects you're in. The access rules only return those, so it's the same list.
 export let MY_PROJECTS: Project[] = []
@@ -582,7 +569,6 @@ function rowsIn(all: WorkspaceRows, workspaceId: string, meId: string | undefine
   return {
     workspaces: all.workspaces,
     workspaceMembers,
-    joinRequests: all.joinRequests.filter((r) => r.workspace_id === workspaceId),
     invites: all.invites.filter((i) => i.workspace_id === workspaceId),
     profiles: all.profiles.filter((p) => wasHere(p.id) || p.id === meId),
     projects,
@@ -686,7 +672,7 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
     all.workspaceMembers.filter((m) => m.profile_id === me?.id).map((m) => [m.workspace_id, m])
   )
   WORKSPACES = all.workspaces
-    .map((w) => ({ id: w.id, name: w.name, ownerId: w.owner_id ?? '', joinCode: w.join_code }))
+    .map((w) => ({ id: w.id, name: w.name, ownerId: w.owner_id ?? '' }))
     .sort((a, b) =>
       (joined.get(a.id)?.joined_at ?? '').localeCompare(joined.get(b.id)?.joined_at ?? '')
     )
@@ -718,25 +704,8 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
   }
   ME = me ? PEOPLE[me.id] : { id: '', name: '', email: '', role: '' }
   MEMBERS = rows.workspaceMembers.filter((m) => !m.left_at).map((m) => m.profile_id)
-  // Someone who asked isn't in the workspace yet, so their name comes from everyone you can see.
-  ALL_ASKS = all.joinRequests.flatMap((r) => {
-    const asker = all.profiles.find((p) => p.id === r.profile_id)
-    // Your own asks are for workspaces you're not in: the access rules hand you those too.
-    if (!asker || asker.id === me?.id) return []
-    return [
-      {
-        id: r.id,
-        workspace: r.workspace_id,
-        person: asker.id,
-        name: asker.name,
-        email: asker.email,
-        at: r.created_at
-      }
-    ]
-  })
-  ASKS = ALL_ASKS.filter((a) => a.workspace === WORKSPACE.id)
-  // An invite has nothing left to do once they got in another way (the join link, or a teammate
-  // added them), so it isn't waiting anymore.
+  // An invite has nothing left to do once a teammate added them another way, so it isn't
+  // waiting anymore.
   const memberWith = new Map(
     MEMBERS.flatMap((id) => (PEOPLE[id] ? [[PEOPLE[id].email.toLowerCase(), id] as const] : []))
   )

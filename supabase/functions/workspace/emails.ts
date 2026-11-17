@@ -1,4 +1,4 @@
-// The five emails about a workspace. Each says what happened, who did it, and
+// The three emails about a workspace. Each says what happened, who did it, and
 // has one button. Replying goes to the person who did it.
 
 import { appLink, type Email } from '../_shared/email.ts'
@@ -35,58 +35,6 @@ export function invitedEmail(o: {
   }
 }
 
-/** Someone opened the join link and asked to join. Goes to the owner, once a day per person. */
-export function askedEmail(o: {
-  to: string
-  workspaceId: string
-  workspace: string
-  askerId: string
-  by: string
-  byEmail: string
-}): Email {
-  return {
-    to: o.to,
-    subject: `${o.by} asked to join ${o.workspace}`,
-    title: `${o.by} asked to join ${o.workspace}`,
-    lines: [
-      `${o.by} (${o.byEmail}) opened the join link and asked to join ${o.workspace}. You can let them in from Settings.`
-    ],
-    button: { label: 'See who asked', url: appLink('/settings/members', { w: o.workspaceId }) },
-    replyTo: o.byEmail,
-    // Asking, taking it back and asking again doesn't email the owner again the same day.
-    idempotencyKey: `asked/${o.workspaceId}/${o.askerId}/${new Date().toISOString().slice(0, 10)}`
-  }
-}
-
-/** The owner let them in. Goes to the person who asked. */
-export function letInEmail(o: {
-  to: string
-  requestId: string
-  workspaceId: string
-  workspace: string
-  /** The project the owner added them to, if they picked one. */
-  project: string | null
-  by: string
-  byEmail: string | null
-}): Email {
-  return {
-    to: o.to,
-    subject: `You're in ${o.workspace}`,
-    title: `You're in ${o.workspace}`,
-    lines: [
-      o.project
-        ? `${o.by} let you into ${o.workspace} on Whyspace, and added you to ${o.project}.`
-        : `${o.by} let you into ${o.workspace} on Whyspace.`
-    ],
-    button: {
-      label: fits(o.workspace) ? `Open ${o.workspace}` : 'Open the workspace',
-      url: appLink('/today', { w: o.workspaceId })
-    },
-    replyTo: o.byEmail ?? undefined,
-    idempotencyKey: `let-in/${o.requestId}`
-  }
-}
-
 /** The owner handed the workspace over. Goes to the new owner. */
 export function ownerEmail(o: {
   to: string
@@ -100,7 +48,7 @@ export function ownerEmail(o: {
     subject: `You're now the owner of ${o.workspace}`,
     title: `You're now the owner of ${o.workspace}`,
     lines: [
-      `${o.by} handed ${o.workspace} to you. You can rename it, let people in and delete it from Settings.`
+      `${o.by} handed ${o.workspace} to you. You can rename it, remove people and delete it from Settings.`
     ],
     button: {
       label: 'Open workspace settings',

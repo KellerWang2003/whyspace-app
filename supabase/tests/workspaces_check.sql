@@ -1,19 +1,18 @@
 -- Checks for workspaces of your own (migration workspaces_of_your_own).
 -- Paste into the Supabase SQL editor and run it on a database with the seed,
 -- like the other checks. It makes up people inside one transaction (Nina, who
--- signs up and creates a workspace, Sol, whom she invites by email, Xavi, who
--- asks to join with the link, Eve, who is in neither, and a Whiskr member),
--- tries what each should and shouldn't be able to do, then throws an error on
--- purpose so everything rolls back. Every line in the error message should
--- start with "ok".
+-- signs up and creates a workspace, Sol and Xavi, whom she invites by email,
+-- Eve, who is invited nowhere, and a Whiskr member), tries what each should and
+-- shouldn't be able to do, then throws an error on purpose so everything rolls
+-- back. Every line in the error message should start with "ok".
 
 do $$
 declare
   r text := '';
   n_uid uuid := gen_random_uuid();  -- Nina: signs up, creates Tidepool
   s_uid uuid := gen_random_uuid();  -- Sol: invited to Tidepool by email
-  x_uid uuid := gen_random_uuid();  -- Xavi: asks to join with the link
-  e_uid uuid := gen_random_uuid();  -- Eve: has an account, is in nothing
+  x_uid uuid := gen_random_uuid();  -- Xavi: invited to Tidepool and one of its projects
+  e_uid uuid := gen_random_uuid();  -- Eve: has an account, and no invite
   u_uid uuid := gen_random_uuid();  -- someone who hasn't confirmed their email
   w_uid uuid := gen_random_uuid();  -- a Whiskr member
   p_uid uuid := gen_random_uuid();  -- a new person, whose account the server makes
@@ -31,19 +30,20 @@ declare
   kelp uuid;
   shoal uuid;
   drift uuid;
-  tide_code text;
   code1 text;
   code2 text;
+  code3 text;
   invite_code text;
   invite1 uuid;
   invite2 uuid;
+  invite3 uuid;
   an_invite uuid;
   other_invite uuid;
-  request uuid;
   dm uuid;
   nina uuid;
   sol uuid;
   xavi uuid;
+  eve uuid;
   n int;
   b boolean;
   v text;
@@ -82,7 +82,7 @@ begin
     perform public.create_workspace('Unconfirmed');
     r := r || E'\nFAIL unconfirmed: made a workspace';
   exception when others then
-    r := r || E'\nok   unconfirmed: can''t make a workspace before confirming their email';
+    r := r || format(E'\n%s unconfirmed: can''t make a workspace before confirming their email (%s)', case when sqlerrm = 'Confirm your email first.' then 'ok  ' else 'FAIL' end, sqlerrm);
   end;
   perform set_config('role', 'none', true);
 
@@ -113,7 +113,6 @@ begin
   kelp := public.create_project(tide, 'Kelp');
   select count(*) into n from public.projects;
   r := r || format(E'\n%s Nina: starts two projects in Tidepool (sees %s)', case when n = 2 then 'ok  ' else 'FAIL' end, n);
-  select join_code into tide_code from public.workspaces where id = tide;
   select invite_id, added into invite1, b from public.create_workspace_invite(tide, 'Sol@Tidepool.example');
   select count(*) into n from public.invites where id = invite1 and email = 'sol@tidepool.example';
   r := r || format(E'\n%s Nina: invites Sol by email (%s invite)', case when n = 1 and not b then 'ok  ' else 'FAIL' end, n);
@@ -161,12 +160,9 @@ begin
   perform public.create_workspace_invite(tide, 'unconfirmed@test.example');
   perform public.create_workspace_invite(tide, 'cancel.me@test.example');
   select id into other_invite from public.invites where email = 'cancel.me@test.example';
-  begin
-    update public.workspaces set join_code = 'aaaaaaaaaaaa' where id = tide;
-    r := r || E'\nFAIL Nina: typed her own join link';
-  exception when others then
-    r := r || E'\nok   Nina: the join link only changes through its function';
-  end;
+  select invite_id into invite3 from public.create_workspace_invite(tide, 'xavi@elsewhere.example', kelp);
+  select count(*) into n from public.invites where id = invite3 and project_id = kelp;
+  r := r || format(E'\n%s Nina: invites Xavi to Tidepool and Kelp (%s invite)', case when n = 1 then 'ok  ' else 'FAIL' end, n);
   perform set_config('role', 'none', true);
 
   -- The server gives the invites their codes, for the emails ---------------------------
@@ -181,6 +177,7 @@ begin
   end;
   code2 := public.issue_invite_code(invite2);
   r := r || format(E'\n%s server: gives the invite a long code for the email (%s)', case when code2 ~ '^([A-Z2-9]{4}-){3}[A-Z2-9]{4}$' then 'ok  ' else 'FAIL' end, regexp_replace(code2, '[A-Z2-9]', 'X', 'g'));
+  code3 := public.issue_invite_code(invite3);
   perform set_config('role', 'none', true);
 
   -- Unconfirmed accounts get no invites by email ----------------------------------------
@@ -201,7 +198,32 @@ begin
   end;
   select count(*) into n from public.invites;
   r := r || format(E'\n%s Eve: sees no invites (%s)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
+  select count(*) into n from public.my_invites();
+  r := r || format(E'\n%s Eve: has none waiting for her either (%s)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
   elsewhere := public.create_workspace('Elsewhere');
+  select id into eve from public.profiles where user_id = e_uid;
+  -- With no invite there is no way in: no link to open, and nothing she can write herself.
+  begin
+    insert into public.workspace_members (workspace_id, profile_id) values (tide, eve);
+    r := r || E'\nFAIL Eve: put herself in Tidepool';
+  exception when others then
+    r := r || E'\nok   Eve: can''t put herself in a workspace';
+  end;
+  begin
+    insert into public.project_members (project_id, profile_id) values (reef, eve);
+    r := r || E'\nFAIL Eve: put herself in Reef';
+  exception when others then
+    r := r || E'\nok   Eve: can''t put herself in a project';
+  end;
+  begin
+    perform public.add_project_member(reef, eve);
+    r := r || E'\nFAIL Eve: added herself to Reef';
+  exception when others then
+    r := r || format(E'\n%s Eve: can''t add herself to a project (%s)', case when sqlerrm = 'Only members of this project can add people to it.' then 'ok  ' else 'FAIL' end, sqlerrm);
+  end;
+  select (select count(*) from public.workspaces where id = tide) + (select count(*) from public.projects where workspace_id = tide)
+       + (select count(*) from public.profiles where id = nina) into n;
+  r := r || format(E'\n%s Eve: sees nothing of Tidepool (saw %s things)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
   perform set_config('role', 'none', true);
 
   -- An AI tool holding Sol's token is not Sol signing in ----------------------------------
@@ -257,20 +279,12 @@ begin
   exception when others then
     r := r || E'\nok   Sol: an invite works once';
   end;
-  select join_code into v from public.workspaces where id = tide;
-  r := r || format(E'\n%s Sol: a member sees the join link to share it', case when v = tide_code then 'ok  ' else 'FAIL' end);
   update public.workspaces set name = 'Sol''s' where id = tide;
   select name into v from public.workspaces where id = tide;
   r := r || format(E'\n%s Sol: a member can''t rename the workspace (%s)', case when v = 'Tidepool' then 'ok  ' else 'FAIL' end, v);
   delete from public.workspaces where id = tide;
   select count(*) into n from public.workspaces where id = tide;
   r := r || format(E'\n%s Sol: a member can''t delete it (%s)', case when n = 1 then 'ok  ' else 'FAIL' end, n);
-  begin
-    perform public.reset_join_link(tide);
-    r := r || E'\nFAIL Sol: changed the join link';
-  exception when others then
-    r := r || E'\nok   Sol: can''t change the join link';
-  end;
   begin
     perform public.transfer_workspace(tide, sol);
     r := r || E'\nFAIL Sol: made himself the owner';
@@ -285,51 +299,36 @@ begin
   end;
   perform set_config('role', 'none', true);
 
-  -- Xavi asks with the join link --------------------------------------------------------
+  -- Xavi uses the invite to Tidepool and Kelp ---------------------------------------------
   perform set_config('role', 'authenticated', true);
   perform set_config('request.jwt.claims', json_build_object('sub', x_uid, 'role', 'authenticated')::text, true);
-  select workspace_name into v from public.join_link_preview(upper(tide_code));
-  r := r || format(E'\n%s Xavi: the join link shows %s', case when v = 'Tidepool' then 'ok  ' else 'FAIL' end, v);
-  select count(*) into n from public.join_link_preview('nope');
-  r := r || format(E'\n%s Xavi: a wrong link shows nothing (%s)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
-  select request_id, is_new into request, b from public.ask_to_join(tide_code);
-  r := r || format(E'\n%s Xavi: asks to join (new: %s)', case when b then 'ok  ' else 'FAIL' end, b);
-  select is_new into b from public.ask_to_join(tide_code);
-  r := r || format(E'\n%s Xavi: asking again isn''t a new request (new: %s)', case when not b then 'ok  ' else 'FAIL' end, b);
-  select id into xavi from public.profiles where user_id = x_uid;
   select count(*) into n from public.workspaces where id = tide;
-  r := r || format(E'\n%s Xavi: asking doesn''t let him in yet (sees %s)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
-  select asked::int into n from public.join_link_preview(tide_code);
-  r := r || format(E'\n%s Xavi: the link says he asked (%s)', case when n = 1 then 'ok  ' else 'FAIL' end, n);
-  select count(*), max(workspace_name) into n, v from public.my_join_requests();
-  r := r || format(E'\n%s Xavi: sees he''s waiting on %s (%s)', case when n = 1 and v = 'Tidepool' then 'ok  ' else 'FAIL' end, v, n);
-  begin
-    perform public.let_in(request);
-    r := r || E'\nFAIL Xavi: let himself in';
-  exception when others then
-    r := r || E'\nok   Xavi: can''t let himself in';
-  end;
+  r := r || format(E'\n%s Xavi: an invite doesn''t let him in until he uses it (sees %s)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
+  select count(*), max(workspace_name || ' / ' || project_name || ' / ' || invited_by_name) into n, v from public.my_invites();
+  r := r || format(E'\n%s Xavi: sees the invite waiting for him (%s)', case when n = 1 and v = 'Tidepool / Kelp / Nina Park' then 'ok  ' else 'FAIL' end, v);
+  perform public.accept_my_invite(p_invite_id => invite3);
+  select id into xavi from public.profiles where user_id = x_uid;
+  select count(*) into n from public.workspace_members where workspace_id = tide and left_at is null;
+  r := r || format(E'\n%s Xavi: using it lets him in (%s members)', case when n = 3 then 'ok  ' else 'FAIL' end, n);
+  select count(*) into n from public.project_members where project_id = kelp and profile_id = xavi;
+  r := r || format(E'\n%s Xavi: and into Kelp, the project it named (%s)', case when n = 1 then 'ok  ' else 'FAIL' end, n);
+  select count(*) into n from public.projects;
+  r := r || format(E'\n%s Xavi: sees Kelp and no other project (%s)', case when n = 1 then 'ok  ' else 'FAIL' end, n);
+  select count(*) into n from public.my_invites();
+  r := r || format(E'\n%s Xavi: nothing is waiting for him anymore (%s)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
   perform set_config('role', 'none', true);
 
-  -- Eve asks, then takes it back; asks again, and the owner declines ---------------------
-  perform set_config('role', 'authenticated', true);
-  perform set_config('request.jwt.claims', json_build_object('sub', e_uid, 'role', 'authenticated')::text, true);
-  perform public.ask_to_join(tide_code);
-  delete from public.join_requests where workspace_id = tide;
-  select count(*) into n from public.my_join_requests();
-  r := r || format(E'\n%s Eve: asks, then takes it back (%s waiting)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
-  perform public.ask_to_join(tide_code);
-  perform set_config('role', 'none', true);
-
+  -- Sol, a member, invites someone too -------------------------------------------------------
   perform set_config('role', 'authenticated', true);
   perform set_config('request.jwt.claims', json_build_object('sub', s_uid, 'role', 'authenticated')::text, true);
-  select count(*) into n from public.join_requests;
-  r := r || format(E'\n%s Sol: a member doesn''t see who asked (saw %s)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
+  perform public.create_workspace_invite(tide, 'teammate.invited@test.example', shoal);
+  select count(*) into n from public.invites where email = 'teammate.invited@test.example' and workspace_id = tide and project_id = shoal and invited_by = sol;
+  r := r || format(E'\n%s Sol: a member invites someone too, to Shoal, a project he''s in (%s invite)', case when n = 1 then 'ok  ' else 'FAIL' end, n);
   begin
-    perform public.let_in(request);
-    r := r || E'\nFAIL Sol: a member let someone in';
+    perform public.create_workspace_invite(tide, 'teammate.invited@test.example', reef);
+    r := r || E'\nFAIL Sol: invited someone to a project he''s not in';
   exception when others then
-    r := r || E'\nok   Sol: only the owner lets people in';
+    r := r || format(E'\n%s Sol: can''t invite to Reef, which he''s not in (%s)', case when sqlerrm = 'Only members of this project can invite people to it.' then 'ok  ' else 'FAIL' end, sqlerrm);
   end;
   begin
     perform public.remove_member(tide, nina);
@@ -347,29 +346,22 @@ begin
 
   perform set_config('role', 'authenticated', true);
   perform set_config('request.jwt.claims', json_build_object('sub', n_uid, 'role', 'authenticated')::text, true);
-  select count(*) into n from public.join_requests q join public.profiles p on p.id = q.profile_id where p.name in ('Xavi', 'Eve');
-  r := r || format(E'\n%s Nina: sees Xavi and Eve asking (%s)', case when n = 2 then 'ok  ' else 'FAIL' end, n);
-  delete from public.join_requests q using public.profiles p where p.id = q.profile_id and p.name = 'Eve';
-  select count(*) into n from public.join_requests;
-  r := r || format(E'\n%s Nina: declines Eve (%s left)', case when n = 1 then 'ok  ' else 'FAIL' end, n);
   select count(*) into n from public.profiles where name = 'Eve';
-  r := r || format(E'\n%s Nina: no longer sees Eve (%s)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
+  r := r || format(E'\n%s Nina: doesn''t see Eve, who is in none of her workspaces (%s)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
   begin
-    perform public.let_in(request, shoal);
-    r := r || E'\nFAIL Nina: let Xavi into a project she''s not in';
+    perform public.create_workspace_invite(tide, 'someone.new@test.example', shoal);
+    r := r || E'\nFAIL Nina: invited someone to a project she''s not in';
   exception when others then
-    r := r || format(E'\n%s Nina: can''t let Xavi into Shoal, which she''s not in (%s)', case when sqlerrm = 'Pick one of your projects in this workspace.' then 'ok  ' else 'FAIL' end, sqlerrm);
+    r := r || format(E'\n%s Nina: the owner can''t invite to Shoal, which she''s not in (%s)', case when sqlerrm = 'Only members of this project can invite people to it.' then 'ok  ' else 'FAIL' end, sqlerrm);
   end;
-  select count(*) into n from public.workspace_members where workspace_id = tide and left_at is null;
-  r := r || format(E'\n%s Nina: and that lets nobody in (%s members)', case when n = 2 then 'ok  ' else 'FAIL' end, n);
   -- An AI tool holding Nina's token is not Nina. The connector's rules say so, once they're in the database.
   if to_regprocedure('private.acting_as_member()') is not null then
     perform set_config('request.jwt.claims', json_build_object('sub', n_uid, 'role', 'authenticated', 'client_id', gen_random_uuid())::text, true);
     begin
-      perform public.let_in(request, kelp);
-      r := r || E'\nFAIL AI tool: let Xavi in with Nina''s token';
+      perform public.create_workspace_invite(tide, 'from.a.tool@test.example');
+      r := r || E'\nFAIL AI tool: invited someone with Nina''s token';
     exception when others then
-      r := r || E'\nok   AI tool: can''t let Xavi in with Nina''s token';
+      r := r || E'\nok   AI tool: can''t invite anyone with Nina''s token';
     end;
     begin
       perform public.remove_member(tide, sol);
@@ -379,11 +371,6 @@ begin
     end;
     perform set_config('request.jwt.claims', json_build_object('sub', n_uid, 'role', 'authenticated')::text, true);
   end if;
-  select profile_id into v from public.let_in(request, kelp);
-  select count(*) into n from public.workspace_members where workspace_id = tide and left_at is null;
-  r := r || format(E'\n%s Nina: lets Xavi in (%s members)', case when n = 3 and v::uuid = xavi then 'ok  ' else 'FAIL' end, n);
-  select count(*) into n from public.project_members where project_id = kelp and profile_id = xavi;
-  r := r || format(E'\n%s Nina: and into Kelp, the project she picked for him (%s)', case when n = 1 then 'ok  ' else 'FAIL' end, n);
   if to_regprocedure('private.acting_as_member()') is not null then
     perform set_config('request.jwt.claims', json_build_object('sub', n_uid, 'role', 'authenticated', 'client_id', gen_random_uuid())::text, true);
     begin
@@ -451,9 +438,6 @@ begin
   exception when others then
     r := r || E'\nok   Nina: the owner changes only through handing over';
   end;
-  v := public.reset_join_link(tide);
-  select count(*) into n from public.join_link_preview(tide_code);
-  r := r || format(E'\n%s Nina: makes a new join link, and the old one stops working (%s)', case when v <> tide_code and n = 0 then 'ok  ' else 'FAIL' end, n);
 
   -- Chats live in the workspace
   dm := public.start_chat(array[sol]);
@@ -507,7 +491,6 @@ begin
   select count(*) into n from public.chat_messages where chat_id = dm;
   r := r || format(E'\n%s Sol: keeps the DM with Nina (%s message)', case when n = 1 then 'ok  ' else 'FAIL' end, n);
   select invite_id into an_invite from public.create_workspace_invite(tide, 'nina@tidepool.example');
-  select join_code into tide_code from public.workspaces where id = tide;
   perform set_config('role', 'none', true);
 
   -- Xavi leaves a project ---------------------------------------------------------------------
@@ -553,8 +536,13 @@ begin
   select (select count(*) from public.workspaces) + (select count(*) from public.projects)
        + (select count(*) from public.profiles where id <> xavi) into n;
   r := r || format(E'\n%s Xavi: removed, he sees nothing of Tidepool (saw %s things)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
-  select is_new into b from public.ask_to_join(tide_code);
-  r := r || format(E'\n%s Xavi: can ask to join again (new: %s)', case when b then 'ok  ' else 'FAIL' end, b);
+  begin
+    insert into public.workspace_members (workspace_id, profile_id) values (tide, xavi)
+      on conflict (workspace_id, profile_id) do update set left_at = null;
+    r := r || E'\nFAIL Xavi: put himself back in';
+  exception when others then
+    r := r || E'\nok   Xavi: can''t put himself back in';
+  end;
   perform set_config('role', 'none', true);
 
   -- Nina comes back -----------------------------------------------------------------------
@@ -599,15 +587,11 @@ begin
   select count(*) into n from public.chats where id = dm and workspace_id = ws;
   r := r || format(E'\n%s Whiskr member: a chat started without a workspace lands in his only one (%s)', case when n = 1 then 'ok  ' else 'FAIL' end, n);
   second := public.create_workspace('Second studio');
-  select join_code into v from public.workspaces where id = second;
-  perform set_config('request.jwt.claims', json_build_object('sub', e_uid, 'role', 'authenticated')::text, true);
-  select request_id into request from public.ask_to_join(v);
-  perform set_config('request.jwt.claims', json_build_object('sub', w_uid, 'role', 'authenticated')::text, true);
   begin
-    perform public.let_in(request, whiskr);
-    r := r || E'\nFAIL Whiskr member: let someone who asked to join his workspace into Whiskr, in another';
+    perform public.create_workspace_invite(second, 'eve@elsewhere.example', whiskr);
+    r := r || E'\nFAIL Whiskr member: invited someone to his workspace and to Whiskr, in another';
   exception when others then
-    r := r || format(E'\n%s Whiskr member: can''t let someone into a project in another workspace (%s)', case when sqlerrm = 'Pick one of your projects in this workspace.' then 'ok  ' else 'FAIL' end, sqlerrm);
+    r := r || format(E'\n%s Whiskr member: an invite can''t name a project in another workspace (%s)', case when sqlerrm = 'Only members of this project can invite people to it.' then 'ok  ' else 'FAIL' end, sqlerrm);
   end;
   begin
     perform public.start_chat(array[keller], 'Launch');
@@ -664,8 +648,6 @@ begin
   r := r || format(E'\n%s server: the invite preview names Whiskr, for someone with no account yet (%s)', case when v = 'Whiskr' and not b then 'ok  ' else 'FAIL' end, v);
   select confirmed into b from public.account_of_email('NEW.person@test.example');
   r := r || format(E'\n%s server: finds the account that isn''t confirmed yet (confirmed: %s)', case when b is false then 'ok  ' else 'FAIL' end, b);
-  select public.join_link_name((select join_code from public.workspaces where id = ws)) into v;
-  r := r || format(E'\n%s server: a join link gives the workspace''s name (%s)', case when v = 'Litterbox Labs' then 'ok  ' else 'FAIL' end, v);
   begin
     perform public.accept_invite(invite_code, e_uid, 'Eve');
     r := r || E'\nFAIL server: accepted an invite for an account with a different email';
