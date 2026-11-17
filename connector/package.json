@@ -1,0 +1,24 @@
+{
+  "name": "whyspace-connector",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Whyspace's connector for AI tools like Claude and ChatGPT, at mcp.whyspace.app",
+  "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --import ./test/ts-hooks.mjs --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.4.0",
+    "@supabase/supabase-js": "^2.119.0",
+    "mcp-handler": "^2.4.0",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "typescript": "^5.9.3"
+  }
+}

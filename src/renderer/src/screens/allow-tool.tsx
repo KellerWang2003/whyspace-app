@@ -1,0 +1,305 @@
+import { useEffect, useState } from 'react'
+import { isAuthRetryableFetchError } from '@supabase/supabase-js'
+import { CircleUserRound, Eye, Loader2, PenLine } from 'lucide-react'
+import { Opening, Rare } from '@/app/rare-states'
+import { Pair } from '@/components/app/tool-pair'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Button } from '@/components/ui/button'
+import { FieldError } from '@/components/ui/field'
+import { answerToolRequest, myAccount, signOut, toolRequest, type ToolRequest } from '@/lib/data'
+import { UNNAMED_TOOL, leadsTo, whoIsAsking, type Asking } from '@/lib/tools'
+import { cn } from '@/lib/utils'
+import { initials } from '@/lib/workspace'
+
+// The allow page: where Claude or ChatGPT sends someone who is adding Whyspace to it. They sign in
+// (App.tsx shows sign-in first), see who is asking and what it will be able to do, and allow it or
+// not. Then the tool takes them back. It starts from the prototype's page (connect-flow.tsx,
+// Authorize), with what the real connector offers.
+//
+// Supabase's sign-in server does the rest: it sends the browser here with ?authorization_id=…
+// (Authentication › OAuth Server, Authorization Path /oauth/consent), and this page answers with
+// supabase.auth.oauth. Only the web app has this address (vercel.json sends it to the app), and
+// lib/tools.ts reads the request out of it.
+
+type Known = Exclude<Asking, { from: 'elsewhere' }>
+
+type Step =
+  | { at: 'loading' }
+  | { at: 'asking'; asking: Known }
+  // A tool that would take the person somewhere Whyspace doesn't know.
+  | { at: 'refused'; where: string }
+  // The request was used, has expired or belongs to another account.
+  | { at: 'gone' }
+  // Supabase didn't answer.
+  | { at: 'failed' }
+
+// One question to Supabase per person and request, however often the page draws. Asking twice
+// could spend a request that the first answer already used.
+const asked = new Map<string, Promise<ToolRequest | { goTo: string }>>()
+
+const openWhyspace = () => window.location.assign('/')
+
+export function AllowTool({
+  id,
+  userId,
+  email
+}: {
+  id: string | null
+  userId: string
+  email: string
+}) {
+  const [step, setStep] = useState<Step>(id ? { at: 'loading' } : { at: 'gone' })
+  const [attempt, setAttempt] = useState(0)
+  const [busy, setBusy] = useState<'allow' | 'refuse' | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
+  const [me, setMe] = useState<{ name: string; photo?: string } | null>(null)
+
+  useEffect(() => {
+    document.title = 'Allow access · Whyspace'
+  }, [])
+
+  // Coming back with the browser's Back button shows this page as it was left. Load it again, so
+  // it says what's true now.
+  useEffect(() => {
+    const again = (e: PageTransitionEvent) => e.persisted && window.location.reload()
+    window.addEventListener('pageshow', again)
+    return () => window.removeEventListener('pageshow', again)
+  }, [])
+
+  // Their name and photo are a nicety: without them the card shows the email alone.
+  useEffect(() => {
+    let live = true
+    myAccount(userId).then(
+      (found) => live && setMe(found),
+      () => undefined
+    )
+    return () => {
+      live = false
+    }
+  }, [userId])
+
+  useEffect(() => {
+    if (!id) return
+    let live = true
+    const key = `${userId} ${id}`
+    let asking = asked.get(key)
+    if (!asking) asked.set(key, (asking = toolRequest(id)))
+    asking.then(
+      (found) => {
+        if (!live) return
+        if ('goTo' in found) {
+          // They allowed this tool before, so Supabase said yes again. Go back to it, unless that
+          // is no longer one of the places Whyspace knows.
+          const there = whoIsAsking(found.goTo)
+          if (there.from === 'elsewhere') return setStep({ at: 'refused', where: there.where })
+          return window.location.assign(found.goTo)
+        }
+        const who = whoIsAsking(found.backTo, found.name)
+        if (who.from === 'elsewhere') {
+          // Nothing on this page can allow it, so the request ends here.
+          void answerToolRequest(id, 'refuse').catch(() => undefined)
+          return setStep({ at: 'refused', where: who.where })
+        }
+        setStep({ at: 'asking', asking: who })
+      },
+      (e) => {
+        asked.delete(key)
+        if (live) setStep(isAuthRetryableFetchError(e) ? { at: 'failed' } : { at: 'gone' })
+      }
+    )
+    return () => {
+      live = false
+    }
+  }, [id, userId, attempt])
+
+  async function answer(kind: 'allow' | 'refuse') {
+    if (!id || step.at !== 'asking' || busy) return
+    setBusy(kind)
+    setProblem(null)
+    try {
+      const goTo = await answerToolRequest(id, kind)
+      // Supabase names the address. It is checked once more before the browser goes there.
+      if (!leadsTo(goTo, step.asking)) {
+        const there = whoIsAsking(goTo)
+        return setStep({ at: 'refused', where: there.from === 'elsewhere' ? there.where : goTo })
+      }
+      window.location.assign(goTo)
+    } catch (e) {
+      setBusy(null)
+      if (isAuthRetryableFetchError(e)) setProblem(NOT_ANSWERING)
+      else setStep({ at: 'gone' })
+    }
+  }
+
+  if (step.at === 'loading') return <Opening label="Loading the request" />
+  if (step.at === 'asking')
+    return (
+      <AllowRequest
+        asking={step.asking}
+        account={{ email, name: me?.name, photo: me?.photo }}
+        busy={busy}
+        problem={problem}
+        onAllow={() => void answer('allow')}
+        onCancel={() => void answer('refuse')}
+        // Signing out shows sign-in on this same address. Supabase ties a request to the first
+        // account that opens it, so another account is asked to connect again from the tool.
+        onSwitch={() => void signOut().catch(() => undefined)}
+      />
+    )
+  return (
+    <div className="flex h-svh bg-background">
+      {step.at === 'refused' ? (
+        <Rare
+          art="no-access"
+          title="Whyspace can’t connect this tool"
+          description={`It would take you to ${step.where}. Whyspace connects Claude and ChatGPT for now.`}
+          action={<Button onClick={openWhyspace}>Open Whyspace</Button>}
+        />
+      ) : step.at === 'failed' ? (
+        <Rare
+          art="lost-connection"
+          title="Whyspace couldn’t load this request"
+          description={NOT_ANSWERING}
+          action={
+            <Button
+              onClick={() => {
+                setStep({ at: 'loading' })
+                setAttempt((n) => n + 1)
+              }}
+            >
+              Try again
+            </Button>
+          }
+        />
+      ) : (
+        <Rare
+          art="went-wrong"
+          title="That request doesn’t work anymore"
+          description="It may be used or expired. Go back to your AI tool and connect Whyspace again."
+          action={<Button onClick={openWhyspace}>Open Whyspace</Button>}
+        />
+      )}
+    </div>
+  )
+}
+
+const NOT_ANSWERING = 'Whyspace isn’t answering. Check your internet connection, then try again.'
+
+// What a connected tool can do, in the order the page lists it. It matches the connector's tools
+// (connector/src/server.ts): it lists projects, finds and gets decisions, and logs them. A tool
+// also learns the name and email of whoever connects it.
+const CAN = [
+  [CircleUserRound, 'See your name and email'],
+  [Eye, 'Read your projects, threads and decisions'],
+  [PenLine, 'Log decisions as you work']
+] as const
+
+// The words that change with who is asking.
+function wordsFor(asking: Known) {
+  const named = asking.name !== UNNAMED_TOOL
+  const It = named ? asking.name : 'This AI tool'
+  const it = named ? asking.name : 'this AI tool'
+  return {
+    title: `${It} wants to use your Whyspace`,
+    can: `${It} will be able to`,
+    note:
+      asking.from === 'maker'
+        ? `Decisions ${it} reads are sent to ${asking.maker}. Only allow this if you added Whyspace in ${it} yourself.`
+        : `${It} is an app on this computer, and Whyspace can’t check who makes it. Decisions it reads are sent to its maker. Only allow this if you added Whyspace in ${it} yourself.`
+  }
+}
+
+/** The request itself: who is asking, as whom, and what it will be able to do. */
+export function AllowRequest({
+  asking,
+  account,
+  busy = null,
+  problem,
+  onAllow,
+  onCancel,
+  onSwitch,
+  className
+}: {
+  asking: Known
+  account: { email: string; name?: string; photo?: string }
+  busy?: 'allow' | 'refuse' | null
+  problem?: string | null
+  onAllow: () => void
+  onCancel: () => void
+  onSwitch: () => void
+  // The Components screen shows the request inside its page, not as a page of its own.
+  className?: string
+}) {
+  const words = wordsFor(asking)
+  // A photo that doesn't load gives way to initials.
+  const [broken, setBroken] = useState<string>()
+  const photo = account.photo !== broken ? account.photo : undefined
+  return (
+    <div
+      className={cn(
+        'flex min-h-svh items-start justify-center bg-background px-6 py-16 text-foreground',
+        className
+      )}
+    >
+      <main className="w-full max-w-[400px]">
+        {/* Only a tool at its maker's own address gets its maker's mark. */}
+        <Pair name={asking.from === 'maker' ? asking.name : ''} className="justify-center" />
+        <h1 className="mt-6 text-center type-title">{words.title}</h1>
+
+        <div className="mt-8 flex items-center gap-3 rounded-xl border px-3 py-2.5">
+          <Avatar className="size-8 bg-muted">
+            {photo ? (
+              <img
+                src={photo}
+                alt=""
+                draggable={false}
+                className="size-full object-cover"
+                onError={() => setBroken(photo)}
+              />
+            ) : (
+              <AvatarFallback className="text-xs" aria-hidden>
+                {initials(account.name ?? account.email).toUpperCase()}
+              </AvatarFallback>
+            )}
+          </Avatar>
+          <div className="min-w-0 flex-1">
+            <div className="truncate type-label">{account.name ?? account.email}</div>
+            {account.name && (
+              <div className="truncate type-caption text-muted-foreground">{account.email}</div>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onSwitch}
+            disabled={!!busy}
+            className="type-caption text-muted-foreground underline-offset-2 hover:underline"
+          >
+            Switch
+          </button>
+        </div>
+
+        <h2 className="mt-8 type-label">{words.can}</h2>
+        <ul className="mt-3 space-y-3">
+          {CAN.map(([Icon, text]) => (
+            <li key={text} className="flex items-center gap-3 type-body">
+              <Icon className="size-4 shrink-0 text-muted-foreground" />
+              {text}
+            </li>
+          ))}
+        </ul>
+        <p className="mt-6 type-caption text-muted-foreground">{words.note}</p>
+
+        <div className="mt-10 flex gap-3">
+          <Button variant="outline" className="flex-1" onClick={onCancel} disabled={!!busy}>
+            Cancel
+          </Button>
+          <Button className="flex-1" onClick={onAllow} disabled={!!busy}>
+            {busy === 'allow' && <Loader2 className="animate-spin" />}
+            Allow
+          </Button>
+        </div>
+        <FieldError className="mt-4 text-center">{problem}</FieldError>
+      </main>
+    </div>
+  )
+}

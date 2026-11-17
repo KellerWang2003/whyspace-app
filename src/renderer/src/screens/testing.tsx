@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Check, RefreshCw } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
@@ -17,14 +17,23 @@ import { AppShell, PageHeader } from '@/components/app/app-shell'
 import { StandingInstructions } from '@/components/app/standing-instructions'
 import { StatusBadge } from '@/components/app/status-badge'
 import { ToolLogo } from '@/components/app/tool-logo'
-import { errorText } from '@/lib/data'
-import { formatWhen } from '@/lib/format'
+import {
+  connectedTools,
+  errorText,
+  toolSignIn,
+  type ConnectedTool,
+  type ToolSignIn
+} from '@/lib/data'
+import { formatDate, formatWhen } from '@/lib/format'
+import { platform } from '@/lib/platform'
 import { useStore } from '@/lib/store'
+import { CONNECTOR_URL } from '@/lib/tools'
 import { useStatusOf } from '@/lib/work'
 import {
   CLASHES,
   DECISIONS,
   ME,
+  TOOL_CHATS,
   WORKSPACE,
   firstName,
   loadWorkspace,
@@ -47,10 +56,20 @@ export default function Testing() {
   const [now, setNow] = useState(() => Date.now())
   const [busy, setBusy] = useState(false)
   const [from, setFrom] = useState<'tools' | 'all'>('tools')
+  // What connecting needs: Supabase's sign-in for AI tools, and the tools you connected so far.
+  const [connection, setConnection] = useState<Found | null>(null)
+  useEffect(() => {
+    let live = true
+    void readConnection().then((found) => live && setConnection(found))
+    return () => {
+      live = false
+    }
+  }, [])
   const refresh = async () => {
     setBusy(true)
     try {
-      await loadWorkspace()
+      const [found] = await Promise.all([readConnection(), loadWorkspace()])
+      setConnection(found)
       setNow(Date.now())
     } catch (e) {
       toast.error(errorText(e))
@@ -73,6 +92,7 @@ export default function Testing() {
             </Button>
           }
         />
+        <Connection found={connection} />
         <WeekCounts now={now} />
         <section className="max-w-2xl">
           <StandingInstructions />
@@ -114,6 +134,102 @@ export default function Testing() {
         </section>
       </div>
     </AppShell>
+  )
+}
+
+// What has to be in place before a tool can log anything: the connector, Supabase's sign-in for AI
+// tools (a switch in its dashboard, read from its own public page) and a tool you connected.
+const SIGN_IN: Record<ToolSignIn, { state: string; note: string }> = {
+  on: { state: 'On', note: 'AI tools can sign people in and add themselves.' },
+  'no-registration': {
+    state: 'Needs a step',
+    note: 'It’s on, but tools can’t add themselves. In Supabase, open Authentication › OAuth Server and allow dynamic client registration.'
+  },
+  off: {
+    state: 'Off',
+    note: 'In Supabase, open Authentication › OAuth Server. Turn on the OAuth 2.1 server, set the Authorization Path to /oauth/consent and allow dynamic client registration.'
+  },
+  unknown: { state: 'Couldn’t check', note: 'Supabase didn’t answer. Refresh to check again.' }
+}
+
+// What the page found. `tools` is the sentence that says why they didn't load when they didn't.
+type Found = { signIn: ToolSignIn; tools: ConnectedTool[] | string }
+async function readConnection(): Promise<Found> {
+  const [tools, signIn] = await Promise.all([
+    connectedTools().catch((e: unknown) => errorText(e)),
+    toolSignIn()
+  ])
+  return { signIn, tools }
+}
+
+function Connection({ found }: { found: Found | null }) {
+  const said = found ? SIGN_IN[found.signIn] : { state: 'Checking…', note: 'Asking Supabase.' }
+  const tools = found?.tools ?? null
+  return (
+    <section className="flex flex-col gap-4">
+      <h2 className="type-heading">Connection</h2>
+      <ul className="flex flex-col divide-y rounded-lg border">
+        <Checked
+          label="Connector"
+          note={
+            <>
+              AI tools reach Whyspace at <code className="font-mono text-xs">{CONNECTOR_URL}</code>.
+            </>
+          }
+        >
+          <Button size="xs" variant="outline" onClick={() => platform.openExternal(CONNECTOR_URL)}>
+            Open
+          </Button>
+        </Checked>
+        <Checked label="Sign-in for AI tools" note={said.note}>
+          {said.state}
+        </Checked>
+        <Checked
+          label="Your connected tools"
+          note={
+            tools === null ? (
+              'Loading…'
+            ) : typeof tools === 'string' ? (
+              tools
+            ) : tools.length === 0 ? (
+              <>
+                None yet. Connect Claude or ChatGPT in{' '}
+                <a href="#/settings/connectors" className="underline underline-offset-4">
+                  Settings › Connectors
+                </a>
+                .
+              </>
+            ) : (
+              tools.map((t) => `${t.name}, connected ${formatDate(t.connected_at)}`).join('. ') +
+              '.'
+            )
+          }
+        >
+          {Array.isArray(tools) ? tools.length : ''}
+        </Checked>
+      </ul>
+    </section>
+  )
+}
+
+// One thing the connection needs: what it is, what the page found, and its state on the right.
+function Checked({
+  label,
+  note,
+  children
+}: {
+  label: string
+  note: ReactNode
+  children?: ReactNode
+}) {
+  return (
+    <li className="flex items-start gap-4 px-4 py-3">
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="text-sm font-medium">{label}</span>
+        <p className="text-sm leading-relaxed text-muted-foreground">{note}</p>
+      </div>
+      <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{children}</span>
+    </li>
   )
 }
 
@@ -193,18 +309,16 @@ function WeekCounts({ now }: { now: number }) {
   )
 }
 
-// One logged decision: its mark, where it lives, the tool that logged it, its why, and "Decided by"
-// until it's "Confirmed by". Confirm stays here until the summary card exists. Only the member a
-// decision belongs to can confirm it, with or without its why.
+// One logged decision: its mark, where it lives, the tool and the chat that logged it, its why, and
+// "Decided by" until it's "Confirmed by". Confirming happens where members do it: on the summary
+// card on Today, or in the decision's window, which the title opens.
 function LoggedRow({ decision: d, now }: { decision: Decision; now: number }) {
-  const { openDecision, confirmDecision, confirmed } = useStore()
+  const { openDecision, confirmed } = useStore()
   const statusOf = useStatusOf()
   const status = statusOf(d)
-  const confirm = () => {
-    confirmDecision(d.id)
-    toast('Decision confirmed')
-  }
   const thread = threadById(d.part)?.name
+  // Only your own chats load, so a teammate's decision shows its tool alone.
+  const chat = d.chat ? TOOL_CHATS.find((c) => c.id === d.chat)?.title : undefined
   const confirmedBy = d.confirmedBy ?? (confirmed[d.id] ? ME.id : undefined)
   const by =
     d.status === 'open'
@@ -212,7 +326,6 @@ function LoggedRow({ decision: d, now }: { decision: Decision; now: number }) {
       : confirmedBy
         ? `Confirmed by ${firstName(confirmedBy)}`
         : `Decided by ${firstName(d.owner)}`
-  const canConfirm = d.status === 'inf' && status !== 'conf' && d.owner === ME.id
 
   return (
     <li className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:gap-4">
@@ -228,6 +341,7 @@ function LoggedRow({ decision: d, now }: { decision: Decision; now: number }) {
             <span className="flex items-center gap-1">
               <ToolLogo tool={d.loggedByTool} className="size-3" />
               {d.loggedByTool}
+              {chat && ` · ${chat}`}
             </span>
           ) : (
             <span>{IN_WHYSPACE}</span>
@@ -244,15 +358,7 @@ function LoggedRow({ decision: d, now }: { decision: Decision; now: number }) {
         </button>
         <p className="text-sm leading-relaxed text-muted-foreground">{d.why ?? 'No why yet.'}</p>
       </div>
-      <div className="flex shrink-0 items-center gap-3 text-xs text-muted-foreground sm:flex-col sm:items-end sm:gap-2">
-        <span>{by}</span>
-        {canConfirm && (
-          <Button size="sm" onClick={confirm}>
-            <Check />
-            Confirm
-          </Button>
-        )}
-      </div>
+      <span className="shrink-0 text-xs text-muted-foreground">{by}</span>
     </li>
   )
 }
