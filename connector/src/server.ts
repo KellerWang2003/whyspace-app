@@ -189,6 +189,10 @@ export const mcp = createMcpHandler(
   {
     serverInfo: { name: 'whyspace', version: '1.0.0' },
     instructions: INSTRUCTIONS,
+    // The four tools never change, so there is nothing to listen for. Saying so stops a tool on
+    // MCP's 2026-07-28 revision, like Claude, from holding a listening stream open, which Vercel
+    // cuts after 30 seconds, each time, for as long as the tool stays connected.
+    capabilities: { tools: { listChanged: false } },
     // No tracing: what a member's tool reads and logs stays between them and Whyspace.
     telemetry: false
   }

@@ -577,4 +577,35 @@ describe('the address', () => {
     )
     assert.equal(unsigned.status, 401)
   })
+
+  // Claude asks whether the tool list can change, then listens for as long as it says yes. Vercel
+  // cuts a stream after 30 seconds, so the connector says no, and a listen ends at once.
+  it('gives the newer protocol nothing to listen for', { timeout: 5000 }, async () => {
+    const token = supabase.token()
+    const envelope = {
+      'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+      'io.modelcontextprotocol/clientCapabilities': {},
+      'io.modelcontextprotocol/clientInfo': { name: 'test', version: '1' }
+    }
+    const headers = { 'MCP-Protocol-Version': '2026-07-28' }
+    const discovered = await ask(
+      connector,
+      token,
+      'server/discover',
+      { _meta: envelope },
+      { headers: { ...headers, 'Mcp-Method': 'server/discover' } }
+    )
+    assert.equal(discovered.status, 200)
+    assert.equal(discovered.body.result.capabilities.tools.listChanged, false)
+
+    const listened = await ask(
+      connector,
+      token,
+      'subscriptions/listen',
+      { notifications: { toolsListChanged: true }, _meta: envelope },
+      { headers: { ...headers, 'Mcp-Method': 'subscriptions/listen' } }
+    )
+    assert.equal(listened.status, 200)
+    assert.equal(listened.body.result.resultType, 'complete')
+  })
 })
