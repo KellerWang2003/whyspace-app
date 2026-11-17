@@ -832,7 +832,9 @@ $$;
 comment on function public.my_invites() is 'Invites sent to your email that you haven''t used yet.';
 
 -- Accept an invite while signed in: from the list above (by id) or from the
--- link in the email (by code). Only works for the invite's email.
+-- link in the email (by code). Only works for the invite's email. The link in an
+-- invite you already used opens its workspace again while you're still in it:
+-- the email is how people find their way back.
 create function private.accept_my_invite(p_invite_id uuid, p_code text) returns uuid
 language plpgsql volatile security definer set search_path = ''
 as $$
@@ -840,6 +842,7 @@ declare
   v_invite public.invites;
   v_email text := private.my_email();
   v_me uuid;
+  v_workspace uuid;
 begin
   if v_email is null then
     raise exception 'Sign in first.' using errcode = '42501';
@@ -853,8 +856,19 @@ begin
     and expires_at > now()
   for update;
 
+  if not found and p_code is not null then
+    select i.workspace_id into v_workspace
+    from public.invites i
+    where i.code_hash = private.invite_code_hash(p_code)
+      and i.accepted_by = private.my_profile_id()
+      and private.is_workspace_member(i.workspace_id);
+    if found then
+      return v_workspace;
+    end if;
+  end if;
+
   -- Someone else's invite, picked by its id, looks the same as none at all.
-  if not found or (p_code is null and v_invite.email <> v_email) then
+  if v_invite.id is null or (p_code is null and v_invite.email <> v_email) then
     raise exception 'This invite doesn''t work anymore. It may be used or expired.' using errcode = 'P0002';
   end if;
   if v_invite.email <> v_email then

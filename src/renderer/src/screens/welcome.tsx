@@ -251,9 +251,28 @@ const Back = () => (
   </Button>
 )
 
-// One try per invite link, however many times the page draws (it draws twice in `npm run dev`):
-// a second try would find the invite already used.
-const accepting = new Map<string, Promise<string>>()
+// The link in an invite email, opened signed in. One try per link, however many times the page
+// draws (it draws twice in `npm run dev`): a second try at the same moment would find the invite
+// already used. The try opens the workspace and says so itself, so that happens once too. Once
+// it has answered it's forgotten, so opening the link later, or signing in with the invite's
+// email after someone else opened it, tries again.
+const taking = new Map<string, Promise<void>>()
+
+function take(code: string): Promise<void> {
+  let attempt = taking.get(code)
+  if (!attempt) {
+    attempt = acceptMyInvite({ code })
+      .then(async (workspaceId) => {
+        // The invite is used now. If loading again doesn't work, Today opens on what was loaded
+        // before, and the next load brings the workspace.
+        await open(workspaceId).catch(() => showInstead('/today'))
+        if (WORKSPACE.id === workspaceId) toast(`You’re in ${WORKSPACE.name}`)
+      })
+      .finally(() => taking.delete(code))
+    taking.set(code, attempt)
+  }
+  return attempt
+}
 
 // The link in an invite email, opened signed in (#/invite/<code>). When the invite is for the
 // email you're signed in with, it lets you straight in. Otherwise it says whose it is.
@@ -262,12 +281,7 @@ export function AcceptInvite({ code }: { code: string }) {
 
   useEffect(() => {
     let live = true
-    if (!accepting.has(code)) accepting.set(code, acceptMyInvite({ code }))
-    accepting.get(code)!.then(
-      async (workspaceId) => {
-        await open(workspaceId)
-        if (live) toast(`You’re in ${WORKSPACE.name}`)
-      },
+    take(code).catch(
       (e) => live && setProblem({ text: errorText(e), other: errorCode(e) === '42501' })
     )
     return () => {

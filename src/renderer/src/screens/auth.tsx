@@ -443,7 +443,10 @@ export function Join({
     if (!invite) return
     if (!invite.has_account && !name.trim())
       return setProblem({ text: 'Add your name.', field: 'name' })
-    if (password.length < 8)
+    // An account's password is whatever it is. A new one has to be long enough.
+    if (invite.has_account && !password)
+      return setProblem({ text: 'Enter your password.', field: 'password' })
+    if (!invite.has_account && password.length < 8)
       return setProblem({ text: 'Use at least 8 characters for your password.', field: 'password' })
     setBusy(true)
     setProblem(null)
@@ -506,7 +509,7 @@ export function Join({
             </Button>
           }
         >
-          It may be used or expired. Ask whoever invited you to send a new one.
+          If you already joined, sign in. If not, ask whoever invited you to send a new one.
         </Notice>
       </AuthSplit>
     )

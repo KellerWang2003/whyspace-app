@@ -73,10 +73,6 @@ Deno.serve(async (req) => {
 
   const name = typeof body.name === 'string' ? body.name.trim().slice(0, 80) : ''
   const password = typeof body.password === 'string' ? body.password : ''
-  if (!name && !invite.name) return reply(400, { error: 'Add your name.' })
-  if (password.length < 8) {
-    return reply(400, { error: 'Use at least 8 characters for your password.' })
-  }
   if (password.length > 72) {
     return reply(400, { error: 'Use a password of 72 characters or fewer.' })
   }
@@ -95,8 +91,19 @@ Deno.serve(async (req) => {
   let account = await accountOf()
   if (account === 'error') return reply(500, { error: SOMETHING_WRONG })
 
+  // Someone with an account joins with its password, and gave their name when they made it.
+  // Anyone else adds their name and chooses a password that's long enough.
+  const theirs = !!account && account.confirmed
+  if (!theirs && !name && !invite.name) return reply(400, { error: 'Add your name.' })
+  if (theirs && !password) return reply(400, { error: 'Enter your password.' })
+  if (!theirs && password.length < 8) {
+    return reply(400, { error: 'Use at least 8 characters for your password.' })
+  }
+
   let userId: string
   let createdNow = false
+  // The name on an account that's already there, for a profile it doesn't have yet.
+  let saved = ''
 
   if (!account) {
     const created = await admin.auth.admin.createUser({
@@ -150,12 +157,16 @@ Deno.serve(async (req) => {
         error: "That password doesn't match your account."
       })
     }
+    const theirName = signedIn.user.user_metadata?.name
+    saved = typeof theirName === 'string' ? theirName.trim().slice(0, 80) : ''
+    // The page asks someone with an account for a password only, so a name is never missing.
+    if (!saved && !invite.name) saved = invite.email.split('@')[0]
   }
 
   const { data: workspaceId, error: acceptError } = await admin.rpc('accept_invite', {
     p_code: code,
     p_user_id: userId,
-    p_name: name
+    p_name: name || saved
   })
 
   if (acceptError) {

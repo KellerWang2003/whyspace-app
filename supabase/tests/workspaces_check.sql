@@ -33,6 +33,7 @@ declare
   newcomer uuid;
   tide uuid;
   second uuid;
+  again uuid;
   elsewhere uuid;
   reef uuid;
   kelp uuid;
@@ -352,12 +353,11 @@ begin
   r := r || format(E'\n%s Sol: starts Shoal, which is pinned for him (%s)', case when n = 1 then 'ok  ' else 'FAIL' end, n);
   select count(*) into n from public.project_members where project_id = shoal and profile_id = nina and not pinned;
   r := r || format(E'\n%s Sol: Nina, a member, is in Shoal from the start, not pinned (%s)', case when n = 1 then 'ok  ' else 'FAIL' end, n);
-  begin
-    perform public.accept_my_invite(p_code => code2);
-    r := r || E'\nFAIL Sol: used the same invite twice';
-  exception when others then
-    r := r || E'\nok   Sol: an invite works once';
-  end;
+  -- The email is how people find their way back, so its link opens the workspace again.
+  again := public.accept_my_invite(p_code => code2);
+  select count(*) into n from public.workspace_members where workspace_id = tide and left_at is null;
+  select count(*) into n2 from public.project_members where profile_id = sol;
+  r := r || format(E'\n%s Sol: the link in the invite he used opens Tidepool again, and changes nothing (%s in the workspace, %s projects)', case when again = tide and n = 2 and n2 = 3 then 'ok  ' else 'FAIL' end, n, n2);
   update public.workspaces set name = 'Sol''s' where id = tide;
   select name into v from public.workspaces where id = tide;
   r := r || format(E'\n%s Sol: a member can''t rename the workspace (%s)', case when v = 'Tidepool' then 'ok  ' else 'FAIL' end, v);
@@ -397,6 +397,8 @@ begin
   r := r || format(E'\n%s Xavi: sees Nina and Sol, the members, who are in Kelp too (%s)', case when n = 2 then 'ok  ' else 'FAIL' end, n);
   select count(*) into n from public.my_invites();
   r := r || format(E'\n%s Xavi: nothing is waiting for him anymore (%s)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
+  again := public.accept_my_invite(p_code => code3);
+  r := r || format(E'\n%s Xavi: the link in the invite he used opens Tidepool again', case when again = tide then 'ok  ' else 'FAIL' end);
   select count(*) into n from public.invites;
   r := r || format(E'\n%s Xavi: doesn''t see who is invited (%s)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
   begin
@@ -517,6 +519,12 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub', e_uid, 'role', 'authenticated')::text, true);
   select count(*), max(workspace_name), max(id::text)::uuid into n, v, an_invite from public.my_invites();
   r := r || format(E'\n%s Eve: sees one invite to %s waiting, for both (%s)', case when n = 1 and v = 'Tidepool' then 'ok  ' else 'FAIL' end, v, n);
+  begin
+    perform public.accept_my_invite(p_code => code2);
+    r := r || E'\nFAIL Eve: got in with the invite Sol used';
+  exception when others then
+    r := r || format(E'\n%s Eve: the invite Sol used opens nothing for her (%s)', case when sqlerrm = 'This invite doesn''t work anymore. It may be used or expired.' then 'ok  ' else 'FAIL' end, sqlerrm);
+  end;
   perform public.accept_my_invite(p_invite_id => an_invite);
   select count(*) into n from public.project_members where project_id in (reef, shoal) and profile_id = eve and pinned;
   r := r || format(E'\n%s Eve: using it puts her in both projects, pinned for her (%s)', case when n = 2 then 'ok  ' else 'FAIL' end, n);
@@ -778,6 +786,12 @@ begin
   select (select count(*) from public.workspaces) + (select count(*) from public.projects)
        + (select count(*) from public.chats) + (select count(*) from public.profiles where id <> xavi) into n;
   r := r || format(E'\n%s Xavi: removed, he sees nothing of Tidepool (saw %s things)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
+  begin
+    perform public.accept_my_invite(p_code => code3);
+    r := r || E'\nFAIL Xavi: got back in with the invite he used';
+  exception when others then
+    r := r || format(E'\n%s Xavi: removed, the invite he used opens nothing (%s)', case when sqlerrm = 'This invite doesn''t work anymore. It may be used or expired.' then 'ok  ' else 'FAIL' end, sqlerrm);
+  end;
   begin
     insert into public.workspace_members (workspace_id, profile_id) values (tide, xavi)
       on conflict (workspace_id, profile_id) do update set left_at = null;
