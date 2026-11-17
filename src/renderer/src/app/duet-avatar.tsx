@@ -1,4 +1,4 @@
-import { useId, type CSSProperties } from 'react'
+import { useId, type CSSProperties, type ReactNode } from 'react'
 import { Shuffle } from 'lucide-react'
 import { blobPath, handPath } from '@/components/brand/hand'
 import { Paint } from '@/components/brand/paint'
@@ -56,9 +56,7 @@ export function DuetAvatar({
       style={{ '--duet-delay': `${-(f.seed % 6)}s` } as CSSProperties}
       className={cn('relative inline-flex size-6 shrink-0', className)}
     >
-      <svg viewBox="0 0 64 64" className="size-full overflow-visible" aria-hidden>
-        <Pebble f={f} id={id} />
-      </svg>
+      <Pebble f={f} id={id} />
       {showBadge && (
         <PersonAvatar
           id={owner}
@@ -94,6 +92,18 @@ export function duetOutline(f: DuetFace): { d: string; transform?: string } {
 // The color at MARK_STRENGTH (Nov 14), the same as the project tiles beside it.
 export const duetTint = (f: DuetFace) => paintTint(PIGMENT_HEX[f.pigment])
 
+// The paint and each moving part of the face are their own layer (an svg in the same 64 box, stacked), so the
+// blink, hop and grin move whole elements. Moving groups inside one svg left Electron's paint stale: an eye or
+// the mouth could stay missing until a hover repainted it (Keller, Nov 17).
+const LAYER = 'pointer-events-none absolute inset-0 size-full overflow-visible'
+function Layer({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <svg viewBox="0 0 64 64" aria-hidden className={cn(LAYER, className)}>
+      {children}
+    </svg>
+  )
+}
+
 function Pebble({ f, id }: { f: DuetFace; id: string }) {
   const o = duetOutline(f)
   const shape = <path d={o.d} transform={o.transform} />
@@ -113,11 +123,11 @@ function Pebble({ f, id }: { f: DuetFace; id: string }) {
   )
   const tall = (x: number) => <ellipse cx={x} cy={y} rx={2.8} ry={4.4} fill={ink} />
   return (
-    <>
-      <defs>
-        <Paint id={`d${id}`} level="soft" seed={f.seed} />
-      </defs>
-      <g className="duet-all">
+    <span className="duet-all absolute inset-0">
+      <Layer>
+        <defs>
+          <Paint id={`d${id}`} level="soft" seed={f.seed} />
+        </defs>
         {/* A flat base under the paint fills its lighter blooms, so the color stays deep. */}
         <g fill={bg} opacity={0.55} transform="translate(32 32) scale(0.9) translate(-32 -32)">
           {shape}
@@ -125,34 +135,36 @@ function Pebble({ f, id }: { f: DuetFace; id: string }) {
         <g fill={bg} filter={`url(#d${id})`}>
           {shape}
         </g>
-        <g className="duet-face">
-          <g className="duet-calm">
-            <g className="duet-eyes">
-              {f.eyes === 'dots' && (
-                <>
-                  {dot(L)}
-                  {dot(R)}
-                </>
-              )}
-              {f.eyes === 'happy' && (
-                <>
-                  {arc(L)}
-                  {arc(R)}
-                </>
-              )}
-              {f.eyes === 'wide' && (
-                <>
-                  {tall(L)}
-                  {tall(R)}
-                </>
-              )}
-              {f.eyes === 'wink' && (
-                <>
-                  {dot(L)}
-                  {arc(R)}
-                </>
-              )}
-            </g>
+      </Layer>
+      <span className="duet-calm absolute inset-0">
+        <Layer className="duet-eyes">
+          {f.eyes === 'dots' && (
+            <>
+              {dot(L)}
+              {dot(R)}
+            </>
+          )}
+          {f.eyes === 'happy' && (
+            <>
+              {arc(L)}
+              {arc(R)}
+            </>
+          )}
+          {f.eyes === 'wide' && (
+            <>
+              {tall(L)}
+              {tall(R)}
+            </>
+          )}
+          {f.eyes === 'wink' && (
+            <>
+              {dot(L)}
+              {arc(R)}
+            </>
+          )}
+        </Layer>
+        {f.mouth !== 'none' && (
+          <Layer>
             {f.mouth === 'smile' && (
               <path
                 d="M27 39 Q32 44.5 37 39"
@@ -165,22 +177,22 @@ function Pebble({ f, id }: { f: DuetFace; id: string }) {
             {f.mouth === 'flat' && (
               <path d="M28 41 H36" stroke={ink} strokeWidth={3} strokeLinecap="round" />
             )}
-          </g>
-          {/* The grin it shows on hover: happy eyes and an open smile. */}
-          <g className="duet-joy">
-            {arc(L)}
-            {arc(R)}
-            <path
-              d="M26 38 Q32 39.5 38 38 Q37 46 32 46 Q27 46 26 38 Z"
-              fill={ink}
-              stroke={ink}
-              strokeWidth={1.4}
-              strokeLinejoin="round"
-            />
-          </g>
-        </g>
-      </g>
-    </>
+          </Layer>
+        )}
+      </span>
+      {/* The grin it shows on hover: happy eyes and an open smile. */}
+      <Layer className="duet-joy">
+        {arc(L)}
+        {arc(R)}
+        <path
+          d="M26 38 Q32 39.5 38 38 Q37 46 32 46 Q27 46 26 38 Z"
+          fill={ink}
+          stroke={ink}
+          strokeWidth={1.4}
+          strokeLinejoin="round"
+        />
+      </Layer>
+    </span>
   )
 }
 
