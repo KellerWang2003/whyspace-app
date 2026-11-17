@@ -24,7 +24,7 @@ import { useStore } from '@/lib/store'
 import { duetOf, sureOf, type DuetLine, type Sure } from './duet'
 import { UNDO_MS } from './work'
 
-// A first name. Someone who isn't in your projects has no name here.
+// A first name. Someone the workspace hasn't loaded yet has no name here.
 export const first = (id: string) => PEOPLE[id]?.name.split(' ')[0] ?? 'Someone'
 
 // A line of what your Duet did: "told Kelly …" or "took …", lowercase so a sentence can start with it.

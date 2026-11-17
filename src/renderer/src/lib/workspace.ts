@@ -377,8 +377,8 @@ export let WORKSPACE: Workspace = NO_WORKSPACE
 // in it now.
 export const PEOPLE: Record<string, Person> = {}
 // Everyone in the workspace now that you can see: its members and the people with limited access
-// (PEOPLE[id].limited). With limited access yourself, that's the members and the people in your
-// projects.
+// (PEOPLE[id].limited). With limited access yourself, that's the members, the people in your
+// projects and the people you're in a chat with. They're who you can chat with.
 export let MEMBERS: string[] = []
 export let ME: Person = { id: '', name: '', email: '', role: '' }
 // The email you sign in with. A new account has it before it has a profile.

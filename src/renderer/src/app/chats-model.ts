@@ -20,6 +20,7 @@ import { useStore } from '@/lib/store'
 import {
   CLASHES,
   ME,
+  MEMBERS,
   MY_PROJECTS,
   PEOPLE,
   THREADS,
@@ -38,8 +39,9 @@ import { threadsNow } from './threads'
 import { UNDO_MS } from './work'
 
 // Chats: Whyspace's own chat, a tab of its own in the rail. Chat belongs to people, not projects:
-// DMs, plus groups anyone makes and links to the threads they talk about. Your Duet has its own tab,
-// outside Chats. Each chat is one flat conversation with quote replies.
+// DMs, plus groups anyone makes and links to the threads they talk about. You chat with anyone you
+// can see in the workspace, whatever projects they're in. Your Duet has its own tab, outside Chats.
+// Each chat is one flat conversation with quote replies.
 // A teammate's question to your Duet is their message in a chat with you, the same question Today
 // shows. A clash of yours opens as your Duet's message in your DM with the other owner. Decisions
 // said in a group are caught as guesses for whoever said them, and a Duet answers for its person
@@ -174,11 +176,28 @@ async function load(then?: () => Partial<ChatsState>): Promise<void> {
     if (n > landed) {
       landed = n
       set({ status: 'ready', rows, error: undefined, ...then?.(), gone: hiddenAfter(n) })
+      meet(rows)
     } else if (then) set(then())
   } catch (e) {
     if (who !== person) return
     set({ ...(!state.rows && { status: 'error' as const, error: errorText(e) }), ...then?.() })
   }
+}
+
+// Someone a teammate just added to a chat of yours may be new to you. You see who the people in
+// your chats are, so the workspace loads once more to bring their name and photo.
+let asked = ''
+function meet(rows: ChatRows) {
+  const here = new Set(rows.chats.filter((c) => c.workspace_id === WORKSPACE.id).map((c) => c.id))
+  const unknown = [
+    ...new Set(rows.members.filter((m) => here.has(m.chat_id)).map((m) => m.profile_id))
+  ]
+    .filter((id) => !PEOPLE[id])
+    .sort()
+    .join()
+  if (!unknown || unknown === asked) return
+  asked = unknown
+  void loadWorkspace().catch(() => undefined)
 }
 
 export const loadChats = () => load()
@@ -220,7 +239,7 @@ function shape(s: ChatsState): Chat[] {
   const here = rows.chats.filter((c) => c.workspace_id === WORKSPACE.id && !s.gone.includes(c.id))
   return here.map((c) => {
     const members = membersOf.get(c.id) ?? []
-    // By name. Someone who isn't in your projects has no name here, and comes last.
+    // By name. Someone the workspace hasn't loaded yet has no name here, and comes last.
     const people = members
       .map((m) => m.profile_id)
       .sort(
@@ -552,11 +571,12 @@ export const linkOptions = (): (Link & { name: string })[] =>
 
 // ---- Changing what's yours --------------------------------------------------------
 
-// Who you can chat with: everyone in your projects.
+// Who you can chat with: everyone you see in the workspace. A member sees everyone in it. With
+// limited access you see the members, the people in your projects and the people in your chats.
 export const teammates = (): string[] =>
-  [...new Set(MY_PROJECTS.flatMap((p) => p.members))]
-    .filter((id) => id !== ME.id && PEOPLE[id])
-    .sort((a, b) => PEOPLE[a].name.localeCompare(PEOPLE[b].name))
+  MEMBERS.filter((id) => id !== ME.id && PEOPLE[id]).sort((a, b) =>
+    PEOPLE[a].name.localeCompare(PEOPLE[b].name)
+  )
 
 // A change that shows at once and saves. The saved one takes over once nothing else is on its way
 // for the same thing; if saving failed, a toast says why and the old one is back.

@@ -19,6 +19,7 @@ declare
   w_profile uuid;
   w2_profile uuid;
   c_profile uuid;
+  o_profile uuid;  -- someone who isn't in the workspace
   -- From the seed
   ws uuid := (select id from public.workspaces where name = 'Litterbox Labs');
   whiskr uuid := (select id from public.projects where name = 'Whiskr');
@@ -62,6 +63,7 @@ declare
   v_dm uuid;
   v_dm2 uuid;
   v_group uuid;
+  k_msg uuid;
   my_msg uuid;
   my_duet uuid;
   my_duet_msg uuid;
@@ -105,6 +107,8 @@ begin
     returning id into c_profile;
   insert into public.project_members (project_id, profile_id) values
     (whiskr, w_profile), (whiskr, w2_profile), (recall, c_profile);
+  insert into public.profiles (name, email) values ('Outside tester', 'rls.outside@test.example')
+    returning id into o_profile;
   select user_id into k_uid from public.profiles where id = keller;
   if k_uid is null then
     k_uid := gen_random_uuid();
@@ -479,11 +483,21 @@ begin
   exception when others then
     r := r || E'\nFAIL Whiskr member: couldn''t open a DM (' || sqlerrm || ')';
   end;
+  -- Chat is open within the workspace: you chat with anyone you can see in it. With limited
+  -- access that isn't everyone.
+  select count(*) into n from public.profiles where id = jordan;
+  r := r || format(E'\n%s Whiskr member: doesn''t see Jordan, who is only in Recall (saw %s)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
   begin
     perform public.start_chat(array[jordan]);
-    r := r || E'\nFAIL Whiskr member: started a chat with someone they share no project with';
+    r := r || E'\nFAIL Whiskr member: started a chat with someone they can''t see';
   exception when others then
-    r := r || E'\nok   Whiskr member: can''t chat with someone they share no project with';
+    r := r || format(E'\n%s Whiskr member: can''t chat with someone in the workspace they don''t see (%s)', case when sqlerrm = 'You can only chat with people in this workspace.' then 'ok  ' else 'FAIL' end, sqlerrm);
+  end;
+  begin
+    perform public.start_chat(array[o_profile]);
+    r := r || E'\nFAIL Whiskr member: started a chat with someone outside the workspace';
+  exception when others then
+    r := r || format(E'\n%s Whiskr member: is told the same about someone outside the workspace (%s)', case when sqlerrm = 'You can only chat with people in this workspace.' then 'ok  ' else 'FAIL' end, sqlerrm);
   end;
   begin
     perform public.start_chat(array[keller], null, array[recall_concept]);
@@ -533,9 +547,54 @@ begin
   end;
   begin
     insert into public.chat_members (chat_id, profile_id) values (v_group, jordan);
-    r := r || E'\nFAIL Whiskr member: added someone they share no project with';
+    r := r || E'\nFAIL Whiskr member: added someone they can''t see to their group';
   exception when others then
-    r := r || E'\nok   Whiskr member: can''t add someone they share no project with';
+    r := r || E'\nok   Whiskr member: can''t add someone they don''t see to their group';
+  end;
+  begin
+    insert into public.chat_members (chat_id, profile_id) values (v_group, o_profile);
+    r := r || E'\nFAIL Whiskr member: added someone outside the workspace';
+  exception when others then
+    r := r || E'\nok   Whiskr member: can''t add someone outside the workspace';
+  end;
+  -- Keller, a member, sees everyone in the workspace, so he adds Jordan. In a group with him,
+  -- the tester sees who he is and can chat with him.
+  perform set_config('request.jwt.claims', json_build_object('sub', k_uid, 'role', 'authenticated')::text, true);
+  begin
+    insert into public.chat_members (chat_id, profile_id) values (v_group, jordan);
+    r := r || E'\nok   the owner: adds Jordan, who is in none of the tester''s projects, to the tester''s group';
+  exception when others then
+    r := r || E'\nFAIL the owner: couldn''t add Jordan to the tester''s group (' || sqlerrm || ')';
+  end;
+  begin
+    insert into public.chat_members (chat_id, profile_id) values (v_group, o_profile);
+    r := r || E'\nFAIL the owner: added someone outside the workspace to a group';
+  exception when others then
+    r := r || E'\nok   the owner: can''t add someone outside the workspace to a group';
+  end;
+  -- What's inside a project stays there: he links a Recall thread to the group and puts a Recall
+  -- decision on a message, and the tester, who is only in Whiskr, gets neither.
+  begin
+    insert into public.chat_threads (chat_id, thread_id) values (v_group, recall_concept);
+    insert into public.chat_messages (chat_id, body) values (v_group, 'Five questions, as decided.') returning id into k_msg;
+    insert into public.chat_message_decisions (message_id, decision_id) values (k_msg, d_five);
+    r := r || E'\nok   the owner: links a Recall thread to the group and writes there with a Recall decision';
+  exception when others then
+    r := r || E'\nFAIL the owner: couldn''t link a Recall thread or write in the group (' || sqlerrm || ')';
+  end;
+  perform set_config('request.jwt.claims', json_build_object('sub', w_uid, 'role', 'authenticated')::text, true);
+  select (select count(*) from public.profiles where id = jordan) * 10 + (select count(*) from public.projects where id = recall) into n;
+  r := r || format(E'\n%s Whiskr member: in a group with Jordan, sees who he is, and still nothing of Recall (%s)', case when n = 10 then 'ok  ' else 'FAIL' end, n);
+  select (select count(*) from public.chat_messages where id = k_msg) * 100
+       + (select count(*) from public.threads where id = recall_concept) * 10
+       + (select count(*) from public.decisions where id = d_five) into n;
+  r := r || format(E'\n%s Whiskr member: reads what Keller wrote there, and sees neither the Recall thread nor the decision (%s)', case when n = 100 then 'ok  ' else 'FAIL' end, n);
+  begin
+    perform public.start_chat(array[jordan]);
+    select count(*) into n from public.chats;
+    r := r || format(E'\n%s Whiskr member: and now chats with him on his own (%s chats)', case when n = 3 then 'ok  ' else 'FAIL' end, n);
+  exception when others then
+    r := r || E'\nFAIL Whiskr member: couldn''t chat with someone in a group with them (' || sqlerrm || ')';
   end;
   begin
     insert into public.chat_members (chat_id, profile_id) values (v_dm, trevor);
@@ -732,7 +791,7 @@ begin
   perform set_config('role', 'authenticated', true);
   perform set_config('request.jwt.claims', json_build_object('sub', w2_uid, 'role', 'authenticated')::text, true);
   select count(*) into n from public.chat_messages where chat_id = v_group;
-  r := r || format(E'\n%s another member: sees the group''s message but not the tester''s private note (saw %s of 2)', case when n = 1 then 'ok  ' else 'FAIL' end, n);
+  r := r || format(E'\n%s another member: sees the group''s two messages but not the tester''s private note (saw %s of 3)', case when n = 2 then 'ok  ' else 'FAIL' end, n);
   select count(*) into n from public.chats where id = v_dm;
   r := r || format(E'\n%s another member: doesn''t see the tester''s DM with Keller (saw %s)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
   select count(*) into n from public.notices;

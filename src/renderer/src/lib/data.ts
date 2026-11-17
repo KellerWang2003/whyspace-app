@@ -1007,7 +1007,8 @@ export async function markChatRead(chatId: string, meId: string, at: string): Pr
 }
 
 // One person and no name opens your DM with them in a workspace (the one you have there, if
-// any). Anything else starts a group, linked to the threads it talks about. Returns the chat's id.
+// any). Anything else starts a group, linked to the threads it talks about. It takes anyone you
+// can see in the workspace. Returns the chat's id.
 export async function startChat(
   workspaceId: string,
   people: string[],
@@ -1042,7 +1043,7 @@ export async function renameChat(chatId: string, name: string): Promise<void> {
   fail(error)
 }
 
-// Adds people to a group you're in. The access rules take only people you share a project with.
+// Adds people to a group you're in. The access rules take anyone you can see in its workspace.
 export async function addChatMembers(chatId: string, people: string[]): Promise<void> {
   const { error } = await supabase
     .from('chat_members')

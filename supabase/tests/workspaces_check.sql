@@ -49,6 +49,8 @@ declare
   other_invite uuid;
   dm uuid;
   dm2 uuid;
+  dm3 uuid;
+  grp uuid;
   nina uuid;
   sol uuid;
   xavi uuid;
@@ -548,11 +550,89 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub', x_uid, 'role', 'authenticated')::text, true);
   select (select count(*) from public.profiles where id = eve) + (select count(*) from public.workspace_members where profile_id = eve) into n;
   r := r || format(E'\n%s Xavi: doesn''t see Eve either (%s)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
+  -- Chat is open within a workspace: you chat with anyone you can see in it. With limited access
+  -- that's the members, the people in your projects and the people you're in a chat with.
   begin
     perform public.start_chat(array[eve]);
-    r := r || E'\nFAIL Xavi: started a chat with someone in none of his projects';
+    r := r || E'\nFAIL Xavi: started a chat with someone he can''t see';
   exception when others then
-    r := r || format(E'\n%s Xavi: can''t chat with her (%s)', case when sqlerrm = 'You can only chat with people in your projects.' then 'ok  ' else 'FAIL' end, sqlerrm);
+    r := r || format(E'\n%s Xavi: can''t chat with Eve, who he doesn''t see (%s)', case when sqlerrm = 'You can only chat with people in this workspace.' then 'ok  ' else 'FAIL' end, sqlerrm);
+  end;
+  begin
+    perform public.start_chat(array[keller], p_workspace_id => tide);
+    r := r || E'\nFAIL Xavi: started a chat with someone outside the workspace';
+  exception when others then
+    r := r || format(E'\n%s Xavi: is told the same about someone outside the workspace (%s)', case when sqlerrm = 'You can only chat with people in this workspace.' then 'ok  ' else 'FAIL' end, sqlerrm);
+  end;
+  -- A group: anyone in it adds anyone they can chat with, and nobody else.
+  begin
+    grp := public.start_chat(array[sol], 'Tide group');
+    select count(*) into n from public.chats where id = grp and workspace_id = tide and kind = 'group';
+    r := r || format(E'\n%s Xavi: starts a group with Sol, a member (%s)', case when n = 1 then 'ok  ' else 'FAIL' end, n);
+  exception when others then
+    r := r || E'\nFAIL Xavi: couldn''t start a group with Sol (' || sqlerrm || ')';
+  end;
+  begin
+    insert into public.chat_members (chat_id, profile_id) values (grp, eve);
+    r := r || E'\nFAIL Xavi: added someone he can''t see to a group';
+  exception when others then
+    r := r || E'\nok   Xavi: can''t add Eve to the group';
+  end;
+  begin
+    insert into public.chat_members (chat_id, profile_id) values (grp, keller);
+    r := r || E'\nFAIL Xavi: added someone outside the workspace to a group';
+  exception when others then
+    r := r || E'\nok   Xavi: can''t add someone outside the workspace to it';
+  end;
+  -- Sol, a member, sees everyone in the workspace, so he adds Eve.
+  perform set_config('request.jwt.claims', json_build_object('sub', s_uid, 'role', 'authenticated')::text, true);
+  begin
+    insert into public.chat_members (chat_id, profile_id) values (grp, eve);
+    select count(*) into n from public.chat_members where chat_id = grp;
+    r := r || format(E'\n%s Sol: a member adds Eve to the group (%s in it)', case when n = 3 then 'ok  ' else 'FAIL' end, n);
+  exception when others then
+    r := r || E'\nFAIL Sol: couldn''t add Eve to the group (' || sqlerrm || ')';
+  end;
+  begin
+    insert into public.chat_members (chat_id, profile_id) values (grp, keller);
+    r := r || E'\nFAIL Sol: added someone outside the workspace to a group';
+  exception when others then
+    r := r || E'\nok   Sol: can''t add someone outside the workspace to it';
+  end;
+  -- Once you're in a chat with someone you see who they are, and can chat with them.
+  perform set_config('request.jwt.claims', json_build_object('sub', x_uid, 'role', 'authenticated')::text, true);
+  select (select count(*) from public.profiles where id = eve) + (select count(*) from public.workspace_members where workspace_id = tide and profile_id = eve) into n;
+  r := r || format(E'\n%s Xavi: in a group with Eve, he sees who she is (%s)', case when n = 2 then 'ok  ' else 'FAIL' end, n);
+  select count(*) into n from public.projects where workspace_id = tide;
+  r := r || format(E'\n%s Xavi: and still sees only his own project (%s)', case when n = 1 then 'ok  ' else 'FAIL' end, n);
+  begin
+    dm3 := public.start_chat(array[eve]);
+    insert into public.chat_messages (chat_id, body) values (dm3, 'Are you at the reef?');
+    select count(*) into n from public.chats where id = dm3 and workspace_id = tide and kind = 'dm';
+    r := r || format(E'\n%s Xavi: now chats with Eve, who is in none of his projects (%s)', case when n = 1 then 'ok  ' else 'FAIL' end, n);
+  exception when others then
+    r := r || E'\nFAIL Xavi: couldn''t chat with Eve (' || sqlerrm || ')';
+  end;
+  perform set_config('request.jwt.claims', json_build_object('sub', e_uid, 'role', 'authenticated')::text, true);
+  select (select count(*) from public.profiles where id = xavi) + (select count(*) from public.workspace_members where workspace_id = tide and profile_id = xavi) into n;
+  r := r || format(E'\n%s Eve: sees who Xavi is, now that he''s in a chat with her (%s)', case when n = 2 then 'ok  ' else 'FAIL' end, n);
+  select (select count(*) from public.chats where id in (dm3, grp)) * 10 + (select count(*) from public.chat_messages where chat_id = dm3) into n;
+  r := r || format(E'\n%s Eve: has the DM and the group, and reads what he wrote (%s)', case when n = 21 then 'ok  ' else 'FAIL' end, n);
+  select count(*) into n from public.projects where workspace_id = tide;
+  r := r || format(E'\n%s Eve: still sees Reef and Shoal, not Kelp (%s)', case when n = 2 then 'ok  ' else 'FAIL' end, n);
+  -- The chats go again, so the rest runs as it would without them.
+  perform set_config('role', 'none', true);
+  delete from public.chats where id in (dm3, grp);
+  perform set_config('role', 'authenticated', true);
+  perform set_config('request.jwt.claims', json_build_object('sub', e_uid, 'role', 'authenticated')::text, true);
+  select (select count(*) from public.profiles where id = xavi) + (select count(*) from public.workspace_members where profile_id = xavi) into n;
+  r := r || format(E'\n%s Eve: with no chat between them, she doesn''t see Xavi anymore (%s)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
+  perform set_config('request.jwt.claims', json_build_object('sub', x_uid, 'role', 'authenticated')::text, true);
+  begin
+    perform public.start_chat(array[eve]);
+    r := r || E'\nFAIL Xavi: started a chat with Eve when no chat is left between them';
+  exception when others then
+    r := r || E'\nok   Xavi: and he can''t chat with her anymore';
   end;
   dm2 := public.start_chat(array[sol]);
   select count(*) into n from public.chats where id = dm2 and workspace_id = tide;
@@ -698,7 +778,7 @@ begin
     perform public.start_chat(array[keller], p_workspace_id => tide);
     r := r || E'\nFAIL Nina: started a chat with someone outside the workspace';
   exception when others then
-    r := r || E'\nok   Nina: can''t chat with someone outside the workspace';
+    r := r || format(E'\n%s Nina: can''t chat with someone outside the workspace (%s)', case when sqlerrm = 'You can only chat with people in this workspace.' then 'ok  ' else 'FAIL' end, sqlerrm);
   end;
 
   begin
@@ -879,6 +959,30 @@ begin
   exception when others then
     r := r || E'\nok   Whiskr tester: in two workspaces, a new chat says which one';
   end;
+  -- A workspace with no project yet: its people chat all the same. It's undone again, so the rest
+  -- runs as it would without it.
+  begin
+    perform set_config('role', 'none', true);
+    perform private.add_to_workspace(second, keller, false);
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims', json_build_object('sub', w_uid, 'role', 'authenticated')::text, true);
+    begin
+      dm3 := public.start_chat(array[keller], p_workspace_id => second);
+      select count(*) into n from public.chats where id = dm3 and workspace_id = second and kind = 'dm';
+      r := r || format(E'\n%s Whiskr tester: chats with a member of his second workspace, which has no project (%s)', case when n = 1 then 'ok  ' else 'FAIL' end, n);
+    exception when others then
+      r := r || E'\nFAIL Whiskr tester: couldn''t chat in a workspace with no project (' || sqlerrm || ')';
+    end;
+    raise exception 'undo';
+  exception when others then
+    if sqlerrm <> 'undo' then
+      r := r || E'\nFAIL Whiskr tester: the check of a workspace with no project stopped (' || sqlerrm || ')';
+    end if;
+  end;
+  perform set_config('role', 'authenticated', true);
+  perform set_config('request.jwt.claims', json_build_object('sub', w_uid, 'role', 'authenticated')::text, true);
+  select count(*) into n from public.workspace_members where workspace_id = second;
+  r := r || format(E'\n%s Whiskr tester: and that is undone again (%s in his second workspace)', case when n = 1 then 'ok  ' else 'FAIL' end, n);
   begin
     insert into public.duet_chats (title, workspace_id) values ('Not mine', elsewhere);
     r := r || E'\nFAIL Whiskr tester: started a Duet chat in a workspace he''s not in';

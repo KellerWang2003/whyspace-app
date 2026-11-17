@@ -66,7 +66,7 @@ Everything for Supabase lives in `supabase/`:
 - `tests/access_rules_check_connector.sql`: checks what an AI tool's token can and can't reach, the same way.
 - `tests/workspaces_check.sql`: checks workspaces the same way: who gets in with an invite, what a member and someone with limited access each see, and what only the owner can do.
 
-The access rules: people see and add things in the projects they're in, nobody outside a project sees anything in it, and only the person who logged a decision can edit or delete it. A member of a workspace is in every one of its projects. Someone with limited access is only in the projects they were invited to. Your settings, your AI chats, your Duet and your notices are yours alone, and chats belong to the people in them. The why can come later: a decision can be logged or confirmed without it.
+The access rules: people see and add things in the projects they're in, nobody outside a project sees anything in it, and only the person who logged a decision can edit or delete it. A member of a workspace is in every one of its projects. Someone with limited access is only in the projects they were invited to. Your settings, your AI chats, your Duet and your notices are yours alone, and chats belong to the people in them. You chat with anyone you can see in a workspace, whatever projects they're in: everyone in it for a member, and with limited access the members, the people in your projects and the people in your chats. The why can come later: a decision can be logged or confirmed without it.
 
 The app only ever has the publishable key. The secret key never goes in this repo or in `.env.local`.
 
