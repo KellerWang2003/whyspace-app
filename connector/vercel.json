@@ -1,0 +1,27 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "",
+  "outputDirectory": "public",
+  "regions": ["cle1"],
+  "trailingSlash": false,
+  "functions": {
+    "api/*.ts": { "maxDuration": 30 }
+  },
+  "rewrites": [
+    { "source": "/.well-known/oauth-protected-resource", "destination": "/api/resource" },
+    { "source": "/.well-known/oauth-protected-resource/:path*", "destination": "/api/resource" },
+    { "source": "/", "destination": "/api/mcp" },
+    { "source": "/mcp", "destination": "/api/mcp" }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "no-referrer" },
+        { "key": "X-Robots-Tag", "value": "noindex" }
+      ]
+    }
+  ]
+}

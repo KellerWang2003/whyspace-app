@@ -19,7 +19,7 @@ import {
   logDecision,
   updateDecision
 } from '@/lib/data'
-import { toDay } from '@/lib/format'
+import { sentence, toDay } from '@/lib/format'
 import { useStore } from '@/lib/store'
 import { first, type Row } from './today-model'
 import { skipNeed, unskipNeed, useSkipped } from './needs-skip'
@@ -71,10 +71,6 @@ export type NeedsItem = {
 
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
-const sentence = (s: string) => {
-  const t = s.trim()
-  return upper(t) + (/[.!?]$/.test(t) ? '' : '.')
-}
 const quoted = (s: string) => `“${s.replace(/^["“]+|["”]+$/g, '')}”`
 const dayOf = (when?: string) =>
   when === 'Today' || when === 'Yesterday' ? lower(when) : (when ?? '')
