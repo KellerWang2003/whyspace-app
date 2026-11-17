@@ -3,6 +3,9 @@
 -- It makes up three people inside one transaction (a Whiskr member, a Recall
 -- member and someone in no project), tries what each should and shouldn't be
 -- able to do, then throws an error on purpose so everything rolls back.
+-- The two are put straight into one project each, so they have limited access
+-- to the workspace: they see that project and its people. The workspace's owner
+-- signs in too, as a member, who is in every project.
 -- Read the results in that error message: every line should start with "ok".
 
 do $$
@@ -11,8 +14,11 @@ declare
   w_uid uuid := gen_random_uuid();  -- signs in as a Whiskr member
   c_uid uuid := gen_random_uuid();  -- signs in as a Recall member
   x_uid uuid := gen_random_uuid();  -- signs in, but is in no project
+  k_uid uuid;                       -- the workspace's owner, a member
   w_profile uuid;
   c_profile uuid;
+  owner_profile uuid;
+  ws uuid := (select id from public.workspaces where name = 'Litterbox Labs');
   whiskr uuid := (select id from public.projects where name = 'Whiskr');
   recall uuid := (select id from public.projects where name = 'Recall');
   whiskr_n int := (select count(*) from public.decisions d join public.projects p on p.id = d.project_id where p.name = 'Whiskr');
@@ -41,6 +47,13 @@ begin
   insert into public.profiles (user_id, name, email) values (c_uid, 'Recall tester', 'rls.recall@test.example')
     returning id into c_profile;
   insert into public.project_members (project_id, profile_id) values (whiskr, w_profile), (recall, c_profile);
+  select owner_id into owner_profile from public.workspaces where id = ws;
+  select user_id into k_uid from public.profiles where id = owner_profile;
+  if k_uid is null then
+    k_uid := gen_random_uuid();
+    insert into auth.users (id, email, aud, role) values (k_uid, 'rls.owner@test.example', 'authenticated', 'authenticated');
+    update public.profiles set user_id = k_uid where id = owner_profile;
+  end if;
 
   -- Signed out -----------------------------------------------------------------
   perform set_config('role', 'anon', true);
@@ -79,9 +92,9 @@ begin
     case when n = whiskr_n then 'ok  ' else 'FAIL' end, whiskr_n, n);
   select string_agg(name, ', ' order by name) into v from public.projects;
   r := r || format(E'\n%s Whiskr member: sees only Whiskr (saw %s)', case when v = 'Whiskr' then 'ok  ' else 'FAIL' end, v);
-  -- Recall's people are in the same workspace, so they show up in Members (Nov 16).
+  -- With limited access you see the people in your projects, not everyone in the workspace.
   select count(*) into n from public.profiles where email like '%@studio.example';
-  r := r || format(E'\n%s Whiskr member: sees the workspace''s Recall people too (saw %s of 2)', case when n = 2 then 'ok  ' else 'FAIL' end, n);
+  r := r || format(E'\n%s Whiskr member: doesn''t see Recall''s people, who are in no project with them (saw %s)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
   begin
     insert into public.decisions (project_id, thread_id, title, why)
     values (whiskr, (select id from public.threads where project_id = whiskr and name = 'Marketing'),
@@ -115,22 +128,14 @@ begin
   get diagnostics n = row_count;
   r := r || format(E'\n%s Whiskr member: can edit their own decision (%s row changed)', case when n = 1 then 'ok  ' else 'FAIL' end, n);
   begin
-    select invite_id into my_invite
-    from public.create_workspace_invite((select workspace_id from public.projects where id = whiskr), 'new.teammate@test.example', whiskr);
-    select count(*) into n from public.invites where id = my_invite and email = 'new.teammate@test.example';
-    r := r || format(E'\n%s Whiskr member: invites someone to Whiskr, and the code only goes out by email (%s invite)', case when n = 1 then 'ok  ' else 'FAIL' end, n);
+    perform public.create_workspace_invite(ws, 'new.teammate@test.example', whiskr);
+    r := r || E'\nFAIL Whiskr member: invited someone with limited access to the workspace';
   exception when others then
-    r := r || E'\nFAIL Whiskr member: couldn''t invite (' || sqlerrm || ')';
-  end;
-  begin
-    perform public.issue_invite_code(my_invite);
-    r := r || E'\nFAIL Whiskr member: got an invite''s code';
-  exception when others then
-    r := r || E'\nok   Whiskr member: can''t get an invite''s code (server only)';
+    r := r || format(E'\n%s Whiskr member: with limited access, can''t invite anyone (%s)', case when sqlerrm = 'Only members of this workspace can invite people to it.' then 'ok  ' else 'FAIL' end, sqlerrm);
   end;
   begin
     insert into public.invites (workspace_id, project_id, email, code_hash, invited_by)
-    values ((select workspace_id from public.projects where id = whiskr), whiskr, 'own.code@test.example', repeat('a', 64), w_profile);
+    values (ws, whiskr, 'own.code@test.example', repeat('a', 64), w_profile);
     r := r || E'\nFAIL Whiskr member: wrote an invite with a code of their own';
   exception when others then
     r := r || E'\nok   Whiskr member: can''t write an invite with a code of their own';
@@ -182,7 +187,7 @@ begin
     r := r || E'\nok   Recall member: can''t log a decision in Whiskr';
   end;
   begin
-    perform public.create_workspace_invite((select workspace_id from public.projects where id = recall), 'friend@test.example', whiskr);
+    perform public.create_workspace_invite(ws, 'friend@test.example', whiskr);
     r := r || E'\nFAIL Recall member: invited someone to Whiskr';
   exception when others then
     r := r || E'\nok   Recall member: can''t invite people to Whiskr';
@@ -193,6 +198,33 @@ begin
     r := r || E'\nFAIL Recall member: put a Recall decision in a Whiskr thread';
   exception when others then
     r := r || E'\nok   Recall member: can''t put a decision in another project''s thread';
+  end;
+  perform set_config('role', 'none', true);
+
+  -- The owner, a member of the workspace --------------------------------------------
+  perform set_config('role', 'authenticated', true);
+  perform set_config('request.jwt.claims', json_build_object('sub', k_uid, 'role', 'authenticated')::text, true);
+  select count(distinct project_id) into n from public.decisions where project_id in (whiskr, recall);
+  r := r || format(E'\n%s owner: a member is in every project, and sees Whiskr''s decisions and Recall''s (%s projects)', case when n = 2 then 'ok  ' else 'FAIL' end, n);
+  begin
+    select invite_id into my_invite from public.create_workspace_invite(ws, 'new.teammate@test.example', whiskr);
+    select count(*) into n from public.invites where id = my_invite and email = 'new.teammate@test.example';
+    r := r || format(E'\n%s owner: invites someone to Whiskr, and the code only goes out by email (%s invite)', case when n = 1 then 'ok  ' else 'FAIL' end, n);
+  exception when others then
+    r := r || E'\nFAIL owner: couldn''t invite (' || sqlerrm || ')';
+  end;
+  begin
+    perform public.issue_invite_code(my_invite);
+    r := r || E'\nFAIL owner: got an invite''s code';
+  exception when others then
+    r := r || E'\nok   owner: can''t get an invite''s code (server only)';
+  end;
+  begin
+    insert into public.invites (workspace_id, project_id, email, code_hash, invited_by)
+    values (ws, whiskr, 'owner.code@test.example', repeat('b', 64), owner_profile);
+    r := r || E'\nFAIL owner: wrote an invite with a code of their own';
+  exception when others then
+    r := r || E'\nok   owner: can''t write an invite with a code of their own';
   end;
   perform set_config('role', 'none', true);
 

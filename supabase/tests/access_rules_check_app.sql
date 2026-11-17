@@ -3,7 +3,9 @@
 -- after access_rules_check.sql. Like that one, it makes up people inside one
 -- transaction (two Whiskr members, a Recall member and someone in no project),
 -- tries what each should and shouldn't be able to do, then throws an error on
--- purpose so everything rolls back.
+-- purpose so everything rolls back. The made-up people are put straight into a
+-- project, so they have limited access to the workspace. The workspace's owner
+-- signs in too, as a member, to start a project.
 -- Read the results in that error message: every line should start with "ok".
 
 do $$
@@ -13,6 +15,7 @@ declare
   w2_uid uuid := gen_random_uuid();  -- signs in as another Whiskr member
   c_uid uuid := gen_random_uuid();   -- signs in as a Recall member
   x_uid uuid := gen_random_uuid();   -- signs in, but is in no project
+  k_uid uuid;                        -- the workspace's owner, a member
   w_profile uuid;
   w2_profile uuid;
   c_profile uuid;
@@ -20,7 +23,11 @@ declare
   ws uuid := (select id from public.workspaces where name = 'Litterbox Labs');
   whiskr uuid := (select id from public.projects where name = 'Whiskr');
   recall uuid := (select id from public.projects where name = 'Recall');
-  keller uuid := (select id from public.profiles where email = 'keller@whiskr.example');
+  -- Keller owns the workspace. His profile has his own email once he has signed in.
+  keller uuid := coalesce(
+    (select id from public.profiles where email = 'keller@whiskr.example'),
+    (select owner_id from public.workspaces where name = 'Litterbox Labs')
+  );
   trevor uuid := (select id from public.profiles where email = 'trevor@whiskr.example');
   jordan uuid := (select id from public.profiles where email = 'jordan.kim@studio.example');
   whiskr_brand uuid;
@@ -98,6 +105,12 @@ begin
     returning id into c_profile;
   insert into public.project_members (project_id, profile_id) values
     (whiskr, w_profile), (whiskr, w2_profile), (recall, c_profile);
+  select user_id into k_uid from public.profiles where id = keller;
+  if k_uid is null then
+    k_uid := gen_random_uuid();
+    insert into auth.users (id, email, aud, role) values (k_uid, 'rls.owner@test.example', 'authenticated', 'authenticated');
+    update public.profiles set user_id = k_uid where id = keller;
+  end if;
 
   -- What the server would have written for the Whiskr tester: a question their
   -- Duet passed on, a notice, a meeting invite, and a teammate's photo.
@@ -137,6 +150,21 @@ begin
   end;
   perform set_config('role', 'none', true);
 
+  -- The owner, a member of the workspace ------------------------------------------
+  perform set_config('role', 'authenticated', true);
+  perform set_config('request.jwt.claims', json_build_object('sub', k_uid, 'role', 'authenticated')::text, true);
+  begin
+    v_project := public.create_project(ws, 'Tester project', null, 'rocket', 'leaf');
+    select count(*) into n from public.projects where id = v_project;
+    r := r || format(E'\n%s owner: a member starts a project and is in it (sees %s)', case when n = 1 then 'ok  ' else 'FAIL' end, n);
+    perform public.add_project_member(v_project, w_profile);
+    select count(*) into n from public.project_members where project_id = v_project and profile_id = w_profile;
+    r := r || format(E'\n%s owner: adds the Whiskr member to it (%s)', case when n = 1 then 'ok  ' else 'FAIL' end, n);
+  exception when others then
+    r := r || E'\nFAIL owner: couldn''t start a project (' || sqlerrm || ')';
+  end;
+  perform set_config('role', 'none', true);
+
   -- A Whiskr member --------------------------------------------------------------
   perform set_config('role', 'authenticated', true);
   perform set_config('request.jwt.claims', json_build_object('sub', w_uid, 'role', 'authenticated')::text, true);
@@ -155,11 +183,10 @@ begin
     r := r || E'\nok   Whiskr member: can''t move Whiskr to another workspace';
   end;
   begin
-    v_project := public.create_project(ws, 'Tester project', null, 'rocket', 'leaf');
-    select count(*) into n from public.projects where id = v_project;
-    r := r || format(E'\n%s Whiskr member: starts a project and is in it (sees %s)', case when n = 1 then 'ok  ' else 'FAIL' end, n);
+    perform public.create_project(ws, 'Another project');
+    r := r || E'\nFAIL Whiskr member: started a project with limited access to the workspace';
   exception when others then
-    r := r || E'\nFAIL Whiskr member: couldn''t start a project (' || sqlerrm || ')';
+    r := r || format(E'\n%s Whiskr member: with limited access, can''t start a project (%s)', case when sqlerrm like 'With limited access you can''t start a project.%' then 'ok  ' else 'FAIL' end, sqlerrm);
   end;
   update public.threads set intent = 'Checking the rules.' where id = whiskr_brand;
   get diagnostics n = row_count;
@@ -171,7 +198,7 @@ begin
     update public.threads set project_id = v_project where id = whiskr_brand;
     r := r || E'\nFAIL Whiskr member: moved a thread to another project';
   exception when others then
-    r := r || E'\nok   Whiskr member: can''t move a thread to another project';
+    r := r || E'\nok   Whiskr member: can''t move a thread to another project they''re in';
   end;
   update public.project_members set pinned = false where project_id = whiskr and profile_id = w_profile;
   get diagnostics n = row_count;
@@ -724,9 +751,10 @@ begin
   r := r || format(E'\n%s Recall member: sees Jordan''s knot comment (saw %s)', case when n = 1 then 'ok  ' else 'FAIL' end, n);
   select count(*) into n from storage.objects where bucket_id in ('artifact-files', 'project-covers');
   r := r || format(E'\n%s Recall member: sees no Whiskr covers or files (saw %s)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
-  -- Everyone in the workspace sees each other's photos (Nov 16).
-  select count(*) into n from storage.objects where bucket_id = 'avatars';
-  r := r || format(E'\n%s Recall member: sees the photos of people in the workspace (saw %s)', case when n > 0 then 'ok  ' else 'FAIL' end, n);
+  -- With limited access you see the photos of people in your projects, not of everyone in the workspace.
+  select count(*) into n from storage.objects
+    where bucket_id = 'avatars' and name in (trevor || '/photo.png', w_profile || '/me.png');
+  r := r || format(E'\n%s Recall member: doesn''t see the photos of people who are only in Whiskr (saw %s)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
   select (select count(*) from public.meetings where project_id = whiskr) + (select count(*) from public.chats)
        + (select count(*) from public.duet_actions) + (select count(*) from public.summaries where project_id = whiskr) into n;
   r := r || format(E'\n%s Recall member: sees no Whiskr meetings or summaries, and no one else''s chats or Duet (saw %s)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
