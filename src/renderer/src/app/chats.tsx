@@ -62,7 +62,7 @@ import { RenameDialog } from '@/components/app/rename-dialog'
 import { StatusIcon } from '@/components/app/status-badge'
 import { PIGMENT, handPath } from '@/components/brand/hand'
 import { Illo } from '@/components/brand/illo/pieces'
-import { sentence, clockLabel, dayLabel, daysAgo, toDay } from '@/lib/format'
+import { clockLabel, dayLabel, daysAgo, sentence, toDay } from '@/lib/format'
 import { markOf, stateLabel } from '@/lib/marks'
 import { navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
@@ -1126,7 +1126,8 @@ function Offers({
   const offers: ReactNode[] = []
   for (const m of waiting) {
     const l = m.ask ? lines.find((x) => x.id === m.ask) : undefined
-    const guess = decisionById(l?.decision)
+    // A guess you removed has left every list, so it no longer answers anything.
+    const guess = standing(l?.decision)
     if (!l || !guess || guess.owner !== ME.id || markOf(statusOf(guess)) !== 'empty') continue
     offers.push(
       <Offer key={`g-${l.id}`} text={`Your guess answers ${first(l.who)} once you confirm it.`}>

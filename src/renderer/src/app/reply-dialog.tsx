@@ -10,6 +10,7 @@ import { answerAsk } from '@/lib/data'
 import { sentence } from '@/lib/format'
 import { navigate } from '@/lib/router'
 import {
+  DECISIONS,
   DUET_LOG,
   ME,
   PEOPLE,
@@ -68,9 +69,11 @@ function Conversation({ ask }: { ask: DuetLine }) {
       setText(answer)
     })
   }
-  // A guess of yours would answer it: once you confirm the guess, your Duet passes it on.
-  const guess = decisionById(ask.decision)
-  const told = !!guess && (confirmed[guess.id] || guess.status === 'conf' || guess.status === 'chg')
+  // A guess of yours would answer it: once you confirm the guess, your Duet passes it on. A guess
+  // you removed has left every list, so it no longer answers anything.
+  const found = decisionById(ask.decision)
+  const told = !!found && (confirmed[found.id] || found.status === 'conf' || found.status === 'chg')
+  const guess = told || DECISIONS.some((d) => d.id === found?.id) ? found : undefined
   const offer = guess && !told ? guess : undefined
   const sent = ask.answer ?? sending ?? (guess && told ? sentence(guess.title) : undefined)
   const held = offer
