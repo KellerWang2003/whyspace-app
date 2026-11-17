@@ -22,6 +22,8 @@ Under **Authentication › Sign In / Providers**:
 
 Under **Authentication › URL Configuration**, the Site URL is `https://app.whyspace.app`. Every link in these emails opens the web app.
 
+Under **Authentication › Emails › SMTP Settings**, the sender is `noreply@mail.whyspace.app`, named Whyspace, through Resend. The emails Whyspace sends itself come from the same address.
+
 The reset email must keep the `{{ .ConfirmationURL }}` link. A code (`{{ .Token }}`) doesn't work with the app's reset page.
 
 ## Changing them
