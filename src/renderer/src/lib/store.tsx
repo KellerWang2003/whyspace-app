@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, useRef, useState, type ReactNode } from 'react'
 import {
   addDecisionReply,
   addKnotComment,
@@ -131,18 +131,46 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     undo()
   }
 
+  // A knot's changes that are still saving, oldest first, and the save they wait behind. One
+  // knot's changes go out one at a time, in the order they were made, so a card dragged twice
+  // in a row ends up where it was dropped last. What shows is the loaded knot with these on top.
+  const knotChanges = useRef<Record<string, Partial<Task>[]>>({})
+  const knotSaves = useRef<Record<string, Promise<unknown>>>({})
+  function showKnot(id: string) {
+    const waiting = knotChanges.current[id] ?? []
+    setTaskPatches((all) =>
+      waiting.length ? { ...all, [id]: Object.assign({}, ...waiting) } : without(all, id)
+    )
+  }
+  // A change comes off once it is saved and loaded again. One that fails comes off at once,
+  // before the reload, so the knot goes straight back to what the database holds.
+  function changeKnot(id: string, patch: Partial<Task>) {
+    const drop = (): void => {
+      knotChanges.current[id] = (knotChanges.current[id] ?? []).filter((p) => p !== patch)
+      showKnot(id)
+    }
+    knotChanges.current[id] = [...(knotChanges.current[id] ?? []), patch]
+    showKnot(id)
+    knotSaves.current[id] = (knotSaves.current[id] ?? Promise.resolve()).then(async () => {
+      let failed = false
+      await change(() =>
+        saveKnot(id, patch).catch((e) => {
+          failed = true
+          drop()
+          throw e
+        })
+      )
+      if (!failed) drop()
+    })
+  }
+
   function updateInbox(id: string, patch: InboxState[string]) {
     setInboxState((all) => ({ ...all, [id]: { ...all[id], ...patch } }))
   }
 
   const store: Store = {
     taskPatches,
-    patchTask: (id, patch) =>
-      void optimistic(
-        () => setTaskPatches((all) => ({ ...all, [id]: { ...all[id], ...patch } })),
-        () => setTaskPatches((all) => without(all, id)),
-        () => saveKnot(id, patch)
-      ),
+    patchTask: changeKnot,
     confirmed,
     confirmDecision: (id, why) =>
       void optimistic(
