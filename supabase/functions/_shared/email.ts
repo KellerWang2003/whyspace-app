@@ -10,7 +10,7 @@
 //
 // Secrets and settings (Edge Function secrets on Supabase):
 //   RESEND_API_KEY  a sending-only key for mail.whyspace.app
-//   EMAIL_FROM      optional, default "Whyspace <hello@mail.whyspace.app>"
+//   EMAIL_FROM      optional, default "Whyspace <noreply@mail.whyspace.app>"
 //   APP_URL         optional, default https://app.whyspace.app
 //   RESEND_API_URL  optional, only for tests that stand in for Resend
 
@@ -33,7 +33,7 @@ export type Email = {
 export type Sent = { ok: true; id: string } | { ok: false; error: string }
 
 const RESEND_URL = (Deno.env.get('RESEND_API_URL') ?? 'https://api.resend.com').replace(/\/+$/, '')
-const FROM = Deno.env.get('EMAIL_FROM') ?? 'Whyspace <hello@mail.whyspace.app>'
+const FROM = Deno.env.get('EMAIL_FROM') ?? 'Whyspace <noreply@mail.whyspace.app>'
 const APP_URL = (Deno.env.get('APP_URL') ?? 'https://app.whyspace.app').replace(/\/+$/, '')
 
 /** A link into the web app, like appLink('/settings/members', { w: workspaceId }). */
