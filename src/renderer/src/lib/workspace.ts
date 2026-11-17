@@ -76,6 +76,8 @@ export type Decision = {
   tool?: string
   // The tool that logged it. Empty when a member logged it in Whyspace.
   loggedByTool?: string
+  // The AI chat it was logged from (TOOL_CHATS), for the summary card. Only your own chats load.
+  chat?: string
   when?: string
   // When the team decided it, and when it was logged (later, for a decision logged after the fact).
   at: string
@@ -143,6 +145,8 @@ export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
   prog: 'In progress',
   done: 'Tied'
 }
+// A board's columns: one for each state a knot can be in, in the order it moves through them.
+export const STATUS_BOARD: TaskStatus[] = ['todo', 'prog', 'done']
 export const PRIORITY_LABEL: Record<Priority, string> = {
   urgent: 'Urgent',
   high: 'High',
@@ -372,6 +376,12 @@ let REACH: Record<string, { artifact: string; task?: string }[]> = {}
 
 let version = 0
 let loaded = false
+// Loads are numbered as they start, and LOADED is the number of the load the lists came from.
+// A load that comes back after a later one is dropped, so the lists never go back in time, and
+// a change shown before it was saved (lib/saved-views.ts) can tell when the lists hold it.
+let loads = 0
+export let LOADED = 0
+export const loadsStarted = (): number => loads
 const listeners = new Set<() => void>()
 
 export const subscribeData = (l: () => void): (() => void) => {
@@ -449,6 +459,7 @@ const group = <T, K extends string>(rows: T[], key: (r: T) => K | null): Record<
 
 // Loads (or reloads) everything for the signed-in person.
 export async function loadWorkspace(): Promise<void> {
+  const turn = ++loads
   const [rows, { data: auth }] = await Promise.all([loadWorkspaceRows(), supabase.auth.getUser()])
   const userId = auth.user?.id
   const now = new Date()
@@ -461,6 +472,8 @@ export async function loadWorkspace(): Promise<void> {
     'project-covers',
     rows.projects.flatMap((p) => (p.cover_path ? [p.cover_path] : []))
   ).catch(() => ({}) as Record<string, string>)
+  // A load that started later is already in the lists, and its rows are newer than these.
+  if (turn < LOADED) return
 
   const name = (id: string | null | undefined): string =>
     (id && rows.profiles.find((p) => p.id === id)?.name) || ''
@@ -567,6 +580,7 @@ export async function loadWorkspace(): Promise<void> {
       by: together([d.author_id, ...deciders]) || undefined,
       tool: d.logged_by_tool ?? sources.find((s) => s.tool)?.tool ?? undefined,
       loggedByTool: d.logged_by_tool ?? undefined,
+      chat: d.tool_chat_id ?? undefined,
       when: dayLabel(d.decided_at, now),
       at: d.decided_at,
       loggedAt: d.created_at,
@@ -825,6 +839,7 @@ export async function loadWorkspace(): Promise<void> {
   SETTINGS = rows.settings.find((s) => s.profile_id === ME.id) ?? null
   TOOL_CHATS = rows.toolChats
 
+  LOADED = turn
   loaded = true
   bump()
 }

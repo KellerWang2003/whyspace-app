@@ -7,7 +7,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { PersonAvatar } from '@/components/app/person'
 import { StatusIcon } from '@/components/app/status-badge'
 import { answerAsk } from '@/lib/data'
-import { asSentence } from '@/lib/format'
+import { sentence } from '@/lib/format'
 import { navigate } from '@/lib/router'
 import {
   DUET_LOG,
@@ -72,7 +72,7 @@ function Conversation({ ask }: { ask: DuetLine }) {
   const guess = decisionById(ask.decision)
   const told = !!guess && (confirmed[guess.id] || guess.status === 'conf' || guess.status === 'chg')
   const offer = guess && !told ? guess : undefined
-  const sent = ask.answer ?? sending ?? (guess && told ? asSentence(guess.title) : undefined)
+  const sent = ask.answer ?? sending ?? (guess && told ? sentence(guess.title) : undefined)
   const held = offer
     ? 'Your Duet held this. Your guess answers it once you confirm it.'
     : guess && told

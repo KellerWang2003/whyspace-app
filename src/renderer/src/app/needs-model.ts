@@ -13,7 +13,7 @@ import {
   type InboxItem
 } from '@/lib/workspace'
 import { addKnot, confirmDecision as saveConfirm, logDecision, updateDecision } from '@/lib/data'
-import { toDay } from '@/lib/format'
+import { sentence, toDay } from '@/lib/format'
 import { useStore } from '@/lib/store'
 import { chatFor, replyTo, talkOver } from './chats-model'
 import { first, type Row } from './today-model'
@@ -66,10 +66,6 @@ export type NeedsItem = {
 
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
-const sentence = (s: string) => {
-  const t = s.trim()
-  return upper(t) + (/[.!?]$/.test(t) ? '' : '.')
-}
 export const quoted = (s: string) => `“${s.replace(/^["“]+|["”]+$/g, '')}”`
 export const dayOf = (when?: string) =>
   when === 'Today' || when === 'Yesterday' ? lower(when) : (when ?? '')

@@ -121,8 +121,9 @@ export function clockLabel(iso: string): string {
   return clockFormat.format(new Date(iso))
 }
 
-// "Posters go blue" reads as a sentence when a Duet says it: "Posters go blue."
-export function asSentence(words: string): string {
-  const t = words.trim()
+// Words as a sentence: "students stop reading" becomes "Students stop reading." For what someone
+// typed, and for a decision's title when a Duet says it.
+export function sentence(text: string): string {
+  const t = text.trim()
   return t.charAt(0).toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.')
 }

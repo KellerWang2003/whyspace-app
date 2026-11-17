@@ -62,7 +62,7 @@ import { RenameDialog } from '@/components/app/rename-dialog'
 import { StatusIcon } from '@/components/app/status-badge'
 import { PIGMENT, handPath } from '@/components/brand/hand'
 import { Illo } from '@/components/brand/illo/pieces'
-import { asSentence, clockLabel, dayLabel, daysAgo, toDay } from '@/lib/format'
+import { sentence, clockLabel, dayLabel, daysAgo, toDay } from '@/lib/format'
 import { markOf, stateLabel } from '@/lib/marks'
 import { navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
@@ -366,7 +366,7 @@ function useTelling(msgs: ChatMsg[], telling: string[]): ChatMsg[] {
         id: `telling-${m.id}`,
         who: ME.id,
         duet: true,
-        text: asSentence(d.title),
+        text: sentence(d.title),
         at: m.at,
         from: d.id,
         replyTo: m.id,

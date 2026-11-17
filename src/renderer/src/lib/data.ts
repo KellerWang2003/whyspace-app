@@ -1,10 +1,11 @@
 // Everything the screens read and write. The database's access rules decide
 // what comes back, so these queries never filter by "is this person allowed".
 import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js'
-import { asSentence } from './format'
+import { sentence } from './format'
 import { platform } from './platform'
-import { supabase } from './supabase'
-import type { Database, Json, Tables } from './database.types'
+import { WEB_APP_URL } from './router'
+import { projectUrl, supabase } from './supabase'
+import type { Database, Tables } from './database.types'
 
 type Enums = Database['public']['Enums']
 export type DecisionState = Enums['decision_state']
@@ -176,6 +177,8 @@ export async function loadWorkspaceRows() {
     toolChats,
     duetActions
   ] = q
+  // Kept for Today's look at what AI tools logged since this load (toolChatNews, below).
+  loadedToolNews = toolNews(toolChats.data ?? [])
   return {
     workspaces: workspaces.data ?? [],
     profiles: profiles.data ?? [],
@@ -224,6 +227,61 @@ export async function signedLinks(
   const links: Record<string, string> = {}
   for (const item of data ?? []) if (item.path && item.signedUrl) links[item.path] = item.signedUrl
   return links
+}
+
+// What each picture store takes (supabase/migrations: the avatars and project-covers stores
+// refuse anything else). Checking before the upload saves the wait and says it in plain words.
+const PICTURES = {
+  avatars: { types: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'], megabytes: 5 },
+  'project-covers': { types: ['image/png', 'image/jpeg', 'image/webp'], megabytes: 10 }
+} as const
+type PictureStore = keyof typeof PICTURES
+
+// The `accept` of a file field for a store, so the file picker only offers what it takes.
+export const pictureTypes = (store: PictureStore): string => PICTURES[store].types.join(',')
+
+const TYPE_NAMES: Record<string, string> = {
+  'image/png': 'PNG',
+  'image/jpeg': 'JPEG',
+  'image/webp': 'WebP',
+  'image/gif': 'GIF'
+}
+// The kinds of picture a store takes, as people say them: "PNG, JPEG or WebP".
+function pictureKinds(store: PictureStore): string {
+  const names = PICTURES[store].types.map((t) => TYPE_NAMES[t])
+  return `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`
+}
+
+// Why a picked file can't go in a store, or null when it can.
+export function pictureProblem(store: PictureStore, file: File): string | null {
+  const { types, megabytes } = PICTURES[store]
+  if (!(types as readonly string[]).includes(file.type))
+    return `Whyspace can’t use that file. Pick a ${pictureKinds(store)}.`
+  if (file.size > megabytes * 1024 * 1024)
+    return `That picture is over ${megabytes} MB. Pick a smaller one.`
+  return null
+}
+
+// Puts a picture in a store under its owner's folder and gives back its path.
+async function storePicture(store: PictureStore, folder: string, file: File): Promise<string> {
+  const problem = pictureProblem(store, file)
+  if (problem) throw new Error(problem)
+  const path = `${folder}/${Date.now()}-${file.name.replace(/[^\w.-]+/g, '-')}`
+  const { error } = await supabase.storage
+    .from(store)
+    .upload(path, file, { contentType: file.type })
+  fail(error)
+  return path
+}
+
+// Takes a picture nothing points at any more out of its store. The change it follows has
+// already been saved, so if this doesn't work the file just stays behind, unseen.
+async function dropPicture(store: PictureStore, path: string | null | undefined): Promise<void> {
+  if (!path) return
+  await supabase.storage
+    .from(store)
+    .remove([path])
+    .catch(() => undefined)
 }
 
 // ---- Decisions ----------------------------------------------------------------
@@ -289,8 +347,9 @@ export async function logDecision(input: NewDecision): Promise<string> {
   return id
 }
 
-// Only the person a decision belongs to can change or confirm it. A confirmed decision needs its why,
-// so confirming one that has none takes the why too. The database writes who confirmed it and when.
+// Only the person a decision belongs to can change or confirm it. The why can come later, and
+// confirming a decision that has none can take the why with it. The database writes who confirmed
+// it and when.
 export async function confirmDecision(id: string, why?: string): Promise<void> {
   const { error } = await supabase
     .from('decisions')
@@ -336,7 +395,7 @@ async function tellAskers(decisionId: string): Promise<void> {
     if (done.has(q.id)) continue
     await sendChatMessage({
       chatId: q.chat_id,
-      body: asSentence(d.title),
+      body: sentence(d.title),
       byDuet: true,
       replyToId: q.id,
       answeredFromId: decisionId,
@@ -356,6 +415,21 @@ export async function updateDecision(
   patch: Partial<{ title: string; why: string | null; thread_id: string | null }>
 ): Promise<void> {
   const { error } = await supabase.from('decisions').update(patch).eq('id', id)
+  fail(error)
+}
+
+// Takes a decision of yours out of every list, like a guess an AI tool logged that wasn't one.
+// It stays in the database as withdrawn, so `restoreDecision` can bring it back.
+export async function withdrawDecision(id: string): Promise<void> {
+  const { error } = await supabase
+    .from('decisions')
+    .update({ withdrawn_at: new Date().toISOString() })
+    .eq('id', id)
+  fail(error)
+}
+
+export async function restoreDecision(id: string): Promise<void> {
+  const { error } = await supabase.from('decisions').update({ withdrawn_at: null }).eq('id', id)
   fail(error)
 }
 
@@ -590,6 +664,36 @@ export async function updateProject(
 ): Promise<void> {
   const { error } = await supabase.from('projects').update(patch).eq('id', id)
   fail(error)
+}
+
+// A project's cover, the picture on its card in All projects. It goes in the project's folder of
+// the project-covers store, where everyone in the project sees it and can change it. A project
+// keeps one: the picture it replaces is removed.
+export async function uploadCover(projectId: string, file: File): Promise<void> {
+  const before = await coverPath(projectId)
+  const path = await storePicture('project-covers', projectId, file)
+  const { error } = await supabase.from('projects').update({ cover_path: path }).eq('id', projectId)
+  if (error) await dropPicture('project-covers', path)
+  fail(error)
+  await dropPicture('project-covers', before)
+}
+
+// Back to the painted cover.
+export async function removeCover(projectId: string): Promise<void> {
+  const before = await coverPath(projectId)
+  const { error } = await supabase.from('projects').update({ cover_path: null }).eq('id', projectId)
+  fail(error)
+  await dropPicture('project-covers', before)
+}
+
+async function coverPath(projectId: string): Promise<string | null> {
+  const { data, error } = await supabase
+    .from('projects')
+    .select('cover_path')
+    .eq('id', projectId)
+    .maybeSingle()
+  fail(error)
+  return data?.cover_path ?? null
 }
 
 // Your own pin and last visit; nobody else's.
@@ -1029,34 +1133,31 @@ export async function deleteDuetChat(id: string): Promise<void> {
 
 // ---- Saved views --------------------------------------------------------------
 
-export async function saveView(input: {
-  projectId: string | null
-  page: ViewsPage
-  name: string
-  filters: Json
-  sortKey: string | null
-  sortDesc: boolean
-  position: number
-}): Promise<string> {
-  const { data, error } = await supabase
-    .from('saved_views')
-    .insert({
-      project_id: input.projectId,
-      page: input.page,
-      name: input.name,
-      filters: input.filters,
-      sort_key: input.sortKey,
-      sort_desc: input.sortDesc,
-      position: input.position
-    })
-    .select('id')
-    .single()
+// A saved view as the app keeps it. Whose it is stays with the database, which fills it in.
+export type SavedViewRow = Pick<
+  Tables<'saved_views'>,
+  | 'id'
+  | 'project_id'
+  | 'page'
+  | 'name'
+  | 'filters'
+  | 'sort_key'
+  | 'sort_desc'
+  | 'locked'
+  | 'position'
+>
+
+// Saves your views in one go: a new id adds a view, a known one replaces it (lib/saved-views.ts
+// makes the ids).
+export async function saveViews(rows: SavedViewRow[]): Promise<void> {
+  if (!rows.length) return
+  const { error } = await supabase.from('saved_views').upsert(rows, { onConflict: 'id' })
   fail(error)
-  return data!.id
 }
 
-export async function deleteView(id: string): Promise<void> {
-  const { error } = await supabase.from('saved_views').delete().eq('id', id)
+export async function deleteViews(ids: string[]): Promise<void> {
+  if (!ids.length) return
+  const { error } = await supabase.from('saved_views').delete().in('id', ids)
   fail(error)
 }
 
@@ -1071,13 +1172,34 @@ export async function updateProfile(
 }
 
 // Your photo goes in your own folder of the avatars store; the people you work with see it.
+// You keep one: the photo it replaces is removed.
 export async function uploadPhoto(profileId: string, file: File): Promise<void> {
-  const path = `${profileId}/${Date.now()}-${file.name.replace(/[^\w.-]+/g, '-')}`
-  const { error } = await supabase.storage
-    .from('avatars')
-    .upload(path, file, { contentType: file.type })
+  const before = await photoPath(profileId)
+  const path = await storePicture('avatars', profileId, file)
+  try {
+    await updateProfile(profileId, { avatar_path: path })
+  } catch (e) {
+    await dropPicture('avatars', path)
+    throw e
+  }
+  await dropPicture('avatars', before)
+}
+
+// Back to your initials.
+export async function removePhoto(profileId: string): Promise<void> {
+  const before = await photoPath(profileId)
+  await updateProfile(profileId, { avatar_path: null })
+  await dropPicture('avatars', before)
+}
+
+async function photoPath(profileId: string): Promise<string | null> {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('avatar_path')
+    .eq('id', profileId)
+    .maybeSingle()
   fail(error)
-  await updateProfile(profileId, { avatar_path: path })
+  return data?.avatar_path ?? null
 }
 
 export type SettingsPatch = Partial<
@@ -1100,13 +1222,126 @@ export async function saveSettings(profileId: string, patch: SettingsPatch): Pro
   fail(error)
 }
 
+// The signed-in person's name and photo, for a page that shows before the workspace loads (the
+// allow page). Null when no workspace has this account yet.
+export async function myAccount(userId: string): Promise<{ name: string; photo?: string } | null> {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('name, avatar_path')
+    .eq('user_id', userId)
+    .limit(1)
+  fail(error)
+  const me = data?.[0]
+  if (!me) return null
+  // A photo that can't be linked right now falls back to their initials.
+  const links = me.avatar_path
+    ? await signedLinks('avatars', [me.avatar_path]).catch(() => ({}))
+    : {}
+  return { name: me.name, photo: me.avatar_path ? links[me.avatar_path] : undefined }
+}
+
+// ---- AI tools -----------------------------------------------------------------
+
 export type ConnectedTool = Database['public']['Functions']['my_connected_tools']['Returns'][number]
 
-// The AI tools you connected to Whyspace, like Claude or ChatGPT. Disconnecting happens in the tool.
+// The AI tools you connected to Whyspace, like Claude or ChatGPT, under the names the database
+// checked (private.tool_name).
 export async function connectedTools(): Promise<ConnectedTool[]> {
   const { data, error } = await supabase.rpc('my_connected_tools')
   fail(error)
   return data ?? []
+}
+
+// Whether AI tools can sign people in to Whyspace. Supabase's sign-in server for tools is a switch
+// in its dashboard (Authentication › OAuth Server), off until someone turns it on, and a tool can
+// only add itself when the server also lets tools register. Its own page says which, and anyone
+// may read it. 'unknown' when the page can't be read, so nothing says "off" that didn't see it.
+export type ToolSignIn = 'on' | 'no-registration' | 'off' | 'unknown'
+
+export async function toolSignIn(): Promise<ToolSignIn> {
+  try {
+    const res = await fetch(projectUrl('/auth/v1/.well-known/oauth-authorization-server'))
+    // Supabase only has the page while the server is switched on.
+    if (res.status === 404) return 'off'
+    if (!res.ok) return 'unknown'
+    const said: unknown = await res.json()
+    if (!said || typeof said !== 'object' || !('authorization_endpoint' in said)) return 'unknown'
+    return 'registration_endpoint' in said ? 'on' : 'no-registration'
+  } catch {
+    return 'unknown'
+  }
+}
+
+// Disconnects a tool. Supabase forgets that you allowed it and ends its sign-in, so the connector
+// turns it away from its next request on. Connecting it again starts at the allow page.
+export async function disconnectTool(clientId: string): Promise<void> {
+  const { error } = await supabase.auth.oauth.revokeGrant({ clientId })
+  fail(error)
+}
+
+// Your chats with AI tools and when each last logged, as one string: the news. Today asks for it
+// to tell whether a tool logged something since everything was last loaded
+// (app/chat-summary-model.ts).
+type ChatStamp = Pick<Tables<'tool_chats'>, 'id' | 'last_logged_at' | 'reviewed_at'>
+const toolNews = (chats: ChatStamp[]): string =>
+  chats
+    .map((c) => `${c.id} ${c.last_logged_at} ${c.reviewed_at ?? ''}`)
+    .sort()
+    .join('\n')
+
+// The news as the last full load saw it (loadWorkspaceRows). It is every chat of yours, whatever
+// the screens go on to show of them.
+let loadedToolNews = ''
+
+/** The news now, and whether the last full load already had it. */
+export async function toolChatNews(): Promise<{ news: string; loaded: boolean }> {
+  const { data, error } = await supabase
+    .from('tool_chats')
+    .select('id, last_logged_at, reviewed_at')
+  fail(error)
+  const news = toolNews(data ?? [])
+  return { news, loaded: news === loadedToolNews }
+}
+
+// Puts a chat's summary card away (app/chat-summary.tsx). The database brings it back when the
+// same chat logs another decision.
+export async function reviewToolChat(id: string): Promise<void> {
+  const { error } = await supabase
+    .from('tool_chats')
+    .update({ reviewed_at: new Date().toISOString() })
+    .eq('id', id)
+  fail(error)
+}
+
+// What an AI tool asks for when it sends someone to the allow page (screens/allow-tool.tsx).
+export type ToolRequest = {
+  // The name the tool registered under. Anyone can register under any name, so lib/tools.ts goes
+  // by `backTo` to say who is asking.
+  name: string
+  // Where the tool takes the person next, with their answer.
+  backTo: string
+}
+
+// Reads a tool's request from Supabase's sign-in server, as the signed-in person. `goTo` instead of
+// a request means they already allowed this tool: Supabase said yes again, and that is where the
+// tool is waiting. This and the answer below throw Supabase's own error, which says whether trying
+// again can help (isAuthRetryableFetchError).
+export async function toolRequest(id: string): Promise<ToolRequest | { goTo: string }> {
+  const { data, error } = await supabase.auth.oauth.getAuthorizationDetails(id)
+  if (error) throw error
+  if (!('authorization_id' in data)) return { goTo: data.redirect_url }
+  return { name: data.client?.name ?? '', backTo: data.redirect_uri }
+}
+
+// Allows or refuses the request, and returns where the tool is waiting for the answer. Supabase
+// would send the browser there by itself: the allow page checks the address first.
+export async function answerToolRequest(id: string, answer: 'allow' | 'refuse'): Promise<string> {
+  const { data, error } =
+    answer === 'allow'
+      ? await supabase.auth.oauth.approveAuthorization(id, { skipBrowserRedirect: true })
+      : await supabase.auth.oauth.denyAuthorization(id, { skipBrowserRedirect: true })
+  if (error) throw error
+  return data.redirect_url
 }
 
 export async function renameWorkspace(id: string, name: string): Promise<void> {
@@ -1187,8 +1422,6 @@ export async function signOut(): Promise<void> {
 // password. A link only lands where Supabase allows it: its Site URL, https://app.whyspace.app,
 // and anything in its Redirect URLs. Otherwise Supabase sends it to the Site URL. These throw
 // Supabase's own error, whose code says what went wrong.
-const WEB_APP_URL = 'https://app.whyspace.app'
-
 export async function sendResetLink(email: string): Promise<void> {
   const redirectTo = platform.kind === 'web' ? window.location.origin : WEB_APP_URL
   const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo })

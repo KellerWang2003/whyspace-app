@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { CircleCheck, History } from 'lucide-react'
 import { onAskWhyspace } from '@/lib/ask'
-import { asSentence } from '@/lib/format'
+import { sentence } from '@/lib/format'
 import { DECISIONS } from '@/lib/workspace'
 import { isEmpty, useCaught } from '@/app/caught-model'
 import {
@@ -62,7 +62,7 @@ function useAnswer(): { answerOf: (q: string) => DuetAnswer; needs: number } {
     const title = bare(q).match(WHY)?.[1]
     const d = title ? DECISIONS.find((x) => bare(x.title) === title) : undefined
     if (d)
-      return { text: d.why ? asSentence(d.why) : 'This decision has no reason yet.', refs: [d.id] }
+      return { text: d.why ? sentence(d.why) : 'This decision has no reason yet.', refs: [d.id] }
     if (ASKS_NEEDS.test(q))
       return waiting.length
         ? {

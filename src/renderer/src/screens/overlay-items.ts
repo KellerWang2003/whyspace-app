@@ -12,7 +12,7 @@ import {
   unconfirmDecision,
   updateDecision
 } from '@/lib/data'
-import { asSentence, clockLabel, daysAgo } from '@/lib/format'
+import { sentence, clockLabel, daysAgo } from '@/lib/format'
 import { markOf } from '@/lib/marks'
 import { change, decisionById, type Decision } from '@/lib/workspace'
 import {
@@ -109,13 +109,13 @@ export function useOverlay(where: Where | undefined): {
           placeholder: `Why keep yours? ${name} will see it.`,
           save: 'Keep mine',
           run: (why) =>
-            answer(r, () => answerClash(id, 'kept_mine', asSentence(why)), {
+            answer(r, () => answerClash(id, 'kept_mine', sentence(why)), {
               mark: 'triangle',
               title: d.title,
-              note: asSentence(why)
+              note: sentence(why)
             })
         },
-        flash: (why) => ({ text: 'Kept yours', note: why && asSentence(why) })
+        flash: (why) => ({ text: 'Kept yours', note: why && sentence(why) })
       },
       {
         label: 'Add a knot',
@@ -180,7 +180,7 @@ export function useOverlay(where: Where | undefined): {
     // Taking it back makes it a guess again, with the reason it had. Not once a teammate was told.
     const note = (typed?: string) => ({
       text: who ? `Saved and told ${who}` : `Saved to ${thread}`,
-      note: typed ? asSentence(typed) : d.why,
+      note: typed ? sentence(typed) : d.why,
       undo: who
         ? undefined
         : undo(r, async () => {
@@ -192,7 +192,7 @@ export function useOverlay(where: Where | undefined): {
     const write = {
       placeholder: 'Why?',
       save: 'Save',
-      run: (why: string) => confirm(asSentence(why))
+      run: (why: string) => confirm(sentence(why))
     }
     return {
       id: r.id,
@@ -208,7 +208,7 @@ export function useOverlay(where: Where | undefined): {
           ? [
               {
                 label: `${who} ${waiting.length > 1 ? 'are' : 'is'} waiting · ${asked.day === 'yesterday' ? 'yesterday ' : ''}${asked.when}`,
-                text: quoted(asked.message ?? asSentence(asked.text))
+                text: quoted(asked.message ?? sentence(asked.text))
               }
             ]
           : [])

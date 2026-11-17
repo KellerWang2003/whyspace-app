@@ -34,11 +34,15 @@ import {
   MY_PROJECTS,
   PEOPLE,
   PROJECTS,
+  change,
   decisionById,
+  useDataVersion,
   type Decision,
   type Evidence
 } from '@/lib/workspace'
-import { askWhyspace } from '@/lib/ask'
+import { askWhyspace, useCanAsk } from '@/lib/ask'
+import { updateDecision } from '@/lib/data'
+import { sentence } from '@/lib/format'
 import { navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { useReach, useStatusOf } from '@/lib/work'
@@ -51,6 +55,8 @@ import { KIND_ICON } from '@/components/app/artifact-icon'
 // On the Decisions tab it follows the route (/p/<id>/decisions/<decisionId>) so it can be linked;
 // everywhere else it opens over the current page.
 export function DecisionSheetHost() {
+  // The window shows the decision as it is now: a why you just added, a teammate's change.
+  useDataVersion()
   const [first, second, third, fourth] = useRoute()
   const { sheet, openDecision } = useStore()
   // Older links (/decisions/<id>, /projects/decisions/<id>) open over All projects.
@@ -243,6 +249,12 @@ function DecisionBody({
   const [reason, setReason] = useState('')
   const reach = useReach(d.id)
   const [reply, setReply] = useState('')
+  // A decision of yours with no why yet, like one an AI tool logged without one: you add it here.
+  const canAddWhy = !d.why && d.status !== 'open' && d.owner === ME.id
+  const [why, setWhy] = useState('')
+  const [savingWhy, setSavingWhy] = useState(false)
+  // "Ask Duet" needs the Duet tab to answer, so it waits until that's on the page.
+  const canAsk = useCanAsk()
   const project = PROJECTS.find((p) => p.id === d.project)
   const replies = [...(d.replies ?? []), ...(added[d.id] ?? [])]
   const who = d.status === 'open' ? PEOPLE[d.owner]?.name : (d.by ?? PEOPLE[d.owner]?.name)
@@ -306,7 +318,7 @@ function DecisionBody({
               size="sm"
               className="ml-auto"
               onClick={() => {
-                confirmDecision(d.id)
+                confirmDecision(d.id, canAddWhy && why.trim() ? sentence(why) : undefined)
                 toast('Decision confirmed')
               }}
             >
@@ -318,9 +330,35 @@ function DecisionBody({
       </header>
 
       <Block title="Why">
-        <p className="leading-relaxed">
-          {d.why ?? (d.status === 'open' ? 'Not decided yet.' : 'No reason yet.')}
-        </p>
+        {canAddWhy ? (
+          <form
+            className="flex items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (!why.trim() || savingWhy) return
+              setSavingWhy(true)
+              void change(() => updateDecision(d.id, { why: sentence(why) }), 'Why saved').then(
+                () => setSavingWhy(false)
+              )
+            }}
+          >
+            <Input
+              value={why}
+              onChange={(e) => setWhy(e.target.value)}
+              placeholder="Why did you decide this?"
+              aria-label="Why"
+              maxLength={1999}
+              className="h-8"
+            />
+            <Button type="submit" size="sm" variant="outline" disabled={!why.trim() || savingWhy}>
+              Save
+            </Button>
+          </form>
+        ) : (
+          <p className="leading-relaxed">
+            {d.why ?? (d.status === 'open' ? 'Not decided yet.' : 'No reason yet.')}
+          </p>
+        )}
         {!!d.evidence?.length && (
           <Row>
             {d.evidence.map((e) => (
@@ -474,23 +512,25 @@ function DecisionBody({
           <Button type="submit" size="sm" variant="outline" disabled={!reply.trim()}>
             Reply
           </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            className="text-muted-foreground"
-            onClick={() => {
-              onClose()
-              askWhyspace(
-                `Why ${d.title.charAt(0).toLowerCase()}${d.title.slice(1)}?`,
-                undefined,
-                true
-              )
-            }}
-          >
-            <Sparkles />
-            Ask Duet
-          </Button>
+          {canAsk && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="text-muted-foreground"
+              onClick={() => {
+                onClose()
+                askWhyspace(
+                  `Why ${d.title.charAt(0).toLowerCase()}${d.title.slice(1)}?`,
+                  undefined,
+                  true
+                )
+              }}
+            >
+              <Sparkles />
+              Ask Duet
+            </Button>
+          )}
         </form>
       </Block>
     </div>

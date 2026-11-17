@@ -1,17 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
-import {
-  Bell,
-  BellOff,
-  CalendarDays,
-  Check,
-  ChevronRight,
-  Copy,
-  Mail,
-  MailOpen,
-  RotateCcw,
-  X
-} from 'lucide-react'
+import { CalendarDays, Check, ChevronRight, Copy, Mail, MailOpen, RotateCcw, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -40,6 +29,8 @@ import { cn } from '@/lib/utils'
 import { useStatusOf } from '@/lib/work'
 import { KIND_ICON } from '@/components/app/artifact-icon'
 import { fmtDay } from '@/components/app/calendar/events'
+import { ChatSummaries } from './chat-summary'
+import { useChatSummaries, useToolNews } from './chat-summary-model'
 import { ComingUp } from './coming-up'
 import { NeedsFocus, Skipped } from './needs-focus'
 import { WorkingByProject } from './people-cards'
@@ -50,8 +41,9 @@ import { useAllTasks } from './work'
 import { useHandledLines, useTodayRows, type Line } from './today-model'
 import { Illo } from '@/components/brand/illo/pieces'
 
-// Today: the page after signing in. It reads like a recap: what needs you, your knots, who's working
-// on what across your projects, then what was handled (by you and by your Duet).
+// Today: the page after signing in. It reads like a recap: what you decided in your chats with AI
+// tools (while there's a summary card to go through), what needs you, your knots, who's working on
+// what across your projects, then what was handled (by you and by your Duet).
 // Needs you shows one thing at a time, answered in place; its sentence opens the detail as a side peek.
 
 const KIND_LABEL: Record<InboxKind, string> = {
@@ -74,7 +66,24 @@ export function Today() {
   const rows = useTodayRows()
   const lines = useHandledLines()
   const tasks = useAllTasks()
-  const queue = useNeedsQueue(useNeedsItems(rows))
+  useToolNews()
+  const summaries = useChatSummaries()
+  // A guess on a summary card is confirmed there, so Needs you doesn't ask for it too. It joins the
+  // stack once its card is put away, or right away when a teammate is waiting on it.
+  const onCard = new Set(summaries.chats.flatMap((c) => c.decisions.map((d) => d.id)))
+  const queue = useNeedsQueue(
+    useNeedsItems(
+      rows.filter(
+        (r) =>
+          !(
+            r.kind === 'decide' &&
+            r.ask === 'confirm' &&
+            !r.waiting?.length &&
+            onCard.has(r.decision.id)
+          )
+      )
+    )
+  )
   const mine = tasks.filter(isMine)
   const [peekId, setPeekId] = useState<string | null>(null)
   // The date in the header, read once when Today opens.
@@ -139,6 +148,15 @@ export function Today() {
                 {fmtDay(now, { weekday: 'long', month: 'long', day: 'numeric' })}
               </span>
             </header>
+
+            {summaries.chats.length > 0 && (
+              <Lane
+                title="From your AI tools"
+                count={summaries.chats.length > 1 ? `${summaries.chats.length} chats` : undefined}
+              >
+                <ChatSummaries summaries={summaries} />
+              </Lane>
+            )}
 
             <Lane
               title="Needs you"
@@ -256,8 +274,6 @@ function ItemPeek({
     setInviteResponse,
     openDecision,
     patchTask,
-    reminders,
-    setReminder,
     confirmDecision
   } = useStore()
   const tasks = useAllTasks()
@@ -295,21 +311,9 @@ function ItemPeek({
                 </p>
               )}
             </header>
+            {/* The prototype's "Remind me when I open it" comes back with the floating overlay,
+                which is what notices the file opening. */}
             <div className="flex flex-wrap items-center gap-2">
-              {item.relatedArtifacts.length > 0 && !item.meeting && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-pressed={!!reminders[item.id]}
-                  onClick={() => {
-                    setReminder(item.id, !reminders[item.id])
-                    toast(reminders[item.id] ? 'Reminder off' : 'Reminder set')
-                  }}
-                >
-                  {reminders[item.id] ? <BellOff /> : <Bell />}
-                  {reminders[item.id] ? 'Reminder on' : 'Remind me when I open it'}
-                </Button>
-              )}
               <Button variant="ghost" size="sm" onClick={() => setInboxRead(item.id, unread)}>
                 {unread ? <MailOpen /> : <Mail />}
                 {unread ? 'Mark read' : 'Mark unread'}

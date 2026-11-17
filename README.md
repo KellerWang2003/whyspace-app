@@ -31,14 +31,26 @@ The same app runs in the browser at app.whyspace.app.
 - `npm run build:web` builds it into `out/web`.
 - Vercel builds and deploys it from GitHub, using `vercel.json`. Pushes to `main` go to app.whyspace.app, and every other branch gets a preview link. The Vercel project has the same two variables as `.env.local`: `RENDERER_VITE_SUPABASE_URL` and `RENDERER_VITE_SUPABASE_PUBLISHABLE_KEY`.
 
+## AI tools
+
+Claude and ChatGPT connect to Whyspace through the connector in `connector/`, which runs at mcp.whyspace.app. Its README has the details.
+
+- Settings › Connectors › Connect shows the address to paste into the tool.
+- The tool sends you to `app.whyspace.app/oauth/consent`, where you sign in and allow it. For that, Supabase's OAuth server is on (Authentication › OAuth Server), with the Authorization Path `/oauth/consent` and dynamic client registration allowed.
+- What the tool logs as you chat shows on Today under "From your AI tools", one card a chat. A decision reads "Decided by" you until you confirm it there.
+- A connected tool lists projects, finds and gets decisions, and logs decisions. It can't confirm or delete. Its token reaches the database's `connector_*` functions and nothing else.
+
 ## Database
 
 Everything for Supabase lives in `supabase/`:
 
-- `migrations/`: the tables, the access rules, invites and file storage, in the order they were applied. The ones named `app_*` add what every screen needs: project and thread looks, pins and settings, artifacts, meetings, milestones, knot and decision details, the AI chats decisions came from, chats, Duet, Today's notices and summaries, saved views, photo, cover and upload stores, word search and connected AI tools.
+- `migrations/`: the tables, the access rules, invites and file storage, in the order they were applied. The ones named `app_*` add what every screen needs: project and thread looks, pins and settings, artifacts, meetings, milestones, knot and decision details, the AI chats decisions came from, chats, Duet, Today's notices and summaries, saved views, photo, cover and upload stores, word search and connected AI tools. The ones named `connector_*` add the connector's own functions and close everything else to an AI tool's token.
 - `functions/join/`: the Edge Function that checks and accepts invite codes. It is the only code that holds the secret key, and it runs on Supabase's servers, not in the app.
+- `functions/tool-connected/`: the Edge Function that emails you the first time a tool you connected talks to Whyspace. It holds no secret key: it checks the tool's token through the database, the way the connector does, so it is deployed with JWT verification off. It sends through Resend with the `RESEND_API_KEY` secret.
+- `functions/_shared/`: what the Edge Functions share to send email and answer requests.
 - `seed.sql`: Litterbox Labs, with the Whiskr and Recall projects. Part 1 is four weeks of decisions and knots. Part 2 fills every other screen with mock data. Running it again skips what's already in.
 - `tests/access_rules_check.sql` and `tests/access_rules_check_app.sql`: check the access rules as different people. Paste each into the SQL editor, the first one first. They undo everything they change.
+- `tests/access_rules_check_connector.sql`: checks what an AI tool's token can and can't reach, the same way.
 
 The access rules: members see and add things in their own projects, nobody outside a project sees anything in it, and only the person who logged a decision can edit or delete it. Your settings, your AI chats, your Duet and your notices are yours alone, and chats belong to the people in them. The why can come later: a decision can be logged or confirmed without it.
 
