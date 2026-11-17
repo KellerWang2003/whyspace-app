@@ -26,6 +26,8 @@ export type Crumb = { label: string; to?: string }
 
 // Pages that draw their own layout: the Components screen.
 const BARE = ['dev']
+// Pages with a list beside the rail, besides a project.
+const PANEL_PAGES = ['duet', 'chats', 'settings']
 const Hosted = createContext(false)
 
 // One sidebar for every app page. Switching tabs swaps only the page beside it, so the rail stays
@@ -67,14 +69,16 @@ export function AppShell({
 function Shell({ children }: { children: ReactNode }) {
   const [sidebarWidth, setSidebarWidth] = usePanelWidth('sidebar', 256)
   const route = useRoute()
-  // Outside a project and Settings (or with the project panel folded) the sidebar is just the rail;
-  // inside, the rail plus the project's panel or the Settings list.
+  // Outside a project, the Duet tab, Chats and Settings (or with the project panel folded) the sidebar
+  // is just the rail; inside, the rail plus the project's panel, your Duet chats, the chat list or
+  // the Settings list.
   const folded = usePanelCollapsed()
   // A project you're not in (No access) has no panel: the rail shows one only for your projects.
   useDataVersion()
   const panel =
-    (route[0] === 'p' && MY_PROJECTS.some((p) => p.id === route[1])) || route[0] === 'settings'
-  // Only a project panel folds; the Settings list always shows.
+    (route[0] === 'p' && MY_PROJECTS.some((p) => p.id === route[1])) ||
+    PANEL_PAGES.includes(route[0])
+  // Only a project panel folds; the other lists always show.
   const railOnly = !panel || (folded && route[0] === 'p')
   // Going to or from a page with the side panel swaps the panel and the page in the same frame: the
   // sidebar's width slide stays off until a frame has been drawn at the new width. Folding the panel

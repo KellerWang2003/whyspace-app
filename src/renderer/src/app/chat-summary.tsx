@@ -21,6 +21,8 @@ import {
   type Status
 } from '@/lib/workspace'
 import { chatName, chatWhen, type ChatSummary, type Summaries } from './chat-summary-model'
+import { useDuetActivity } from './duet-state'
+import { names } from './needs-model'
 
 // The summary cards on Today: what you decided in each chat with an AI tool, one card a chat. A
 // decision reads "Decided by" you until you confirm it, and then "Confirmed by" you. Done puts the
@@ -106,6 +108,7 @@ export function ChatCard({
 // its why. A guess of yours has Confirm, and a why to fill in when the tool logged none.
 function ChatDecision({ decision: d, onRemove }: { decision: Decision; onRemove: () => void }) {
   const { confirmDecision, unconfirmDecision, openDecision, confirmed, clashes } = useStore()
+  const { asked } = useDuetActivity()
   const statusOf = useStatusOf()
   const status = statusOf(d)
   const [why, setWhy] = useState('')
@@ -120,11 +123,16 @@ function ChatDecision({ decision: d, onRemove }: { decision: Decision; onRemove:
   const where = [projectName(d.project).replace(/\s*\(.*\)$/, ''), threadById(d.part)?.name]
     .filter(Boolean)
     .join(' › ')
+  // Teammates who asked your Duet something this guess answers. Confirming it tells them, in the
+  // chat they asked in, so it can't be taken back after that: as in Needs you and the overlay.
+  const told = names(asked.filter((l) => l.decision === d.id).map((l) => l.who))
   const confirm = () => {
     confirmDecision(d.id, why.trim() ? sentence(why) : undefined)
-    toast('Decision confirmed', {
-      action: { label: 'Undo', onClick: () => unconfirmDecision(d.id) }
-    })
+    if (told) toast(`Confirmed and told ${told}`)
+    else
+      toast('Decision confirmed', {
+        action: { label: 'Undo', onClick: () => unconfirmDecision(d.id) }
+      })
   }
 
   return (

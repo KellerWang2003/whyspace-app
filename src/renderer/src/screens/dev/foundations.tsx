@@ -415,6 +415,12 @@ const CONCENTRIC: { name: string; where: string; outer: string; inner: string }[
     where: 'A menu and its items',
     outer: 'rounded-(--menu-radius) bg-background p-(--menu-pad) ring-1 ring-border',
     inner: 'rounded-(--menu-item-radius) bg-muted'
+  },
+  {
+    name: 'rounded-overlay › rounded-overlay-card',
+    where: 'The overlay and its card',
+    outer: 'rounded-overlay bg-sidebar p-(--overlay-pad)',
+    inner: 'rounded-overlay-card bg-card'
   }
 ]
 

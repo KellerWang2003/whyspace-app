@@ -110,7 +110,19 @@ export function lengthLabel(startsAt: string, endsAt: string): string {
   return m ? `${h} h ${m} min` : `${h} h`
 }
 
-// What someone typed, as a sentence: "students stop reading" becomes "Students stop reading."
+const clockFormat = new Intl.DateTimeFormat('en-US', {
+  hour: 'numeric',
+  minute: '2-digit',
+  hourCycle: 'h23'
+})
+
+// "9:05", "14:30": the time of day something was said.
+export function clockLabel(iso: string): string {
+  return clockFormat.format(new Date(iso))
+}
+
+// Words as a sentence: "students stop reading" becomes "Students stop reading." For what someone
+// typed, and for a decision's title when a Duet says it.
 export function sentence(text: string): string {
   const t = text.trim()
   return t.charAt(0).toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.')

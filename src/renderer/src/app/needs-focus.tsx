@@ -163,16 +163,19 @@ export function Suggestions({
               key={a.label}
               type="button"
               onClick={() => pick(a, i)}
+              // A long answer, like a reason saved as it was said, wraps instead of being cut off.
               className={cn(
-                'inline-flex items-center rounded-[var(--hifi-button-radius,0.5rem)] border transition-colors',
-                compact ? 'h-7 gap-1.5 px-2.5 text-xs' : 'h-9 gap-2 px-3.5 text-sm',
+                'inline-flex max-w-full items-center rounded-[var(--hifi-button-radius,0.5rem)] border text-left transition-colors',
+                compact
+                  ? 'min-h-7 gap-1.5 px-2.5 py-1 text-xs'
+                  : 'min-h-9 gap-2 px-3.5 py-1.5 text-sm',
                 a.primary
                   ? 'border-primary/25 bg-primary/[0.07] text-primary hover:bg-primary/[0.12]'
                   : 'border-border bg-card text-foreground hover:bg-muted'
               )}
             >
-              <Icon className={compact ? 'size-3.5' : 'size-4'} />
-              {a.label}
+              <Icon className={cn('shrink-0', compact ? 'size-3.5' : 'size-4')} />
+              <span className="min-w-0">{a.label}</span>
             </button>
           )
         })}

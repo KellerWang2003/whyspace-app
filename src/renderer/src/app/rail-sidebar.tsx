@@ -8,7 +8,17 @@ import {
   type ReactNode
 } from 'react'
 import { toast } from 'sonner'
-import { Archive, LayoutGrid, Link2, MoreHorizontal, Pin, PinOff, Plus, Search } from 'lucide-react'
+import {
+  Archive,
+  LayoutGrid,
+  Link2,
+  MessageCircle,
+  MoreHorizontal,
+  Pin,
+  PinOff,
+  Plus,
+  Search
+} from 'lucide-react'
 import { AccountMenuContent } from '@/components/app/account-menu'
 import { ProjectMark, markOutline } from '@/components/app/project-mark'
 import { RailCount } from '@/components/app/count-badge'
@@ -31,6 +41,14 @@ import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { useNeedsYou } from '@/lib/work'
 import { ProjectNavList } from './sidebar'
+import { ChatsPanel } from './chats'
+import { lastChat, useUnread } from './chats-model'
+import { DuetAvatar, duetOutline } from './duet-avatar'
+import { DuetCard } from './duet-card'
+import { useDuetFace } from './duet-face'
+import { DuetPanel } from './duet-page'
+import { DuetSettingsRow } from './duet-settings'
+import { lastDuetChat } from './duet-state'
 import { SettingsPanel } from '@/screens/settings-page'
 import { PROJECT_TABS } from '@/lib/project-tabs'
 import { RailPeekLayer, closePeek, enterPeek, leavePeek } from './rail-peek'
@@ -45,8 +63,9 @@ import { setPinned, usePinned, usePinnedFilter } from './pins'
 const unfold = () => setPanelCollapsed(false)
 
 // The sidebar, rail version: built for many projects with many threads.
-// A thin rail, in the order people use it: Search, Today, All projects, then your pinned projects, and your
-// photo at the bottom. The panel beside it shows only in a project (that project) and in Settings.
+// A thin rail, in the order people use it: Search, Today, Duet, All projects, then your pinned projects.
+// Chats sits at the bottom above your photo. The panel beside it shows only in a project (that project),
+// in the Duet tab (your chats with your Duet), in Chats (the chat list) and in Settings.
 // The rail is --rail-w wide (tiles --rail-tile, styles/globals.css); AppShell shrinks the sidebar to that everywhere else.
 // Hovering a tab shows its name in a tooltip; hovering a project shows a small card with what's new there.
 // `at` lets the design system page show the rail on a given page.
@@ -60,13 +79,18 @@ export function RailSidebar({ at }: { at?: string[] } = {}) {
   // Skipped cards wait outside the stack, so they leave the badge too.
   const isSkipped = useSkipped()
   const needs = useTodayRows().filter((r) => !isSkipped(r)).length
+  // What waits on you in Chats, plus what teammates said since you last looked.
+  const unread = Object.values(useUnread()).reduce((a, b) => a + b, 0)
   const openId = route[0] === 'p' ? route[1] : null
   const open = projects.find((p) => p.id === openId)
   // Only pinned projects sit in the rail. An unpinned project you open from All projects shows at the end while it's open.
   const inRail = pinnedOnly(projects)
   if (open && !inRail.includes(open)) inRail.push(open)
+  const duet = route[0] === 'duet'
+  const chats = route[0] === 'chats'
   const settings = route[0] === 'settings'
-  const panel = !!open || settings
+  const panel = !!open || duet || chats || settings
+  const duetShape = duetOutline(useDuetFace(ME.id))
   const folded = usePanelCollapsed()
   const railRef = useRef<HTMLElement>(null)
 
@@ -100,6 +124,16 @@ export function RailSidebar({ at }: { at?: string[] } = {}) {
               >
                 <DateGlyph day={new Date().getDate()} />
               </RailButton>
+              {/* Your Duet's own face, a painted pebble like the project tiles. It opens on the chat you had open. */}
+              <RailButton
+                label="Duet"
+                active={duet}
+                outline={duetShape}
+                card={<DuetCard />}
+                onClick={() => navigate(lastDuetChat() ? `/duet/${lastDuetChat()}` : '/duet')}
+              >
+                <DuetAvatar owner={ME.id} className="size-[30px]" />
+              </RailButton>
               <RailButton
                 label="All projects"
                 active={route[0] === 'projects'}
@@ -121,6 +155,16 @@ export function RailSidebar({ at }: { at?: string[] } = {}) {
               </div>
             </div>
             <div className="flex-1" />
+            {/* Chat is secondary (most teams keep Slack), so it sits low, above your photo, out of the way of the work. */}
+            <RailButton
+              label="Chats"
+              active={chats}
+              badge={unread}
+              className="mt-1"
+              onClick={() => navigate(lastChat() ? `/chats/${lastChat()}` : '/chats')}
+            >
+              <MessageCircle className="size-4" />
+            </RailButton>
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
@@ -135,17 +179,26 @@ export function RailSidebar({ at }: { at?: string[] } = {}) {
           <RailPeekLayer rail={railRef} />
         </div>
 
-        {/* The panel only exists inside a project and in Settings. Other pages get the rail alone. */}
-        {/* Only a project panel folds; the Settings list always shows. */}
+        {/* The panel only exists inside a project, in the Duet tab, in Chats and in Settings. Other pages get the rail alone. */}
+        {/* Only a project panel folds; the Duet, Chats and Settings lists always show. */}
         {panel && !(open && folded) && (
           <div data-rail-panel className="flex min-w-0 flex-1 flex-col overflow-hidden">
             <div className="min-h-0 flex-1 overflow-y-auto">
               {open ? (
                 <ProjectPanel id={open.id} name={open.name} route={route} />
-              ) : (
+              ) : duet ? (
+                <DuetPanel route={route} />
+              ) : settings ? (
                 <SettingsPanel route={route} />
+              ) : (
+                <ChatsPanel route={route} />
               )}
             </div>
+            {duet && (
+              <div className="p-2">
+                <DuetSettingsRow className="w-full" />
+              </div>
+            )}
           </div>
         )}
       </SidebarContent>

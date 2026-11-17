@@ -6,7 +6,8 @@ import { Popover, PopoverContent } from '@/components/ui/popover'
 import { navigate, useRoute } from '@/lib/router'
 import { cn } from '@/lib/utils'
 
-// The wireframe's debug tab, cut down to the two dev pages. Only `npm run dev` has it: App.tsx loads it
+// The wireframe's debug tab, cut down to the two dev pages and the overlay's screens (which the
+// account menu opens too). Only `npm run dev` has it: App.tsx loads it
 // behind import.meta.env.DEV, so the web and desktop builds leave it out. It rests on a screen edge,
 // opens with a click or the ` key, and drags to any edge, which this browser remembers.
 
@@ -24,7 +25,8 @@ const DRAG_THRESHOLD = 4
 const INTO: Record<Edge, Edge> = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' }
 const PAGES = [
   { label: 'Testing', to: '/test' },
-  { label: 'Design system', to: '/dev' }
+  { label: 'Design system', to: '/dev' },
+  { label: 'Overlay', to: '/overlay' }
 ]
 
 function readSpot(): Spot {
@@ -210,7 +212,7 @@ export default function DebugTab() {
               key={page.to}
               variant="outline"
               size="sm"
-              aria-current={here === page.to ? 'page' : undefined}
+              aria-current={here === page.to || here.startsWith(page.to + '/') ? 'page' : undefined}
               className="w-full justify-between font-normal"
               onClick={() => {
                 setOpen(false)
