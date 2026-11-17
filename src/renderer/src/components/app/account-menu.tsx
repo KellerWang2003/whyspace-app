@@ -1,4 +1,13 @@
-import { Check, Globe, LogIn as JoinIcon, LogOut, Plus, Settings, UserPlus } from 'lucide-react'
+import {
+  Check,
+  Globe,
+  LogIn as JoinIcon,
+  LogOut,
+  PictureInPicture2,
+  Plus,
+  Settings,
+  UserPlus
+} from 'lucide-react'
 import { toast } from 'sonner'
 import {
   DropdownMenuContent,
@@ -36,11 +45,12 @@ const logOut = (): void =>
 const join = (invite: MyInvite): void =>
   void joinWorkspace(invite).then((ok) => ok && navigate('/today'))
 
-// The account menu under your photo: the workspace you're in, Settings and inviting people, then
-// your workspaces to switch between, the ones you're invited to and a new one, then the home page
-// and logging out. Creating a workspace is closed for now, so "New workspace" says "Coming soon".
-// With limited access the workspace says so where its members are counted, and there is no
-// "Invite people": only members invite.
+// The account menu under your photo: the workspace you're in, Settings, inviting people and the
+// overlay, then your workspaces to switch between, the ones you're invited to and a new one, then
+// the home page and logging out. Creating a workspace is closed for now, so "New workspace" says
+// "Coming soon". With limited access the workspace says so where its members are counted, and
+// there is no "Invite people": only members invite. The overlay opens as a page until it has its
+// own window that floats over other apps.
 export function AccountMenuContent({
   side,
   align
@@ -75,6 +85,10 @@ export function AccountMenuContent({
               Invite people
             </DropdownMenuItem>
           )}
+          <DropdownMenuItem onClick={() => navigate('/overlay')}>
+            <PictureInPicture2 />
+            Overlay
+          </DropdownMenuItem>
           <DropdownMenuSeparator />
         </>
       )}

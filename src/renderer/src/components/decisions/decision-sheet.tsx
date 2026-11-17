@@ -253,7 +253,7 @@ function DecisionBody({
   const canAddWhy = !d.why && d.status !== 'open' && d.owner === ME.id
   const [why, setWhy] = useState('')
   const [savingWhy, setSavingWhy] = useState(false)
-  // "Ask Duet" needs the Duet tab to answer, so it waits until that's on the page.
+  // "Ask Duet" opens the Duet tab with the question, as long as something listens for it.
   const canAsk = useCanAsk()
   const project = PROJECTS.find((p) => p.id === d.project)
   const replies = [...(d.replies ?? []), ...(added[d.id] ?? [])]

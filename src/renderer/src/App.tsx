@@ -7,6 +7,10 @@ import { ShellHost } from '@/components/app/app-shell'
 import { TitleBar } from '@/components/app/title-bar'
 import { GlobalDialogs } from '@/components/app/global-dialogs'
 import { DecisionSheetHost } from '@/components/decisions/decision-sheet'
+import { ChatsPage } from '@/app/chats'
+import { loadChats, resetChats } from '@/app/chats-model'
+import { DuetListener, DuetPage } from '@/app/duet-page'
+import { loadDuetChats, resetDuetChats } from '@/app/duet-state'
 import { ProjectPage } from '@/app/project'
 import { CouldNotLoad, NoAccess, NotSetUp, Opening, WentWrong } from '@/app/rare-states'
 import { Today } from '@/app/today'
@@ -20,12 +24,15 @@ import { useWorkspaceNews } from '@/lib/use-workspace-news'
 import {
   WORKSPACE,
   loadWorkspace,
+  subscribeData,
   switchWorkspace,
   useDataVersion,
   workspaceOfProject
 } from '@/lib/workspace'
 import { AllowTool } from '@/screens/allow-tool'
 import { Join, NewPassword, ResetPassword, SignIn, SignUp } from '@/screens/auth'
+import { OverlayPage } from '@/screens/desktop-overlay'
+import { resetOverlay } from '@/screens/overlay-model'
 import { Projects } from '@/screens/projects'
 import { SettingsPage } from '@/screens/settings-page'
 import { AcceptInvite, CreateWorkspaceStep } from '@/screens/welcome'
@@ -42,7 +49,7 @@ const allowing = allowRequest()
 
 // Every page has a link you can paste (lib/router.ts). Today is the page after signing in.
 function Screen(): React.JSX.Element {
-  const [first, second] = useRoute()
+  const [first, second, third] = useRoute()
   if (first === 'dev' && Components)
     return (
       <Suspense fallback={null}>
@@ -56,6 +63,9 @@ function Screen(): React.JSX.Element {
       </Suspense>
     )
   if (first === 'projects') return <Projects />
+  if (first === 'duet') return <DuetPage view={second} />
+  if (first === 'chats') return <ChatsPage id={second} item={third} />
+  if (first === 'overlay') return <OverlayPage project={second} part={third} />
   if (first === 'p') return <ProjectPage />
   if (first === 'settings') return <SettingsPage tab={second} />
   if (first === 'no-access') return <NoAccess />
@@ -212,6 +222,22 @@ function Workspace(): React.JSX.Element {
   // What a workspace's owner or a teammate did about you meanwhile, said in a toast.
   useWorkspaceNews(state === 'ready')
 
+  // Chats load beside the workspace, each time it loads or another of your workspaces shows: a
+  // decision you confirm or save can put a message in a chat. Your chats with your Duet change
+  // only when you write in them, so they load once. Both hold every workspace you're in, and the
+  // screens show the chats of the one that's showing. Both are dropped when someone else signs
+  // in, with what the overlay saved.
+  useEffect(() => {
+    const stop = subscribeData(() => void loadChats())
+    void loadDuetChats()
+    return () => {
+      stop()
+      resetChats()
+      resetDuetChats()
+      resetOverlay()
+    }
+  }, [])
+
   // Teammates change things too. Coming back to Whyspace after a while picks up their changes.
   useEffect(() => {
     let last = Date.now()
@@ -247,6 +273,7 @@ function Workspace(): React.JSX.Element {
       </div>
       <DecisionSheetHost />
       <GlobalDialogs />
+      <DuetListener />
       {DebugTab && (
         <Suspense fallback={null}>
           <DebugTab />

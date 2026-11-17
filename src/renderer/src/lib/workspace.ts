@@ -712,6 +712,13 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
   const name = (id: string | null | undefined): string =>
     (id && rows.profiles.find((p) => p.id === id)?.name) || ''
   const first = (id: string | null | undefined): string => name(id).split(' ')[0]
+  // "Keller and Jordan": a decision's author and whoever decided it with them.
+  const together = (ids: string[]): string => {
+    const all = [...new Set(ids)].map(first).filter(Boolean)
+    return all.length > 1
+      ? `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}`
+      : (all[0] ?? '')
+  }
 
   // People
   const limited = new Set(rows.workspaceMembers.filter((m) => m.limited).map((m) => m.profile_id))
@@ -826,7 +833,7 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
       part: d.thread_id ?? '',
       status,
       owner: d.author_id,
-      by: first(deciders[0] ?? d.author_id) || undefined,
+      by: together([d.author_id, ...deciders]) || undefined,
       tool: d.logged_by_tool ?? sources.find((s) => s.tool)?.tool ?? undefined,
       loggedByTool: d.logged_by_tool ?? undefined,
       chat: d.tool_chat_id ?? undefined,
@@ -1175,6 +1182,9 @@ export function needsYou(
   const asked = INBOX.filter((i) => i.project === projectId && i.need === 'decide' && !i.done).map(
     (i) => i.decision
   )
+  // A clash you kept, with your reason, has your answer. It stays a clash until one side changes, but
+  // it doesn't wait on you anymore.
+  const kept = new Set(CLASHES.filter((c) => c.open && c.answer).map((c) => c.decision))
   const decide = DECISIONS.filter(
     (d) =>
       d.project === projectId &&
@@ -1185,7 +1195,7 @@ export function needsYou(
           d.status !== 'inf' &&
           d.status !== 'flag' &&
           asked.includes(d.id)) ||
-        (d.status === 'flag' && d.owner === ME.id))
+        (d.status === 'flag' && d.owner === ME.id && !kept.has(d.id)))
   )
   const mine = tasks
     .filter(

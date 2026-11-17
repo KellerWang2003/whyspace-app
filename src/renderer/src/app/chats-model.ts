@@ -1,0 +1,694 @@
+import { useSyncExternalStore } from 'react'
+import { toast } from 'sonner'
+import {
+  addChatMembers,
+  answerDuetQuestion,
+  deleteChatMessage,
+  editChatMessage,
+  errorText,
+  leaveChat as leaveChatRow,
+  loadChatRows,
+  markChatRead,
+  renameChat as saveChatName,
+  sendChatMessage,
+  setChatThread,
+  startChat,
+  type ChatRows
+} from '@/lib/data'
+import { navigate } from '@/lib/router'
+import { useStore } from '@/lib/store'
+import {
+  CLASHES,
+  ME,
+  MY_PROJECTS,
+  PEOPLE,
+  THREADS,
+  WORKSPACE,
+  WORKSPACES,
+  decisionById,
+  getDataVersion,
+  loadWorkspace,
+  useDataVersion,
+  type Decision,
+  type DuetLine,
+  type Sure
+} from '@/lib/workspace'
+import { first, openReply, useDuetActivity } from './duet-state'
+import { threadsNow } from './threads'
+import { UNDO_MS } from './work'
+
+// Chats: Whyspace's own chat, a tab of its own in the rail. Chat belongs to people, not projects:
+// DMs, plus groups anyone makes and links to the threads they talk about. Your Duet has its own tab,
+// outside Chats. Each chat is one flat conversation with quote replies.
+// A teammate's question to your Duet is their message in a chat with you, the same question Today
+// shows. A clash of yours opens as your Duet's message in your DM with the other owner. Decisions
+// said in a group are caught as guesses for whoever said them, and a Duet answers for its person
+// from their confirmed decisions.
+// Chats are saved (lib/data.ts) and load beside the workspace. A chat is in one workspace, and the
+// list shows the chats of the workspace that's showing. A message you send saves at once; one a
+// teammate sends shows the next time the app loads, which coming back to the window does.
+// What's yours you can change: a message's words, a group's name and who is in it. Deleting a
+// message and leaving a group wait a few seconds, so Undo can take them back.
+
+export type ChatMsg = {
+  id: string
+  who: string
+  // Said by `who`'s Duet.
+  duet?: boolean
+  text: string
+  // When it was said.
+  at: string
+  // A quote reply: the message it quotes, in the same chat.
+  quote?: string
+  // Decisions shown under the message.
+  cards?: string[]
+  // A Duet's answer: the decision it answered from.
+  from?: string
+  // A guess caught from this message.
+  caught?: string
+  // The question to a Duet this message asks (a DuetLine id). One to yours waits until you answer it.
+  ask?: string
+  // Your Duet's opening of the conversation about a clash (the clash's id).
+  clash?: string
+  // A note only you see.
+  only?: boolean
+  // A Duet's reply to a question in the same chat. It folds under the question (app/duet-reply.tsx).
+  replyTo?: string
+  // How sure the Duet was of a reply.
+  sure?: Sure
+  // Yours, still saving.
+  sending?: boolean
+  // Its words were changed after it was sent.
+  edited?: boolean
+}
+
+// A thread a chat talks about.
+export type Link = { project: string; part: string }
+
+export type Chat = {
+  id: string
+  kind: 'dm' | 'group'
+  name: string
+  // Everyone in it, you included.
+  members: string[]
+  // Who started it.
+  by?: string
+  links: Link[]
+  msgs: ChatMsg[]
+  // When you last read it.
+  readAt?: string
+  // Its latest message, or when it was made: the list's order.
+  at: string
+}
+
+// What was loaded, and what changes here before it's saved: messages on their way, chats you just
+// read, links, names and words you just changed, what you're deleting or leaving (`gone`, by id,
+// hidden while Undo can still take it back), the chat open last, and the one thing you opened a chat
+// for (`openedFor`, see openChatFor).
+export type ChatsState = {
+  status: 'idle' | 'loading' | 'ready' | 'error'
+  error?: string
+  rows: ChatRows | null
+  sending: Record<string, ChatMsg[]>
+  read: Record<string, string>
+  links: Record<string, Link[]>
+  names: Record<string, string>
+  edits: Record<string, string>
+  gone: string[]
+  last?: string
+  openedFor?: { chat: string; what: string }
+}
+const EMPTY: ChatsState = {
+  status: 'idle',
+  rows: null,
+  sending: {},
+  read: {},
+  links: {},
+  names: {},
+  edits: {},
+  gone: []
+}
+let state: ChatsState = EMPTY
+const listeners = new Set<() => void>()
+const set = (patch: Partial<ChatsState>) => {
+  state = { ...state, ...patch }
+  listeners.forEach((l) => l())
+}
+const subscribe = (l: () => void) => {
+  listeners.add(l)
+  return () => {
+    listeners.delete(l)
+  }
+}
+export const useChatsState = () => useSyncExternalStore(subscribe, () => state)
+
+// ---- Loading --------------------------------------------------------------------
+
+// Loads are numbered, so an older one never lands on top of a newer one, and `person` changes when
+// someone else signs in, so nothing loaded for the last person shows for the next.
+let person = 0
+let started = 0
+let landed = 0
+let startedAt = 0
+
+// Why each thing in `gone` is still hidden: Infinity while it's being removed or Undo can still take
+// it back, then the number of the last load that started before it was removed. A later load knows
+// what's true, so it ends the hiding, and a group you left shows again when someone adds you back.
+const hiddenUntil = new Map<string, number>()
+function hiddenAfter(n: number): string[] {
+  const still = state.gone.filter((id) => n <= (hiddenUntil.get(id) ?? 0))
+  if (still.length === state.gone.length) return state.gone
+  for (const id of state.gone) if (!still.includes(id)) hiddenUntil.delete(id)
+  return still
+}
+
+// `then`: what else to change in the same step, like dropping a message that's now saved.
+async function load(then?: () => Partial<ChatsState>): Promise<void> {
+  const n = ++started
+  const who = person
+  startedAt = Date.now()
+  if (!state.rows) set({ status: 'loading', error: undefined })
+  try {
+    const rows = await loadChatRows()
+    if (who !== person) return
+    if (n > landed) {
+      landed = n
+      set({ status: 'ready', rows, error: undefined, ...then?.(), gone: hiddenAfter(n) })
+    } else if (then) set(then())
+  } catch (e) {
+    if (who !== person) return
+    set({ ...(!state.rows && { status: 'error' as const, error: errorText(e) }), ...then?.() })
+  }
+}
+
+export const loadChats = () => load()
+// Opening Chats picks up what teammates said, unless it just loaded.
+export const refreshChats = () => {
+  if (Date.now() - startedAt > 5000) void load()
+}
+export function resetChats() {
+  person += 1
+  state = EMPTY
+  cache = null
+  hiddenUntil.clear()
+  listeners.forEach((l) => l())
+}
+
+// ---- Shaping --------------------------------------------------------------------
+
+const later = (a?: string | null, b?: string | null) =>
+  !a ? (b ?? undefined) : !b ? a : Date.parse(a) >= Date.parse(b) ? a : b
+
+const byKey = <T, K extends keyof T>(rows: T[], key: K) => {
+  const out = new Map<T[K], T[]>()
+  for (const r of rows) out.set(r[key], [...(out.get(r[key]) ?? []), r])
+  return out
+}
+
+function shape(s: ChatsState): Chat[] {
+  const rows = s.rows
+  if (!rows) return []
+  // Threads of your projects. A link to a thread you can't see has no name here, and doesn't show.
+  const projectOf = new Map<string, string>()
+  for (const [project, threads] of Object.entries(THREADS))
+    for (const t of threads) projectOf.set(t.id, project)
+  const membersOf = byKey(rows.members, 'chat_id')
+  const threadsOf = byKey(rows.threads, 'chat_id')
+  const messagesOf = byKey(rows.messages, 'chat_id')
+  const cardsOf = byKey(rows.cards, 'message_id')
+  // What loaded is your chats in every workspace you're in. These are the ones in this one.
+  const here = rows.chats.filter((c) => c.workspace_id === WORKSPACE.id && !s.gone.includes(c.id))
+  return here.map((c) => {
+    const members = membersOf.get(c.id) ?? []
+    // By name. Someone who isn't in your projects has no name here, and comes last.
+    const people = members
+      .map((m) => m.profile_id)
+      .sort(
+        (a, b) =>
+          Number(!PEOPLE[a]) - Number(!PEOPLE[b]) ||
+          (PEOPLE[a]?.name ?? '').localeCompare(PEOPLE[b]?.name ?? '')
+      )
+    const others = people.filter((p) => p !== ME.id)
+    const kept = (messagesOf.get(c.id) ?? []).filter((m) => !s.gone.includes(m.id))
+    const saved: ChatMsg[] = kept.map((m) => ({
+      id: m.id,
+      who: m.author_id,
+      duet: m.by_duet || undefined,
+      text: s.edits[m.id] ?? m.body,
+      edited: !!m.edited_at || m.id in s.edits || undefined,
+      at: m.created_at,
+      quote: m.quote_id ?? undefined,
+      cards: cardsOf.get(m.id)?.map((x) => x.decision_id),
+      from: m.answered_from_id ?? undefined,
+      caught: m.caught_decision_id ?? undefined,
+      ask: m.duet_action_id ?? undefined,
+      clash: m.clash_id ?? undefined,
+      only: m.only_for_author || undefined,
+      replyTo: m.reply_to_id ?? undefined,
+      sure: m.sure ?? undefined
+    }))
+    const msgs = [...saved, ...(s.sending[c.id] ?? [])]
+    return {
+      id: c.id,
+      kind: c.kind,
+      name:
+        c.kind === 'dm'
+          ? (PEOPLE[others[0]]?.name ?? 'Someone')
+          : (s.names[c.id] ?? c.name ?? others.map(first).join(', ')),
+      members: people,
+      by: c.created_by ?? undefined,
+      links:
+        s.links[c.id] ??
+        (threadsOf.get(c.id) ?? []).flatMap((t) => {
+          const project = projectOf.get(t.thread_id)
+          return project ? [{ project, part: t.thread_id }] : []
+        }),
+      msgs,
+      readAt: later(members.find((m) => m.profile_id === ME.id)?.last_read_at, s.read[c.id]),
+      at: msgs[msgs.length - 1]?.at ?? c.created_at
+    }
+  })
+}
+
+// The list keeps its identity until the chats or the workspace change, so screens can compare it.
+let cache: { state: ChatsState; version: number; chats: Chat[] } | null = null
+const chatsOf = (s: ChatsState): Chat[] => {
+  const version = getDataVersion()
+  if (
+    !cache ||
+    cache.version !== version ||
+    cache.state.rows !== s.rows ||
+    cache.state.sending !== s.sending ||
+    cache.state.read !== s.read ||
+    cache.state.links !== s.links ||
+    cache.state.names !== s.names ||
+    cache.state.edits !== s.edits ||
+    cache.state.gone !== s.gone
+  )
+    cache = { state: s, version, chats: shape(s) }
+  return cache.chats
+}
+
+export function useChats(): Chat[] {
+  useDataVersion()
+  return chatsOf(useChatsState())
+}
+export const chatById = (id?: string) => chatsOf(state).find((c) => c.id === id)
+// The other workspace of yours a chat is in, when it isn't in the one showing. A link to it opens
+// that workspace, like a link to a project there.
+export const chatElsewhere = (id?: string): string | undefined => {
+  const at = state.rows?.chats.find((c) => c.id === id)?.workspace_id
+  return at && at !== WORKSPACE.id && WORKSPACES.some((w) => w.id === at) ? at : undefined
+}
+export const activityOf = (chat: Chat) => Date.parse(chat.at)
+
+// What the list shows. A DM someone else opened and never wrote in isn't a conversation yet, so it
+// waits until something is said, or until you open it yourself.
+export const isListed = (chat: Chat, openId?: string) =>
+  chat.kind === 'group' || chat.msgs.length > 0 || chat.by === ME.id || chat.id === openId
+
+// The chat the rail opens: the one open last, else the latest.
+export const lastChat = () => {
+  const chats = chatsOf(state)
+  if (chats.some((c) => c.id === state.last)) return state.last
+  return chats.filter((c) => isListed(c)).sort((a, b) => activityOf(b) - activityOf(a))[0]?.id
+}
+// Opening another chat ends what you opened the last one for.
+export const setLastChat = (id: string) => {
+  if (state.last === id) return
+  set({ last: id, openedFor: state.openedFor?.chat === id ? state.openedFor : undefined })
+}
+
+// The chat a teammate's question was asked in. One asked somewhere else (Slack) has no chat here.
+export const chatOfLine = (l: Pick<DuetLine, 'id'>): string | undefined =>
+  chatsOf(state).find((c) => c.msgs.some((m) => m.ask === l.id))?.id
+// Your DM with someone, if you have one.
+const dmWith = (who: string) =>
+  chatsOf(state).find((c) => c.kind === 'dm' && c.members.includes(who))?.id
+
+// ---- What waits on you ------------------------------------------------------------
+
+// Clashes of yours that still wait on you: the conversations your Duet opened, by clash id. One you
+// kept, with your reason, has your answer.
+function useOpenClashes(): Set<string> {
+  useDataVersion()
+  const { clashes } = useStore()
+  return new Set(
+    CLASHES.filter(
+      (c) =>
+        c.open && !c.answer && !clashes[c.decision] && decisionById(c.decision)?.owner === ME.id
+    ).map((c) => c.id)
+  )
+}
+
+// The messages in a chat still waiting on you: teammates' questions your Duet held, and the
+// conversations it opened about a clash of yours.
+export function usePending(msgs: ChatMsg[]): ChatMsg[] {
+  const { asked } = useDuetActivity()
+  const open = useOpenClashes()
+  const waiting = new Set(asked.map((l) => l.id))
+  return msgs.filter((m) => (m.ask && waiting.has(m.ask)) || (m.clash && open.has(m.clash)))
+}
+
+// One count per chat: what waits on you there, plus what teammates said since you last read it.
+export function useUnread(): Record<string, number> {
+  const chats = useChats()
+  const { asked } = useDuetActivity()
+  const open = useOpenClashes()
+  const waiting = new Set(asked.map((l) => l.id))
+  const counts: Record<string, number> = {}
+  for (const c of chats) {
+    const read = c.readAt ? Date.parse(c.readAt) : 0
+    const n = c.msgs.filter(
+      (m) =>
+        (m.ask && waiting.has(m.ask)) ||
+        (m.clash && open.has(m.clash)) ||
+        (m.who !== ME.id && Date.parse(m.at) > read)
+    ).length
+    if (n) counts[c.id] = n
+  }
+  return counts
+}
+
+// You've seen a chat up to now. It's saved, so the chat stays read on your next visit.
+export function markRead(chat: Chat) {
+  const read = chat.readAt ? Date.parse(chat.readAt) : 0
+  const newest = Math.max(
+    0,
+    ...chat.msgs.filter((m) => m.who !== ME.id).map((m) => Date.parse(m.at))
+  )
+  if (newest <= read) return
+  // Up to the newest message even when this computer's clock runs behind.
+  const at = new Date(Math.max(Date.now(), newest)).toISOString()
+  set({ read: { ...state.read, [chat.id]: at } })
+  void markChatRead(chat.id, ME.id, at).catch(() => undefined)
+}
+
+// ---- Writing ----------------------------------------------------------------------
+
+const withoutKey = <T>(all: Record<string, T>, key: string) => {
+  const next = { ...all }
+  delete next[key]
+  return next
+}
+
+let seq = 0
+
+// You write in a chat. The message shows at once and saves; if saving fails, a toast says why and
+// it comes back off. `ask`: the teammate's question it quotes, which this answers, so Today and the
+// reply window see the answer too.
+export async function sendChat(
+  chat: Chat,
+  text: string,
+  quoteId?: string,
+  ask?: string
+): Promise<boolean> {
+  const words = text.trim()
+  if (!words) return false
+  const mine: ChatMsg = {
+    id: `sending-${++seq}`,
+    who: ME.id,
+    text: words,
+    at: new Date().toISOString(),
+    quote: quoteId,
+    sending: true
+  }
+  set({ sending: { ...state.sending, [chat.id]: [...(state.sending[chat.id] ?? []), mine] } })
+  let ok = true
+  try {
+    await sendChatMessage({ chatId: chat.id, body: words, quoteId })
+  } catch (e) {
+    ok = false
+    toast.error(errorText(e))
+  }
+  // The message is in the chat either way; a question that couldn't be marked answered keeps waiting.
+  if (ok && ask) await answerDuetQuestion(ask, words).catch((e) => toast.error(errorText(e)))
+  const sent = () => {
+    const rest = (state.sending[chat.id] ?? []).filter((m) => m.id !== mine.id)
+    return {
+      sending: rest.length
+        ? { ...state.sending, [chat.id]: rest }
+        : withoutKey(state.sending, chat.id)
+    }
+  }
+  // An answered question also leaves Today, which the workspace knows.
+  await Promise.all([load(sent), ask ? loadWorkspace().catch(() => undefined) : undefined])
+  return ok
+}
+
+// A new chat, in the workspace that's showing: one person and no name is your DM with them there
+// (the one you have, if any); anything else is a group. Resolves to the chat's id, or nothing when
+// it couldn't be made.
+export async function makeChat(
+  people: string[],
+  name = '',
+  links: Link[] = []
+): Promise<string | undefined> {
+  const others = [...new Set(people)].filter((p) => p !== ME.id)
+  if (!others.length) return undefined
+  const workspace = WORKSPACE.id
+  if (state.status !== 'ready') await load()
+  const have = others.length === 1 && !name.trim() && !links.length && dmWith(others[0])
+  if (have) return have
+  try {
+    const id = await startChat(
+      workspace,
+      others,
+      name,
+      links.map((l) => l.part)
+    )
+    await load()
+    return id
+  } catch (e) {
+    toast.error(errorText(e))
+    return undefined
+  }
+}
+
+// "Reply" on a teammate's question, "Ask Trevor why" on a clash and "Talk with Christine" on a review
+// open a chat for one thing. `what` names it: the question, the clash, or the decision to talk about.
+// On that visit the chat's box quotes that question or that clash's conversation, and nothing else
+// that waits on you there, so your words go where you meant them. The visit ends when you've said
+// it (a decision to talk about takes the whole visit), open another chat or leave Chats.
+// `item`: what opens beside the chat.
+export function openChatFor(chat: string, what?: string, item?: string) {
+  set({ openedFor: what ? { chat, what } : undefined })
+  navigate(`/chats/${chat}${item ? `/${item}` : ''}`)
+}
+// You said what you opened the chat to say. The box is back to quoting the newest thing that waits
+// on you.
+export const closeOpenedFor = () => {
+  if (state.openedFor) set({ openedFor: undefined })
+}
+// You left Chats. While developing, React also runs this once on arriving, so it only counts when
+// that chat isn't the page showing anymore.
+export const leftChats = () => {
+  const chat = state.openedFor?.chat
+  if (chat && !window.location.hash.startsWith(`#/chats/${chat}`)) set({ openedFor: undefined })
+}
+
+// Where Talk with and Message go: the chat the conversation lives in, else your DM with them.
+// `item`: what opens beside the chat, like the decision you're talking about.
+export async function chatFor(chatId: string | undefined, who: string, item?: string) {
+  const id = chatId && chatById(chatId) ? chatId : await makeChat([who])
+  if (id) openChatFor(id, item, item)
+}
+
+// Where you answer a teammate's question: the chat it was asked in. One asked somewhere else has no
+// chat here, so the reply window takes your answer.
+export async function replyTo(l: Pick<DuetLine, 'id'>) {
+  if (state.status !== 'ready') await load()
+  const chat = chatOfLine(l)
+  if (chat) openChatFor(chat, l.id)
+  else openReply(l.id)
+}
+
+// Talk a clash of yours over with the other owner: your DM with them, where your Duet brings you both
+// in with the two decisions. Until the Duet runs on its own, the app writes that opening for it.
+export async function talkOver(mine: Decision, theirs: Decision) {
+  const clash = CLASHES.find((c) => c.open && c.decision === mine.id)
+  if (state.status !== 'ready') await load()
+  const opened = clash && chatsOf(state).find((c) => c.msgs.some((m) => m.clash === clash.id))?.id
+  if (opened) return openChatFor(opened, clash.id)
+  const id = await makeChat([theirs.owner])
+  if (!id) return
+  if (clash) {
+    try {
+      await sendChatMessage({
+        chatId: id,
+        body: `${first(mine.owner)}’s decision clashes with ${first(theirs.owner)}’s, so I brought you both in.`,
+        byDuet: true,
+        clashId: clash.id,
+        cards: [mine.id, theirs.id]
+      })
+      await load()
+    } catch (e) {
+      toast.error(errorText(e))
+    }
+  }
+  openChatFor(id, clash?.id)
+}
+
+// Links a chat to a thread it talks about, or takes the link away. It shows at once and saves.
+const linking: Record<string, number> = {}
+export function setLink(chat: Chat, link: Link, on: boolean) {
+  const rest = chat.links.filter((l) => !(l.project === link.project && l.part === link.part))
+  set({ links: { ...state.links, [chat.id]: on ? [...rest, link] : rest } })
+  linking[chat.id] = (linking[chat.id] ?? 0) + 1
+  void setChatThread(chat.id, link.part, on)
+    .catch((e) => toast.error(errorText(e)))
+    .then(() => {
+      linking[chat.id] -= 1
+      // The saved links take over once nothing else is on its way.
+      return load(() => (linking[chat.id] ? {} : { links: withoutKey(state.links, chat.id) }))
+    })
+}
+
+// The threads a chat can link to: every thread of your projects.
+export const linkOptions = (): (Link & { name: string })[] =>
+  MY_PROJECTS.flatMap((p) =>
+    threadsNow(p.id).map((t) => ({ project: p.id, part: t.part, name: t.name }))
+  )
+
+// ---- Changing what's yours --------------------------------------------------------
+
+// Who you can chat with: everyone in your projects.
+export const teammates = (): string[] =>
+  [...new Set(MY_PROJECTS.flatMap((p) => p.members))]
+    .filter((id) => id !== ME.id && PEOPLE[id])
+    .sort((a, b) => PEOPLE[a].name.localeCompare(PEOPLE[b].name))
+
+// A change that shows at once and saves. The saved one takes over once nothing else is on its way
+// for the same thing; if saving failed, a toast says why and the old one is back.
+const saving: Record<string, number> = {}
+async function saveOver(
+  key: 'names' | 'edits',
+  id: string,
+  value: string,
+  work: () => Promise<void>
+): Promise<void> {
+  const who = person
+  set({ [key]: { ...state[key], [id]: value } })
+  saving[id] = (saving[id] ?? 0) + 1
+  await work().catch((e) => toast.error(errorText(e)))
+  saving[id] -= 1
+  if (who !== person) return
+  await load(() => (saving[id] ? {} : { [key]: withoutKey(state[key], id) }))
+}
+
+// A group's new name. A DM has none of its own.
+export function renameChat(chat: Chat, name: string) {
+  const next = name.trim()
+  if (chat.kind !== 'group' || !next || next === chat.name) return
+  void saveOver('names', chat.id, next, () => saveChatName(chat.id, next))
+}
+
+// New words for a message of yours.
+export function editMessage(m: ChatMsg, text: string) {
+  const words = text.trim()
+  if (!words || words === m.text) return
+  void saveOver('edits', m.id, words, () => editChatMessage(m.id, words))
+}
+
+// More people in a group. Resolves to whether they're in. If it didn't work, who is in the group
+// loads again, since a teammate may have added one of them first.
+export async function addToChat(chat: Chat, people: string[]): Promise<boolean> {
+  const added = people.filter((p) => !chat.members.includes(p))
+  if (!added.length) return false
+  try {
+    await addChatMembers(chat.id, added)
+  } catch (e) {
+    const taken = e instanceof Error && /duplicate key/i.test(e.message)
+    toast.error(taken ? 'Someone else just added one of them. Try again.' : errorText(e))
+    void load()
+    return false
+  }
+  await load()
+  toast(`${listOf(added.map(first))} added`)
+  return true
+}
+const listOf = (names: string[]) =>
+  names.length < 3
+    ? names.join(' and ')
+    : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+
+// Hides something now and removes it for real once Undo's time has passed. It stays hidden until
+// a load shows what's true; if removing failed, a toast says why and it's back. Undo leaves with
+// its time, so it's never offered for something already removed.
+function removeLater(id: string, said: string, work: () => Promise<void>, onUndo?: () => void) {
+  const who = person
+  const back = () => {
+    hiddenUntil.delete(id)
+    set({ gone: state.gone.filter((g) => g !== id) })
+  }
+  hiddenUntil.set(id, Infinity)
+  set({ gone: [...state.gone, id] })
+  // Undone, or its time has passed.
+  let settled = false
+  const later = window.setTimeout(() => {
+    toast.dismiss(shown)
+    if (who !== person || settled) return
+    settled = true
+    void work().then(
+      () => {
+        if (who !== person) return
+        hiddenUntil.set(id, started)
+        return load()
+      },
+      (e) => {
+        toast.error(errorText(e))
+        if (who === person) back()
+      }
+    )
+  }, UNDO_MS)
+  const shown = toast(said, {
+    action: {
+      label: 'Undo',
+      onClick: () => {
+        if (who !== person || settled) return
+        settled = true
+        window.clearTimeout(later)
+        back()
+        onUndo?.()
+      }
+    },
+    duration: UNDO_MS
+  })
+}
+
+// You leave a group. What you said there stays, and the others can add you again.
+export function leaveChat(chat: Chat) {
+  if (chat.kind !== 'group') return
+  const me = ME.id
+  const here = window.location.hash.startsWith(`#/chats/${chat.id}`)
+  removeLater(
+    chat.id,
+    `You left ${chat.name}`,
+    () => leaveChatRow(chat.id, me),
+    () => navigate(`/chats/${chat.id}`)
+  )
+  // Chats opens on another chat. This one's page leaves the history with it.
+  if (here) window.location.replace('#/chats')
+}
+
+// Deletes a message of yours.
+export function deleteMessage(m: ChatMsg) {
+  removeLater(m.id, 'Message deleted', () => deleteChatMessage(m.id))
+}
+
+// Duet replies fold under the questions they answer: `shown` is the chat without them, `replyOf`
+// finds a question's reply (the latest, when a Duet first passed it on and answered later).
+export function foldReplies(msgs: ChatMsg[]) {
+  const ids = new Set(msgs.map((m) => m.id))
+  const replies = new Map<string, ChatMsg>()
+  const folded = new Set<string>()
+  for (const m of msgs)
+    if (m.duet && m.replyTo && ids.has(m.replyTo)) {
+      replies.set(m.replyTo, m)
+      folded.add(m.id)
+    }
+  return {
+    shown: msgs.filter((m) => !folded.has(m.id)),
+    replyOf: (id: string) => replies.get(id)
+  }
+}

@@ -7,7 +7,17 @@ import { extendTailwindMerge } from 'tailwind-merge'
 const twMerge = extendTailwindMerge<'type'>({
   extend: {
     theme: {
-      radius: ['window', 'sheet', 'tray', 'tray-inner', 'card', 'card-inner', 'picture']
+      radius: [
+        'window',
+        'sheet',
+        'tray',
+        'tray-inner',
+        'card',
+        'card-inner',
+        'picture',
+        'overlay',
+        'overlay-card'
+      ]
     },
     classGroups: {
       type: [

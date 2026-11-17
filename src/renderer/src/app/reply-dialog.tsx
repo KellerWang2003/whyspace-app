@@ -6,8 +6,10 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { PersonAvatar } from '@/components/app/person'
 import { StatusIcon } from '@/components/app/status-badge'
-import { answerDuetQuestion, logDecision } from '@/lib/data'
+import { answerAsk } from '@/lib/data'
+import { sentence } from '@/lib/format'
 import {
+  DECISIONS,
   DUET_LOG,
   ME,
   PEOPLE,
@@ -22,12 +24,15 @@ import { useStore } from '@/lib/store'
 import { useStatusOf } from '@/lib/work'
 import { cn } from '@/lib/utils'
 import { whenOf } from './caught-model'
+import { chatOfLine, openChatFor, useChats } from './chats-model'
 import { closeReply, first, levelNow, useReply } from './duet-state'
+import { answerSuggestion, saveAnswer } from './together'
 
-// The reply window: a teammate's question your Duet held for you, opened from Today, While you were
-// away and the Duet. It opens on your conversation with that teammate, so it's clear you're answering
-// them and not your Duet. Sending swaps the composer for a sent receipt, and you can save your answer
-// as a decision so your Duet can answer it next time.
+// The reply window: a teammate's question your Duet held for you, opened from While you were away,
+// and from Today when the question was asked outside Whyspace. It opens on your conversation with
+// that teammate, so it's clear you're answering them and not your Duet. It is the same conversation
+// as in Chats, and Open in Chats goes there. Sending swaps the composer for a sent receipt, and you
+// can save your answer as a decision so your Duet can answer it next time.
 export function ReplyDialog() {
   useDataVersion()
   const id = useReply()
@@ -43,46 +48,46 @@ const shortName = (project: string) => projectName(project).replace(/\s*\(.*\)$/
 
 function Conversation({ ask }: { ask: DuetLine }) {
   const { confirmed, confirmDecision } = useStore()
+  // The chat it was asked in, once your chats are here.
+  useChats()
+  const chat = chatOfLine(ask)
   const [text, setText] = useState('')
   // What you sent, shown at once while it saves; then the saved answer.
   const [sending, setSending] = useState<string | null>(null)
-  const [saved, setSaved] = useState<string | null>(null)
-  const sent = ask.answer ?? sending ?? undefined
   const name = first(ask.who)
   const level = levelNow()
+  // Your answer goes to them in the chat they asked in. If it doesn't save, it's yours to send again.
   const send = (words: string) => {
     const answer = words.trim()
     if (!answer) return
     setSending(answer)
     setText('')
-    void change(() => answerDuetQuestion(ask.id, answer))
+    void change(() => answerAsk(ask.id, answer)).then((ok) => {
+      if (ok) return
+      setSending(null)
+      setText(answer)
+    })
   }
-  // A guess of yours would answer it: confirming the guess sends it as your reply.
-  const guess = decisionById(ask.decision)
-  const offer = guess && guess.status !== 'conf' && !confirmed[guess.id] ? guess : undefined
+  // A guess of yours would answer it: once you confirm the guess, your Duet passes it on. A guess
+  // you removed has left every list, so it no longer answers anything.
+  const found = decisionById(ask.decision)
+  const told = !!found && (confirmed[found.id] || found.status === 'conf' || found.status === 'chg')
+  const guess = told || DECISIONS.some((d) => d.id === found?.id) ? found : undefined
+  const offer = guess && !told ? guess : undefined
+  const sent = ask.answer ?? sending ?? (guess && told ? sentence(guess.title) : undefined)
   const held = offer
     ? 'Your Duet held this. Your guess answers it once you confirm it.'
-    : level === 'off'
-      ? `Your Duet is off, so ${name}’s question came straight to you.`
-      : level === 'draft'
-        ? 'Your Duet had nothing to draft from. No decision of yours covers this yet.'
-        : 'Your Duet held this. No decision of yours covers it yet.'
-  const savedDecision = decisionById(saved ?? ask.saved)
-  // An answer made by confirming your guess is already a decision; a typed one can become one.
-  const canSave = !!sent && !savedDecision && sent !== guess?.title
-  const save = async (title: string, why: string) => {
-    let made = ''
-    const ok = await change(async () => {
-      made = await logDecision({
-        projectId: ask.project,
-        threadId: ask.part ?? null,
-        title,
-        why,
-        state: 'confirmed'
-      })
-    }, 'Saved as your decision')
-    if (ok) setSaved(made)
-  }
+    : guess && told
+      ? 'Your Duet held this until you confirmed the guess that answers it.'
+      : level === 'off'
+        ? `Your Duet is off, so ${name}’s question came straight to you.`
+        : level === 'draft'
+          ? 'Your Duet had nothing to draft from. No decision of yours covers this yet.'
+          : 'Your Duet held this. No decision of yours covers it yet.'
+  const savedDecision = decisionById(ask.saved)
+  // An answer made by confirming your guess is already a decision; a typed one can become one, once
+  // it's saved.
+  const canSave = !!ask.answer && !savedDecision && !told
 
   return (
     <DialogContent className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
@@ -96,6 +101,7 @@ function Conversation({ ask }: { ask: DuetLine }) {
             {[shortName(ask.project), ask.where].filter(Boolean).join(' · ')}
           </DialogDescription>
         </div>
+        <OpenInChats chat={chat} ask={ask.id} />
       </header>
 
       <div
@@ -110,13 +116,7 @@ function Conversation({ ask }: { ask: DuetLine }) {
           {offer && !sent && (
             <div className="flex flex-col items-start gap-2 rounded-lg border bg-background px-3 py-2 text-foreground">
               <p className="text-sm">{offer.title}</p>
-              <Button
-                size="xs"
-                onClick={() => {
-                  confirmDecision(offer.id)
-                  send(offer.title)
-                }}
-              >
+              <Button size="xs" onClick={() => confirmDecision(offer.id)}>
                 Confirm and send
               </Button>
             </div>
@@ -141,8 +141,8 @@ function Conversation({ ask }: { ask: DuetLine }) {
             <Sent to={name} />
             {canSave && (
               <SaveAsDecision
-                suggestion={ask.save ?? sent}
-                onSave={(title, why) => void save(title, why)}
+                suggestion={answerSuggestion(ask, ask.answer ?? sent)}
+                onSave={(title, why) => void saveAnswer(ask, title, why)}
               />
             )}
           </>
@@ -158,6 +158,25 @@ function Conversation({ ask }: { ask: DuetLine }) {
         )}
       </footer>
     </DialogContent>
+  )
+}
+
+// The same conversation, full size, in Chats, with the question ready to answer. Not for a question
+// asked outside Whyspace: it has no chat here.
+function OpenInChats({ chat, ask }: { chat?: string; ask: string }) {
+  if (!chat) return null
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="ml-auto shrink-0 text-muted-foreground"
+      onClick={() => {
+        closeReply()
+        openChatFor(chat, ask)
+      }}
+    >
+      Open in Chats
+    </Button>
   )
 }
 

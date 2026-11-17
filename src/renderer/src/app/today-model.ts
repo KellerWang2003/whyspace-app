@@ -69,7 +69,9 @@ export const useInboxDone = () => {
     tasks.find((t) => t.id === item.task)?.status === 'done'
 }
 
-export function useTodayRows(): Row[] {
+// Everything that needs you, in order. Today's stack holds the first few (useTodayRows); the overlay
+// shows the ones in the thread it saves to.
+export function useNeedsRows(): Row[] {
   const { confirmed, inboxState, current, clashes } = useStore()
   const { asked } = useDuetActivity()
   const tasks = useAllTasks()
@@ -139,11 +141,17 @@ export function useTodayRows(): Row[] {
             : r.kind === 'invite'
               ? 4
               : 5
-  const sorted = rows.sort(
+  return rows.sort(
     (a, b) =>
       order(a) - order(b) ||
       (a.kind === 'do' && b.kind === 'do' ? dueDay(a.task) - dueDay(b.task) : 0)
   )
+}
+
+export function useTodayRows(): Row[] {
+  const { current } = useStore()
+  const sorted = useNeedsRows()
+  if (!current) return []
   // The stack holds a few, not the whole backlog: the first ones when Today first opens, plus anything
   // that arrives later (work made from a changed decision). Answering one doesn't pull the next from the backlog.
   let held = HELD.get(current.id)

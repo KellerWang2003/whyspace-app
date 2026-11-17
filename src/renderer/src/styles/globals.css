@@ -116,6 +116,12 @@
   --card-radius: 24px;
   --card-inner-radius: calc(var(--card-radius) - 1px - var(--spacing) * 3.5);
   --picture-radius: calc(var(--radius) + 4px - var(--spacing) * 3);
+  /* The overlay (screens/desktop-overlay.tsx): a narrow panel that holds one card at a time, 8px in. */
+  --overlay-w: 340px;
+  --overlay-max-h: 640px;
+  --overlay-radius: 24px;
+  --overlay-pad: 8px;
+  --overlay-card-radius: calc(var(--overlay-radius) - var(--overlay-pad));
 
   /* The desktop app's own title bar on a Mac (components/app/title-bar.tsx): its height, and the room the
      window's close, minimize and zoom buttons take at its left. src/main/index.ts places the buttons: change both. */
@@ -151,6 +157,8 @@
   --radius-card: var(--card-radius);
   --radius-card-inner: var(--card-inner-radius);
   --radius-picture: var(--picture-radius);
+  --radius-overlay: var(--overlay-radius);
+  --radius-overlay-card: var(--overlay-card-radius);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -654,11 +662,11 @@ html[data-resizing] * {
 :root [data-slot="table-body"] [data-slot="table-row"]:last-child [data-slot="table-cell"]:first-child { border-bottom-left-radius: var(--tray-inner-radius); }
 :root [data-slot="table-body"] [data-slot="table-row"]:last-child [data-slot="table-cell"]:last-child { border-bottom-right-radius: var(--tray-inner-radius); }
 
-/* ===== High-fi overlay: the desktop pill and its panel (screens/desktop-overlay.tsx, scenarios/pill.tsx).
+/* ===== High-fi overlay: its panel (screens/desktop-overlay.tsx), and later the pill it folds into.
    The rail's gray layer with paper rows on it, like the Rows tray; a faint ring instead of a shadow, no blur. */
 :root [data-overlay] { background: var(--hifi-layer); border: 0; box-shadow: 0 0 0 1px var(--hifi-hairline); backdrop-filter: none; }
 :root [data-overlay="pill"]:hover { background: color-mix(in oklab, var(--hifi-layer), var(--foreground) 4%); }
-:root :is([data-overlay="open"], [data-overlay="peek"]) { border-radius: 24px; }
+:root :is([data-overlay="open"], [data-overlay="peek"]) { border-radius: var(--overlay-radius); }
 :root [data-overlay-head] { border-bottom: 0; }
 :root [data-overlay] [data-rows] { background: transparent; padding: 0; gap: 3px; }
 :root [data-overlay] [data-rows] > li { padding: 0.75rem 0.875rem; gap: 0.625rem; }
