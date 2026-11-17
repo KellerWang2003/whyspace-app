@@ -1,4 +1,11 @@
-import { Fragment, useState, type ReactNode } from 'react'
+import {
+  Fragment,
+  useRef,
+  useState,
+  type ComponentProps,
+  type DragEvent,
+  type ReactNode
+} from 'react'
 import { toast } from 'sonner'
 import { ArrowUpDown, ListFilter, RotateCcw, Rows3 } from 'lucide-react'
 import {
@@ -518,39 +525,25 @@ export function TasksView({
           </TableBody>
         </Table>
       ) : (
-        <div className="grid grid-cols-3 gap-3">
-          {STATUS_BOARD.map((st) => {
-            const col = rows.filter((t) => t.status === st)
-            return (
-              <div key={st} className="flex min-h-40 flex-col gap-2 rounded-xl bg-muted/60 p-2">
-                <div className="flex items-center gap-2 px-1 py-1 text-sm font-medium">
-                  <TaskStatusIcon status={st} />
-                  {TASK_STATUS_LABEL[st]}
-                  <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-                    {col.length}
-                  </span>
-                </div>
-                {col.map((t) => (
-                  <button
-                    key={t.id}
-                    onClick={() => setOpenId(t.id)}
-                    className="flex flex-col gap-1.5 rounded-lg bg-background p-3 text-left text-sm transition-colors hover:bg-background/70"
-                  >
-                    <span className="truncate text-xs text-muted-foreground">
-                      {showProject ? <ProjectLabel project={t.project} /> : threadName(t.part)}
-                    </span>
-                    <span className="font-medium leading-snug">{t.title}</span>
-                    <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                      {showProject && <span className="truncate">{threadName(t.part)}</span>}
-                      <span className="ml-auto">{t.due}</span>
-                      <MiniStack ids={assigneesOf(t)} />
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )
-          })}
-        </div>
+        <TaskBoard
+          tasks={rows}
+          filter={status}
+          onOpen={(t) => setOpenId(t.id)}
+          onMove={(t, status) => update(t.id, { status })}
+          card={(t) => (
+            <>
+              <span className="truncate text-xs text-muted-foreground">
+                {showProject ? <ProjectLabel project={t.project} /> : threadName(t.part)}
+              </span>
+              <span className="font-medium leading-snug">{t.title}</span>
+              <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                {showProject && <span className="truncate">{threadName(t.part)}</span>}
+                <span className="ml-auto">{t.due}</span>
+                <MiniStack ids={assigneesOf(t)} />
+              </span>
+            </>
+          )}
+        />
       )}
 
       <TaskSheet
@@ -612,6 +605,176 @@ function TaskRow({
       </TableCell>
       <TableCell className="pr-4 text-xs text-muted-foreground">{t.due}</TableCell>
     </TableRow>
+  )
+}
+
+// What a dragged card carries: its knot's id.
+const KNOT_DRAG = 'whyspace/knot'
+
+// The board: a column for each status. Dragging a card to another column gives its knot that
+// column's status, the same change as picking a Status in the knot's window.
+export function TaskBoard({
+  tasks,
+  filter = 'all',
+  onOpen,
+  onMove,
+  card
+}: {
+  tasks: Task[]
+  // The statuses the view shows, when it filters by status.
+  filter?: 'all' | 'open' | TaskStatus
+  onOpen: (t: Task) => void
+  onMove: (t: Task, status: TaskStatus) => void
+  // What a card says. A project's board and Today's put different lines around the title.
+  card: (t: Task) => ReactNode
+}) {
+  // The knot being dragged, and the column it is held over.
+  const [dragging, setDragging] = useState<string | null>(null)
+  const [over, setOver] = useState<TaskStatus | null>(null)
+  const held = useRef<string | null>(null)
+  const from = tasks.find((t) => t.id === dragging)?.status
+  const end = (): void => {
+    held.current = null
+    setDragging(null)
+    setOver(null)
+  }
+  // A card is over this column, and may be dropped on it. Anything else being dragged is ignored.
+  const hold = (e: DragEvent<HTMLElement>, st: TaskStatus): void => {
+    if (!e.dataTransfer.types.includes(KNOT_DRAG)) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'move'
+    setOver(st)
+  }
+  return (
+    <div className="grid grid-cols-3 gap-3">
+      {STATUS_BOARD.map((st) => {
+        const col = tasks.filter((t) => t.status === st)
+        return (
+          <BoardColumn
+            key={st}
+            status={st}
+            count={col.length}
+            // The column a card came from stays as it is: dropping it back there changes nothing.
+            over={over === st && from !== st}
+            onDragEnter={(e) => hold(e, st)}
+            onDragOver={(e) => hold(e, st)}
+            onDragLeave={(e) => {
+              if (outside(e)) setOver((now) => (now === st ? null : now))
+            }}
+            onDrop={(e) => {
+              e.preventDefault()
+              // A card that moves is drawn again in its new column, so the one that was picked up
+              // never hears that the drag ended.
+              end()
+              const t = tasks.find((x) => x.id === e.dataTransfer.getData(KNOT_DRAG))
+              if (!t || t.status === st) return
+              onMove(t, st)
+              // A view that hides this column's knots takes the card off the board, so a toast
+              // says where it went and offers the way back.
+              if (filter === 'all' || (filter === 'open' ? st !== 'done' : st === filter)) return
+              toast(st === 'done' ? 'Knot tied' : `Moved to ${TASK_STATUS_LABEL[st]}`, {
+                action: { label: 'Undo', onClick: () => onMove(t, t.status) }
+              })
+            }}
+          >
+            {col.map((t) => (
+              <BoardCard
+                key={t.id}
+                dragging={dragging === t.id}
+                onOpen={() => onOpen(t)}
+                onDragStart={(e) => {
+                  e.dataTransfer.setData(KNOT_DRAG, t.id)
+                  e.dataTransfer.effectAllowed = 'move'
+                  // The card fades a frame later, so the picture that follows the pointer is the
+                  // whole card. A drag that is already over by then leaves nothing faded.
+                  held.current = t.id
+                  requestAnimationFrame(() => held.current === t.id && setDragging(t.id))
+                }}
+                onDragEnd={end}
+              >
+                {card(t)}
+              </BoardCard>
+            ))}
+          </BoardColumn>
+        )
+      })}
+    </div>
+  )
+}
+
+// Leaving fires for every card the pointer crosses inside a column too, so go by where the
+// pointer is.
+function outside(e: DragEvent<HTMLElement>): boolean {
+  const box = e.currentTarget.getBoundingClientRect()
+  return (
+    e.clientX < box.left || e.clientX >= box.right || e.clientY < box.top || e.clientY >= box.bottom
+  )
+}
+
+// One column of the board. `over` is how it looks while a card from another column is held
+// over it.
+export function BoardColumn({
+  status,
+  count,
+  over = false,
+  children,
+  ...drop
+}: {
+  status: TaskStatus
+  count: number
+  over?: boolean
+  children?: ReactNode
+} & Pick<ComponentProps<'div'>, 'onDragEnter' | 'onDragOver' | 'onDragLeave' | 'onDrop'>) {
+  return (
+    <div
+      {...drop}
+      className={cn(
+        'flex min-h-40 flex-col gap-2 rounded-xl p-2 transition-colors',
+        over ? 'bg-muted' : 'bg-muted/60'
+      )}
+    >
+      <div className="flex items-center gap-2 px-1 py-1 text-sm font-medium">
+        <TaskStatusIcon status={status} />
+        {TASK_STATUS_LABEL[status]}
+        <span className="ml-auto text-xs text-muted-foreground tabular-nums">{count}</span>
+      </div>
+      {children}
+    </div>
+  )
+}
+
+// A knot's card on the board. A click opens the knot; dragging moves it to another column.
+// `dragging` is how it looks in the place it was picked up from, while it is held.
+// It isn't a <button>, because some browsers won't start a drag from one.
+export function BoardCard({
+  dragging = false,
+  onOpen,
+  children,
+  ...drag
+}: {
+  dragging?: boolean
+  onOpen: () => void
+  children: ReactNode
+} & Pick<ComponentProps<'div'>, 'onDragStart' | 'onDragEnd'>) {
+  return (
+    <div
+      {...drag}
+      role="button"
+      tabIndex={0}
+      draggable
+      onClick={onOpen}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return
+        e.preventDefault()
+        onOpen()
+      }}
+      className={cn(
+        'flex cursor-default flex-col gap-1.5 rounded-lg bg-background p-3 text-left text-sm transition-colors select-none hover:bg-background/70',
+        dragging && 'opacity-40'
+      )}
+    >
+      {children}
+    </div>
   )
 }
 

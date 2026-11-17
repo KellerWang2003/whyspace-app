@@ -16,6 +16,7 @@ import {
 import { Section } from './dev/kit'
 import {
   BadgesSection,
+  BoardSection,
   ButtonsSection,
   CardSection,
   ChoicesSection,
@@ -81,6 +82,7 @@ const PARTS: Part[] = [
   { id: 'needs', label: 'Needs you', group: 'Components', render: () => <NeedsSection /> },
   { id: 'messages', label: 'Replies', group: 'Components', render: () => <MessagesSection /> },
   { id: 'table', label: 'Knot table', group: 'Components', render: () => <TableSection /> },
+  { id: 'board', label: 'Knot board', group: 'Components', render: () => <BoardSection /> },
   { id: 'empty', label: 'Empty states', group: 'Components', render: () => <EmptySection /> }
 ]
 const GROUPS = ['Foundations', 'Components'] as const
