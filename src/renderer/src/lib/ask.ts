@@ -8,8 +8,9 @@ const EVENT = 'ask-whyspace'
 
 export const ASK_LABEL = 'Ask your Duet'
 
-// How many places are listening for a question. Until the Duet tab is on the page nothing
-// answers one, so a button that asks only shows while something listens (useCanAsk).
+// How many places are listening for a question. The app's one listener (DuetListener in
+// app/duet-page.tsx) is on every page once you're signed in. A button that asks only shows while
+// something listens (useCanAsk), so a question never goes nowhere.
 let listening = 0
 const watchers = new Set<() => void>()
 const watch = (watcher: () => void): (() => void) => {

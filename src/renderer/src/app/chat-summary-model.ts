@@ -9,7 +9,7 @@ import {
   type Decision
 } from '@/lib/workspace'
 import { restoreDecision, reviewToolChat, toolChatNews, withdrawDecision } from '@/lib/data'
-import { daysAgo } from '@/lib/format'
+import { clockLabel, daysAgo } from '@/lib/format'
 
 // The summary cards: what you decided in each chat with an AI tool, to confirm (chat-summary.tsx).
 // A chat has a card from the moment a tool logs a decision from it until you press Done. The
@@ -27,16 +27,11 @@ export type ChatSummary = {
   decisions: Decision[]
 }
 
-const clock = new Intl.DateTimeFormat('en-US', {
-  hour: 'numeric',
-  minute: '2-digit',
-  hourCycle: 'h23'
-})
 const day = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' })
 // "11:51", "Yesterday", "Nov 11": the same words Handled uses.
 export const chatWhen = (at: string): string => {
   const ago = daysAgo(at)
-  return ago <= 0 ? clock.format(new Date(at)) : ago === 1 ? 'Yesterday' : day.format(new Date(at))
+  return ago <= 0 ? clockLabel(at) : ago === 1 ? 'Yesterday' : day.format(new Date(at))
 }
 export const chatName = (c: Pick<ChatSummary, 'tool' | 'title'>): string =>
   c.title ?? `Your chat in ${c.tool}`

@@ -12,7 +12,7 @@ import {
   unconfirmDecision,
   updateDecision
 } from '@/lib/data'
-import { sentence, clockLabel, daysAgo } from '@/lib/format'
+import { clockLabel, daysAgo, sentence } from '@/lib/format'
 import { markOf } from '@/lib/marks'
 import { change, decisionById, type Decision } from '@/lib/workspace'
 import {
