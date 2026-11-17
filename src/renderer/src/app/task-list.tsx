@@ -31,15 +31,15 @@ import {
 import { FilterMenu, ViewActions, ViewSegments } from '@/components/app/view-tabs'
 import { ThreadToolbar } from './thread-toolbar'
 import { SortableHead } from '@/components/app/sortable-table'
-import { MiniStack, TaskSheet, TaskStatusIcon, assigneesOf, namesOf } from '@/components/app/tasks'
 import {
-  ME,
-  PEOPLE,
-  STATUS_BOARD,
-  TASK_STATUS_LABEL,
-  type Task,
-  type TaskStatus
-} from '@/lib/workspace'
+  MiniStack,
+  TaskBoard,
+  TaskSheet,
+  TaskStatusIcon,
+  assigneesOf,
+  namesOf
+} from '@/components/app/tasks'
+import { ME, PEOPLE, TASK_STATUS_LABEL, type Task, type TaskStatus } from '@/lib/workspace'
 import { useSavedViews, type SavedView } from '@/lib/saved-views'
 import { useStore } from '@/lib/store'
 import { useSort, type Sort } from '@/lib/use-sort'
@@ -471,40 +471,26 @@ export function TaskList({
               </TableBody>
             </Table>
           ) : (
-            <div className="grid grid-cols-3 gap-3">
-              {STATUS_BOARD.map((st) => {
-                const col = sorted.filter((t) => t.status === st)
-                return (
-                  <div key={st} className="flex min-h-40 flex-col gap-2 rounded-xl bg-muted/60 p-2">
-                    <div className="flex items-center gap-2 px-1 py-1 text-sm font-medium">
-                      <TaskStatusIcon status={st} />
-                      {TASK_STATUS_LABEL[st]}
-                      <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-                        {col.length}
-                      </span>
-                    </div>
-                    {col.map((t) => (
-                      <button
-                        key={t.id}
-                        onClick={() => setOpenId(t.id)}
-                        className="flex flex-col gap-1.5 rounded-lg bg-background p-3 text-left text-sm transition-colors hover:bg-background/70"
-                      >
-                        {!thread && (
-                          <span className="text-xs text-muted-foreground">
-                            <ThreadTag projectId={projectId} part={t.part} />
-                          </span>
-                        )}
-                        <span className="font-medium leading-snug">{t.title}</span>
-                        <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                          <span className="ml-auto">{t.due}</span>
-                          <MiniStack ids={assigneesOf(t)} />
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )
-              })}
-            </div>
+            <TaskBoard
+              tasks={sorted}
+              filter={filters.status}
+              onOpen={(t) => setOpenId(t.id)}
+              onMove={(t, status) => patchTask(t.id, { status })}
+              card={(t) => (
+                <>
+                  {!thread && (
+                    <span className="text-xs text-muted-foreground">
+                      <ThreadTag projectId={projectId} part={t.part} />
+                    </span>
+                  )}
+                  <span className="font-medium leading-snug">{t.title}</span>
+                  <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <span className="ml-auto">{t.due}</span>
+                    <MiniStack ids={assigneesOf(t)} />
+                  </span>
+                </>
+              )}
+            />
           )}
         </>
       )}

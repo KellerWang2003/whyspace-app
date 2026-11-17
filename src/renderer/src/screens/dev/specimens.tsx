@@ -75,7 +75,7 @@ import { ProjectIconButton } from '@/components/app/project-icon-picker'
 import { MarkTile, ProjectLabel, ProjectMark } from '@/components/app/project-mark'
 import { StandingInstructions } from '@/components/app/standing-instructions'
 import { StatusBadge } from '@/components/app/status-badge'
-import { MiniStack } from '@/components/app/tasks'
+import { BoardCard, BoardColumn, MiniStack, TaskBoard, assigneesOf } from '@/components/app/tasks'
 import { DecisionCard } from '@/app/card'
 import { decisionsOf } from '@/app/card-model'
 import { CaughtForYou, CaughtList } from '@/app/caught'
@@ -114,6 +114,7 @@ import {
   TASK_STATUS_LABEL,
   type Project,
   type Status,
+  type Task,
   type TaskStatus
 } from '@/lib/workspace'
 import { OverlayPanel } from '../desktop-overlay'
@@ -1328,6 +1329,73 @@ function KnotTable({ project }: { project: Project }) {
   )
 }
 export const TableSection = () => <WithPilot body={KnotTable} />
+
+/* ---------- Board ---------- */
+
+function KnotBoard({ project }: { project: Project }) {
+  const { patchTask } = useStore()
+  const knots = useTasks().filter((t) => t.project === project.id)
+  // The drawn states use knots that are where the picture puts them, when the project has some.
+  const [held = knots[0], beside = held] = knots.filter((t) => t.status === 'todo')
+  const under = knots.find((t) => t.status === 'prog') ?? held
+  if (!held) return <NoData />
+  // What a card says on a project's board: its thread, its title, when it's due and who has it.
+  const lines = (t: Task) => (
+    <>
+      <span className="text-xs text-muted-foreground">
+        <ThreadTag projectId={project.id} part={t.part} />
+      </span>
+      <span className="font-medium leading-snug">{t.title}</span>
+      <span className="flex items-center gap-2 text-xs text-muted-foreground">
+        <span className="ml-auto">{t.due}</span>
+        <MiniStack ids={assigneesOf(t)} />
+      </span>
+    </>
+  )
+  return (
+    <>
+      <Group
+        title="Board"
+        note="A column for each status. Dragging a card to another column changes its knot's status, here as in the app."
+      >
+        <TaskBoard
+          tasks={knots}
+          onOpen={() => {}}
+          onMove={(t, status) => patchTask(t.id, { status })}
+          card={lines}
+        />
+      </Group>
+      <Group
+        title="While a card is held"
+        note="The card fades where it was picked up, and the column it is held over turns darker. The column it came from stays as it is."
+      >
+        <div className="grid grid-cols-3 gap-3">
+          <Specimen
+            name="BoardCard dragging"
+            note="Where it was picked up"
+            className="block w-full"
+          >
+            <BoardColumn status="todo" count={2}>
+              <BoardCard dragging onOpen={() => {}}>
+                {lines(held)}
+              </BoardCard>
+              <BoardCard onOpen={() => {}}>{lines(beside)}</BoardCard>
+            </BoardColumn>
+          </Specimen>
+          <Specimen name="BoardColumn over" note="A card is held over it" className="block w-full">
+            <BoardColumn status="prog" count={1} over>
+              <BoardCard onOpen={() => {}}>{lines(under)}</BoardCard>
+            </BoardColumn>
+          </Specimen>
+          <Specimen name="BoardColumn" note="No knots with this status" className="block w-full">
+            <BoardColumn status="done" count={0} />
+          </Specimen>
+        </div>
+      </Group>
+    </>
+  )
+}
+export const BoardSection = () => <WithPilot body={KnotBoard} />
 
 /* ---------- Empty states ---------- */
 
