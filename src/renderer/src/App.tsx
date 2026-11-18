@@ -11,6 +11,7 @@ import { ChatsPage } from '@/app/chats'
 import { listenToChats, loadChats, resetChats } from '@/app/chats-model'
 import { DuetListener, DuetPage } from '@/app/duet-page'
 import { loadDuetChats, resetDuetChats } from '@/app/duet-state'
+import { loadFaces, resetFaces } from '@/app/duet-face'
 import { ProjectPage } from '@/app/project'
 import { CouldNotLoad, NoAccess, NotSetUp, Opening, WentWrong } from '@/app/rare-states'
 import { Today } from '@/app/today'
@@ -22,6 +23,7 @@ import { configProblem, supabase } from '@/lib/supabase'
 import { allowRequest } from '@/lib/tools'
 import { useWorkspaceNews } from '@/lib/use-workspace-news'
 import {
+  ME,
   WORKSPACE,
   loadWorkspace,
   subscribeData,
@@ -249,7 +251,10 @@ function Workspace(): React.JSX.Element {
   // Both hold every workspace you're in, and the screens show the chats of the one that's showing.
   // Both are dropped when someone else signs in, with what the overlay saved.
   useEffect(() => {
-    const stop = subscribeData(() => void loadChats())
+    const stop = subscribeData(() => {
+      void loadChats()
+      void loadFaces(ME.id)
+    })
     const deaf = listenToChats()
     void loadDuetChats()
     return () => {
@@ -257,6 +262,7 @@ function Workspace(): React.JSX.Element {
       deaf()
       resetChats()
       resetDuetChats()
+      resetFaces()
       resetOverlay()
     }
   }, [])
