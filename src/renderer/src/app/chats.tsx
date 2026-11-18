@@ -261,8 +261,8 @@ export function ChatsPage({ id, item }: { id?: string; item?: string }) {
     if (elsewhere) switchWorkspace(elsewhere)
   }, [elsewhere])
   const [making, setMaking] = useState(false)
-  // Opening a chat picks up what teammates said since the app loaded, and so does coming back to
-  // the window. Seeing a message arrive while you watch comes with live chat.
+  // What teammates say arrives live (listenToChats). Opening a chat and coming back to the window
+  // also load again, in case live chat missed something or is off.
   useEffect(() => {
     refreshChats()
     const refresh = () => {
@@ -423,14 +423,28 @@ function ChatView({ chat, item }: { chat: Chat; item?: string }) {
   }
   const side = sideOf(item)
   const open = (to?: string) => navigate(`/chats/${chat.id}${to ? `/${to}` : ''}`)
-  // The chat follows its newest message. Deleting an older one leaves the view where it is.
+  // The chat follows its newest message while you're at the end, and always for one you send. A
+  // message that arrives while you've scrolled up to read leaves the view where it is. Deleting an
+  // older one does too.
   const scrollRef = useRef<HTMLDivElement>(null)
-  const newest = msgs[msgs.length - 1]?.id
+  const atEnd = useRef(true)
+  const last = msgs[msgs.length - 1]
+  const newest = last?.id
+  const yours = !!last && last.who === ME.id && !last.duet
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight })
-  }, [newest])
-  // You're looking at it, so it's read.
-  useEffect(() => markRead(chat), [chat])
+    const el = scrollRef.current
+    if (el && (atEnd.current || yours)) el.scrollTo({ top: el.scrollHeight })
+  }, [newest, yours])
+  // You're looking at it, so it's read: now, and when you come back to the window. What arrives
+  // while you're in another window stays new until you're back.
+  useEffect(() => {
+    const look = () => {
+      if (document.hasFocus()) markRead(chat)
+    }
+    look()
+    window.addEventListener('focus', look)
+    return () => window.removeEventListener('focus', look)
+  }, [chat])
   // Quoting a question that waits on you answers it: Today and the reply window see it too.
   const send = async (text: string) => {
     const ask = quoted?.ask && waiting.some((m) => m.id === quoted.id) ? quoted.ask : undefined
@@ -453,7 +467,14 @@ function ChatView({ chat, item }: { chat: Chat; item?: string }) {
           open={!!side}
           onToggle={() => open(side ? undefined : 'decisions')}
         />
-        <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
+        <div
+          ref={scrollRef}
+          onScroll={(e) => {
+            const el = e.currentTarget
+            atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64
+          }}
+          className="min-h-0 flex-1 overflow-y-auto"
+        >
           <div className={cn('flex flex-col py-6', column)} aria-live="polite">
             {msgs.length === 0 && (
               <div className="flex flex-col items-center gap-3 py-16 text-center">

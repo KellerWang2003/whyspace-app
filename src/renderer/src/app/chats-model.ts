@@ -7,12 +7,14 @@ import {
   editChatMessage,
   errorText,
   leaveChat as leaveChatRow,
+  listenToChatRows,
   loadChatRows,
   markChatRead,
   renameChat as saveChatName,
   sendChatMessage,
   setChatThread,
   startChat,
+  type ChatNews,
   type ChatRows
 } from '@/lib/data'
 import { navigate } from '@/lib/router'
@@ -47,8 +49,8 @@ import { UNDO_MS } from './work'
 // said in a group are caught as guesses for whoever said them, and a Duet answers for its person
 // from their confirmed decisions.
 // Chats are saved (lib/data.ts) and load beside the workspace. A chat is in one workspace, and the
-// list shows the chats of the workspace that's showing. A message you send saves at once; one a
-// teammate sends shows the next time the app loads, which coming back to the window does.
+// list shows the chats of the workspace that's showing. A message you send shows at once and
+// saves; one a teammate sends arrives the moment it's saved (Live, below).
 // What's yours you can change: a message's words, a group's name and who is in it. Deleting a
 // message and leaving a group wait a few seconds, so Undo can take them back.
 
@@ -171,10 +173,11 @@ async function load(then?: () => Partial<ChatsState>): Promise<void> {
   startedAt = Date.now()
   if (!state.rows) set({ status: 'loading', error: undefined })
   try {
-    const rows = await loadChatRows()
+    const loaded = await loadChatRows()
     if (who !== person) return
     if (n > landed) {
       landed = n
+      const rows = heardSince(n).reduce(withNews, loaded)
       set({ status: 'ready', rows, error: undefined, ...then?.(), gone: hiddenAfter(n) })
       meet(rows)
     } else if (then) set(then())
@@ -201,7 +204,7 @@ function meet(rows: ChatRows) {
 }
 
 export const loadChats = () => load()
-// Opening Chats picks up what teammates said, unless it just loaded.
+// Opening Chats loads again, unless it just did: in case live chat missed something, or is off.
 export const refreshChats = () => {
   if (Date.now() - startedAt > 5000) void load()
 }
@@ -210,7 +213,136 @@ export function resetChats() {
   state = EMPTY
   cache = null
   hiddenUntil.clear()
+  heard = []
+  if (catching) window.clearTimeout(catching.timer)
+  catching = null
   listeners.forEach((l) => l())
+}
+
+// ---- Live -----------------------------------------------------------------------
+
+// Live chat: while you're signed in, what's said in your chats arrives the moment it's saved
+// (listenToChatRows in lib/data.ts). A new message shows from its row at once; the rare thing it
+// needs that isn't in its row loads once more (catchUp). Coming back after the connection dropped
+// loads what was said meanwhile. Returns a function that stops listening.
+export function listenToChats(): () => void {
+  const who = person
+  return listenToChatRows(
+    (news) => {
+      if (who === person) hear(news)
+    },
+    () => {
+      // The first time, the first load is still to come and will have everything.
+      if (who === person && started) void load()
+    },
+    () => {
+      if (import.meta.env.DEV)
+        console.warn(
+          'Live chat is off: Realtime isn’t on for chats. Run supabase/migrations/20261118010000_live_chat.sql.'
+        )
+    }
+  )
+}
+
+// What was heard, and how many loads had started by then (`n`). A load that started later has it
+// already, so it's dropped once one of those lands. Until then, each load that lands gets it again
+// on top, since it may have read the database just before the change was saved.
+let heard: { n: number; news: ChatNews }[] = []
+function heardSince(n: number): ChatNews[] {
+  heard = heard.filter((h) => h.n >= n)
+  return heard.map((h) => h.news)
+}
+
+const same = <T extends object>(a: T, b: T) =>
+  (Object.keys(b) as (keyof T)[]).every((k) => a[k] === b[k])
+
+// The rows with one change in them. A message in a chat you don't have yet waits for the load
+// that brings the chat and its people.
+function withNews(rows: ChatRows, news: ChatNews): ChatRows {
+  switch (news.kind) {
+    case 'message': {
+      const m = news.row
+      const was = rows.messages.find((x) => x.id === m.id)
+      if ((was && same(was, m)) || !rows.chats.some((c) => c.id === m.chat_id)) return rows
+      // In the order they were said.
+      const rest = was ? rows.messages.filter((x) => x !== was) : rows.messages
+      const at = Date.parse(m.created_at)
+      const i = rest.findIndex((x) => Date.parse(x.created_at) > at)
+      return {
+        ...rows,
+        messages: i < 0 ? [...rest, m] : [...rest.slice(0, i), m, ...rest.slice(i)]
+      }
+    }
+    case 'message gone':
+      return rows.messages.some((x) => x.id === news.id)
+        ? { ...rows, messages: rows.messages.filter((x) => x.id !== news.id) }
+        : rows
+    case 'chat': {
+      const was = rows.chats.find((c) => c.id === news.row.id)
+      return was && !same(was, news.row)
+        ? { ...rows, chats: rows.chats.map((c) => (c === was ? news.row : c)) }
+        : rows
+    }
+    case 'chat gone':
+      return rows.chats.some((c) => c.id === news.id)
+        ? { ...rows, chats: rows.chats.filter((c) => c.id !== news.id) }
+        : rows
+  }
+}
+
+function hear(news: ChatNews) {
+  heard.push({ n: started, news })
+  const rows = state.rows
+  const next = rows && withNews(rows, news)
+  if (news.kind !== 'message') {
+    if (next && next !== rows) set({ rows: next })
+    // A group someone just started with you in it loads with its people.
+    if (rows && news.kind === 'chat' && !rows.chats.some((c) => c.id === news.row.id)) catchUp()
+    return
+  }
+  const m = news.row
+  // Yours, saved: once it shows from its row (with the id it showed with), it isn't on its way.
+  const mine =
+    !!next?.messages.some((x) => x.id === m.id) &&
+    !!state.sending[m.chat_id]?.some((x) => x.id === m.id)
+  if (next !== rows || mine)
+    set({
+      ...(next !== rows && { rows: next }),
+      ...(mine && { sending: sendingWithout(m.chat_id, m.id) })
+    })
+  if (!rows) return
+  // What the row alone can't show loads once more: a chat that's new to you, with its people;
+  // someone here you haven't met; or the decision, clash or question a teammate's message is about.
+  const chat = rows.chats.find((c) => c.id === m.chat_id)
+  if (!chat || (chat.workspace_id === WORKSPACE.id && !PEOPLE[m.author_id])) catchUp()
+  else if (
+    m.author_id !== ME.id &&
+    (m.by_duet || m.answered_from_id || m.clash_id || m.caught_decision_id || m.duet_action_id)
+  )
+    catchUp(true)
+}
+
+// Loads once more in a moment, so a burst of news loads once: your chats, or (`all`) everything,
+// which loads your chats after it. The moment also lets a teammate's app finish saving what goes
+// with a message, like its decision cards.
+const CATCH_UP_MS = 150
+let catching: { timer: number; all: boolean } | null = null
+function catchUp(all = false) {
+  if (catching) {
+    catching.all ||= all
+    return
+  }
+  const who = person
+  catching = {
+    all,
+    timer: window.setTimeout(() => {
+      const everything = catching?.all
+      catching = null
+      if (who !== person) return
+      if (everything) void loadWorkspace().catch(() => undefined)
+      else void load()
+    }, CATCH_UP_MS)
+  }
 }
 
 // ---- Shaping --------------------------------------------------------------------
@@ -266,7 +398,9 @@ function shape(s: ChatsState): Chat[] {
       replyTo: m.reply_to_id ?? undefined,
       sure: m.sure ?? undefined
     }))
-    const msgs = [...saved, ...(s.sending[c.id] ?? [])]
+    // A message of yours that's saved shows once, from its row, even while it's still on its way.
+    const ids = new Set(messagesOf.get(c.id)?.map((m) => m.id))
+    const msgs = [...saved, ...(s.sending[c.id] ?? []).filter((m) => !ids.has(m.id))]
     return {
       id: c.id,
       kind: c.kind,
@@ -411,11 +545,18 @@ const withoutKey = <T>(all: Record<string, T>, key: string) => {
   return next
 }
 
-let seq = 0
+// The messages on their way, without one that's saved or didn't save.
+function sendingWithout(chatId: string, id: string): ChatsState['sending'] {
+  const now = state.sending[chatId] ?? []
+  if (!now.some((m) => m.id === id)) return state.sending
+  const rest = now.filter((m) => m.id !== id)
+  return rest.length ? { ...state.sending, [chatId]: rest } : withoutKey(state.sending, chatId)
+}
 
 // You write in a chat. The message shows at once and saves; if saving fails, a toast says why and
-// it comes back off. `ask`: the teammate's question it quotes, which this answers, so Today and the
-// reply window see the answer too.
+// it comes back off. It shows with the id it's saved under, so when it arrives back live (or
+// loads) it takes its own place. `ask`: the teammate's question it quotes, which this answers, so
+// Today and the reply window see the answer too.
 export async function sendChat(
   chat: Chat,
   text: string,
@@ -425,7 +566,7 @@ export async function sendChat(
   const words = text.trim()
   if (!words) return false
   const mine: ChatMsg = {
-    id: `sending-${++seq}`,
+    id: crypto.randomUUID(),
     who: ME.id,
     text: words,
     at: new Date().toISOString(),
@@ -435,21 +576,14 @@ export async function sendChat(
   set({ sending: { ...state.sending, [chat.id]: [...(state.sending[chat.id] ?? []), mine] } })
   let ok = true
   try {
-    await sendChatMessage({ chatId: chat.id, body: words, quoteId })
+    await sendChatMessage({ id: mine.id, chatId: chat.id, body: words, quoteId })
   } catch (e) {
     ok = false
     toast.error(errorText(e))
   }
   // The message is in the chat either way; a question that couldn't be marked answered keeps waiting.
   if (ok && ask) await answerDuetQuestion(ask, words).catch((e) => toast.error(errorText(e)))
-  const sent = () => {
-    const rest = (state.sending[chat.id] ?? []).filter((m) => m.id !== mine.id)
-    return {
-      sending: rest.length
-        ? { ...state.sending, [chat.id]: rest }
-        : withoutKey(state.sending, chat.id)
-    }
-  }
+  const sent = () => ({ sending: sendingWithout(chat.id, mine.id) })
   // An answered question also leaves Today, which the workspace knows.
   await Promise.all([load(sent), ask ? loadWorkspace().catch(() => undefined) : undefined])
   return ok
