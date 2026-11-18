@@ -4,7 +4,7 @@ import { PersonAvatar } from '@/components/app/person'
 import { StatusIcon } from '@/components/app/status-badge'
 import { Button } from '@/components/ui/button'
 import { clockLabel } from '@/lib/format'
-import { ME, decisionById, projectName } from '@/lib/workspace'
+import { ME, PEOPLE, decisionById, projectName } from '@/lib/workspace'
 import { cn } from '@/lib/utils'
 import { useStatusOf } from '@/lib/work'
 import { SURE_LABEL, type Sure } from './duet'
@@ -53,7 +53,8 @@ export function DuetReply({
 }: {
   reply: ChatMsg
   askedAt?: string
-  onChange: () => void
+  // Change your answer, or ask the teammate whose Duet answered. Not in a chat you can't write in.
+  onChange?: () => void
 }) {
   const [open, setOpen] = useState(false)
   const d = decisionById(reply.from)
@@ -126,11 +127,14 @@ export function DuetReply({
             <dt className="pt-0.5 type-label text-muted-foreground">Why it answered</dt>
             <dd>{reasonOf(reply, askedAt)}</dd>
           </dl>
-          <div className="pb-1">
-            <Button size="xs" variant="outline" className="bg-background" onClick={onChange}>
-              {reply.who === ME.id ? 'Change answer' : `Ask ${first(reply.who)}`}
-            </Button>
-          </div>
+          {/* Someone who left the workspace can't be asked anymore. */}
+          {onChange && (reply.who === ME.id || !PEOPLE[reply.who]?.left) && (
+            <div className="pb-1">
+              <Button size="xs" variant="outline" className="bg-background" onClick={onChange}>
+                {reply.who === ME.id ? 'Change answer' : `Ask ${first(reply.who)}`}
+              </Button>
+            </div>
+          )}
         </div>
       )}
     </Strand>

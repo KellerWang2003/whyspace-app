@@ -36,6 +36,7 @@ import {
   PROJECTS,
   change,
   decisionById,
+  stillHere,
   useDataVersion,
   type Decision,
   type Evidence
@@ -397,9 +398,10 @@ function DecisionBody({
             </p>
           ) : settled?.choice === 'mine' ? (
             <p className="text-sm text-muted-foreground">
-              You kept yours{settled.reason ? `: ${settled.reason}` : ''}.{' '}
-              {PEOPLE[clashWith.owner]?.name.split(' ')[0]} sees the clash until one of you changes
-              it.
+              You kept yours{settled.reason ? `: ${settled.reason}` : ''}.
+              {/* Someone who left the workspace doesn't see it anymore. */}
+              {stillHere(clashWith.owner) &&
+                ` ${PEOPLE[clashWith.owner]?.name.split(' ')[0]} sees the clash until one of you changes it.`}
             </p>
           ) : (
             d.owner === ME.id && (

@@ -78,19 +78,9 @@ const card = (label: string): Omit<Base, 'id'> => ({
   foot: { hw: CARD.w / 2, hh: CARD.h / 2, round: CARD.round }
 })
 
-const byName = (name: string) =>
-  Object.values(PEOPLE).find(
-    (p) => p.name.toLowerCase() === name || p.name.split(' ')[0].toLowerCase() === name
-  )?.id
-// Who made a decision: the names in `by`, or its owner.
-function deciders(d: Decision) {
-  const ids = (d.by ?? '')
-    .toLowerCase()
-    .split(/,| and /)
-    .map((s) => byName(s.trim()))
-    .filter((x): x is string => !!x)
-  return ids.length ? [...new Set(ids)] : [d.owner]
-}
+// Who made a decision: its owner and whoever decided it with them, also once they left. By id, so
+// two people with the same first name stay apart.
+const deciders = (d: Decision) => [...new Set([d.owner, ...(d.deciders ?? [])])]
 const together = (names: string[]) =>
   names.length < 2
     ? names.join('')
@@ -160,7 +150,7 @@ function buildGraph(
       const people = deciders(d)
       return {
         key: `p:${[...people].sort().join('+')}`,
-        name: together(people.map((p) => PEOPLE[p]?.name ?? p)),
+        name: together(people.map((p) => PEOPLE[p]?.name ?? 'Someone')),
         people
       }
     }

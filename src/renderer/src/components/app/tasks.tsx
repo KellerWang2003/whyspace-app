@@ -797,7 +797,7 @@ function relatedOf(t: Task) {
 // A knot can have several assignees: the first is the one it's on, the rest are in `assignees`.
 export const assigneesOf = (t: Task) =>
   [t.owner, ...(t.assignees ?? []).filter((id) => id !== t.owner)].filter(Boolean)
-const firstName = (id: string) => PEOPLE[id]?.name.split(' ')[0] ?? id
+const firstName = (id: string) => PEOPLE[id]?.name.split(' ')[0] ?? 'Someone'
 export const namesOf = (ids: string[]) =>
   !ids.length
     ? 'Nobody yet'
@@ -1032,7 +1032,15 @@ export function TaskSheet({
             <AssigneePicker
               ids={assigneesOf(t)}
               members={PROJECTS_MEMBERS(t.project)}
-              onChange={(ids) => onChange({ owner: ids[0] ?? '', assignees: ids.slice(1) })}
+              onChange={(ids) => {
+                // It stays on the same person while they're still on it, else on the first one
+                // still in the project. Someone who left stays on a tied knot, but it can't move to them.
+                const members = PROJECTS_MEMBERS(t.project)
+                const owner = ids.includes(t.owner)
+                  ? t.owner
+                  : (ids.find((id) => members.includes(id)) ?? ids[0] ?? '')
+                onChange({ owner, assignees: ids.filter((id) => id !== owner) })
+              }}
             />
           </Prop>
           <Prop label="Due">
