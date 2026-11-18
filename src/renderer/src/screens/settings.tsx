@@ -507,7 +507,7 @@ export function InviteRow({
 
 // Everyone in the workspace, then the invites that haven't been used yet. Someone with limited
 // access has the projects they're in under their name. The owner changes who is a member here.
-// With limited access yourself you don't get this page (screens/settings-page.tsx): you only see
+// With limited access yourself you don't get this section (screens/settings-dialog.tsx): you only see
 // some of the people, and can't invite anyone.
 export function Members() {
   useDataVersion()

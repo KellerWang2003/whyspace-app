@@ -34,7 +34,7 @@ import { Join, NewPassword, ResetPassword, SignIn, SignUp } from '@/screens/auth
 import { OverlayPage } from '@/screens/desktop-overlay'
 import { resetOverlay } from '@/screens/overlay-model'
 import { Projects } from '@/screens/projects'
-import { SettingsPage } from '@/screens/settings-page'
+import { SettingsDialog } from '@/screens/settings-dialog'
 import { AcceptInvite, CreateWorkspaceStep } from '@/screens/welcome'
 
 // Only in `npm run dev`: the Components screen, the testing page and the debug tab that opens them.
@@ -48,6 +48,7 @@ const DebugTab = import.meta.env.DEV ? lazy(() => import('@/components/app/debug
 const allowing = allowRequest()
 
 // Every page has a link you can paste (lib/router.ts). Today is the page after signing in.
+// Settings has a link too, but opens over the page instead (SettingsDialog, below).
 function Screen(): React.JSX.Element {
   const [first, second, third] = useRoute()
   if (first === 'dev' && Components)
@@ -67,7 +68,6 @@ function Screen(): React.JSX.Element {
   if (first === 'chats') return <ChatsPage id={second} item={third} />
   if (first === 'overlay') return <OverlayPage project={second} part={third} />
   if (first === 'p') return <ProjectPage />
-  if (first === 'settings') return <SettingsPage tab={second} />
   if (first === 'no-access') return <NoAccess />
   if (first === 'went-wrong') return <WentWrong />
   return <Today />
@@ -272,6 +272,7 @@ function Workspace(): React.JSX.Element {
         </div>
       </div>
       <DecisionSheetHost />
+      <SettingsDialog />
       <GlobalDialogs />
       <DuetListener />
       {DebugTab && (

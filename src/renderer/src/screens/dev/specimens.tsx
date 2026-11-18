@@ -12,6 +12,7 @@ import {
   PanelLeft,
   Pencil,
   Plus,
+  Settings as SettingsIcon,
   Spline,
   Trash2,
   UserPlus
@@ -98,6 +99,7 @@ import { intentOf, summaryOf, useThreads } from '@/app/threads'
 import { useNeedsRows, useTodayRows } from '@/app/today-model'
 import { ViewPills } from '@/app/view-pills'
 import { sentence } from '@/lib/format'
+import { navigate } from '@/lib/router'
 import { useSavedViews, type SavedView } from '@/lib/saved-views'
 import { useStore } from '@/lib/store'
 import { useTasks } from '@/lib/work'
@@ -687,6 +689,12 @@ function Overlays({ project }: { project: Project }) {
               </Button>
             </Specimen>
           )}
+          <Specimen name="Settings" note="Opens over the page, as the account menu opens it">
+            <Button variant="outline" size="sm" onClick={() => navigate('/settings/profile')}>
+              <SettingsIcon />
+              Open Settings
+            </Button>
+          </Specimen>
           <Specimen name="Invite people" note="Emails, and the whole workspace or one project">
             <Button variant="outline" size="sm" onClick={() => setInviteOpen(true)}>
               <UserPlus />

@@ -49,7 +49,6 @@ import { useDuetFace } from './duet-face'
 import { DuetPanel } from './duet-page'
 import { DuetSettingsRow } from './duet-settings'
 import { lastDuetChat } from './duet-state'
-import { SettingsPanel } from '@/screens/settings-page'
 import { PROJECT_TABS } from '@/lib/project-tabs'
 import { RailPeekLayer, closePeek, enterPeek, leavePeek } from './rail-peek'
 import { railTabPath } from './rail-tab-shape'
@@ -65,7 +64,7 @@ const unfold = () => setPanelCollapsed(false)
 // The sidebar, rail version: built for many projects with many threads.
 // A thin rail, in the order people use it: Search, Today, Duet, All projects, then your pinned projects.
 // Chats sits at the bottom above your photo. The panel beside it shows only in a project (that project),
-// in the Duet tab (your chats with your Duet), in Chats (the chat list) and in Settings.
+// in the Duet tab (your chats with your Duet) and in Chats (the chat list). Settings opens over the page.
 // The rail is --rail-w wide (tiles --rail-tile, styles/globals.css); AppShell shrinks the sidebar to that everywhere else.
 // Hovering a tab shows its name in a tooltip; hovering a project shows a small card with what's new there.
 // `at` lets the design system page show the rail on a given page.
@@ -88,8 +87,7 @@ export function RailSidebar({ at }: { at?: string[] } = {}) {
   if (open && !inRail.includes(open)) inRail.push(open)
   const duet = route[0] === 'duet'
   const chats = route[0] === 'chats'
-  const settings = route[0] === 'settings'
-  const panel = !!open || duet || chats || settings
+  const panel = !!open || duet || chats
   const duetShape = duetOutline(useDuetFace(ME.id))
   const folded = usePanelCollapsed()
   const railRef = useRef<HTMLElement>(null)
@@ -182,8 +180,8 @@ export function RailSidebar({ at }: { at?: string[] } = {}) {
           <RailPeekLayer rail={railRef} />
         </div>
 
-        {/* The panel only exists inside a project, in the Duet tab, in Chats and in Settings. Other pages get the rail alone. */}
-        {/* Only a project panel folds; the Duet, Chats and Settings lists always show. */}
+        {/* The panel only exists inside a project, in the Duet tab and in Chats. Other pages get the rail alone. */}
+        {/* Only a project panel folds; the Duet and Chats lists always show. */}
         {panel && !(open && folded) && (
           <div data-rail-panel className="flex min-w-0 flex-1 flex-col overflow-hidden">
             <div className="min-h-0 flex-1 overflow-y-auto">
@@ -191,8 +189,6 @@ export function RailSidebar({ at }: { at?: string[] } = {}) {
                 <ProjectPanel id={open.id} name={open.name} route={route} />
               ) : duet ? (
                 <DuetPanel route={route} />
-              ) : settings ? (
-                <SettingsPanel route={route} />
               ) : (
                 <ChatsPanel route={route} />
               )}
