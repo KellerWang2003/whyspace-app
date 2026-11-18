@@ -95,21 +95,19 @@ const SERIF = "'Geist Serif', Georgia, 'Times New Roman', serif"
 const SANS = "'Instrument Sans', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"
 
 // Corners are concentric: the gray box is 32, and the sheet sits 8px inside it at 32 - 8 = 24.
-// On a phone the gray is the whole background instead of a box, so the email is just the
-// sheet, 10px from the edges, and the footer under it, lined up with the sheet's text.
+// On a phone the box is 28 and the sheet 6px in, at 22.
 const STYLE = `
 body{margin:0;padding:0;background:${WHITE};-webkit-text-size-adjust:100%}
 a{color:inherit}
 @media (max-width:480px){
-  body{background:${LAYER} !important}
-  .ws-page{padding:0 !important;background:${LAYER} !important}
-  .ws-box{border-radius:0 !important}
-  .ws-box-in{padding:10px 10px 0 !important}
+  .ws-page{padding:10px !important}
+  .ws-box{border-radius:28px !important}
+  .ws-box-in{padding:6px !important}
   .ws-sheet{border-radius:22px !important}
   .ws-sheet-in{padding:24px 18px 26px !important}
   .ws-title{font-size:24px !important;line-height:30px !important}
   .ws-logo{width:24px !important;height:24px !important}
-  .ws-foot{padding:18px 28px 32px !important}
+  .ws-foot{padding:16px 24px 24px !important}
 }`
 
 function initial(name: string): string {
