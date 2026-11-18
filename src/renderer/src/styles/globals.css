@@ -1,6 +1,11 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 
+/* One light look (no dark mode in v1). shadcn's components carry dark: classes, and Tailwind's dark: follows the
+   computer's dark mode unless told otherwise, which turned the off switch's knob black on a Mac in dark mode. Here
+   dark: applies only inside .dark, which nothing sets. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* Whyspace's theme: every color, type size, radius and size the app uses, copied from the high-fidelity
    wireframe (whyspace-wireframe, src/index.css, with its High-fi look always on). Components and screens
    style with Tailwind classes built from these variables, never a raw hex, size or radius. A value the

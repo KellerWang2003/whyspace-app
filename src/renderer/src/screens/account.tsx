@@ -16,13 +16,10 @@ import {
 } from '@/components/ui/dialog'
 import {
   Field,
-  FieldContent,
   FieldDescription,
   FieldError,
   FieldGroup,
   FieldLabel,
-  FieldLegend,
-  FieldSeparator,
   FieldSet
 } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -501,12 +498,12 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 type EmailKey = keyof Omit<SettingsPatch, 'duet_level'>
-const EMAILS: [EmailKey, string, string][] = [
-  ['email_decisions_to_confirm', 'Decisions to confirm', 'Your AI tool logged one'],
-  ['email_updates_to_make', 'Updates to make', 'A decision changed your work'],
-  ['email_clashes', 'Clashes', 'A decision clashes with yours'],
-  ['email_meeting_invites', 'Meeting invites', 'Someone invites you'],
-  ['email_mentions', 'Mentions', 'Someone mentions you']
+const EMAILS: [EmailKey, string][] = [
+  ['email_decisions_to_confirm', 'Decisions to confirm'],
+  ['email_updates_to_make', 'Updates to make'],
+  ['email_clashes', 'Clashes'],
+  ['email_meeting_invites', 'Meeting invites'],
+  ['email_mentions', 'Mentions']
 ]
 // What a new member gets before they change anything (the database's defaults).
 const EMAIL_DEFAULT: Record<EmailKey, boolean> = {
@@ -517,6 +514,8 @@ const EMAIL_DEFAULT: Record<EmailKey, boolean> = {
   email_mentions: false
 }
 
+// The emails you get, one switch each, in a list split by even lines (Keller picked the list look,
+// Nov 18). Each name says it all, so nothing sits under it.
 export function Notifications() {
   useDataVersion()
   const [patch, setPatch] = useState<Partial<Record<EmailKey, boolean>>>({})
@@ -532,24 +531,20 @@ export function Notifications() {
     )
   }
   return (
-    <FieldSet className="max-w-2xl">
-      <FieldLegend>Email me about</FieldLegend>
-      <FieldGroup>
-        {EMAILS.map(([key, label, desc], i) => (
-          <div key={key} className="space-y-6">
-            {i > 0 && <FieldSeparator />}
-            <Field orientation="horizontal">
-              <FieldContent>
-                <FieldLabel htmlFor={`n-${key}`}>{label}</FieldLabel>
-                <FieldDescription>{desc}</FieldDescription>
-              </FieldContent>
-              <Switch
-                id={`n-${key}`}
-                checked={valueOf(key)}
-                onCheckedChange={(on) => flip(key, on)}
-              />
-            </Field>
-          </div>
+    <FieldSet>
+      <legend className="pb-2 type-label text-muted-foreground">Email me about</legend>
+      <FieldGroup className="gap-0 divide-y divide-(--hifi-hairline) border-y border-(--hifi-hairline)">
+        {EMAILS.map(([key, label]) => (
+          <Field key={key} orientation="horizontal" className="h-13">
+            <FieldLabel htmlFor={`n-${key}`} className="type-body">
+              {label}
+            </FieldLabel>
+            <Switch
+              id={`n-${key}`}
+              checked={valueOf(key)}
+              onCheckedChange={(on) => flip(key, on)}
+            />
+          </Field>
         ))}
       </FieldGroup>
     </FieldSet>

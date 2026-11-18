@@ -103,7 +103,7 @@ import { navigate } from '@/lib/router'
 import { useSavedViews, type SavedView } from '@/lib/saved-views'
 import { useStore } from '@/lib/store'
 import { useTasks } from '@/lib/work'
-import { ComingSoon, PhotoField } from '@/screens/account'
+import { ComingSoon, Notifications, PhotoField } from '@/screens/account'
 import { InviteRow, LimitDialog, RoleSelect } from '@/screens/settings'
 import { CreateWorkspaceSoon, InviteItem } from '@/screens/welcome'
 import {
@@ -445,10 +445,21 @@ export function ChoicesSection() {
         </div>
       </Group>
       <Group title="Switch">
-        <label className="flex items-center gap-3 text-sm">
-          <Switch defaultChecked />
-          Email me about clashes
-        </label>
+        <div className="flex flex-col gap-3">
+          <label className="flex items-center gap-3 text-sm">
+            <Switch defaultChecked />
+            Email me about clashes
+          </label>
+          <label className="flex items-center gap-3 text-sm">
+            <Switch />
+            Email me about mentions
+          </label>
+        </div>
+      </Group>
+      <Group title="Switch list" note="Settings › Notifications. Flipping one saves it.">
+        <div className="max-w-2xl">
+          <Notifications />
+        </div>
       </Group>
       <Group title="Toggle group">
         <ToggleGroup variant="outline" size="sm" defaultValue={['week']} aria-label="Calendar view">
