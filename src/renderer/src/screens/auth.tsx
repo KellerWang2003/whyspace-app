@@ -594,10 +594,13 @@ const LINK_EXPIRED: Problem = {
 export function ResetPassword({
   email: typed,
   expired = false,
+  signedIn = false,
   onSignIn
 }: {
   email: string
   expired?: boolean
+  /** Opened from a security email while signed in: the way back opens the app instead of sign in. */
+  signedIn?: boolean
   onSignIn: (email: string) => void
 }) {
   const id = useId()
@@ -654,7 +657,7 @@ export function ResetPassword({
           <FieldGroup className="gap-5">
             <FieldError>{problem?.text}</FieldError>
             <Button type="button" className="h-10" onClick={() => onSignIn(email)}>
-              Back to sign in
+              {signedIn ? 'Back to Whyspace' : 'Back to sign in'}
             </Button>
           </FieldGroup>
           <p className="text-sm text-muted-foreground">
@@ -697,7 +700,7 @@ export function ResetPassword({
           <p className="text-sm text-muted-foreground">
             Remembered it?{' '}
             <button type="button" onClick={() => onSignIn(email)} className={LINK}>
-              Sign in
+              {signedIn ? 'Open Whyspace' : 'Sign in'}
             </button>
           </p>
         </form>

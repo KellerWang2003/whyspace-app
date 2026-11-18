@@ -5,8 +5,12 @@
 // Everything else comes through here, from an Edge Function, because this is
 // where the Resend key lives. The app never holds it.
 //
-// Every email has the same look: what happened, who it's from, and one button.
-// Nothing is tracked, and every link opens the web app.
+// Every email has the same look: a gray box with one paper sheet in it, the
+// email's own painted spot art at the top left and the logo at the top right, a
+// title that says what happened, a line only when it adds something, one Forest
+// button, and a footer that says why it came. Left aligned. Nothing is tracked,
+// and every link opens the web app. The art and the logo are PNGs the web app
+// serves from src/renderer/public/email, flattened onto the paper.
 //
 // Secrets and settings (Edge Function secrets on Supabase):
 //   RESEND_API_KEY  a sending-only key for mail.whyspace.app
@@ -14,16 +18,38 @@
 //   APP_URL         optional, default https://app.whyspace.app
 //   RESEND_API_URL  optional, only for tests that stand in for Resend
 
+/** Each email's painted spot piece, at the size it shows. The files are twice as big, for sharp screens. */
+export const ART = {
+  'reset-password': { w: 110, h: 114 },
+  'change-email': { w: 145, h: 87 },
+  'password-changed': { w: 109, h: 115 },
+  'email-changed': { w: 172, h: 73 },
+  'confirm-email': { w: 73, h: 120 },
+  invited: { w: 113, h: 111 },
+  'invited-project': { w: 101, h: 120 },
+  'new-owner': { w: 124, h: 102 },
+  deleted: { w: 140, h: 89 },
+  'tool-connected': { w: 157, h: 80 }
+} as const
+
+export type Art = keyof typeof ART
+
 export type Email = {
   to: string
   subject: string
-  /** The heading, usually the subject's own words. */
+  /** The spot piece above the title. */
+  art: Art
+  /** What happened, in a few words. */
   title: string
-  /** One or two short sentences, as plain text. */
+  /** A short line under the title, only when it says something the title doesn't. */
   lines: string[]
-  button?: { label: string; url: string }
-  /** A small gray line under the button, like who an invite is for. */
+  /** Who is already there: up to four faces and a line about them. */
+  people?: { names: string[]; line: string }
+  button: { label: string; url: string }
+  /** A small gray line under the button, like how long an invite works. */
   footnote?: string
+  /** The footer's first line: why this email came. */
+  why: string
   /** Where a reply goes, like whoever sent the invite. */
   replyTo?: string
   /** Sending again with the same key within a day doesn't send a second email. */
@@ -35,6 +61,8 @@ export type Sent = { ok: true; id: string } | { ok: false; error: string }
 const RESEND_URL = (Deno.env.get('RESEND_API_URL') ?? 'https://api.resend.com').replace(/\/+$/, '')
 const FROM = Deno.env.get('EMAIL_FROM') ?? 'Whyspace <noreply@mail.whyspace.app>'
 const APP_URL = (Deno.env.get('APP_URL') ?? 'https://app.whyspace.app').replace(/\/+$/, '')
+/** Where questions go. Every email is sent from noreply@, so the footer names this one. */
+const CONTACT = 'hello@whyspace.app'
 
 /** A link into the web app, like appLink('/settings/members', { w: workspaceId }). */
 export function appLink(path = '/today', query: Record<string, string> = {}): string {
@@ -52,35 +80,94 @@ function escapeHtml(text: string): string {
 }
 
 // The theme's colors (src/renderer/src/styles/globals.css), written out because
-// an email can't read the app's stylesheet: layer, paper, ink, gray and Forest.
+// an email can't read the app's stylesheet. The page around the box is white,
+// like most inboxes.
+const WHITE = '#ffffff'
 const LAYER = '#f0f0ec'
 const PAPER = '#fdfdfc'
 const INK = '#171717'
-const GRAY = '#737373'
+const GRAY = '#6b6b6b'
 const FOREST = '#40542e'
+// Faces get the painted art's colors, in turn: sky, apricot, leaf, then a warm gray.
+const FACES = ['#86b5da', '#f4a65e', '#9dba6c', '#c9c9c2']
 // Geist Serif and Instrument Sans don't load in most inboxes, so each falls back to the closest font there.
 const SERIF = "'Geist Serif', Georgia, 'Times New Roman', serif"
 const SANS = "'Instrument Sans', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"
 
+// Corners are concentric: the gray box is 32, and the sheet sits 8px inside it at 32 - 8 = 24.
+// On a phone the box is 28 and the sheet 6px in, at 22.
+const STYLE = `
+body{margin:0;padding:0;background:${WHITE};-webkit-text-size-adjust:100%}
+a{color:inherit}
+@media (max-width:480px){
+  .ws-page{padding:10px !important}
+  .ws-box{border-radius:28px !important}
+  .ws-box-in{padding:6px !important}
+  .ws-sheet{border-radius:22px !important}
+  .ws-sheet-in{padding:24px 18px 26px !important}
+  .ws-title{font-size:24px !important;line-height:30px !important}
+  .ws-logo{width:24px !important;height:24px !important}
+  .ws-foot{padding:16px 24px 24px !important}
+}`
+
+function initial(name: string): string {
+  return (name.trim()[0] ?? '?').toUpperCase()
+}
+
 /** The email as a page and as plain text. Exported so the account templates use the same look. */
 export function renderEmail(
-  email: Pick<Email, 'subject' | 'title' | 'lines' | 'button' | 'footnote'>
+  email: Pick<
+    Email,
+    'subject' | 'art' | 'title' | 'lines' | 'people' | 'button' | 'footnote' | 'why'
+  >
 ): {
   html: string
   text: string
 } {
+  const art = ART[email.art]
+  const p = (style: string, words: string): string => `<p style="margin:0;${style}">${words}</p>`
+
   const lines = email.lines
-    .map(
-      (line) =>
-        `<p style="margin:0 0 12px;font-family:${SANS};font-size:15px;line-height:24px;color:${INK};">${escapeHtml(line)}</p>`
+    .map((line) =>
+      p(
+        `padding-top:10px;font-family:${SANS};font-size:16px;line-height:26px;color:${INK};`,
+        escapeHtml(line)
+      )
     )
     .join('')
-  const button = email.button
-    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:20px 0 0;"><tr><td style="border-radius:12px;background:${FOREST};"><a href="${escapeHtml(email.button.url)}" style="display:inline-block;padding:10px 18px;font-family:${SANS};font-size:15px;line-height:20px;font-weight:500;color:${PAPER};text-decoration:none;border-radius:12px;">${escapeHtml(email.button.label)}</a></td></tr></table>`
+
+  const faces = email.people?.names.length
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:24px;"><tr>${email.people.names
+        .slice(0, 4)
+        .map(
+          (name, i) =>
+            `<td style="padding:0;"><div style="width:28px;height:28px;border-radius:16px;border:2px solid ${PAPER};background:${FACES[i % FACES.length]};${i ? 'margin-left:-8px;' : ''}font-family:${SANS};font-size:13px;line-height:28px;font-weight:500;text-align:center;color:#2b2b27;" title="${escapeHtml(name)}">${escapeHtml(initial(name))}</div></td>`
+        )
+        .join(
+          ''
+        )}<td style="padding-left:12px;font-family:${SANS};font-size:14px;line-height:20px;color:${GRAY};">${escapeHtml(email.people.line)}</td></tr></table>`
     : ''
+
+  const button = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:24px;"><tr><td style="border-radius:10px;background:${FOREST};"><a href="${escapeHtml(email.button.url)}" style="display:inline-block;padding:12px 22px;font-family:${SANS};font-size:15px;line-height:20px;font-weight:500;color:${PAPER};text-decoration:none;border-radius:10px;">${escapeHtml(email.button.label)}</a></td></tr></table>`
+
   const footnote = email.footnote
-    ? `<p style="margin:20px 0 0;font-family:${SANS};font-size:13px;line-height:20px;color:${GRAY};">${escapeHtml(email.footnote)}</p>`
+    ? p(
+        `padding-top:12px;font-family:${SANS};font-size:13px;line-height:20px;color:${GRAY};`,
+        escapeHtml(email.footnote)
+      )
     : ''
+
+  const foot = [
+    p('', escapeHtml(email.why)),
+    p(
+      'padding-top:6px;',
+      `<a href="mailto:${CONTACT}" style="color:${GRAY};text-decoration:underline;">${CONTACT}</a>`
+    ),
+    p(
+      `padding-top:18px;font-family:${SERIF};font-size:16px;line-height:22px;color:${INK};`,
+      'Whyspace'
+    )
+  ].join('')
 
   const html = `<!doctype html>
 <html lang="en">
@@ -88,19 +175,28 @@ export function renderEmail(
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light only">
+<meta name="supported-color-schemes" content="light">
 <title>${escapeHtml(email.subject)}</title>
+<style>${STYLE}</style>
 </head>
-<body style="margin:0;padding:0;background:${LAYER};">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${LAYER};">${escapeHtml(email.lines[0] ?? '')}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${LAYER};">
-<tr><td align="center" style="padding:32px 16px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px;">
-<tr><td style="padding:0 4px 16px;font-family:${SERIF};font-size:20px;line-height:28px;color:${INK};">Whyspace</td></tr>
-<tr><td style="background:${PAPER};border-radius:16px;padding:32px;">
-<h1 style="margin:0 0 12px;font-family:${SERIF};font-size:24px;line-height:32px;font-weight:400;color:${INK};">${escapeHtml(email.title)}</h1>
-${lines}${button}${footnote}
+<body style="margin:0;padding:0;background:${WHITE};">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${WHITE};">${escapeHtml(email.lines[0] ?? email.why)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${WHITE};">
+<tr><td align="center" class="ws-page" style="padding:20px 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="ws-box" style="max-width:600px;background:${LAYER};border-radius:32px;">
+<tr><td class="ws-box-in" style="padding:8px 8px 0;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="ws-sheet" style="background:${PAPER};border-radius:24px;">
+<tr><td class="ws-sheet-in" align="left" style="padding:36px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+<td valign="bottom" height="120" style="height:120px;padding:0;"><img src="${APP_URL}/email/${email.art}.png" width="${art.w}" height="${art.h}" alt="" style="display:block;border:0;width:${art.w}px;height:${art.h}px;"></td>
+<td valign="top" align="right" width="28" style="width:28px;padding:0;"><img src="${APP_URL}/email/logo.png" width="28" height="28" alt="Whyspace" class="ws-logo" style="display:block;border:0;width:28px;height:28px;"></td>
+</tr></table>
+<h1 class="ws-title" style="margin:0;padding-top:36px;font-family:${SERIF};font-size:28px;line-height:34px;font-weight:400;letter-spacing:-0.01em;color:${INK};">${escapeHtml(email.title)}</h1>
+${lines}${faces}${button}${footnote}
 </td></tr>
-<tr><td style="padding:16px 4px 0;font-family:${SANS};font-size:13px;line-height:20px;color:${GRAY};">Whyspace remembers what your team decided and why.</td></tr>
+</table>
+</td></tr>
+<tr><td class="ws-foot" align="left" style="padding:20px 44px 30px;font-family:${SANS};font-size:12px;line-height:18px;color:${GRAY};">${foot}</td></tr>
 </table>
 </td></tr>
 </table>
@@ -109,12 +205,16 @@ ${lines}${button}${footnote}
 
   const text = [
     email.title,
+    ...(email.lines.length ? ['', ...email.lines] : []),
+    ...(email.people?.names.length ? ['', email.people.line] : []),
     '',
-    ...email.lines,
-    ...(email.button ? ['', `${email.button.label}: ${email.button.url}`] : []),
+    `${email.button.label}: ${email.button.url}`,
     ...(email.footnote ? ['', email.footnote] : []),
     '',
-    'Whyspace remembers what your team decided and why.'
+    '--',
+    email.why,
+    `Questions: ${CONTACT}`,
+    'Whyspace'
   ].join('\n')
 
   return { html, text }

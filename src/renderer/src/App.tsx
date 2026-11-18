@@ -16,7 +16,7 @@ import { CouldNotLoad, NoAccess, NotSetUp, Opening, WentWrong } from '@/app/rare
 import { Today } from '@/app/today'
 import { errorText } from '@/lib/data'
 import { OPENED } from '@/lib/links'
-import { useRoute } from '@/lib/router'
+import { navigate, useRoute } from '@/lib/router'
 import { StoreProvider } from '@/lib/store'
 import { configProblem, supabase } from '@/lib/supabase'
 import { allowRequest } from '@/lib/tools'
@@ -118,13 +118,16 @@ function tellAboutLink(): void {
 function SessionGate(): React.JSX.Element {
   // undefined until the saved session has loaded, so sign-in never flashes.
   const [session, setSession] = useState<Session | null | undefined>(undefined)
-  const link = sentLink(useRoute())
+  const route = useRoute()
+  const link = sentLink(route)
+  // "Your password changed" and "Your email changed" link here, to reset your password.
+  const askedReset = route[0] === 'reset-password'
   // The way in that shows when no one is signed in. 'link' is the screen for the link in the
   // address, or signing in when there is none. A reset link that was used or has expired opens on
   // resetting your password, to send a new one. The email typed so far carries between them.
   const resetExpired = mail?.kind === 'recovery' && mail.state === 'expired'
   const [door, setDoor] = useState<'link' | 'sign-in' | 'sign-up' | 'reset'>(
-    resetExpired ? 'reset' : signInNote ? 'sign-in' : 'link'
+    resetExpired || askedReset ? 'reset' : signInNote ? 'sign-in' : 'link'
   )
   // Another link in the address (pasted over this one) shows its own screen.
   const linkKey = link?.code ?? ''
@@ -178,9 +181,27 @@ function SessionGate(): React.JSX.Element {
         email={session.user.email ?? ''}
       />
     )
+  if (session && askedReset)
+    return (
+      <ResetPassword
+        email={session.user.email ?? ''}
+        signedIn
+        onSignIn={() => navigate('/today')}
+      />
+    )
   if (session) return <Workspace key={session.user.id} />
   if (door === 'reset')
-    return <ResetPassword email={email} expired={linkExpired} onSignIn={go('sign-in')} />
+    return (
+      <ResetPassword
+        email={email}
+        expired={linkExpired}
+        onSignIn={(typed) => {
+          // Leave the reset page's address, so signing in opens the app.
+          if (askedReset) navigate('/today')
+          go('sign-in')(typed)
+        }}
+      />
+    )
   if (door === 'sign-up') return <SignUp email={email} onSignIn={go('sign-in')} />
   if (door === 'link' && link)
     return <Join key={link.code} code={link.code} onSignIn={go('sign-in')} onForgot={go('reset')} />

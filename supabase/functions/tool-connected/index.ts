@@ -45,16 +45,15 @@ function toolName(name: unknown): string {
 export function connectedEmail(o: { to: string; tool: string; key: string }): Email {
   const named = o.tool !== UNNAMED_TOOL
   const It = named ? o.tool : 'An AI tool'
-  const it = named ? o.tool : 'an AI tool'
   return {
     to: o.to,
     subject: `${It} can now use your Whyspace`,
-    title: `${It} can now use your Whyspace`,
-    lines: [
-      `You allowed ${it} to read your projects, threads and decisions, and to log decisions as you work.`
-    ],
+    art: 'tool-connected',
+    title: `${It} is connected`,
+    lines: ['It can now read your projects and decisions, and log new ones as you work.'],
     button: { label: 'Open Connectors', url: appLink('/settings/connectors') },
-    footnote: "If that wasn't you, open Connectors and disconnect it.",
+    footnote: "Wasn't you? Disconnect it in Connectors.",
+    why: `${It} was connected to the Whyspace account for ${o.to}.`,
     idempotencyKey: o.key
   }
 }
