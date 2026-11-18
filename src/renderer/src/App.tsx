@@ -8,7 +8,7 @@ import { TitleBar } from '@/components/app/title-bar'
 import { GlobalDialogs } from '@/components/app/global-dialogs'
 import { DecisionSheetHost } from '@/components/decisions/decision-sheet'
 import { ChatsPage } from '@/app/chats'
-import { loadChats, resetChats } from '@/app/chats-model'
+import { listenToChats, loadChats, resetChats } from '@/app/chats-model'
 import { DuetListener, DuetPage } from '@/app/duet-page'
 import { loadDuetChats, resetDuetChats } from '@/app/duet-state'
 import { ProjectPage } from '@/app/project'
@@ -223,15 +223,17 @@ function Workspace(): React.JSX.Element {
   useWorkspaceNews(state === 'ready')
 
   // Chats load beside the workspace, each time it loads or another of your workspaces shows: a
-  // decision you confirm or save can put a message in a chat. Your chats with your Duet change
-  // only when you write in them, so they load once. Both hold every workspace you're in, and the
-  // screens show the chats of the one that's showing. Both are dropped when someone else signs
-  // in, with what the overlay saved.
+  // decision you confirm or save can put a message in a chat. In between, what teammates say
+  // arrives live. Your chats with your Duet change only when you write in them, so they load once.
+  // Both hold every workspace you're in, and the screens show the chats of the one that's showing.
+  // Both are dropped when someone else signs in, with what the overlay saved.
   useEffect(() => {
     const stop = subscribeData(() => void loadChats())
+    const deaf = listenToChats()
     void loadDuetChats()
     return () => {
       stop()
+      deaf()
       resetChats()
       resetDuetChats()
       resetOverlay()

@@ -946,7 +946,100 @@ export async function loadChatRows() {
 
 export type ChatRows = Awaited<ReturnType<typeof loadChatRows>>
 
+// ---- Live chat ------------------------------------------------------------------
+
+// A change in your chats, as Realtime sends it the moment it's saved
+// (supabase/migrations/20261118010000_live_chat.sql). A new or changed row comes whole. A deleted
+// one comes with only its id: the row is gone, so the access rules can't be checked on it, and
+// everyone listening hears it. An id you don't have is from someone else's chat.
+export type ChatNews =
+  | { kind: 'message'; row: ChatRows['messages'][number] }
+  | { kind: 'message gone'; id: string }
+  | { kind: 'chat'; row: ChatRows['chats'][number] }
+  | { kind: 'chat gone'; id: string }
+
+// A heard row holds what loadChatRows reads, so it can stand in for a loaded one.
+const heardMessage = (m: Tables<'chat_messages'>): ChatRows['messages'][number] => ({
+  id: m.id,
+  chat_id: m.chat_id,
+  author_id: m.author_id,
+  by_duet: m.by_duet,
+  body: m.body,
+  quote_id: m.quote_id,
+  reply_to_id: m.reply_to_id,
+  answered_from_id: m.answered_from_id,
+  sure: m.sure,
+  caught_decision_id: m.caught_decision_id,
+  clash_id: m.clash_id,
+  duet_action_id: m.duet_action_id,
+  only_for_author: m.only_for_author,
+  created_at: m.created_at,
+  edited_at: m.edited_at
+})
+const heardChat = (c: Tables<'chats'>): ChatRows['chats'][number] => ({
+  id: c.id,
+  workspace_id: c.workspace_id,
+  kind: c.kind,
+  name: c.name,
+  created_by: c.created_by,
+  created_at: c.created_at
+})
+
+// Each listening gets its own channel, so stopping one never closes the next.
+let listens = 0
+
+// Hears what changes in your chats while the app is open: new messages, a message's new words, a
+// deleted message and a group's new name. Realtime sends each new or changed row only to the
+// people the access rules let read it, like a load does. `onListening` runs each time hearing
+// starts: the first time, and again after the connection dropped and came back, since anything
+// said in between wasn't heard. `onOff` runs if Realtime isn't on for chats in this project; then
+// nothing is heard, and chats load the way they did before. Returns a function that stops it.
+export function listenToChatRows(
+  onNews: (news: ChatNews) => void,
+  onListening: () => void,
+  onOff: () => void
+): () => void {
+  const channel = supabase.channel(`chats-${++listens}`, {
+    // Listening has started once the database sends changes, not just once the channel is open.
+    config: { postgres_changes_options: { wait: true } }
+  })
+  channel
+    .on<Tables<'chat_messages'>>(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'chat_messages' },
+      (p) => {
+        if (p.eventType !== 'DELETE') onNews({ kind: 'message', row: heardMessage(p.new) })
+        else if (p.old.id) onNews({ kind: 'message gone', id: p.old.id })
+      }
+    )
+    .on<Tables<'chats'>>(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'chats' },
+      (p) => {
+        if (p.eventType !== 'DELETE') onNews({ kind: 'chat', row: heardChat(p.new) })
+        else if (p.old.id) onNews({ kind: 'chat gone', id: p.old.id })
+      }
+    )
+    .subscribe((status, err) => {
+      if (status === 'SUBSCRIBED') onListening()
+      else if (
+        status === 'CHANNEL_ERROR' &&
+        /RealtimeDisabledForConfiguration|Unable to subscribe/i.test(err?.message ?? '')
+      ) {
+        // Asking again won't turn it on, so stop asking.
+        void supabase.removeChannel(channel)
+        onOff()
+      }
+      // Anything else (offline, a timeout) joins again by itself, then says SUBSCRIBED.
+    })
+  return () => {
+    void supabase.removeChannel(channel)
+  }
+}
+
 export type NewChatMessage = {
+  // Its id, when the app makes one: the message keeps it from the moment it shows.
+  id?: string
   chatId: string
   body: string
   // The message it quotes, in the same chat.
@@ -970,6 +1063,7 @@ export async function sendChatMessage(input: NewChatMessage): Promise<string> {
   const { data, error } = await supabase
     .from('chat_messages')
     .insert({
+      ...(input.id && { id: input.id }),
       chat_id: input.chatId,
       body: input.body.trim(),
       quote_id: input.quoteId ?? null,
