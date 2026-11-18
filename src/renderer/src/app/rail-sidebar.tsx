@@ -169,7 +169,11 @@ export function RailSidebar({ at }: { at?: string[] } = {}) {
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
-                  <RailButton label={current?.name ?? 'Account'} tip={false} className="mt-1 rounded-full">
+                  <RailButton
+                    label={current?.name ?? 'Account'}
+                    tip={false}
+                    className="mt-1 rounded-full"
+                  >
                     <PersonAvatar id={ME.id} className="size-8" />
                   </RailButton>
                 }
