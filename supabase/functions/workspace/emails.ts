@@ -1,10 +1,21 @@
-// The three emails about a workspace. Each says what happened, who did it, and
-// has one button. Replying goes to the person who did it.
+// The three emails about a workspace. Each says what happened in its title, adds a
+// line only when it says something new, has one button, and says in the footer why
+// it came. Replying goes to the person who did it.
 
 import { appLink, type Email } from '../_shared/email.ts'
 
-/** A long workspace name doesn't fit on a button, so the button falls back to plain words. */
+/** A long name doesn't fit on a button, so the button falls back to plain words. */
 const fits = (name: string): boolean => name.length <= 24
+
+/** Who already works there, as faces and a line, like "Trevor, Christine and 2 others are already in." */
+export type Already = { names: string[]; total: number }
+
+function joinNames(names: string[], total: number): string {
+  const others = total - names.length
+  if (others > 0) return `${names.join(', ')} and ${others} ${others === 1 ? 'other' : 'others'}`
+  if (names.length === 1) return names[0]
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+}
 
 /** Someone was invited by email. The code in the link is the only place it ever appears. */
 export function invitedEmail(o: {
@@ -15,21 +26,37 @@ export function invitedEmail(o: {
   project: string | null
   by: string
   byEmail: string | null
+  /** Who is already in the workspace, or in the project for an invite to one project. */
+  already?: Already
 }): Email {
+  const place = o.project ?? o.workspace
+  const shown = o.already?.names.slice(0, 2) ?? []
+  const people =
+    o.already && shown.length
+      ? {
+          names: o.already.names.slice(0, 4),
+          line: o.project
+            ? `${joinNames(shown, o.already.total)} ${o.already.total === 1 ? 'works' : 'work'} on ${o.project}.`
+            : `${joinNames(shown, o.already.total)} ${o.already.total === 1 ? 'is' : 'are'} already in.`
+        }
+      : undefined
   return {
     to: o.to,
-    subject: `You're invited to ${o.workspace}`,
-    title: `You're invited to ${o.workspace}`,
+    subject: `${o.by} invited you to ${place}`,
+    art: o.project ? 'invited-project' : 'invited',
+    title: `${o.by} invited you to ${place}`,
     lines: [
       o.project
-        ? `${o.by} invited you to ${o.project} in ${o.workspace} on Whyspace.`
-        : `${o.by} invited you to ${o.workspace} on Whyspace.`
+        ? `You'll see this project in ${o.workspace} and the people in it.`
+        : 'Come see what the team decided, and why.'
     ],
+    people,
     button: {
-      label: fits(o.workspace) ? `Join ${o.workspace}` : 'Join the workspace',
+      label: fits(place) ? `Join ${place}` : o.project ? 'Join the project' : 'Join the workspace',
       url: appLink(`/invite/${o.code}`)
     },
-    footnote: `This invite is for ${o.to}. It works for 14 days.`,
+    footnote: 'The invite works once, for 14 days.',
+    why: `${o.by} sent this to ${o.to}.${o.byEmail ? ` Replies go to ${o.by}.` : ''}`,
     replyTo: o.byEmail ?? undefined,
     idempotencyKey: `invite/${o.inviteId}`
   }
@@ -45,15 +72,15 @@ export function ownerEmail(o: {
 }): Email {
   return {
     to: o.to,
-    subject: `You're now the owner of ${o.workspace}`,
-    title: `You're now the owner of ${o.workspace}`,
-    lines: [
-      `${o.by} handed ${o.workspace} to you. You can rename it, remove people and delete it from Settings.`
-    ],
+    subject: `${o.workspace} is yours now`,
+    art: 'new-owner',
+    title: `${o.workspace} is yours now`,
+    lines: [`${o.by} handed it to you. You can rename it, manage people or delete it in Settings.`],
     button: {
       label: 'Open workspace settings',
       url: appLink('/settings/workspace', { w: o.workspaceId })
     },
+    why: `${o.by} made you the owner of ${o.workspace}.${o.byEmail ? ` Replies go to ${o.by}.` : ''}`,
     replyTo: o.byEmail ?? undefined
   }
 }
@@ -67,16 +94,19 @@ export function deletedEmail(o: {
   /** The copy for whoever deleted it. */
   mine: boolean
 }): Email {
+  const replies = !o.mine && o.byEmail
   return {
     to: o.to,
     subject: `${o.workspace} was deleted`,
+    art: 'deleted',
     title: `${o.workspace} was deleted`,
     lines: [
       o.mine
-        ? `You deleted the workspace ${o.workspace}. Its projects, decisions and files are gone for everyone.`
-        : `${o.by} deleted the workspace ${o.workspace}. Its projects, decisions and files are gone for everyone.`
+        ? 'You deleted it, with its projects, decisions and files.'
+        : `${o.by} deleted it, with its projects, decisions and files.`
     ],
     button: { label: 'Open Whyspace', url: appLink('/today') },
-    replyTo: o.mine ? undefined : (o.byEmail ?? undefined)
+    why: `Sent to everyone who was in ${o.workspace}.${replies ? ` Replies go to ${o.by}.` : ''}`,
+    replyTo: replies ? (o.byEmail ?? undefined) : undefined
   }
 }

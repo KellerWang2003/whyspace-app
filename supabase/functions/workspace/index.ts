@@ -37,7 +37,7 @@ import {
   reply,
   secretKey
 } from '../_shared/http.ts'
-import { deletedEmail, invitedEmail, ownerEmail } from './emails.ts'
+import { type Already, deletedEmail, invitedEmail, ownerEmail } from './emails.ts'
 
 type Person = { id: string; name: string; email: string; user_id: string | null }
 
@@ -78,6 +78,51 @@ async function workspaceById(
     .eq('id', id)
     .maybeSingle<{ id: string; name: string; owner_id: string | null }>()
   return data
+}
+
+/**
+ * Who is already in the workspace, or in the project for an invite to one project,
+ * for the invite's faces: the inviter first, then the others. Only names: the email
+ * shows them to someone who will see them once they're in.
+ */
+async function alreadyThere(
+  admin: SupabaseClient,
+  workspaceId: string,
+  projectId: string | null,
+  inviter: Person
+): Promise<Already | undefined> {
+  const members = await admin
+    .from('workspace_members')
+    .select('profile_id')
+    .eq('workspace_id', workspaceId)
+    .is('left_at', null)
+  if (members.error) {
+    console.error("listing the workspace's members failed", members.error)
+    return undefined
+  }
+  let ids = (members.data ?? []).map((m) => m.profile_id as string)
+  if (projectId) {
+    const inProject = await admin
+      .from('project_members')
+      .select('profile_id')
+      .eq('project_id', projectId)
+    if (inProject.error) {
+      console.error("listing the project's people failed", inProject.error)
+      return undefined
+    }
+    const there = new Set((inProject.data ?? []).map((m) => m.profile_id as string))
+    ids = ids.filter((id) => there.has(id))
+  }
+  if (!ids.length) return undefined
+  const others = ids.filter((id) => id !== inviter.id)
+  const { data } = others.length
+    ? await admin.from('profiles').select('id, name').in('id', others.slice(0, 3))
+    : { data: [] }
+  const names = [
+    ...(ids.includes(inviter.id) ? [inviter.name] : []),
+    ...((data ?? []) as { name: string }[]).map((p) => p.name)
+  ].filter((name) => name?.trim())
+  return names.length ? { names, total: ids.length } : undefined
 }
 
 // ---- Invite people by email ---------------------------------------------------
@@ -125,6 +170,8 @@ async function invite({ me, admin, userId, body }: Call): Promise<Response> {
   const inviter = await profileOfUser(admin, userId)
   if (!inviter) return reply(403, { error: 'Only people in this workspace can invite to it.' })
 
+  const already = await alreadyThere(admin, workspace.id, projectId as string | null, inviter)
+
   const results: { email: string; status: 'sent' | 'added' | 'failed'; error?: string }[] = []
 
   // One at a time, so the day's limits count every invite before the next.
@@ -161,7 +208,8 @@ async function invite({ me, admin, userId, body }: Call): Promise<Response> {
           workspace: workspace.name,
           project: projectName,
           by: inviter.name,
-          byEmail: inviter.email
+          byEmail: inviter.email,
+          already
         })
       )
     }

@@ -34,4 +34,8 @@ The words are in `build.ts`, and the look is shared with the emails Whyspace sen
 deno run --allow-env --allow-write=supabase/templates supabase/templates/build.ts
 ```
 
+Each email shows its own painted spot art and the logo, which the web app serves from `src/renderer/public/email` at `https://app.whyspace.app/email/`. Paste a template only once the web app with those files is live, or its pictures won't load.
+
+"Reset password" in "Your email changed" and "Your password changed" opens the web app's reset page (`#/reset-password`), signed in or not.
+
 The emails about a workspace (invites, a new owner, a deleted workspace) aren't here. The `workspace` Edge Function sends those.

@@ -13,43 +13,47 @@ const templates: Record<string, Parameters<typeof renderEmail>[0]> = {
   // Someone creates an account without an invite, which is closed for now. Goes to the new person.
   'confirm-signup': {
     subject: 'Confirm your email',
+    art: 'confirm-email',
     title: 'Confirm your email',
-    lines: ['Confirm {{ .Email }} to finish creating your Whyspace account.'],
+    lines: ['One click and your account is ready.'],
     button: { label: 'Confirm email', url: '{{ .ConfirmationURL }}' },
-    footnote: "If you didn't create a Whyspace account, you can ignore this email."
+    why: "Someone created a Whyspace account with {{ .Email }}. If it wasn't you, ignore this email."
   },
   // Forgot? on the sign-in page. The link opens the web app to choose a new password.
   'reset-password': {
     subject: 'Reset your password',
+    art: 'reset-password',
     title: 'Reset your password',
-    lines: ['Open this link to choose a new password for Whyspace.'],
+    lines: ["Pick a new one and you're back in. The link works once."],
     button: { label: 'Choose a new password', url: '{{ .ConfirmationURL }}' },
-    footnote: "If you didn't ask for this, you can ignore this email."
+    why: "Someone asked to reset the password for {{ .Email }}. If it wasn't you, ignore this email."
   },
   // Changing your email in Settings › Profile. Goes to the new address.
   'change-email': {
     subject: 'Confirm your new email',
+    art: 'change-email',
     title: 'Confirm your new email',
-    lines: [
-      'Confirm {{ .NewEmail }} as the new email for your Whyspace account. Until you do, you sign in with {{ .Email }}.'
-    ],
+    lines: ['Until you do, you still sign in with {{ .Email }}.'],
     button: { label: 'Confirm new email', url: '{{ .ConfirmationURL }}' },
-    footnote: "If you didn't ask to change your email, you can ignore this email."
+    why: "Someone asked to move a Whyspace account to {{ .NewEmail }}. If it wasn't you, ignore this email."
   },
   // After the new address is confirmed. Goes to the old address.
   'email-changed': {
     subject: 'Your email changed',
+    art: 'email-changed',
     title: 'Your email changed',
-    lines: ['You now sign in to Whyspace with {{ .Email }} instead of {{ .OldEmail }}.'],
-    button: { label: 'Open Whyspace', url: appLink('/today') }
+    lines: ["You now sign in with {{ .Email }}. If that wasn't you, reset your password now."],
+    button: { label: 'Reset password', url: appLink('/reset-password') },
+    why: 'Sent to your old address, {{ .OldEmail }}, so you know.'
   },
   // After a new password is saved.
   'password-changed': {
     subject: 'Your password changed',
+    art: 'password-changed',
     title: 'Your password changed',
-    lines: ['The password for your Whyspace account, {{ .Email }}, was changed.'],
-    button: { label: 'Open Whyspace', url: appLink('/today') },
-    footnote: "If this wasn't you, reset your password from the sign-in page."
+    lines: ["If that was you, you're all set. If not, reset it now so no one else can get in."],
+    button: { label: 'Reset password', url: appLink('/reset-password') },
+    why: 'The password for {{ .Email }} changed.'
   }
 }
 
