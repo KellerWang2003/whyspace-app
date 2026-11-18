@@ -18,18 +18,21 @@
 //   APP_URL         optional, default https://app.whyspace.app
 //   RESEND_API_URL  optional, only for tests that stand in for Resend
 
-/** Each email's painted spot piece, at the size it shows. The files are twice as big, for sharp screens. */
+/**
+ * Each email's painted spot piece, at the size it shows, and the height of the space it sits in.
+ * The piece sits at the bottom of that space, 36px above the title. The files are twice as big, for sharp screens.
+ */
 export const ART = {
-  'reset-password': { w: 110, h: 114 },
-  'change-email': { w: 145, h: 87 },
-  'password-changed': { w: 109, h: 115 },
-  'email-changed': { w: 172, h: 73 },
-  'confirm-email': { w: 73, h: 120 },
-  invited: { w: 113, h: 111 },
-  'invited-project': { w: 101, h: 120 },
-  'new-owner': { w: 124, h: 102 },
-  deleted: { w: 140, h: 89 },
-  'tool-connected': { w: 157, h: 80 }
+  'reset-password': { w: 110, h: 114, slot: 120 },
+  'change-email': { w: 145, h: 87, slot: 87 },
+  'password-changed': { w: 173, h: 120, slot: 120 },
+  'email-changed': { w: 172, h: 73, slot: 81 },
+  'confirm-email': { w: 155, h: 100, slot: 100 },
+  invited: { w: 113, h: 111, slot: 120 },
+  'invited-project': { w: 101, h: 120, slot: 120 },
+  'new-owner': { w: 124, h: 102, slot: 120 },
+  deleted: { w: 200, h: 51, slot: 68 },
+  'tool-connected': { w: 157, h: 80, slot: 80 }
 } as const
 
 export type Art = keyof typeof ART
@@ -188,7 +191,7 @@ export function renderEmail(
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="ws-sheet" style="background:${PAPER};border-radius:24px;">
 <tr><td class="ws-sheet-in" align="left" style="padding:36px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-<td valign="bottom" height="120" style="height:120px;padding:0;"><img src="${APP_URL}/email/${email.art}.png" width="${art.w}" height="${art.h}" alt="" style="display:block;border:0;width:${art.w}px;height:${art.h}px;"></td>
+<td valign="bottom" height="${art.slot}" style="height:${art.slot}px;padding:0;"><img src="${APP_URL}/email/${email.art}.png" width="${art.w}" height="${art.h}" alt="" style="display:block;border:0;width:${art.w}px;height:${art.h}px;"></td>
 <td valign="top" align="right" width="28" style="width:28px;padding:0;"><img src="${APP_URL}/email/logo.png" width="28" height="28" alt="Whyspace" class="ws-logo" style="display:block;border:0;width:28px;height:28px;"></td>
 </tr></table>
 <h1 class="ws-title" style="margin:0;padding-top:36px;font-family:${SERIF};font-size:28px;line-height:34px;font-weight:400;letter-spacing:-0.01em;color:${INK};">${escapeHtml(email.title)}</h1>
