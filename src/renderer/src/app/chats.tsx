@@ -73,7 +73,9 @@ import {
   ME,
   MY_PROJECTS,
   PEOPLE,
+  WORKSPACE,
   decisionById,
+  inProjectNow,
   projectName,
   switchWorkspace,
   useDataVersion,
@@ -90,6 +92,7 @@ import { useArtifactsOf } from './work'
 import {
   activityOf,
   addToChat,
+  canWriteIn,
   chatById,
   chatElsewhere,
   chatFor,
@@ -132,6 +135,9 @@ const roleOf = (id: string) => PEOPLE[id]?.role ?? ''
 const nameOf = (m: ChatMsg) =>
   m.duet ? (m.who === ME.id ? 'Your Duet' : `${first(m.who)}’s Duet`) : personName(m.who)
 const others = (chat: Chat) => chat.members.filter((p) => p !== ME.id)
+// Someone who left the workspace keeps their name on what they said, and nothing new goes to them.
+const gone = (id: string) => !!PEOPLE[id]?.left
+const notHere = () => `Not in ${WORKSPACE.name} anymore`
 // A decision that still stands. One that was withdrawn has left every list, and leaves chats too.
 const standing = (id?: string) => DECISIONS.find((d) => d.id === id)
 const dayOf = (at: string) => toDay(new Date(at))
@@ -189,6 +195,7 @@ export function ChatsPanel({ route }: { route: string[] }) {
                   name={c.name}
                   face={<ChatFace chat={c} />}
                   unread={unread[c.id]}
+                  faded={!canWriteIn(c)}
                 />
               ))}
             </SidebarMenuSub>
@@ -200,18 +207,21 @@ export function ChatsPanel({ route }: { route: string[] }) {
   )
 }
 
+// `faded`: a DM with someone who left, there to read.
 function ChatRow({
   id,
   active,
   name,
   face,
-  unread
+  unread,
+  faded
 }: {
   id: string
   active: boolean
   name: string
   face: ReactNode
   unread?: number
+  faded?: boolean
 }) {
   return (
     <SidebarMenuSubItem>
@@ -221,7 +231,15 @@ function ChatRow({
         render={
           <a href={`#/chats/${id}`}>
             {face}
-            <span className={cn('min-w-0 flex-1 truncate', unread && 'font-semibold')}>{name}</span>
+            <span
+              className={cn(
+                'min-w-0 flex-1 truncate',
+                unread && 'font-semibold',
+                faded && 'text-muted-foreground'
+              )}
+            >
+              {name}
+            </span>
             {unread ? <CountBadge n={unread} size="md" /> : null}
           </a>
         }
@@ -393,7 +411,9 @@ function ChatView({ chat, item }: { chat: Chat; item?: string }) {
   const told = useTelling(chat.msgs, telling)
   const msgs = [...chat.msgs, ...told]
   const { shown, replyOf } = foldReplies(msgs)
-  const pending = usePending(msgs)
+  // A DM with someone who left stays, to read.
+  const write = canWriteIn(chat)
+  const pending = usePending(chat, msgs)
   // Questions you answered here, until the saved answer is back.
   const [answered, setAnswered] = useState<string[]>([])
   const wroteAfter = (m: ChatMsg) =>
@@ -503,10 +523,14 @@ function ChatView({ chat, item }: { chat: Chat; item?: string }) {
                     quoted={quotedBy(m)}
                     grouped={grouped}
                     waiting={waiting.some((p) => p.id === m.id && !!m.ask)}
-                    onQuote={() => {
-                      setQuote(m.id)
-                      boxRef.current?.focus()
-                    }}
+                    onQuote={
+                      write
+                        ? () => {
+                            setQuote(m.id)
+                            boxRef.current?.focus()
+                          }
+                        : undefined
+                    }
                     onOpen={open}
                     editing={editing === m.id}
                     onEdit={() => setEditing(m.id)}
@@ -530,18 +554,25 @@ function ChatView({ chat, item }: { chat: Chat; item?: string }) {
           </div>
         </div>
         <div className={cn('pb-4', column)}>
-          <Composer
-            key={chat.id}
-            chat={chat}
-            quoted={quoted}
-            onClearQuote={() => setQuote(null)}
-            onSend={send}
-            onEditLast={() => {
-              const last = shown.filter((m) => canChange(m, quotedBy(m), replyOf(m.id))).pop()
-              if (last) setEditing(last.id)
-            }}
-            inputRef={boxRef}
-          />
+          {write ? (
+            <Composer
+              key={chat.id}
+              chat={chat}
+              quoted={quoted}
+              onClearQuote={() => setQuote(null)}
+              onSend={send}
+              onEditLast={() => {
+                const last = shown.filter((m) => canChange(m, quotedBy(m), replyOf(m.id))).pop()
+                if (last) setEditing(last.id)
+              }}
+              inputRef={boxRef}
+            />
+          ) : (
+            <p className="rounded-2xl border border-border/80 bg-muted/40 px-3.5 py-3 text-sm text-muted-foreground">
+              {personName(others(chat)[0] ?? '')} isn’t in {WORKSPACE.name} anymore. You can still
+              read this chat.
+            </p>
+          )}
         </div>
       </section>
       {side && <ChatSide chat={chat} msgs={msgs} side={side} onOpen={open} />}
@@ -553,9 +584,15 @@ function ChatHeader({ chat, open, onToggle }: { chat: Chat; open: boolean; onTog
   // A group's windows: its name, and who else to bring in.
   const [doing, setDoing] = useState<'rename' | 'add' | null>(null)
   const other = chat.kind === 'dm' ? others(chat)[0] : undefined
+  // A group lists the people still in it with you.
+  const still = others(chat).filter((p) => !gone(p))
   const sub = other
-    ? roleOf(other)
-    : [...others(chat).map(first), 'you'].join(', ').replace(/, you$/, ' and you')
+    ? gone(other)
+      ? notHere()
+      : roleOf(other)
+    : still.length
+      ? [...still.map(first), 'you'].join(', ').replace(/, you$/, ' and you')
+      : 'Just you'
   const who = (
     <button
       type="button"
@@ -898,7 +935,7 @@ export function Message({
   quoted?: ChatMsg
   grouped: boolean
   waiting: boolean
-  onQuote: () => void
+  onQuote?: () => void
   onOpen: (to: string) => void
   editing?: boolean
   onEdit?: () => void
@@ -972,18 +1009,20 @@ export function Message({
           </span>
         )}
       </div>
-      {!editing && (
+      {!editing && (onQuote || mine) && (
         <div className="absolute top-1 right-1 hidden gap-0.5 rounded-md bg-background group-hover/msg:flex focus-within:flex has-[[data-popup-open]]:flex">
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            className="text-muted-foreground"
-            aria-label={`Quote ${nameOf(m)}`}
-            title="Quote"
-            onClick={onQuote}
-          >
-            <Reply />
-          </Button>
+          {onQuote && (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className="text-muted-foreground"
+              aria-label={`Quote ${nameOf(m)}`}
+              title="Quote"
+              onClick={onQuote}
+            >
+              <Reply />
+            </Button>
+          )}
           {mine && (
             <DropdownMenu>
               <DropdownMenuTrigger
@@ -1218,7 +1257,8 @@ function Offers({
   }
   for (const m of msgs) {
     const s = m.clash ? settlingOf(chat, m) : undefined
-    if (!s?.heard || clashes[s.mine.id]) continue
+    // Both names go on it, so the other owner is still in the project.
+    if (!s?.heard || clashes[s.mine.id] || !inProjectNow(s.mine.project, s.theirs.owner)) continue
     offers.push(
       <Offer
         key={`t-${s.clashId}`}
@@ -1615,6 +1655,11 @@ function Profile({ id, onBack }: { id: string; onBack?: () => void }) {
           {roleOf(id) && <p className="truncate text-sm text-muted-foreground">{roleOf(id)}</p>}
         </div>
       </div>
+      {gone(id) && (
+        <p className="text-sm text-muted-foreground">
+          {first(id)} isn’t in {WORKSPACE.name} anymore.
+        </p>
+      )}
       {(p?.email || projects.length > 0) && (
         <ul className="flex flex-col gap-2 text-sm">
           {p?.email && (
@@ -1655,7 +1700,9 @@ function Members({
   onPerson: (id: string) => void
   onAdd: () => void
 }) {
-  const sorted = [...chat.members].sort((a, b) => (a === ME.id ? 1 : b === ME.id ? -1 : 0))
+  // The people in it, then you, then anyone who left the workspace.
+  const rank = (id: string) => (gone(id) ? 2 : id === ME.id ? 1 : 0)
+  const sorted = [...chat.members].sort((a, b) => rank(a) - rank(b))
   return (
     <ul className="flex flex-col p-2">
       {sorted.map((id) => (
@@ -1671,7 +1718,9 @@ function Members({
                 {personName(id)}
                 {id === ME.id && <span className="text-muted-foreground"> (you)</span>}
               </span>
-              <span className="block truncate text-xs text-muted-foreground">{roleOf(id)}</span>
+              <span className="block truncate text-xs text-muted-foreground">
+                {gone(id) ? notHere() : roleOf(id)}
+              </span>
             </span>
           </button>
         </li>

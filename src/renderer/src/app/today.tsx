@@ -351,7 +351,7 @@ function ItemPeek({
                     )}{' '}
                     min
                   </p>
-                  <p>Invited by {PEOPLE[item.from]?.name}</p>
+                  {PEOPLE[item.from] && <p>Invited by {PEOPLE[item.from].name}</p>}
                 </div>
                 <p className="text-sm leading-6">{item.meeting.agenda ?? item.body}</p>
                 <div className="flex flex-wrap items-center gap-2">

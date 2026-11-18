@@ -14,7 +14,7 @@ import {
 } from '@/lib/data'
 import { clockLabel, daysAgo, sentence } from '@/lib/format'
 import { markOf } from '@/lib/marks'
-import { change, decisionById, type Decision } from '@/lib/workspace'
+import { change, decisionById, stillHere, type Decision } from '@/lib/workspace'
 import {
   isHere,
   isOverlayRow,
@@ -30,6 +30,7 @@ import {
 // you saved there. A clash gets four answers (Keller, Nov 13): use theirs, use mine, add a knot, ask
 // them why. A guess asks for its reason: the one it was saved with, in one tap, or another you type.
 // Until the Duet runs on its own, the other owner's Duet answers "why" with their decision's own reason.
+// Someone who left can't be asked, and can't read why you kept yours.
 
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
 // A reason as a chip: "Cats lose interest fast." -> "Cats lose interest fast".
@@ -88,6 +89,7 @@ export function useOverlay(where: Where | undefined): {
     const id = d.clashId
     if (!other || !id) return []
     const name = first(other.owner)
+    const here = stillHere(other.owner)
     let knot: string | undefined
     const answers: OverlayAnswer[] = [
       {
@@ -106,7 +108,7 @@ export function useOverlay(where: Where | undefined): {
         label: 'Use mine',
         icon: 'write',
         input: {
-          placeholder: `Why keep yours? ${name} will see it.`,
+          placeholder: here ? `Why keep yours? ${name} will see it.` : 'Why keep yours?',
           save: 'Keep mine',
           run: (why) =>
             answer(r, () => answerClash(id, 'kept_mine', sentence(why)), {
@@ -136,7 +138,7 @@ export function useOverlay(where: Where | undefined): {
           })
         })
       },
-      { label: `Ask ${name} why`, icon: 'talk' }
+      ...(here ? [{ label: `Ask ${name} why`, icon: 'talk' as const }] : [])
     ]
     return [
       {
@@ -148,14 +150,16 @@ export function useOverlay(where: Where | undefined): {
           { label: label(`${name}’s`, saidOn(other)), text: other.title }
         ],
         answers,
-        ask: {
-          face: other.owner,
-          name,
-          text: 'This decision has no reason yet.',
-          why: other.why,
-          when: dayOf(other.when),
-          send: () => void talkOver(d, other)
-        }
+        ask: here
+          ? {
+              face: other.owner,
+              name,
+              text: 'This decision has no reason yet.',
+              why: other.why,
+              when: dayOf(other.when),
+              send: () => void talkOver(d, other)
+            }
+          : undefined
       }
     ]
   }

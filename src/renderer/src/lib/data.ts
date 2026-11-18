@@ -387,16 +387,28 @@ export async function confirmDecision(id: string, why?: string): Promise<void> {
 
 // Teammates who asked your Duet something this decision answers hear it once you confirm it: your
 // Duet replies under their question, in the chat they asked in. A question asked outside Whyspace
-// has no chat here. Until the Duet runs on its own, the app writes this reply for it.
+// has no chat here, and someone who left the project since they asked hears nothing more from it.
+// Until the Duet runs on its own, the app writes this reply for it.
 async function tellAskers(decisionId: string): Promise<void> {
   const waiting = await supabase
     .from('duet_actions')
-    .select('id')
+    .select('id, project_id, teammate_id')
     .eq('kind', 'asked')
     .eq('decision_id', decisionId)
     .is('answer', null)
   fail(waiting.error)
-  const asks = (waiting.data ?? []).map((a) => a.id)
+  const askers = [...new Set((waiting.data ?? []).flatMap((a) => a.teammate_id ?? []))]
+  if (!askers.length) return
+  const here = await supabase
+    .from('project_members')
+    .select('project_id, profile_id')
+    .in('project_id', [...new Set((waiting.data ?? []).map((a) => a.project_id))])
+    .in('profile_id', askers)
+  fail(here.error)
+  const stayed = new Set((here.data ?? []).map((m) => `${m.project_id} ${m.profile_id}`))
+  const asks = (waiting.data ?? [])
+    .filter((a) => stayed.has(`${a.project_id} ${a.teammate_id}`))
+    .map((a) => a.id)
   if (!asks.length) return
   const [decision, asked] = await Promise.all([
     supabase.from('decisions').select('id, title, state').eq('id', decisionId),
@@ -537,18 +549,30 @@ export async function addKnot(input: NewKnot): Promise<string> {
   return data!.id
 }
 
-// Everyone else on a knot besides the person it's on (assignee_id).
+// Everyone else on a knot besides the person it's on (assignee_id). Only who changed is saved, so
+// someone who left stays on a tied knot while the rest of its people change.
 export async function setKnotAssignees(
   knotId: string,
   projectId: string,
   ids: string[]
 ): Promise<void> {
-  const { error: cleared } = await supabase.from('knot_assignees').delete().eq('knot_id', knotId)
-  fail(cleared)
-  if (!ids.length) return
+  const now = await supabase.from('knot_assignees').select('profile_id').eq('knot_id', knotId)
+  fail(now.error)
+  const had = new Set((now.data ?? []).map((a) => a.profile_id))
+  const off = [...had].filter((id) => !ids.includes(id))
+  const on = [...new Set(ids)].filter((id) => !had.has(id))
+  if (off.length) {
+    const { error } = await supabase
+      .from('knot_assignees')
+      .delete()
+      .eq('knot_id', knotId)
+      .in('profile_id', off)
+    fail(error)
+  }
+  if (!on.length) return
   const { error } = await supabase
     .from('knot_assignees')
-    .insert(ids.map((profile_id) => ({ knot_id: knotId, project_id: projectId, profile_id })))
+    .insert(on.map((profile_id) => ({ knot_id: knotId, project_id: projectId, profile_id })))
   fail(error)
 }
 

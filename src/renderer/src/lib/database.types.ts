@@ -157,10 +157,10 @@ export type Database = {
           },
           {
             foreignKeyName: "artifacts_owner_fkey"
-            columns: ["project_id", "owner_id"]
+            columns: ["owner_id"]
             isOneToOne: false
-            referencedRelation: "project_members"
-            referencedColumns: ["project_id", "profile_id"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
           },
           {
             foreignKeyName: "artifacts_project_id_fkey"
@@ -599,10 +599,10 @@ export type Database = {
           },
           {
             foreignKeyName: "decision_deciders_member_fkey"
-            columns: ["project_id", "profile_id"]
+            columns: ["profile_id"]
             isOneToOne: false
-            referencedRelation: "project_members"
-            referencedColumns: ["project_id", "profile_id"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -975,10 +975,10 @@ export type Database = {
           },
           {
             foreignKeyName: "duet_actions_teammate_fkey"
-            columns: ["project_id", "teammate_id"]
+            columns: ["teammate_id"]
             isOneToOne: false
-            referencedRelation: "project_members"
-            referencedColumns: ["project_id", "profile_id"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
           },
           {
             foreignKeyName: "duet_actions_thread_fkey"
@@ -1266,10 +1266,10 @@ export type Database = {
           },
           {
             foreignKeyName: "knot_assignees_member_fkey"
-            columns: ["project_id", "profile_id"]
+            columns: ["profile_id"]
             isOneToOne: false
-            referencedRelation: "project_members"
-            referencedColumns: ["project_id", "profile_id"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -1438,10 +1438,10 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "knots_assignee_fkey"
-            columns: ["project_id", "assignee_id"]
+            columns: ["assignee_id"]
             isOneToOne: false
-            referencedRelation: "project_members"
-            referencedColumns: ["project_id", "profile_id"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
           },
           {
             foreignKeyName: "knots_created_by_fkey"
@@ -1505,10 +1505,10 @@ export type Database = {
           },
           {
             foreignKeyName: "meeting_attendees_member_fkey"
-            columns: ["project_id", "profile_id"]
+            columns: ["profile_id"]
             isOneToOne: false
-            referencedRelation: "project_members"
-            referencedColumns: ["project_id", "profile_id"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -1562,10 +1562,10 @@ export type Database = {
           },
           {
             foreignKeyName: "meetings_host_fkey"
-            columns: ["project_id", "host_id"]
+            columns: ["host_id"]
             isOneToOne: false
-            referencedRelation: "project_members"
-            referencedColumns: ["project_id", "profile_id"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
           },
           {
             foreignKeyName: "meetings_project_id_fkey"
@@ -1803,10 +1803,10 @@ export type Database = {
           },
           {
             foreignKeyName: "notices_sender_fkey"
-            columns: ["project_id", "sender_id"]
+            columns: ["sender_id"]
             isOneToOne: false
-            referencedRelation: "project_members"
-            referencedColumns: ["project_id", "profile_id"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
           },
         ]
       }

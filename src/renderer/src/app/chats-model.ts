@@ -478,6 +478,10 @@ export const chatOfLine = (l: Pick<DuetLine, 'id'>): string | undefined =>
 // Your DM with someone, if you have one.
 const dmWith = (who: string) =>
   chatsOf(state).find((c) => c.kind === 'dm' && c.members.includes(who))?.id
+// Whether you can write in a chat: any group, or a DM with someone still in the workspace. A DM with
+// someone who left stays, to read.
+export const canWriteIn = (chat: Chat) =>
+  chat.kind === 'group' || !chat.members.some((p) => p !== ME.id && PEOPLE[p]?.left)
 
 // ---- What waits on you ------------------------------------------------------------
 
@@ -495,11 +499,12 @@ function useOpenClashes(): Set<string> {
 }
 
 // The messages in a chat still waiting on you: teammates' questions your Duet held, and the
-// conversations it opened about a clash of yours.
-export function usePending(msgs: ChatMsg[]): ChatMsg[] {
+// conversations it opened about a clash of yours. Nothing waits in a chat you can't write in.
+export function usePending(chat: Chat, msgs: ChatMsg[]): ChatMsg[] {
   const { asked } = useDuetActivity()
   const open = useOpenClashes()
   const waiting = new Set(asked.map((l) => l.id))
+  if (!canWriteIn(chat)) return []
   return msgs.filter((m) => (m.ask && waiting.has(m.ask)) || (m.clash && open.has(m.clash)))
 }
 
@@ -512,10 +517,10 @@ export function useUnread(): Record<string, number> {
   const counts: Record<string, number> = {}
   for (const c of chats) {
     const read = c.readAt ? Date.parse(c.readAt) : 0
+    const write = canWriteIn(c)
     const n = c.msgs.filter(
       (m) =>
-        (m.ask && waiting.has(m.ask)) ||
-        (m.clash && open.has(m.clash)) ||
+        (write && ((m.ask && waiting.has(m.ask)) || (m.clash && open.has(m.clash)))) ||
         (m.who !== ME.id && Date.parse(m.at) > read)
     ).length
     if (n) counts[c.id] = n

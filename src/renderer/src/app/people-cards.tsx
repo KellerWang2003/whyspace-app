@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { PersonAvatar } from '@/components/app/person'
 import { ProjectMark } from '@/components/app/project-mark'
 import { AI_TOOLS, ToolLogo } from '@/components/app/tool-logo'
-import { ACTIVITY, PEOPLE, PROJECTS, type Activity, type Task } from '@/lib/workspace'
+import { ACTIVITY, PROJECTS, firstName, stillHere, type Activity, type Task } from '@/lib/workspace'
 import { navigate } from '@/lib/router'
 import { cn } from '@/lib/utils'
 import { ThreadChip } from './hifi-kit'
@@ -16,8 +16,9 @@ import { useAllTasks, useArtifactsOf, type Item } from './work'
 // your projects) and how many cards fit across.
 // Each card: who, what they're doing right now (in which tool, where, opening what they're on),
 // then their next open tasks. People who are active come first; then anyone with open work here.
+// Only people in the workspace now: a knot nobody has is nobody's card, and someone who left
+// isn't working here anymore.
 
-const firstName = (id: string) => PEOPLE[id]?.name.split(' ')[0] ?? id
 const isTheirs = (t: Task, id: string) => t.owner === id || !!t.assignees?.includes(id)
 const idOfProject = (name: string) =>
   PROJECTS.find((p) => p.name === name || p.id === name)?.id ?? name
@@ -47,7 +48,7 @@ export function WorkingNow({
       ...here.map((a) => a.who),
       ...tasks.flatMap((t) => [t.owner, ...(t.assignees ?? [])])
     ])
-  ]
+  ].filter(stillHere)
   const openOf = (id: string) => tasks.filter((t) => isTheirs(t, id))
   const isLive = (id: string) => here.some((a) => a.who === id)
   people.sort(
@@ -233,7 +234,7 @@ export function WorkingByProject({ projects, cap = 4 }: { projects: string[]; ca
       ...live.map((a) => a.who),
       ...tasks.flatMap((t) => [t.owner, ...(t.assignees ?? [])])
     ])
-  ]
+  ].filter(stillHere)
   const isLive = (id: string) => live.some((a) => a.who === id)
   people.sort((a, b) => Number(isLive(b)) - Number(isLive(a)))
   // Where someone is in a project: their live work there, or else the thread of their open tasks there.

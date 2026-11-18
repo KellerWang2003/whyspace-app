@@ -8,6 +8,7 @@ import {
   WEEK_SUMMARY,
   decisionById,
   projectName,
+  stillHere,
   useDataVersion,
   type Project
 } from '@/lib/workspace'
@@ -183,10 +184,17 @@ export function CaughtList({
               }
               sub={[`${first(t.other)} confirmed “${t.theirs.title}”`, ...where(t.project)]}
               onOpen={() => openDecision(t.mine.id)}
+              // Someone who left can't talk it over.
               action={
-                <Button size="xs" variant="outline" onClick={() => void talkOver(t.mine, t.theirs)}>
-                  Talk it over
-                </Button>
+                stillHere(t.other) ? (
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    onClick={() => void talkOver(t.mine, t.theirs)}
+                  >
+                    Talk it over
+                  </Button>
+                ) : undefined
               }
             />
           ))}
