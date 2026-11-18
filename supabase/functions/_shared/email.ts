@@ -24,7 +24,7 @@
  */
 export const ART = {
   'reset-password': { w: 110, h: 114, slot: 120 },
-  'change-email': { w: 145, h: 87, slot: 87 },
+  'change-email': { w: 145, h: 87, slot: 99 },
   'password-changed': { w: 173, h: 120, slot: 120 },
   'email-changed': { w: 172, h: 73, slot: 81 },
   'confirm-email': { w: 155, h: 100, slot: 100 },
