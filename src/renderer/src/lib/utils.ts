@@ -16,7 +16,9 @@ const twMerge = extendTailwindMerge<'type'>({
         'card-inner',
         'picture',
         'overlay',
-        'overlay-card'
+        'overlay-card',
+        'dialog',
+        'settings-close'
       ]
     },
     classGroups: {

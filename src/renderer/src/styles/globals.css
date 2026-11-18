@@ -122,6 +122,15 @@
   --overlay-radius: 24px;
   --overlay-pad: 8px;
   --overlay-card-radius: calc(var(--overlay-radius) - var(--overlay-pad));
+  /* Dialogs: paper sheets over the page, rounder than menus. */
+  --dialog-radius: 24px;
+  /* Settings (screens/settings-dialog.tsx): one big dialog over the page, about Notion's size, with at least 5rem of the
+     page showing at its sides and 3rem above and below it (less in a narrow window, further down). Its X sits 10px in
+     from the top right corner, so its tile's corner is the dialog's less those 10px. */
+  --settings-w: min(1240px, calc(100% - 10rem));
+  --settings-h: min(860px, calc(100% - 6rem));
+  --settings-close-inset: 10px;
+  --settings-close-radius: calc(var(--dialog-radius) - var(--settings-close-inset));
 
   /* The desktop app's own title bar on a Mac (components/app/title-bar.tsx): its height, and the room the
      window's close, minimize and zoom buttons take at its left. src/main/index.ts places the buttons: change both. */
@@ -159,6 +168,8 @@
   --radius-picture: var(--picture-radius);
   --radius-overlay: var(--overlay-radius);
   --radius-overlay-card: var(--overlay-card-radius);
+  --radius-dialog: var(--dialog-radius);
+  --radius-settings-close: var(--settings-close-radius);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -637,7 +648,16 @@ html[data-resizing] * {
 :root :is([data-slot="dropdown-menu-separator"], [data-slot="context-menu-separator"], [data-slot="select-separator"]) { margin: 4px 10px; background: var(--hifi-hairline); }
 :root [data-slot="tooltip-content"] { border-radius: 8px; padding: 6px 10px; }
 :root :is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"]) { background: oklch(0.2 0 0 / 0.18); }
-:root :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"]) { border: 0; box-shadow: none; border-radius: 24px; padding: 28px; gap: 20px; }
+:root :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"]) { border: 0; box-shadow: none; border-radius: var(--dialog-radius); padding: 28px; gap: 20px; }
+/* Settings is one big dialog with its own room inside: the list of sections, and the open one. */
+:root [data-slot="dialog-content"][data-settings] { padding: 0; gap: 0; }
+/* A narrower window shows less of the page around Settings. Narrower than a tablet, it nearly fills the window. */
+@media (max-width: 1023px) {
+  :root { --settings-w: calc(100% - 4rem); }
+}
+@media (max-width: 767px) {
+  :root { --settings-w: calc(100% - 2rem); --settings-h: calc(100% - 2rem); }
+}
 :root :is([data-slot="dialog-title"], [data-slot="alert-dialog-title"]) { font-family: var(--font-serif); font-size: var(--text-heading); line-height: var(--text-heading--line-height); font-weight: 400; }
 
 /* Rows: paper rows held in the gray layer, rounder at the ends, with room to breathe. Lists opt in with data-rows. */

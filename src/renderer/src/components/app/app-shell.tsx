@@ -27,7 +27,7 @@ export type Crumb = { label: string; to?: string }
 // Pages that draw their own layout: the Components screen.
 const BARE = ['dev']
 // Pages with a list beside the rail, besides a project.
-const PANEL_PAGES = ['duet', 'chats', 'settings']
+const PANEL_PAGES = ['duet', 'chats']
 const Hosted = createContext(false)
 
 // One sidebar for every app page. Switching tabs swaps only the page beside it, so the rail stays
@@ -69,9 +69,8 @@ export function AppShell({
 function Shell({ children }: { children: ReactNode }) {
   const [sidebarWidth, setSidebarWidth] = usePanelWidth('sidebar', 256)
   const route = useRoute()
-  // Outside a project, the Duet tab, Chats and Settings (or with the project panel folded) the sidebar
-  // is just the rail; inside, the rail plus the project's panel, your Duet chats, the chat list or
-  // the Settings list.
+  // Outside a project, the Duet tab and Chats (or with the project panel folded) the sidebar is just
+  // the rail; inside, the rail plus the project's panel, your Duet chats or the chat list.
   const folded = usePanelCollapsed()
   // A project you're not in (No access) has no panel: the rail shows one only for your projects.
   useDataVersion()
