@@ -8,6 +8,7 @@ import {
   change,
   decisionById,
   projectName,
+  stillHere,
   threadById,
   type Decision,
   type InboxItem
@@ -108,15 +109,19 @@ export const clashTitle = (d: Decision, other: Decision) =>
   CLASHES.find((c) => c.open && c.decision === d.id)?.note ||
   `Your decision clashes with ${first(other.owner)}’s.`
 // "Add a knot" turns the clash into work: a knot to settle it with them, due today. While it's open,
-// the clash waits in the knot instead of in a card of its own.
-export const clashKnotTitle = (other: Decision) => `Settle your clash with ${first(other.owner)}`
+// the clash waits in the knot instead of in a card of its own. With someone who left, it's yours to
+// settle alone.
+export const clashKnotTitle = (other: Decision) =>
+  stillHere(other.owner)
+    ? `Settle your clash with ${first(other.owner)}`
+    : `Settle the clash with ${first(other.owner)}’s decision`
 export const clashKnot = (d: Decision, other: Decision) => {
   const name = first(other.owner)
   return addKnot({
     projectId: d.project,
     threadId: d.part || null,
     title: clashKnotTitle(other),
-    description: `Yours: ${d.title}. ${name}’s: ${other.title}. Agree on one, then use it.`,
+    description: `Yours: ${d.title}. ${name}’s: ${other.title}. ${stillHere(other.owner) ? 'Agree on one' : 'Pick one'}, then use it.`,
     assigneeId: ME.id,
     dueOn: toDay(new Date()),
     priority: 'high',
@@ -193,6 +198,8 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
         const other = decisionById(d.clashes)
         if (!other) return []
         const name = first(other.owner)
+        // Someone who left can't read why you kept yours, or talk it over.
+        const here = stillHere(other.owner)
         return [
           {
             id: r.id,
@@ -226,11 +233,11 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
                 label: 'Use mine',
                 icon: 'write',
                 input: {
-                  placeholder: `Why keep yours? ${name} will see it.`,
+                  placeholder: here ? `Why keep yours? ${name} will see it.` : 'Why keep yours?',
                   save: 'Keep mine',
                   run: (why) => {
                     settleClash(d.id, 'mine', sentence(why))
-                    toast(`Kept yours. ${name} will see why.`)
+                    toast(here ? `Kept yours. ${name} will see why.` : 'Kept yours')
                   }
                 }
               },
@@ -240,7 +247,15 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
                 run: () => void change(() => clashKnot(d, other), 'Knot added for today')
               },
               // Your Duet brings you both into one conversation in Chats, with each decision and why.
-              { label: `Ask ${name} why`, icon: 'talk', run: () => void talkOver(d, other) }
+              ...(here
+                ? [
+                    {
+                      label: `Ask ${name} why`,
+                      icon: 'talk' as const,
+                      run: () => void talkOver(d, other)
+                    }
+                  ]
+                : [])
             ]
           }
         ]
@@ -346,12 +361,16 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
                   toast('Reviewed')
                 }
               },
-              // Your chat with them, with the decision beside it.
-              {
-                label: `Talk with ${from}`,
-                icon: 'talk',
-                run: () => void chatFor(undefined, item.from, d.id)
-              }
+              // Your chat with them, with the decision beside it, while they're still here.
+              ...(stillHere(item.from)
+                ? [
+                    {
+                      label: `Talk with ${from}`,
+                      icon: 'talk' as const,
+                      run: () => void chatFor(undefined, item.from, d.id)
+                    }
+                  ]
+                : [])
             ]
         const source: Source = {
           face: item.from,

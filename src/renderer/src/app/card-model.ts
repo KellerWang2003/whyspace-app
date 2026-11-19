@@ -14,7 +14,7 @@ import { MARK_CHAR, markOf } from '@/lib/marks'
 // What a piece of work's card says. The components live in card.tsx; this file has no components
 // so they can be imported anywhere.
 
-const first = (id: string) => PEOPLE[id]?.name.split(' ')[0] ?? id
+const first = (id: string) => PEOPLE[id]?.name.split(' ')[0] ?? 'Someone'
 
 // The decisions a piece of work carries: those whose reach includes it, or that cite it as evidence.
 export const decisionsOf = (a: Artifact, tasks: Task[]) =>

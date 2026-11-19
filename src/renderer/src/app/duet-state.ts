@@ -17,6 +17,7 @@ import {
   WORKSPACE,
   WORKSPACES,
   decisionById,
+  inProjectNow,
   projectName,
   useDataVersion
 } from '@/lib/workspace'
@@ -45,7 +46,8 @@ export type Handled = {
 }
 
 // What your Duet did and what waits on you, in one project or all of them. A question is handled
-// once you answered it, or once you confirmed the decision that answers it.
+// once you answered it, or once you confirmed the decision that answers it. A question from
+// someone who left its project stops waiting on you, since the answer can't go to them anymore.
 export function useDuetActivity(projectId?: string): { asked: DuetLine[]; handled: Handled[] } {
   useDataVersion()
   const { confirmed } = useStore()
@@ -68,7 +70,7 @@ export function useDuetActivity(projectId?: string): { asked: DuetLine[]; handle
         text: `told ${first(l.who)}: ${decisionById(l.decision)?.title ?? l.text}`,
         sure: 'sure'
       })
-    else asked.push(l)
+    else if (inProjectNow(l.project, l.who)) asked.push(l)
   }
   // Latest first.
   return { asked, handled: handled.sort((a, b) => b.at.localeCompare(a.at)) }

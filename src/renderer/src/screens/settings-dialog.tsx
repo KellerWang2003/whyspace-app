@@ -3,7 +3,7 @@ import { X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { PageHeader } from '@/components/app/app-shell'
 import { Dialog, DialogClose, DialogContent } from '@/components/ui/dialog'
-import { DuetSettings } from '@/app/duet-settings'
+import { DuetSettingsPage } from '@/app/duet-settings'
 import { closeSettings, showInstead, useSettingsRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
@@ -118,7 +118,7 @@ export function SettingsDialog() {
             <PageHeader title={section.label} />
             {section.id === 'profile' && <Profile />}
             {section.id === 'connectors' && <AiTools />}
-            {section.id === 'duet' && <DuetSettings />}
+            {section.id === 'duet' && <DuetSettingsPage />}
             {section.id === 'notifications' && <Notifications />}
             {section.id === 'workspace' && <General />}
             {section.id === 'members' && <Members />}

@@ -46,6 +46,9 @@ export type Person = {
   signedIn?: boolean
   // They have limited access to the workspace showing: only the projects they were added to.
   limited?: boolean
+  // They left the workspace showing, were removed from it or deleted their account. Their name
+  // stays on what they did, and nothing new goes to them.
+  left?: boolean
 }
 
 // A workspace you're in. It works like a Figma team: its members are in every project, and
@@ -722,6 +725,7 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
 
   // People
   const limited = new Set(rows.workspaceMembers.filter((m) => m.limited).map((m) => m.profile_id))
+  const left = new Set(rows.workspaceMembers.filter((m) => m.left_at).map((m) => m.profile_id))
   for (const k of Object.keys(PEOPLE)) delete PEOPLE[k]
   for (const p of rows.profiles) {
     PEOPLE[p.id] = {
@@ -731,7 +735,8 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
       role: p.title ?? '',
       photo: p.avatar_path ? photos[p.avatar_path] : undefined,
       signedIn: !!p.user_id,
-      limited: limited.has(p.id)
+      limited: limited.has(p.id),
+      left: left.has(p.id) && p.id !== me?.id
     }
   }
   ME = me ? PEOPLE[me.id] : { id: '', name: '', email: '', role: '' }
@@ -1073,7 +1078,8 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
       id: a.id,
       owner: a.owner_id,
       kind: a.kind,
-      who: a.teammate_id ?? a.owner_id,
+      // A precedent is the Duet's own person. A line whose teammate is gone has nobody to name.
+      who: a.teammate_id ?? (a.kind === 'precedent' ? a.owner_id : ''),
       text: a.summary,
       message: a.question ?? undefined,
       decision: a.decision_id ?? undefined,
@@ -1129,6 +1135,26 @@ export const projectIdOf = (idOrName: string): string =>
 
 export const personName = (id: string): string => PEOPLE[id]?.name ?? ''
 export const firstName = (id: string): string => personName(id).split(' ')[0]
+// Whether someone is in the workspace showing now, so new work, chats and questions can go to
+// them. Someone who left keeps their name on past work, and nothing new goes to them.
+export const stillHere = (id: string | null | undefined): boolean =>
+  !!id && !!PEOPLE[id] && !PEOPLE[id].left
+// Whether someone is in a project now. Someone who left it keeps their name on its past work, and
+// nothing new from it goes to them.
+export const inProjectNow = (project: string, id: string | null | undefined): boolean =>
+  !!id && !!PROJECTS.find((p) => p.id === project)?.members.includes(id)
+// Whether you can confirm a decision, decide it when it's an open question, or add the why it's
+// missing. Those are its author's to do. Once they've left its project, any member of the
+// workspace can do them instead (Keller, Nov 18), but not someone with limited access. The
+// database holds the same rule.
+export const canConfirm = (d: Decision): boolean =>
+  d.owner === ME.id || (!WORKSPACE.limited && !inProjectNow(d.project, d.owner))
+// Who confirmed a decision, when that wasn't whoever decided it, like a member confirming the
+// guess of someone who left.
+export const confirmedByOther = (d: Decision): string | undefined =>
+  d.confirmedBy && d.confirmedBy !== d.owner && !d.deciders?.includes(d.confirmedBy)
+    ? d.confirmedBy
+    : undefined
 
 // A decision, or one a current decision replaced (for "What it replaced").
 export const decisionById = (id?: string): Decision | undefined =>

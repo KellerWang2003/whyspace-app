@@ -5,7 +5,13 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import {
+  Sheet,
+  SheetColumn,
+  SheetContent,
+  SheetDescription,
+  SheetTitle
+} from '@/components/ui/sheet'
 import { AppShell } from '@/components/app/app-shell'
 import { PersonAvatar } from '@/components/app/person'
 import { StatusBadge, StatusIcon } from '@/components/app/status-badge'
@@ -17,6 +23,7 @@ import {
   MY_PROJECTS,
   PEOPLE,
   SESSIONS,
+  canConfirm,
   threadById,
   useDataVersion,
   type InboxItem,
@@ -266,12 +273,12 @@ function ItemPeek({
   return (
     <Sheet open={!!item} onOpenChange={(o) => !o && onClose()}>
       <SheetContent
-        resizeKey="today-item"
+        remember="today-item"
         initialFocus={false}
         className="w-[560px] gap-0 overflow-y-auto sm:max-w-[560px]"
       >
         {item && (
-          <div className="flex flex-col gap-6 p-8">
+          <SheetColumn className="flex flex-col gap-6 p-8">
             <header className="flex flex-col gap-2">
               <SheetDescription className="flex items-center gap-2 text-xs">
                 {item.need && (
@@ -330,7 +337,7 @@ function ItemPeek({
                     )}{' '}
                     min
                   </p>
-                  <p>Invited by {PEOPLE[item.from]?.name}</p>
+                  {PEOPLE[item.from] && <p>Invited by {PEOPLE[item.from].name}</p>}
                 </div>
                 <p className="text-sm leading-6">{item.meeting.agenda ?? item.body}</p>
                 <div className="flex flex-wrap items-center gap-2">
@@ -428,7 +435,7 @@ function ItemPeek({
                 {decision.why && <p className="text-sm text-muted-foreground">{decision.why}</p>}
                 <div className="flex flex-wrap gap-2">
                   {(statusOf(decision) === 'inf' || statusOf(decision) === 'prec') &&
-                    decision.owner === ME.id && (
+                    canConfirm(decision) && (
                       <Button
                         size="sm"
                         onClick={() => {
@@ -509,7 +516,7 @@ function ItemPeek({
               </p>
               {!item.relatedArtifacts.length && <p>Source: {item.source}</p>}
             </footer>
-          </div>
+          </SheetColumn>
         )}
       </SheetContent>
     </Sheet>

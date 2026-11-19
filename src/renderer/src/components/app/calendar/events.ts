@@ -5,6 +5,7 @@ import {
   SESSIONS,
   change,
   getDataVersion,
+  inProjectNow,
   subscribeData,
   type Session
 } from '@/lib/workspace'
@@ -131,9 +132,15 @@ export async function removeEvent(id: string, done?: string): Promise<boolean> {
   return ok
 }
 
-// Undoing a delete schedules the same meeting again.
+// Undoing a delete schedules the same meeting again, with the people still in its project.
 export const restoreEvent = (e: CalEvent) =>
-  addEvent({ project: e.project, title: e.title, start: e.start, end: e.end, people: e.people })
+  addEvent({
+    project: e.project,
+    title: e.title,
+    start: e.start,
+    end: e.end,
+    people: e.people.filter((id) => inProjectNow(e.project, id))
+  })
 
 /* ---------------- Time helpers ---------------- */
 

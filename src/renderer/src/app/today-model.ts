@@ -365,4 +365,5 @@ export function useHandledLines(): Line[] {
 }
 
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
-export const first = (id: string) => PEOPLE[id]?.name.split(' ')[0] ?? id
+// A first name. Someone the app doesn't know (a profile that was deleted) is "Someone".
+export const first = (id: string) => PEOPLE[id]?.name.split(' ')[0] ?? 'Someone'

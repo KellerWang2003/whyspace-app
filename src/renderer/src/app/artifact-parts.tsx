@@ -250,7 +250,7 @@ export function ArtifactSheet({
 
   return (
     <>
-      <SheetHeader className="gap-1 border-b pr-12">
+      <SheetHeader className="gap-1 border-b pr-24">
         <SheetTitle>{a.name}</SheetTitle>
         <SheetDescription className="flex items-center gap-1.5 text-xs">
           <Icon className="size-3.5" />

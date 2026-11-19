@@ -379,7 +379,7 @@ const RADII: { cls: string; where: string }[] = [
   { cls: 'rounded-xl', where: 'Project marks, artifact cards' },
   { cls: 'rounded-card', where: 'Cards' },
   { cls: 'rounded-sheet', where: 'The page sheet, a project’s panel, the sign-in art' },
-  { cls: 'rounded-dialog', where: 'Dialogs and Settings' },
+  { cls: 'rounded-dialog', where: 'Dialogs, Settings, a drawer as an overlay' },
   { cls: 'rounded-[var(--hifi-button-radius)]', where: 'Buttons, segmented controls' },
   { cls: 'rounded-full', where: 'Badges, avatars' }
 ]
@@ -422,6 +422,12 @@ const CONCENTRIC: { name: string; where: string; outer: string; inner: string }[
     where: 'The overlay and its card',
     outer: 'rounded-overlay bg-sidebar p-(--overlay-pad)',
     inner: 'rounded-overlay-card bg-card'
+  },
+  {
+    name: 'rounded-composer › rounded-composer-inner',
+    where: 'A chat’s message box and the message you’re replying to',
+    outer: 'rounded-composer bg-muted p-(--composer-pad)',
+    inner: 'rounded-composer-inner bg-background'
   },
   {
     name: 'rounded-dialog › rounded-settings-close',

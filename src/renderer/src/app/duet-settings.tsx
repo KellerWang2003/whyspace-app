@@ -1,17 +1,11 @@
 import { useState } from 'react'
-import { Settings2 } from 'lucide-react'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger
-} from '@/components/ui/dialog'
+import { ChevronDown, Settings2, Smile } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { saveSettings } from '@/lib/data'
 import { ME, change, useDataVersion } from '@/lib/workspace'
-import { cn } from '@/lib/utils'
+import { DuetAvatar, DuetFaceMaker } from './duet-avatar'
 import { levelNow, type Level } from './duet-state'
 
 export const LEVELS: { value: Level; label: string; detail: string }[] = [
@@ -28,9 +22,9 @@ export const LEVELS: { value: Level; label: string; detail: string }[] = [
   { value: 'off', label: 'Off', detail: 'Questions come straight to you.' }
 ]
 
-// Duet settings: how your Duet treats a teammate's question. The same settings show in Settings › Duet
-// and open from the bottom of the Duet tab's list.
-export function DuetSettings() {
+// How your Duet treats a teammate's question. The same choices show in Settings › Duet and beside
+// the title of Decided for you. `legend`: show the question above them.
+export function DuetSettings({ legend = true }: { legend?: boolean }) {
   useDataVersion()
   // Shows the pick at once while it saves.
   const [picked, setPicked] = useState<Level | null>(null)
@@ -41,7 +35,9 @@ export function DuetSettings() {
   }
   return (
     <fieldset className="flex flex-col gap-3">
-      <legend className="mb-3 text-sm font-medium">When teammates ask your Duet</legend>
+      <legend className={legend ? 'mb-3 text-sm font-medium' : 'sr-only'}>
+        When teammates ask your Duet
+      </legend>
       <RadioGroup value={level} onValueChange={(v) => pick(v as Level)} className="gap-2">
         {LEVELS.map((l) => (
           <label
@@ -61,38 +57,59 @@ export function DuetSettings() {
   )
 }
 
-// The setting at the bottom of the Duet tab's list: what it's set to now. The whole row opens the settings.
-export function DuetSettingsRow({ className }: { className?: string }) {
+// Settings › Duet: your Duet's face on top, like your photo in Profile, then how it answers.
+export function DuetSettingsPage() {
+  return (
+    <div className="flex max-w-xl flex-col gap-10">
+      <DuetProfile />
+      <DuetSettings />
+    </div>
+  )
+}
+
+// Your Duet, as teammates see it. The face maker is a panel away, in a popover.
+function DuetProfile() {
+  return (
+    <Popover>
+      <div className="flex items-center gap-4">
+        <DuetAvatar owner={ME.id} className="size-14" />
+        <span className="min-w-0 flex-1 text-sm font-medium">Your Duet</span>
+        <PopoverTrigger
+          render={
+            <Button variant="outline" size="sm">
+              <Smile />
+              Change face
+            </Button>
+          }
+        />
+      </div>
+      <PopoverContent align="end" className="w-md p-5">
+        <DuetFaceMaker />
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+// When teammates ask, beside the title of Decided for you: what it's set to, and the choices in a
+// popover. Settings › Duet has the same choices.
+export function TeammatesAsk() {
   useDataVersion()
   const level = levelNow()
   return (
-    <Dialog>
-      <DialogTrigger
+    <Popover>
+      <PopoverTrigger
         render={
-          <button
-            type="button"
-            className={cn(
-              'flex flex-col gap-0.5 rounded-lg border px-2.5 py-1.5 text-left outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring',
-              className
-            )}
-          >
-            <span className="flex items-center gap-2 text-xs text-muted-foreground">
-              <span className="min-w-0 flex-1 truncate">When teammates ask</span>
-              <Settings2 className="size-3.5 shrink-0" />
-            </span>
-            <span className="truncate text-sm">{LEVELS.find((l) => l.value === level)?.label}</span>
-          </button>
+          <Button variant="ghost" size="sm" className="text-muted-foreground">
+            <Settings2 />
+            When teammates ask:
+            <span className="text-foreground">{LEVELS.find((l) => l.value === level)?.label}</span>
+            <ChevronDown />
+          </Button>
         }
       />
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Duet settings</DialogTitle>
-          <DialogDescription className="sr-only">
-            Choose how your Duet answers teammates.
-          </DialogDescription>
-        </DialogHeader>
-        <DuetSettings />
-      </DialogContent>
-    </Dialog>
+      <PopoverContent align="end" className="w-sm p-3">
+        <DuetSettings legend={false} />
+      </PopoverContent>
+    </Popover>
   )
 }

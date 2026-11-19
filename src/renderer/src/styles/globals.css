@@ -1,6 +1,11 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 
+/* One light look (no dark mode in v1). shadcn's components carry dark: classes, and Tailwind's dark: follows the
+   computer's dark mode unless told otherwise, which turned the off switch's knob black on a Mac in dark mode. Here
+   dark: applies only inside .dark, which nothing sets. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* Whyspace's theme: every color, type size, radius and size the app uses, copied from the high-fidelity
    wireframe (whyspace-wireframe, src/index.css, with its High-fi look always on). Components and screens
    style with Tailwind classes built from these variables, never a raw hex, size or radius. A value the
@@ -129,6 +134,11 @@
   --overlay-radius: 24px;
   --overlay-pad: 8px;
   --overlay-card-radius: calc(var(--overlay-radius) - var(--overlay-pad));
+  /* The message box at the foot of a chat (app/chats.tsx): a gray fill that holds what you're replying to and the
+     send button 6px in. Both take the inner corner (the send button gets it from --hifi-button-radius, also 10px). */
+  --composer-radius: 16px;
+  --composer-pad: 6px;
+  --composer-inner-radius: calc(var(--composer-radius) - var(--composer-pad));
   /* Dialogs: paper sheets over the page, rounder than menus. */
   --dialog-radius: 24px;
   /* Settings (screens/settings-dialog.tsx): one big dialog over the page, about Notion's size, with at least 5rem of the
@@ -138,6 +148,9 @@
   --settings-h: min(860px, calc(100% - 6rem));
   --settings-close-inset: 10px;
   --settings-close-radius: calc(var(--dialog-radius) - var(--settings-close-inset));
+  /* A drawer opened as an overlay (ui/sheet.tsx): Settings' look and height, about Notion's center peek wide. */
+  --peek-w: min(960px, calc(100% - 10rem));
+  --peek-h: var(--settings-h);
 
   /* The desktop app's own title bar on a Mac (components/app/title-bar.tsx): its height, and the room the
      window's close, minimize and zoom buttons take at its left. src/main/index.ts places the buttons: change both. */
@@ -175,6 +188,8 @@
   --radius-picture: var(--picture-radius);
   --radius-overlay: var(--overlay-radius);
   --radius-overlay-card: var(--overlay-card-radius);
+  --radius-composer: var(--composer-radius);
+  --radius-composer-inner: var(--composer-inner-radius);
   --radius-dialog: var(--dialog-radius);
   --radius-settings-close: var(--settings-close-radius);
   --color-background: var(--background);
@@ -654,16 +669,16 @@ html[data-resizing] * {
 :root :is([data-slot="dropdown-menu-item"], [data-slot="dropdown-menu-sub-trigger"], [data-slot="dropdown-menu-checkbox-item"], [data-slot="dropdown-menu-radio-item"], [data-slot="context-menu-item"], [data-slot="select-item"]):is(:focus, [data-highlighted]) { background: var(--hifi-fill); }
 :root :is([data-slot="dropdown-menu-separator"], [data-slot="context-menu-separator"], [data-slot="select-separator"]) { margin: 4px 10px; background: var(--hifi-hairline); }
 :root [data-slot="tooltip-content"] { border-radius: 8px; padding: 6px 10px; }
-:root :is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"]) { background: oklch(0.2 0 0 / 0.18); }
+:root :is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [data-slot="sheet-overlay"][data-look="overlay"]) { background: oklch(0.2 0 0 / 0.18); }
 :root :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"]) { border: 0; box-shadow: none; border-radius: var(--dialog-radius); padding: 28px; gap: 20px; }
 /* Settings is one big dialog with its own room inside: the list of sections, and the open one. */
 :root [data-slot="dialog-content"][data-settings] { padding: 0; gap: 0; }
 /* A narrower window shows less of the page around Settings. Narrower than a tablet, it nearly fills the window. */
 @media (max-width: 1023px) {
-  :root { --settings-w: calc(100% - 4rem); }
+  :root { --settings-w: calc(100% - 4rem); --peek-w: min(960px, calc(100% - 4rem)); }
 }
 @media (max-width: 767px) {
-  :root { --settings-w: calc(100% - 2rem); --settings-h: calc(100% - 2rem); }
+  :root { --settings-w: calc(100% - 2rem); --settings-h: calc(100% - 2rem); --peek-w: calc(100% - 2rem); }
 }
 :root :is([data-slot="dialog-title"], [data-slot="alert-dialog-title"]) { font-family: var(--font-serif); font-size: var(--text-heading); line-height: var(--text-heading--line-height); font-weight: 400; }
 

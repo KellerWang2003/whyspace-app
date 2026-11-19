@@ -9,10 +9,7 @@ import {
 import { toast } from 'sonner'
 import { ArrowUpDown, ListFilter, RotateCcw, Rows3 } from 'lucide-react'
 import {
-  AppWindow,
   Check,
-  Maximize2,
-  PanelRight,
   CircleCheckBig,
   Copy,
   CircleDotDashed,
@@ -44,7 +41,6 @@ import {
   ViewActions,
   ViewSegments
 } from '@/components/app/view-tabs'
-import { Dialog, DialogContent } from '@/components/ui/dialog'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -797,7 +793,7 @@ function relatedOf(t: Task) {
 // A knot can have several assignees: the first is the one it's on, the rest are in `assignees`.
 export const assigneesOf = (t: Task) =>
   [t.owner, ...(t.assignees ?? []).filter((id) => id !== t.owner)].filter(Boolean)
-const firstName = (id: string) => PEOPLE[id]?.name.split(' ')[0] ?? id
+const firstName = (id: string) => PEOPLE[id]?.name.split(' ')[0] ?? 'Someone'
 export const namesOf = (ids: string[]) =>
   !ids.length
     ? 'Nobody yet'
@@ -860,35 +856,6 @@ function AssigneePicker({
   )
 }
 
-// How a knot opens, like Notion: centered pop-up (default), side panel or full page. Remembered per browser.
-type OpenMode = 'center' | 'side' | 'full'
-const OPEN_MODES: [OpenMode, string, typeof PanelRight][] = [
-  ['center', 'Center peek', AppWindow],
-  ['side', 'Side peek', PanelRight],
-  ['full', 'Full page', Maximize2]
-]
-function useOpenMode() {
-  const [mode, setMode] = useState<OpenMode>(() => {
-    try {
-      const m = localStorage.getItem('whyspace-task-open')
-      return m === 'side' || m === 'full' ? m : 'center'
-    } catch {
-      return 'center'
-    }
-  })
-  return [
-    mode,
-    (m: OpenMode) => {
-      setMode(m)
-      try {
-        localStorage.setItem('whyspace-task-open', m)
-      } catch {
-        /* storage blocked: still switches for now */
-      }
-    }
-  ] as const
-}
-
 export function TaskSheet({
   task: t,
   onClose,
@@ -900,8 +867,6 @@ export function TaskSheet({
 }) {
   const [comment, setComment] = useState('')
   const [sideWidth, setSideWidth] = usePanelWidth('task-details', 280)
-  const [mode, setMode] = useOpenMode()
-  const ModeIcon = OPEN_MODES.find(([m]) => m === mode)![2]
   const body = t && (
     <div
       className="relative grid h-full min-h-0"
@@ -917,36 +882,8 @@ export function TaskSheet({
         className="left-auto"
         style={{ right: sideWidth - 4 }}
       />
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <Button
-              variant="ghost"
-              size="icon"
-              className="absolute top-2.5 right-11 size-7 text-muted-foreground"
-              aria-label="Open as"
-            >
-              <ModeIcon />
-            </Button>
-          }
-        />
-        <DropdownMenuContent align="end">
-          {OPEN_MODES.map(([m, label, Icon]) => (
-            <DropdownMenuItem key={m} onClick={() => setMode(m)}>
-              <Icon />
-              {label}
-              {m === mode && <Check className="ml-auto" />}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
       {/* Main: what the knot is and how to start it */}
-      <div
-        className={cn(
-          'flex min-h-0 flex-col gap-6 overflow-y-auto p-8',
-          mode === 'full' && 'px-[max(2rem,calc((100%-48rem)/2))]'
-        )}
-      >
+      <div className="flex min-h-0 flex-col gap-6 overflow-y-auto p-8">
         <div className="flex items-start gap-4">
           <SheetHeader className="min-w-0 flex-1 gap-1.5 p-0">
             <SheetDescription>
@@ -1032,7 +969,15 @@ export function TaskSheet({
             <AssigneePicker
               ids={assigneesOf(t)}
               members={PROJECTS_MEMBERS(t.project)}
-              onChange={(ids) => onChange({ owner: ids[0] ?? '', assignees: ids.slice(1) })}
+              onChange={(ids) => {
+                // It stays on the same person while they're still on it, else on the first one
+                // still in the project. Someone who left stays on a tied knot, but it can't move to them.
+                const members = PROJECTS_MEMBERS(t.project)
+                const owner = ids.includes(t.owner)
+                  ? t.owner
+                  : (ids.find((id) => members.includes(id)) ?? ids[0] ?? '')
+                onChange({ owner, assignees: ids.filter((id) => id !== owner) })
+              }}
             />
           </Prop>
           <Prop label="Due">
@@ -1088,33 +1033,18 @@ export function TaskSheet({
       </aside>
     </div>
   )
-  if (mode === 'side') {
-    return (
-      <Sheet open={!!t} onOpenChange={(o) => !o && onClose()}>
-        <SheetContent
-          resizeKey="task"
-          initialFocus={false}
-          className="w-[920px] gap-0 overflow-hidden sm:max-w-[920px]"
-        >
-          {body}
-        </SheetContent>
-      </Sheet>
-    )
-  }
+  // Opens as an overlay until you switch it to a drawer, which it then remembers.
   return (
-    <Dialog open={!!t} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent
+    <Sheet open={!!t} onOpenChange={(o) => !o && onClose()}>
+      <SheetContent
+        remember="task"
+        defaultLook="overlay"
         initialFocus={false}
-        className={cn(
-          'gap-0 overflow-hidden p-0',
-          mode === 'full'
-            ? 'top-0 left-0 h-screen w-screen max-w-none translate-x-0 translate-y-0 rounded-none border-0 sm:max-w-none'
-            : 'h-[85vh] max-w-5xl sm:max-w-5xl'
-        )}
+        className="w-[920px] gap-0 overflow-hidden sm:max-w-[920px]"
       >
         {body}
-      </DialogContent>
-    </Dialog>
+      </SheetContent>
+    </Sheet>
   )
 }
 
