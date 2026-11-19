@@ -60,6 +60,14 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
+import {
+  Sheet,
+  SheetColumn,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+  type SheetLook
+} from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
@@ -552,6 +560,32 @@ export const TabsSection = () => <WithPilot body={Tabbed} />
 
 /* ---------- Menus and dialogs ---------- */
 
+// A drawer from the right, with the one button beside its X that turns it into an overlay and back.
+function DrawerSpecimen({ look, project }: { look: SheetLook; project: Project }) {
+  const [open, setOpen] = useState(false)
+  const decision = DECISIONS.find((d) => d.project === project.id && d.why)
+  return (
+    <Sheet open={open} onOpenChange={setOpen}>
+      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+        {look === 'drawer' ? 'Open a drawer' : 'Open as an overlay'}
+      </Button>
+      <SheetContent
+        defaultLook={look}
+        initialFocus={false}
+        className="w-[560px] gap-0 overflow-y-auto sm:max-w-[560px]"
+      >
+        <SheetColumn className="flex flex-col gap-6 p-8">
+          <header className="flex flex-col gap-2">
+            <SheetDescription className="text-xs">{project.name}</SheetDescription>
+            <SheetTitle className="type-title">{decision?.title ?? project.name}</SheetTitle>
+          </header>
+          {decision?.why && <p className="leading-relaxed">{decision.why}</p>}
+        </SheetColumn>
+      </SheetContent>
+    </Sheet>
+  )
+}
+
 function Overlays({ project }: { project: Project }) {
   const { openDecision, setInviteOpen, setWorkspaceOpen } = useStore()
   const threads = useThreads(project.id)
@@ -621,6 +655,16 @@ function Overlays({ project }: { project: Project }) {
               />
               <TooltipContent>Collapse sidebar</TooltipContent>
             </Tooltip>
+          </Specimen>
+        </Row>
+      </Group>
+      <Group title="Drawers" note="The button beside the X turns one into the other">
+        <Row>
+          <Specimen name="Drawer">
+            <DrawerSpecimen look="drawer" project={project} />
+          </Specimen>
+          <Specimen name="Overlay">
+            <DrawerSpecimen look="overlay" project={project} />
           </Specimen>
         </Row>
       </Group>

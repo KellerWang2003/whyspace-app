@@ -1,7 +1,7 @@
 import { useRef, useState, type DragEvent } from 'react'
 import { ChevronLeft, ChevronRight, Plus, Shapes } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Sheet, SheetContent } from '@/components/ui/sheet'
+import { Sheet, SheetColumn, SheetContent } from '@/components/ui/sheet'
 import { PEOPLE, type Task } from '@/lib/workspace'
 import { navigate } from '@/lib/router'
 import { useTasks } from '@/lib/work'
@@ -138,15 +138,17 @@ export function HomeArtifacts({
           if (!o) close()
         }}
       >
-        <SheetContent resizeKey="artifact" className="w-full gap-0 overflow-y-auto sm:max-w-md">
+        <SheetContent remember="artifact" className="w-full gap-0 overflow-y-auto sm:max-w-md">
           {selected && (
-            <ArtifactSheet
-              artifact={selected}
-              tasks={tasks}
-              threads={threads}
-              onMove={(p) => move(selected.id, p)}
-              onRemove={() => remove(selected, close)}
-            />
+            <SheetColumn>
+              <ArtifactSheet
+                artifact={selected}
+                tasks={tasks}
+                threads={threads}
+                onMove={(p) => move(selected.id, p)}
+                onRemove={() => remove(selected, close)}
+              />
+            </SheetColumn>
           )}
         </SheetContent>
       </Sheet>
@@ -328,15 +330,17 @@ export function ThreadArtifacts({
           if (!o) close()
         }}
       >
-        <SheetContent resizeKey="artifact" className="w-full gap-0 overflow-y-auto sm:max-w-md">
+        <SheetContent remember="artifact" className="w-full gap-0 overflow-y-auto sm:max-w-md">
           {selected && (
-            <ArtifactSheet
-              artifact={selected}
-              tasks={tasks}
-              threads={threads}
-              onMove={(p) => move(selected.id, p)}
-              onRemove={() => remove(selected, close)}
-            />
+            <SheetColumn>
+              <ArtifactSheet
+                artifact={selected}
+                tasks={tasks}
+                threads={threads}
+                onMove={(p) => move(selected.id, p)}
+                onRemove={() => remove(selected, close)}
+              />
+            </SheetColumn>
           )}
         </SheetContent>
       </Sheet>
