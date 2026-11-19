@@ -2,12 +2,12 @@ import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import {
   Check,
   ChevronDown,
-  ChevronRight,
   Sparkles,
   Copy,
   ExternalLink,
   ListTodo,
   MessageCircle,
+  PanelRightOpen,
   PenLine,
   RotateCcw,
   X
@@ -17,7 +17,6 @@ import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { PersonAvatar } from '@/components/app/person'
 import { ProjectMark } from '@/components/app/project-mark'
-import { projectName } from '@/lib/workspace'
 import { AI_TOOLS, ToolLogo } from '@/components/app/tool-logo'
 import { PaintSurface } from '@/components/brand/paint'
 import { cn } from '@/lib/utils'
@@ -31,8 +30,9 @@ import {
   type NeedsQueue,
   type Source
 } from './needs-model'
-import { ThreadChip } from './hifi-kit'
+import { Where } from './hifi-kit'
 import { pigmentOf, threadOfRow } from './hifi-model'
+import { ToolsPreview } from './needs-tools'
 import { Illo } from '@/components/brand/illo/pieces'
 
 // Needs you, one at a time: the faces of what's left with the current one ringed, the item's sentence,
@@ -61,7 +61,8 @@ const ICONS: Record<AnswerIcon, ComponentType<{ className?: string }>> = {
   no: X,
   copy: Copy,
   open: ExternalLink,
-  task: ListTodo
+  task: ListTodo,
+  panel: PanelRightOpen
 }
 
 // Where the item comes from: "Your Duet caught this in Claude", "Jordan shared their test".
@@ -85,13 +86,24 @@ export function CardBand({ kind, className }: { kind: CardKind; className?: stri
   )
 }
 
-export function SourceLine({ source, small }: { source: Source; small?: boolean }) {
+// `oneLine` keeps the small one to a line, cut short, as on Today's cards, which are all one height.
+export function SourceLine({
+  source,
+  small,
+  oneLine
+}: {
+  source: Source
+  small?: boolean
+  oneLine?: boolean
+}) {
   const logo = source.tool && AI_TOOLS.includes(source.tool)
   return (
     <span
       className={cn(
         'flex min-w-0',
-        small ? 'items-start gap-1.5 text-xs leading-5' : 'items-center gap-2 text-sm'
+        small
+          ? cn('gap-1.5 text-xs leading-5', oneLine ? 'items-center' : 'items-start')
+          : 'items-center gap-2 text-sm'
       )}
     >
       <PersonAvatar
@@ -99,7 +111,7 @@ export function SourceLine({ source, small }: { source: Source; small?: boolean 
         agent={source.agent}
         className={cn('shrink-0', small ? 'size-5' : 'size-6')}
       />
-      <span className={cn('min-w-0', !small && 'truncate')}>
+      <span className={cn('min-w-0', (!small || oneLine) && 'truncate')}>
         <span className="text-foreground">{source.who}</span>
         <span className="text-muted-foreground">
           {' '}
@@ -115,22 +127,6 @@ export function SourceLine({ source, small }: { source: Source; small?: boolean 
           )}
         </span>
       </span>
-    </span>
-  )
-}
-
-// Which project and thread it belongs to: the project's mark and name, then the thread.
-function Where({ project, part }: { project: string; part?: string }) {
-  return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 text-muted-foreground">
-      <ProjectMark project={project} className="size-4" />
-      <span>{projectName(project).replace(/\s*\(.*\)$/, '')}</span>
-      {part && (
-        <>
-          <ChevronRight className="size-3.5 opacity-60" aria-hidden />
-          <ThreadChip projectId={project} part={part} />
-        </>
-      )}
     </span>
   )
 }
@@ -230,14 +226,14 @@ export function NeedsFocus({
     340
   ).split(' ')
   // All caught up: the person leaning back (High-fi only, Illo draws nothing in the wireframe), in a dashed card
-  // as tall as a real one, so the section keeps its place on the page.
+  // as tall as a real one (--needs-card-h), so the section keeps its place on the page.
   if (!it)
     return (
       <div
         className={cn(
           'flex w-full flex-col items-center justify-center gap-3 border border-dashed text-center',
           hifiLook ? 'rounded-card border-foreground/15' : 'rounded-xl',
-          compact ? 'min-h-36 p-4' : hifiLook ? 'min-h-72 px-8 py-8' : 'min-h-56 p-6'
+          compact ? 'min-h-36 p-4' : hifiLook ? 'min-h-(--needs-card-h) px-8 py-8' : 'min-h-56 p-6'
         )}
       >
         <Illo name="caught-up" className={compact ? 'h-16' : 'h-28'} />
@@ -303,9 +299,11 @@ export function NeedsFocus({
           aria-label={it.title}
           className={cn(
             'bg-card',
+            // Every card on Today is one height (--needs-card-h), so nothing below the stack moves when the
+            // next one comes up; long words are cut short to fit, and the answers sit at the bottom.
             hifi
               ? cn(
-                  'rounded-card px-8 pt-6 pb-8 shadow-[0_0_0_1px_oklch(0_0_0/0.05)]',
+                  'flex min-h-(--needs-card-h) flex-col rounded-card px-8 pt-6 pb-8 shadow-[0_0_0_1px_oklch(0_0_0/0.05)]',
                   leaving === it.id ? `hifi-${look.motion}-out` : `hifi-${look.motion}`
                 )
               : 'rounded-xl border',
@@ -320,20 +318,23 @@ export function NeedsFocus({
                 : '-mx-8 -mt-6 mb-5 rounded-t-card px-8 py-2.5'
             }
           />
-          {/* The project and thread on the left, who raised it on the right; Skip sits at the bottom right, beside the suggestions. */}
-          <div
-            className={cn(
-              'flex items-center gap-x-3 gap-y-1',
-              compact ? 'mb-2' : 'flex-wrap',
-              hifi ? 'mb-3 min-h-8 text-sm' : 'mb-2 min-h-7 text-xs',
-              'text-muted-foreground'
-            )}
-          >
-            {!compact && <Where project={it.row.project} part={thread?.part} />}
-            <span className={cn('min-w-0', !compact && 'ml-auto')}>
-              <SourceLine source={it.source} small />
-            </span>
-          </div>
+          {/* The project and thread on the left, who raised it on the right; Skip sits at the bottom right, beside the suggestions.
+              From your AI tools has neither: each of its decisions shows the tool it came from. */}
+          {!it.sessions && (
+            <div
+              className={cn(
+                'flex items-center gap-x-3 gap-y-1',
+                compact ? 'mb-2' : !hifi && 'flex-wrap',
+                hifi ? 'mb-3 min-h-8 text-sm' : 'mb-2 min-h-7 text-xs',
+                'text-muted-foreground'
+              )}
+            >
+              {!compact && <Where project={it.row.project} part={thread?.part} />}
+              <span className={cn('min-w-0', !compact && 'ml-auto')}>
+                <SourceLine source={it.source} small oneLine={hifi} />
+              </span>
+            </div>
+          )}
           <button
             type="button"
             onClick={() => onOpen(it)}
@@ -342,33 +343,48 @@ export function NeedsFocus({
               compact ? 'font-serif text-lg leading-6' : 'type-heading text-balance'
             )}
           >
-            {it.title}
+            <span className={cn(hifi && 'line-clamp-2')}>{it.title}</span>
           </button>
 
-          <div
-            className={cn(
-              'grid gap-2.5',
-              hifi ? 'mt-5' : 'mt-4',
-              !compact && it.sides.length > 1 && 'sm:grid-cols-2'
-            )}
-          >
-            {it.sides.map((s, i) => (
-              <div
-                key={i}
-                className={cn(
-                  'min-w-0 bg-muted',
-                  hifi ? 'rounded-2xl px-4 py-3.5' : 'rounded-lg px-3.5 py-3'
-                )}
-              >
-                <p className="text-xs text-muted-foreground">{s.label}</p>
-                <p className="mt-1 text-sm font-medium">{s.text}</p>
-                {s.note && !compact && (
-                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{s.note}</p>
-                )}
-              </div>
-            ))}
-          </div>
+          {it.sessions ? (
+            <ToolsPreview sessions={it.sessions} />
+          ) : (
+            <div
+              className={cn(
+                'grid gap-2.5',
+                hifi ? 'mt-5' : 'mt-4',
+                !compact && it.sides.length > 1 && 'sm:grid-cols-2'
+              )}
+            >
+              {it.sides.map((s, i) => (
+                <div
+                  key={i}
+                  className={cn(
+                    'min-w-0 bg-muted',
+                    hifi ? 'rounded-2xl px-4 py-3.5' : 'rounded-lg px-3.5 py-3'
+                  )}
+                >
+                  <p className={cn('text-xs text-muted-foreground', hifi && 'truncate')}>
+                    {s.label}
+                  </p>
+                  <p className={cn('mt-1 text-sm font-medium', hifi && 'line-clamp-2')}>{s.text}</p>
+                  {s.note && !compact && (
+                    <p
+                      className={cn(
+                        'mt-1 text-xs leading-relaxed text-muted-foreground',
+                        hifi && 'line-clamp-2'
+                      )}
+                    >
+                      {s.note}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
 
+          {/* On Today the answers sit at the card's foot, in the same place on every card. */}
+          {hifi && <div className="flex-1" />}
           {writing ? (
             <form
               className="mt-5 flex flex-wrap gap-2"
@@ -468,7 +484,12 @@ export function Skipped({ queue, compact }: { queue: NeedsQueue; compact?: boole
                 }}
                 className="group flex w-full items-start gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-sm transition-colors hover:bg-[var(--hifi-fill,var(--muted))] focus-visible:bg-[var(--hifi-fill,var(--muted))] focus-visible:outline-none"
               >
-                <ProjectMark project={it.row.project} className="mt-0.5 size-4 shrink-0" />
+                {/* From your AI tools spans projects, so it shows the tool it came from first. */}
+                {it.sessions ? (
+                  <ToolLogo tool={it.sessions[0].tool} className="mt-0.5 size-4 shrink-0" />
+                ) : (
+                  <ProjectMark project={it.row.project} className="mt-0.5 size-4 shrink-0" />
+                )}
                 <span className="line-clamp-2 min-w-0 flex-1">{it.title}</span>
                 <span className="mt-px inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
                   <RotateCcw className="size-3" />

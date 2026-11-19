@@ -2,8 +2,11 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { ToolLogo } from '@/components/app/tool-logo'
 import { Pair, ProviderTile } from '@/components/app/tool-pair'
-import { ChatCard } from '@/app/chat-summary'
-import { chatSummaries, useChatSummaries } from '@/app/chat-summary-model'
+import { NeedsFocus } from '@/app/needs-focus'
+import { useNeedsItems, useNeedsQueue } from '@/app/needs-model'
+import { ToolsList } from '@/app/needs-tools'
+import { TOOLS_CARD, type Row as NeedsRow } from '@/app/today-model'
+import { TOOLS_PREVIEW, useToConfirm, type ToolSession } from '@/app/tools-model'
 import { connectedTools, type ConnectedTool, type ToolSignIn } from '@/lib/data'
 import { PROVIDERS, UNNAMED_TOOL, type Provider } from '@/lib/tools'
 import { ME } from '@/lib/workspace'
@@ -12,8 +15,8 @@ import { AllowRequest } from '@/screens/allow-tool'
 import { Group, Row, Specimen } from './kit'
 
 // What connecting an AI tool adds, each one the piece the app renders: a tool's mark, the dialogs
-// on Settings › Connectors, the request on the allow page, and the summary card on Today. These
-// aren't on the wireframe's design system page: the app needed them to connect real tools.
+// on Settings › Connectors, the request on the allow page, and From your AI tools in Today's Needs
+// you. These aren't on the wireframe's design system page: the app needed them to connect real tools.
 
 const nothing = () => undefined
 
@@ -74,10 +77,10 @@ export function ToolsSection() {
         </Row>
       </Group>
       <Group
-        title="Summary card"
-        note="Today, for each chat that logged decisions. Confirm, Remove and Done act as they do there."
+        title="From your AI tools"
+        note="Today, in Needs you: what your AI tools logged that only needs your yes. Up to three show on the card, and past three Review all opens the panel. Confirm, Remove and Skip act as they do there."
       >
-        <SummaryCards />
+        <ToolsCards />
       </Group>
     </>
   )
@@ -153,31 +156,56 @@ function Dialogs() {
   )
 }
 
-// Your two newest chats, also ones you already put away, so the card shows here after Done.
-function SummaryCards() {
-  const { done, remove } = useChatSummaries()
-  const chats = chatSummaries(true).slice(0, 2)
-  const [picked, setPicked] = useState<string | null>(null)
-  if (!chats.length)
+// The card as Today shows it, with everything to confirm and with the first three only, then the
+// panel's list, by session.
+function ToolsCards() {
+  const sessions = useToConfirm()
+  const n = sessions.reduce((all, s) => all + s.decisions.length, 0)
+  if (!n)
     return (
       <p className="type-caption text-muted-foreground">
-        Needs a chat with an AI tool that logged a decision.
+        Needs a decision an AI tool logged that’s yours to confirm.
       </p>
     )
-  const open = picked ?? chats[0].id
   return (
-    <ul className="flex max-w-3xl flex-col">
-      {chats.map((chat) => (
-        <li key={chat.id}>
-          <ChatCard
-            chat={chat}
-            open={chat.id === open}
-            onOpenChange={(o) => setPicked(o ? chat.id : '')}
-            onDone={() => done(chat)}
-            onRemove={remove}
-          />
-        </li>
-      ))}
-    </ul>
+    <div className="flex max-w-3xl flex-col gap-10">
+      {n > TOOLS_PREVIEW && (
+        <Specimen name="NeedsFocus" note={`${n} to confirm: Review all`} className="block w-full">
+          <ToolsCard sessions={sessions} />
+        </Specimen>
+      )}
+      <Specimen
+        name="NeedsFocus"
+        note={`${Math.min(n, TOOLS_PREVIEW)} to confirm: Confirm all, on the card`}
+        className="block w-full"
+      >
+        <ToolsCard sessions={firstFew(sessions)} />
+      </Specimen>
+      <Specimen name="ToolsList" note="The panel’s list" className="block w-full max-w-xl">
+        <ToolsList sessions={sessions} />
+      </Specimen>
+    </div>
   )
+}
+
+// The first three decisions, still under their sessions.
+const firstFew = (sessions: ToolSession[]): ToolSession[] => {
+  let left = TOOLS_PREVIEW
+  return sessions.flatMap((s) => {
+    const decisions = s.decisions.slice(0, left)
+    left -= decisions.length
+    return decisions.length ? [{ ...s, decisions }] : []
+  })
+}
+
+function ToolsCard({ sessions }: { sessions: ToolSession[] }) {
+  const row: NeedsRow = {
+    kind: 'tools',
+    id: TOOLS_CARD,
+    project: sessions[0].decisions[0].project,
+    sessions,
+    parts: sessions.flatMap((s) => s.decisions.map((d) => `d-${d.id}`))
+  }
+  const queue = useNeedsQueue(useNeedsItems([row]))
+  return <NeedsFocus queue={queue} onOpen={nothing} />
 }

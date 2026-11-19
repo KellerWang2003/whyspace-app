@@ -466,6 +466,43 @@ export async function unconfirmDecision(id: string): Promise<void> {
   fail(error)
 }
 
+// Several decisions of yours at once: Confirm all, on Today's "From your AI tools". A why you typed
+// for one is saved with it. Whoever asked about any of them hears it, as with confirmDecision.
+export async function confirmDecisions(
+  ids: string[],
+  whys: Record<string, string> = {}
+): Promise<void> {
+  if (!ids.length) return
+  const { data, error } = await supabase
+    .from('decisions')
+    .update({ state: 'confirmed' })
+    .in('id', ids)
+    .select('id')
+  fail(error)
+  // As with confirmDecision: the access rules leave a decision you can't confirm as it was.
+  if (!data?.length) throw new Error(CANT_CONFIRM)
+  for (const id of ids) {
+    const why = whys[id]?.trim()
+    if (why) await updateDecision(id, { why })
+  }
+  const asked = await supabase
+    .from('duet_actions')
+    .select('decision_id')
+    .eq('kind', 'asked')
+    .in('decision_id', ids)
+    .is('answer', null)
+  fail(asked.error)
+  for (const id of new Set((asked.data ?? []).flatMap((a) => a.decision_id ?? [])))
+    await tellAskers(id)
+}
+
+// Undo for Confirm all: back to guesses.
+export async function unconfirmDecisions(ids: string[]): Promise<void> {
+  if (!ids.length) return
+  const { error } = await supabase.from('decisions').update({ state: 'inferred' }).in('id', ids)
+  fail(error)
+}
+
 export async function updateDecision(
   id: string,
   patch: Partial<{ title: string; why: string | null; thread_id: string | null }>
@@ -843,13 +880,13 @@ export type SkipTarget = {
   duet_action_id?: string
 }
 
-export async function skipNeed(target: SkipTarget): Promise<void> {
-  const { error } = await supabase.from('skipped_needs').insert(target)
+export async function skipNeeds(targets: SkipTarget[]): Promise<void> {
+  const { error } = await supabase.from('skipped_needs').insert(targets)
   fail(error)
 }
 
-export async function unskipNeed(id: string): Promise<void> {
-  const { error } = await supabase.from('skipped_needs').delete().eq('id', id)
+export async function unskipNeeds(ids: string[]): Promise<void> {
+  const { error } = await supabase.from('skipped_needs').delete().in('id', ids)
   fail(error)
 }
 
@@ -1471,9 +1508,8 @@ export async function disconnectTool(clientId: string): Promise<void> {
   fail(error)
 }
 
-// Your chats with AI tools and when each last logged, as one string: the news. Today asks for it
-// to tell whether a tool logged something since everything was last loaded
-// (app/chat-summary-model.ts).
+// Your sessions with AI tools and when each last logged, as one string: the news. Today asks for it
+// to tell whether a tool logged something since everything was last loaded (app/tools-model.ts).
 type ChatStamp = Pick<Tables<'tool_chats'>, 'id' | 'last_logged_at' | 'reviewed_at'>
 const toolNews = (chats: ChatStamp[]): string =>
   chats
@@ -1493,16 +1529,6 @@ export async function toolChatNews(): Promise<{ news: string; loaded: boolean }>
   fail(error)
   const news = toolNews(data ?? [])
   return { news, loaded: news === loadedToolNews }
-}
-
-// Puts a chat's summary card away (app/chat-summary.tsx). The database brings it back when the
-// same chat logs another decision.
-export async function reviewToolChat(id: string): Promise<void> {
-  const { error } = await supabase
-    .from('tool_chats')
-    .update({ reviewed_at: new Date().toISOString() })
-    .eq('id', id)
-  fail(error)
 }
 
 // What an AI tool asks for when it sends someone to the allow page (screens/allow-tool.tsx).

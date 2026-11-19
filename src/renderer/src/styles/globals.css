@@ -121,6 +121,13 @@
   --card-radius: 24px;
   --card-inner-radius: calc(var(--card-radius) - 1px - var(--spacing) * 3.5);
   --picture-radius: calc(var(--radius) + 4px - var(--spacing) * 3);
+  /* Needs you on Today (app/needs-focus.tsx): every card in the stack is at least this tall, so nothing below it
+     moves when the next one comes up. Long words are cut short to fit; a possible misalignment, the fullest card,
+     needs about this much. The empty "You're all caught up" card is as tall. */
+  --needs-card-h: 25rem;
+  /* Today's From your AI tools panel (app/needs-tools.tsx): as wide as a decision's side panel. It can be dragged
+     wider or narrower. */
+  --side-panel-w: 560px;
   /* The overlay (screens/desktop-overlay.tsx): a narrow panel that holds one card at a time, 8px in. */
   --overlay-w: 340px;
   --overlay-max-h: 640px;

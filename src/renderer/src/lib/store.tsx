@@ -5,9 +5,11 @@ import {
   answerClash,
   answerMeeting,
   confirmDecision,
+  confirmDecisions,
   markNotice,
   setKnotAssignees,
   unconfirmDecision,
+  unconfirmDecisions,
   updateKnot,
   type KnotPatch
 } from '@/lib/data'
@@ -41,6 +43,9 @@ type Store = {
   // Confirming takes the why when the decision has none yet.
   confirmDecision: (id: string, why?: string) => void
   unconfirmDecision: (id: string) => void
+  // Several at once, with any why you typed for one of them (Confirm all), and its Undo.
+  confirmDecisions: (ids: string[], whys?: Record<string, string>) => void
+  unconfirmDecisions: (ids: string[]) => void
   // How you settled a clash of yours. "theirs" withdraws your decision; "mine" keeps it, with your reason.
   clashes: Record<string, ClashChoice>
   settleClash: (id: string, choice: 'theirs' | 'mine', reason?: string) => void
@@ -124,6 +129,11 @@ const without = <T,>(all: Record<string, T>, id: string): Record<string, T> => {
   delete next[id]
   return next
 }
+const withoutAll = <T,>(all: Record<string, T>, ids: string[]): Record<string, T> => {
+  const next = { ...all }
+  for (const id of ids) delete next[id]
+  return next
+}
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   // The workspace's name and the list of workspaces come from the loaded data, so the store is
@@ -201,6 +211,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         () => setConfirmed((all) => without(all, id)),
         () => undefined,
         () => unconfirmDecision(id)
+      ),
+    confirmDecisions: (ids, whys) =>
+      void optimistic(
+        () =>
+          setConfirmed((all) => ({ ...all, ...Object.fromEntries(ids.map((id) => [id, true])) })),
+        () => setConfirmed((all) => withoutAll(all, ids)),
+        () => confirmDecisions(ids, whys)
+      ),
+    unconfirmDecisions: (ids) =>
+      void optimistic(
+        () => setConfirmed((all) => withoutAll(all, ids)),
+        () => undefined,
+        () => unconfirmDecisions(ids)
       ),
     clashes,
     settleClash: (id, choice, reason) => {
