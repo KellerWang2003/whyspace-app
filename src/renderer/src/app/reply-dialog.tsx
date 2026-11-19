@@ -4,8 +4,8 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { DecisionCard as Slip } from '@/components/decisions/decision-card'
 import { PersonAvatar } from '@/components/app/person'
-import { StatusIcon } from '@/components/app/status-badge'
 import { answerAsk } from '@/lib/data'
 import { sentence } from '@/lib/format'
 import {
@@ -21,7 +21,6 @@ import {
   type DuetLine
 } from '@/lib/workspace'
 import { useStore } from '@/lib/store'
-import { useStatusOf } from '@/lib/work'
 import { cn } from '@/lib/utils'
 import { whenOf } from './caught-model'
 import { chatOfLine, openChatFor, useChats } from './chats-model'
@@ -114,12 +113,15 @@ function Conversation({ ask }: { ask: DuetLine }) {
         <DuetNote>
           <p className="leading-4">{held}</p>
           {offer && !sent && (
-            <div className="flex flex-col items-start gap-2 rounded-lg border bg-background px-3 py-2 text-foreground">
-              <p className="text-sm">{offer.title}</p>
-              <Button size="xs" onClick={() => confirmDecision(offer.id)}>
-                Confirm and send
-              </Button>
-            </div>
+            <Slip
+              decision={offer}
+              className="text-foreground"
+              action={
+                <Button size="xs" onClick={() => confirmDecision(offer.id)}>
+                  Confirm and tell {name}
+                </Button>
+              }
+            />
           )}
         </DuetNote>
         {sent && (
@@ -296,23 +298,9 @@ export function DuetNote({ children }: { children: ReactNode }) {
   )
 }
 
-// A decision with whose it is and why, as the Duet shows it in a conversation.
+// A decision as the Duet shows it in a conversation: its folded slip.
 export function DecisionCard({ d }: { d: Decision }) {
-  const statusOf = useStatusOf()
-  return (
-    <div className="flex flex-col gap-1 rounded-lg border bg-background px-3 py-2 text-foreground">
-      <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <PersonAvatar id={d.owner} className="size-4 text-[8px]" />
-        {d.by ?? first(d.owner)}
-        {d.when && ` · ${whenOf(d)}`}
-      </span>
-      <span className="flex items-start gap-1.5 text-sm font-medium">
-        <StatusIcon status={statusOf(d)} className="mt-1 size-3 shrink-0" />
-        {d.title}
-      </span>
-      {d.why && <span className="text-xs leading-relaxed text-muted-foreground">{d.why}</span>}
-    </div>
-  )
+  return <Slip decision={d} className="text-foreground" />
 }
 
 // One message: theirs on the left, yours on the right. In a group, theirs carry the sender's name.

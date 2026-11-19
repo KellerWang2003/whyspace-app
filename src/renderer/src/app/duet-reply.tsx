@@ -1,15 +1,12 @@
 import { useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { PersonAvatar } from '@/components/app/person'
-import { StatusIcon } from '@/components/app/status-badge'
+import { DecisionCard } from '@/components/decisions/decision-card'
 import { Button } from '@/components/ui/button'
 import { clockLabel } from '@/lib/format'
-import { ME, PEOPLE, decisionById, projectName } from '@/lib/workspace'
-import { cn } from '@/lib/utils'
-import { useStatusOf } from '@/lib/work'
+import { ME, PEOPLE, decisionById } from '@/lib/workspace'
 import { SURE_LABEL, type Sure } from './duet'
 import { first } from './duet-state'
-import { ThreadChip } from './hifi-kit'
 import { pigmentOf } from './hifi-model'
 import { SureMark } from './sure-mark'
 import { threadOf } from './threads'
@@ -108,11 +105,8 @@ export function DuetReply({
           )}
           <dl className="grid grid-cols-[6.5rem_1fr] gap-x-3 gap-y-2.5 text-sm">
             <dt className="pt-0.5 type-label text-muted-foreground">From</dt>
-            <dd className="flex min-w-0 flex-col gap-1">
-              <DecisionLine id={d.id} />
-              {d.why && (
-                <p className="pl-5.5 text-xs leading-relaxed text-muted-foreground">{d.why}</p>
-              )}
+            <dd className="min-w-0">
+              <DecisionCard decision={d} />
             </dd>
             <dt className="pt-0.5 type-label text-muted-foreground">How sure</dt>
             <dd className="flex min-w-0 flex-col gap-0.5">
@@ -161,25 +155,5 @@ function Strand({ color, children }: { color: string; children: React.ReactNode 
       </svg>
       {children}
     </div>
-  )
-}
-
-function DecisionLine({ id, className }: { id: string; className?: string }) {
-  const statusOf = useStatusOf()
-  const d = decisionById(id)
-  if (!d) return null
-  return (
-    <span className={cn('flex min-w-0 items-start gap-2', className)}>
-      <StatusIcon status={statusOf(d)} className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm">{d.title}</span>
-        <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-          <span className="shrink-0">
-            {d.by ?? first(d.owner)} · {projectName(d.project).replace(/\s*\(.*\)$/, '')} ·
-          </span>
-          <ThreadChip projectId={d.project} part={d.part} className="min-w-0 [&_svg]:size-3.5" />
-        </span>
-      </span>
-    </span>
   )
 }

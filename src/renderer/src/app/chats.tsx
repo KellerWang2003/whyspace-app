@@ -59,11 +59,11 @@ import { AppShell } from '@/components/app/app-shell'
 import { CountBadge } from '@/components/app/count-badge'
 import { PersonAvatar } from '@/components/app/person'
 import { RenameDialog } from '@/components/app/rename-dialog'
-import { StatusIcon } from '@/components/app/status-badge'
+import { DecisionCard as Slip, DecisionRow } from '@/components/decisions/decision-card'
 import { PIGMENT, handPath } from '@/components/brand/hand'
 import { Illo } from '@/components/brand/illo/pieces'
 import { clockLabel, dayLabel, daysAgo, sentence, toDay } from '@/lib/format'
-import { markOf, stateLabel } from '@/lib/marks'
+import { markOf } from '@/lib/marks'
 import { navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
@@ -82,7 +82,6 @@ import {
   useDataVersion,
   type Decision
 } from '@/lib/workspace'
-import { whenOf } from './caught-model'
 import { duetOf } from './duet'
 import { DuetReply } from './duet-reply'
 import { first } from './duet-state'
@@ -128,7 +127,6 @@ import {
 // opening beside it. Your Duet has its own tab, so the list holds only people.
 
 const shortName = (project: string) => projectName(project).replace(/\s*\(.*\)$/, '')
-const linkName = (l: Link) => `${shortName(l.project)} · ${threadOf(l.project, l.part).name}`
 // You see who the people in your chats are. Someone a teammate just added to a group is
 // "Someone" until the workspace has loaded again, which it does by itself.
 const personName = (id: string) => PEOPLE[id]?.name ?? 'Someone'
@@ -1137,30 +1135,25 @@ function fromLine(m: ChatMsg) {
   return `From ${owner === ME.id ? 'your' : `${first(owner ?? m.who)}’s`} decision`
 }
 
-// A decision in a message. Clicking it opens it beside the chat.
-function DecisionCard({ id, onOpen }: { id: string; onOpen: (to: string) => void }) {
-  const statusOf = useStatusOf()
+// A decision in a message, as its folded slip. Clicking it opens it beside the chat.
+function DecisionCard({
+  id,
+  onOpen,
+  action
+}: {
+  id: string
+  onOpen: (to: string) => void
+  action?: ReactNode
+}) {
   const d = standing(id)
   if (!d) return null
   return (
-    <button
-      type="button"
-      onClick={() => onOpen(d.id)}
-      className="flex w-full max-w-md items-start gap-2 rounded-lg border bg-background px-3 py-2 text-left hover:bg-muted/50"
-    >
-      <StatusIcon status={statusOf(d)} className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm">{d.title}</span>
-        <span className="block truncate text-xs text-muted-foreground">
-          {[d.by ?? first(d.owner), linkName(d)].join(' · ')}
-        </span>
-      </span>
-    </button>
+    <Slip decision={d} onOpen={() => onOpen(d.id)} action={action} className="w-full max-w-md" />
   )
 }
 
 // A decision said in a group, caught as a guess for whoever said it. Only they can confirm it, or,
-// once they've left the project, any member (canConfirm).
+// once they've left the project, any member (canConfirm). Everyone else sees who it waits for.
 function Guess({ id, onOpen }: { id: string; onOpen: (to: string) => void }) {
   const { confirmDecision } = useStore()
   const statusOf = useStatusOf()
@@ -1170,35 +1163,20 @@ function Guess({ id, onOpen }: { id: string; onOpen: (to: string) => void }) {
   const guess = markOf(status) === 'empty'
   const yours = guess && (d.owner === ME.id || (status === 'inf' && canConfirm(d)))
   return (
-    <div
-      className={cn(
-        'flex w-full max-w-md flex-col gap-1 rounded-lg border bg-background px-3 py-2',
-        guess && 'border-dashed'
-      )}
-    >
-      <div className="flex min-h-6 items-center gap-1.5 text-xs text-muted-foreground">
-        <StatusIcon status={status} className="size-3 shrink-0" />
-        <span className="flex-1">
-          {stateLabel(status)}
-          {guess &&
-            !yours &&
-            inProjectNow(d.project, d.owner) &&
-            ` · Waiting for ${first(d.owner)}`}
-        </span>
-        {yours && (
+    <Slip
+      decision={d}
+      status={status}
+      onOpen={() => onOpen(d.id)}
+      className="w-full max-w-md"
+      action={
+        yours && (
           <Button size="xs" onClick={() => confirmDecision(d.id)}>
             Confirm
           </Button>
-        )}
-      </div>
-      <button
-        type="button"
-        onClick={() => onOpen(d.id)}
-        className="text-left text-sm font-medium hover:underline"
-      >
-        {d.title}
-      </button>
-    </div>
+        )
+      }
+      note={guess && !yours && inProjectNow(d.project, d.owner) && `Waiting for ${first(d.owner)}`}
+    />
   )
 }
 
@@ -1229,16 +1207,21 @@ function Offers({
     if (!l || !guess || guess.owner !== ME.id || markOf(statusOf(guess)) !== 'empty') continue
     offers.push(
       <Offer key={`g-${l.id}`} text={`Your guess answers ${first(l.who)} once you confirm it.`}>
-        <DecisionCard id={guess.id} onOpen={onOpen} />
-        <Button
-          size="xs"
-          onClick={() => {
-            onTell(guess.id)
-            confirmDecision(guess.id)
-          }}
-        >
-          Confirm and send
-        </Button>
+        <DecisionCard
+          id={guess.id}
+          onOpen={onOpen}
+          action={
+            <Button
+              size="xs"
+              onClick={() => {
+                onTell(guess.id)
+                confirmDecision(guess.id)
+              }}
+            >
+              Confirm and tell {first(l.who)}
+            </Button>
+          }
+        />
       </Offer>
     )
   }
@@ -1484,6 +1467,7 @@ function ChatSide({
                   <BesideDecision
                     key={id}
                     d={standing(id)!}
+                    where
                     focused={id === side.focus}
                     onFocus={() => onOpen(id === side.focus ? 'decisions' : id)}
                   />
@@ -1755,10 +1739,13 @@ function Members({
 function BesideDecision({
   d,
   focused,
+  where,
   onFocus
 }: {
   d: Decision
   focused: boolean
+  // "In this chat" mixes projects, so its rows say where each one lives.
+  where?: boolean
   onFocus: () => void
 }) {
   const { confirmDecision, openDecision } = useStore()
@@ -1771,32 +1758,19 @@ function BesideDecision({
   }, [focused])
   return (
     <li ref={ref} className={cn('rounded-md', focused && 'bg-muted')}>
-      <button
-        type="button"
-        onClick={onFocus}
-        aria-expanded={focused}
-        className={cn(
-          'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm',
-          !focused && 'hover:bg-muted/60'
-        )}
-      >
-        <StatusIcon status={status} className="size-3.5 shrink-0 text-muted-foreground" />
-        <span className={cn('min-w-0 flex-1', !focused && 'truncate', focused && 'font-medium')}>
-          {d.title}
-        </span>
-        {guess && (
-          <span className="shrink-0 rounded-full border border-dashed px-1.5 text-[10px] text-muted-foreground">
-            Guess
-          </span>
-        )}
-        <span className="shrink-0 text-xs text-muted-foreground">{first(d.owner)}</span>
-      </button>
+      <DecisionRow
+        decision={d}
+        status={status}
+        stacked
+        where={!!where}
+        selected={focused}
+        onOpen={onFocus}
+        className={cn(focused && 'bg-transparent hover:bg-transparent')}
+      />
       {focused && (
-        <div className="flex flex-col items-start gap-2 pr-2 pb-2.5 pl-7.5">
+        <div className="flex flex-col items-start gap-2 pr-2 pb-2.5 pl-8">
           {d.why && <p className="text-xs leading-relaxed text-muted-foreground">{d.why}</p>}
-          <p className="text-xs text-muted-foreground">
-            {[d.by ?? first(d.owner), d.tool, whenOf(d)].filter(Boolean).join(' · ')}
-          </p>
+          {d.tool && <p className="text-xs text-muted-foreground">From {d.tool}</p>}
           <div className="flex gap-2">
             {guess && (d.owner === ME.id || (status === 'inf' && canConfirm(d))) && (
               <Button size="xs" onClick={() => confirmDecision(d.id)}>

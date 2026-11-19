@@ -16,6 +16,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { PersonAvatar } from '@/components/app/person'
+import { DecisionCard } from '@/components/decisions/decision-card'
+import { useStore } from '@/lib/store'
 import { ProjectMark } from '@/components/app/project-mark'
 import { AI_TOOLS, ToolLogo } from '@/components/app/tool-logo'
 import { PaintSurface } from '@/components/brand/paint'
@@ -201,6 +203,7 @@ export function NeedsFocus({
   compact?: boolean
 }) {
   const { queue: list, current: it, skip } = queue
+  const { openDecision } = useStore()
   const [typing, setTyping] = useState<{ id: string; answer: number } | null>(null)
   const [text, setText] = useState('')
   const hifiLook = true
@@ -356,30 +359,43 @@ export function NeedsFocus({
                 !compact && it.sides.length > 1 && 'sm:grid-cols-2'
               )}
             >
-              {it.sides.map((s, i) => (
-                <div
-                  key={i}
-                  className={cn(
-                    'min-w-0 bg-muted',
-                    hifi ? 'rounded-2xl px-4 py-3.5' : 'rounded-lg px-3.5 py-3'
-                  )}
-                >
-                  <p className={cn('text-xs text-muted-foreground', hifi && 'truncate')}>
-                    {s.label}
-                  </p>
-                  <p className={cn('mt-1 text-sm font-medium', hifi && 'line-clamp-2')}>{s.text}</p>
-                  {s.note && !compact && (
-                    <p
-                      className={cn(
-                        'mt-1 text-xs leading-relaxed text-muted-foreground',
-                        hifi && 'line-clamp-2'
-                      )}
-                    >
-                      {s.note}
+              {it.sides.map((s, i) =>
+                s.decision ? (
+                  <DecisionCard
+                    key={i}
+                    decision={s.decision}
+                    status={s.status}
+                    size="sm"
+                    clamp={hifi}
+                    onOpen={() => openDecision(s.decision!.id)}
+                  />
+                ) : (
+                  <div
+                    key={i}
+                    className={cn(
+                      'min-w-0 bg-muted',
+                      hifi ? 'rounded-2xl px-4 py-3.5' : 'rounded-lg px-3.5 py-3'
+                    )}
+                  >
+                    <p className={cn('text-xs text-muted-foreground', hifi && 'truncate')}>
+                      {s.label}
                     </p>
-                  )}
-                </div>
-              ))}
+                    <p className={cn('mt-1 text-sm font-medium', hifi && 'line-clamp-2')}>
+                      {s.text}
+                    </p>
+                    {s.note && !compact && (
+                      <p
+                        className={cn(
+                          'mt-1 text-xs leading-relaxed text-muted-foreground',
+                          hifi && 'line-clamp-2'
+                        )}
+                      >
+                        {s.note}
+                      </p>
+                    )}
+                  </div>
+                )
+              )}
             </div>
           )}
 

@@ -13,8 +13,8 @@ import {
   SheetTitle
 } from '@/components/ui/sheet'
 import { AppShell } from '@/components/app/app-shell'
+import { DecisionCard, DecisionMention } from '@/components/decisions/decision-card'
 import { PersonAvatar } from '@/components/app/person'
-import { StatusBadge, StatusIcon } from '@/components/app/status-badge'
 import { TaskSheet, TasksView } from '@/components/app/tasks'
 import {
   ARTIFACTS,
@@ -24,7 +24,6 @@ import {
   PEOPLE,
   SESSIONS,
   canConfirm,
-  threadById,
   useDataVersion,
   type InboxItem,
   type InboxKind,
@@ -423,48 +422,33 @@ function ItemPeek({
               </section>
             )}
             {item.need === 'decide' && decision && (
-              <section aria-label="Decision" className="space-y-3 rounded-xl bg-muted p-4">
-                <div className="flex items-center gap-2">
-                  <StatusBadge status={statusOf(decision)} />
-                  <span className="text-xs text-muted-foreground">
-                    {decision.by ?? PEOPLE[decision.owner]?.name} ·{' '}
-                    {threadById(decision.part)?.name ?? 'No thread'}
-                  </span>
-                </div>
-                <p className="text-sm font-medium">{decision.title}</p>
-                {decision.why && <p className="text-sm text-muted-foreground">{decision.why}</p>}
-                <div className="flex flex-wrap gap-2">
-                  {(statusOf(decision) === 'inf' || statusOf(decision) === 'prec') &&
-                    canConfirm(decision) && (
-                      <Button
-                        size="sm"
-                        onClick={() => {
-                          if (!decision.why) {
-                            onClose()
-                            return openDecision(decision.id)
-                          }
-                          confirmDecision(decision.id)
-                          setInboxDone(item.id, true)
-                          toast('Decision confirmed')
+              <DecisionCard
+                decision={decision}
+                onOpen={() => {
+                  onClose()
+                  openDecision(decision.id)
+                }}
+                action={
+                  (statusOf(decision) === 'inf' || statusOf(decision) === 'prec') &&
+                  canConfirm(decision) && (
+                    <Button
+                      size="xs"
+                      onClick={() => {
+                        if (!decision.why) {
                           onClose()
-                        }}
-                      >
-                        <Check />
-                        Confirm
-                      </Button>
-                    )}
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      onClose()
-                      openDecision(decision.id)
-                    }}
-                  >
-                    Open decision
-                  </Button>
-                </div>
-              </section>
+                          return openDecision(decision.id)
+                        }
+                        confirmDecision(decision.id)
+                        setInboxDone(item.id, true)
+                        toast('Decision confirmed')
+                        onClose()
+                      }}
+                    >
+                      Confirm
+                    </Button>
+                  )
+                }
+              />
             )}
             {(item.relatedArtifacts.length > 0 || decision) && (
               <section aria-label="Related" className="space-y-2.5">
@@ -490,20 +474,13 @@ function ItemPeek({
                     )
                   })}
                   {decision && !item.need && (
-                    <button
-                      type="button"
-                      onClick={() => {
+                    <DecisionMention
+                      decision={decision}
+                      onOpen={() => {
                         onClose()
                         openDecision(decision.id)
                       }}
-                      className="inline-flex max-w-full items-center gap-2 rounded-md border px-2.5 py-2 text-xs transition-colors hover:bg-muted"
-                    >
-                      <StatusIcon
-                        status={statusOf(decision)}
-                        className="size-3.5 shrink-0 text-muted-foreground"
-                      />
-                      <span className="max-w-56 truncate">{decision.title}</span>
-                    </button>
+                    />
                   )}
                 </div>
               </section>
