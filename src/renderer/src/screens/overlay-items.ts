@@ -27,7 +27,7 @@ import {
 } from './overlay-model'
 
 // The overlay, one at a time: what needs you in a thread, as the cards Today shows, and the log of what
-// you saved there. A clash gets four answers (Keller, Nov 13): use theirs, use mine, add a knot, ask
+// you saved there. A clash gets four answers (Keller, Nov 13): use theirs, use mine, create a knot, ask
 // them why. A guess asks for its reason: the one it was saved with, in one tap, or another you type.
 // Until the Duet runs on its own, the other owner's Duet answers "why" with their decision's own reason.
 // Someone who left can't be asked, and can't read why you kept yours.
@@ -120,7 +120,7 @@ export function useOverlay(where: Where | undefined): {
         flash: (why) => ({ text: 'Kept yours', note: why && sentence(why) })
       },
       {
-        label: 'Add a knot',
+        label: 'Create a knot',
         icon: 'task',
         run: () =>
           answer(
@@ -131,7 +131,7 @@ export function useOverlay(where: Where | undefined): {
             { mark: 'task', title: clashKnotTitle(other), note: 'A knot, for today' }
           ),
         flash: () => ({
-          text: 'Knot added for today',
+          text: 'Knot created for today',
           note: clashKnotTitle(other),
           undo: undo(r, async () => {
             if (knot) await deleteKnot(knot)

@@ -104,11 +104,11 @@ const duet = (): Pick<Source, 'face' | 'agent' | 'who'> => ({
 })
 
 // A clash, in the same words wherever it shows: the clash's own note, and the answers Keller set on
-// Nov 13: use theirs, use mine, add a knot, ask them why.
+// Nov 13: use theirs, use mine, create a knot, ask them why.
 export const clashTitle = (d: Decision, other: Decision) =>
   CLASHES.find((c) => c.open && c.decision === d.id)?.note ||
   `Your decision clashes with ${first(other.owner)}’s.`
-// "Add a knot" turns the clash into work: a knot to settle it with them, due today. While it's open,
+// "Create a knot" turns the clash into work: a knot to settle it with them, due today. While it's open,
 // the clash waits in the knot instead of in a card of its own. With someone who left, it's yours to
 // settle alone.
 export const clashKnotTitle = (other: Decision) =>
@@ -242,9 +242,9 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
                 }
               },
               {
-                label: 'Add a knot',
+                label: 'Create a knot',
                 icon: 'task',
-                run: () => void change(() => clashKnot(d, other), 'Knot added for today')
+                run: () => void change(() => clashKnot(d, other), 'Knot created for today')
               },
               // Your Duet brings you both into one conversation in Chats, with each decision and why.
               ...(here

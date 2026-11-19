@@ -62,7 +62,7 @@ export function AddTaskDialog({
       assigneeId: owner || null,
       dueOn: due || null
     }
-    void change(() => addKnot(input), `Knot added to ${threadOf(projectId, part).name}`)
+    void change(() => addKnot(input), `Knot created in ${threadOf(projectId, part).name}`)
     close()
   }
 
@@ -71,7 +71,7 @@ export function AddTaskDialog({
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>New knot</DialogTitle>
-          <DialogDescription className="sr-only">Add a knot to a thread.</DialogDescription>
+          <DialogDescription className="sr-only">Create a knot in a thread.</DialogDescription>
         </DialogHeader>
         <form
           onSubmit={(e) => {

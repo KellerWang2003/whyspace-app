@@ -94,7 +94,7 @@ export function useNeedsRows(): Row[] {
     for (const n of needsYou(p.id, tasks, confirmed)) {
       if (n.kind === 'decide') {
         // A decision from precedent stands on a confirmed one; it waits on nobody. Nor does a settled clash,
-        // or one you turned into a knot ("Add a knot"): it waits in that knot until it's tied.
+        // or one you turned into a knot ("Create a knot"): it waits in that knot until it's tied.
         if (statusOf(n.decision) === 'prec' || clashes[n.decision.id]) continue
         if (
           n.ask === 'clash' &&
