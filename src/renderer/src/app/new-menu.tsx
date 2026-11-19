@@ -11,7 +11,7 @@ import { ScheduleMeetingDialog } from '@/components/app/schedule-meeting'
 import { AddTaskDialog } from './new-task'
 import { NewThreadDialog } from './thread-ui'
 
-// The New menu: schedule a meeting, add a knot or add a thread. Each one saves to the database.
+// The New menu: schedule a meeting, create a knot or add a thread. Each one saves to the database.
 // On a thread page, pass `thread` so a new knot lands there.
 export function NewMenu({
   project,
