@@ -17,15 +17,17 @@ import { sentence, toDay } from '@/lib/format'
 import { useStore } from '@/lib/store'
 import { chatFor, replyTo, talkOver } from './chats-model'
 import { first, type Row } from './today-model'
-import { skipNeed, unskipNeed, useSkipped } from './needs-skip'
+import { skipNeeds, unskipNeeds, useSkipped } from './needs-skip'
+import { TOOLS_PREVIEW, openToolsPanel, type ToolSession } from './tools-model'
 
 // Needs you, one at a time. Each row becomes one item: a plain sentence of what needs you, its two
 // sides (yours and the other person's, or what you said and who is waiting), and the answers.
 // Every answer finishes the item.
 
 export type Side = { label: string; text: string; note?: string }
-// What the answer does, for its icon: finish it, talk it over, write your own, say no, copy, open, make a knot.
-export type AnswerIcon = 'done' | 'talk' | 'write' | 'no' | 'copy' | 'open' | 'task'
+// What the answer does, for its icon: finish it, talk it over, write your own, say no, copy, open,
+// make a knot, open the panel beside the page.
+export type AnswerIcon = 'done' | 'talk' | 'write' | 'no' | 'copy' | 'open' | 'task' | 'panel'
 export type Answer = {
   label: string
   primary?: boolean
@@ -37,7 +39,8 @@ export type Answer = {
 // Where the item comes from: who raised it and how ("Your Duet" "caught this in", tool "Claude").
 export type Source = { face: string; agent?: boolean; who: string; what: string; tool?: string }
 // Each card names its kind in a small label on top (Keller, Nov 13). Only a possible misalignment is in color.
-export type CardKind = 'misalign' | 'open' | 'question' | 'review' | 'asked' | 'invite' | 'task'
+export type CardKind =
+  'misalign' | 'open' | 'question' | 'review' | 'asked' | 'invite' | 'task' | 'confirm'
 export const CARD_KIND_LABEL: Record<CardKind, string> = {
   misalign: 'Possible misalignment',
   open: 'Open decision',
@@ -45,14 +48,17 @@ export const CARD_KIND_LABEL: Record<CardKind, string> = {
   review: 'To review',
   asked: 'Question for you',
   invite: 'Meeting invite',
-  task: 'Knot'
+  task: 'Knot',
+  confirm: 'To confirm'
 }
 export const kindOfRow = (r: Row): CardKind =>
   r.kind === 'decide'
     ? ({ clash: 'misalign', confirm: 'open', answer: 'question', review: 'review' } as const)[r.ask]
     : r.kind === 'do'
       ? 'task'
-      : r.kind
+      : r.kind === 'tools'
+        ? 'confirm'
+        : r.kind
 export type NeedsItem = {
   id: string
   row: Row
@@ -62,6 +68,8 @@ export type NeedsItem = {
   title: string
   sides: Side[]
   answers: Answer[]
+  // From your AI tools: the decisions it holds, by session, in place of sides.
+  sessions?: ToolSession[]
 }
 
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
@@ -120,8 +128,16 @@ const sourceName = (source: string) =>
   lower(source.replace(/^[^\s’']+[’']s\s+/, '').replace(/\s*·.*$/, ''))
 
 export function useNeedsItems(rows: Row[]): NeedsItem[] {
-  const { confirmDecision, openDecision, patchTask, setInboxDone, setInviteResponse, settleClash } =
-    useStore()
+  const {
+    confirmDecision,
+    confirmDecisions,
+    unconfirmDecisions,
+    openDecision,
+    patchTask,
+    setInboxDone,
+    setInviteResponse,
+    settleClash
+  } = useStore()
   const confirm = (d: Decision, item?: InboxItem) => {
     confirmDecision(d.id)
     if (item) setInboxDone(item.id, true)
@@ -136,6 +152,40 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
   }
 
   return rows.flatMap((r): NeedsItem[] => {
+    // From your AI tools: up to three decisions show on the card, and Confirm all finishes them there.
+    // More than that, and Review all opens the panel that lists them all.
+    if (r.kind === 'tools') {
+      const ids = r.sessions.flatMap((s) => s.decisions.map((d) => d.id))
+      const n = ids.length
+      return [
+        {
+          id: r.id,
+          row: r,
+          face: ME.id,
+          source: { face: ME.id, who: 'You', what: 'decided these with your AI tools' },
+          title: 'From your AI tools',
+          sides: [],
+          sessions: r.sessions,
+          answers:
+            n > TOOLS_PREVIEW
+              ? [{ label: `Review all ${n}`, primary: true, icon: 'panel', run: openToolsPanel }]
+              : [
+                  {
+                    label: n > 1 ? `Confirm all ${n}` : 'Confirm',
+                    primary: true,
+                    icon: 'done',
+                    run: () => {
+                      confirmDecisions(ids)
+                      toast(n > 1 ? `${n} decisions confirmed` : 'Decision confirmed', {
+                        action: { label: 'Undo', onClick: () => unconfirmDecisions(ids) }
+                      })
+                    }
+                  }
+                ]
+        }
+      ]
+    }
+
     if (r.kind === 'decide') {
       const d = r.decision
 
@@ -586,12 +636,14 @@ export function useNeedsQueue(items: NeedsItem[]) {
     current: queue[0] as NeedsItem | undefined,
     pos: total - queue.length + 1,
     total,
+    // A card for many decisions (From your AI tools) skips each one it holds that isn't skipped yet.
     skip: (item: NeedsItem) => {
-      skipNeed(item.id)
+      const parts = item.row.kind === 'tools' ? item.row.parts : [item.id]
+      skipNeeds(parts.filter((id) => !isSkipped({ id })))
       setFront((f) => f.filter((x) => x !== item.id))
     },
     putBack: (item: NeedsItem) => {
-      unskipNeed(item.id)
+      unskipNeeds(item.row.kind === 'tools' ? item.row.parts : [item.id])
       setFront((f) => [item.id, ...f.filter((x) => x !== item.id)])
     }
   }

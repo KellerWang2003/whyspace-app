@@ -54,7 +54,7 @@ import { RailPeekLayer, closePeek, enterPeek, leavePeek } from './rail-peek'
 import { railTabPath } from './rail-tab-shape'
 import { setPanelCollapsed, usePanelCollapsed } from './rail-state'
 import { FoldPanelButton } from './fold-panel'
-import { useTodayRows } from './today-model'
+import { useTodayStack } from './today-model'
 import { useSkipped } from './needs-skip'
 import { setPinned, usePinned, usePinnedFilter } from './pins'
 
@@ -75,9 +75,10 @@ export function RailSidebar({ at }: { at?: string[] } = {}) {
   useDataVersion()
   const projects = MY_PROJECTS
   const pinnedOnly = usePinnedFilter()
-  // Skipped cards wait outside the stack, so they leave the badge too.
+  // Today's stack, as it shows there: From your AI tools counts as the one card it is. Skipped cards
+  // wait outside the stack, so they leave the badge too.
   const isSkipped = useSkipped()
-  const needs = useTodayRows().filter((r) => !isSkipped(r)).length
+  const needs = useTodayStack().filter((r) => !isSkipped(r)).length
   // What waits on you in Chats, plus what teammates said since you last looked.
   const unread = Object.values(useUnread()).reduce((a, b) => a + b, 0)
   const openId = route[0] === 'p' ? route[1] : null

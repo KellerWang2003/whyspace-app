@@ -23,28 +23,29 @@ import {
   type InboxKind,
   type Task
 } from '@/lib/workspace'
-import { navigate } from '@/lib/router'
+import { navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { useStatusOf } from '@/lib/work'
 import { KIND_ICON } from '@/components/app/artifact-icon'
 import { fmtDay } from '@/components/app/calendar/events'
-import { ChatSummaries } from './chat-summary'
-import { useChatSummaries, useToolNews } from './chat-summary-model'
 import { ComingUp } from './coming-up'
 import { NeedsFocus, Skipped } from './needs-focus'
+import { ToolsPanel } from './needs-tools'
 import { WorkingByProject } from './people-cards'
 import { SureMark } from './sure-mark'
 import { useNeedsItems, useNeedsQueue, type NeedsItem } from './needs-model'
 import { InboxWhere } from './where'
 import { useAllTasks } from './work'
-import { useHandledLines, useTodayRows, type Line } from './today-model'
+import { useHandledLines, useTodayStack, type Line } from './today-model'
+import { closeToolsPanel, openToolsPanel, useToolNews } from './tools-model'
 import { Illo } from '@/components/brand/illo/pieces'
 
-// Today: the page after signing in. It reads like a recap: what you decided in your chats with AI
-// tools (while there's a summary card to go through), what needs you, your knots, who's working on
-// what across your projects, then what was handled (by you and by your Duet).
+// Today: the page after signing in. It reads like a recap: what needs you, your knots, who's working
+// on what across your projects, then what was handled (by you and by your Duet).
 // Needs you shows one thing at a time, answered in place; its sentence opens the detail as a side peek.
+// What your AI tools logged waits there too, in one card, and the panel it opens has its own link
+// (#/today/ai-tools, app/needs-tools.tsx).
 
 const KIND_LABEL: Record<InboxKind, string> = {
   review: 'Decision review',
@@ -63,27 +64,12 @@ const SIDE_CARD =
 export function Today() {
   useDataVersion()
   const { openDecision, patchTask, setInboxRead } = useStore()
-  const rows = useTodayRows()
+  const [, view] = useRoute()
+  const rows = useTodayStack()
   const lines = useHandledLines()
   const tasks = useAllTasks()
   useToolNews()
-  const summaries = useChatSummaries()
-  // A guess on a summary card is confirmed there, so Needs you doesn't ask for it too. It joins the
-  // stack once its card is put away, or right away when a teammate is waiting on it.
-  const onCard = new Set(summaries.chats.flatMap((c) => c.decisions.map((d) => d.id)))
-  const queue = useNeedsQueue(
-    useNeedsItems(
-      rows.filter(
-        (r) =>
-          !(
-            r.kind === 'decide' &&
-            r.ask === 'confirm' &&
-            !r.waiting?.length &&
-            onCard.has(r.decision.id)
-          )
-      )
-    )
-  )
+  const queue = useNeedsQueue(useNeedsItems(rows))
   const mine = tasks.filter(isMine)
   const [peekId, setPeekId] = useState<string | null>(null)
   // The date in the header, read once when Today opens.
@@ -102,6 +88,7 @@ export function Today() {
 
   // What an item's sentence opens: the update behind it, the decision, the conversation or the task.
   const openItem = ({ row: r }: NeedsItem) => {
+    if (r.kind === 'tools') return openToolsPanel()
     if (r.kind === 'asked') return r.line.decision ? openDecision(r.line.decision) : undefined
     if (r.kind === 'decide') return r.item ? peek(r.item) : openDecision(r.decision.id)
     if (r.kind === 'invite') return peek(r.item)
@@ -148,15 +135,6 @@ export function Today() {
                 {fmtDay(now, { weekday: 'long', month: 'long', day: 'numeric' })}
               </span>
             </header>
-
-            {summaries.chats.length > 0 && (
-              <Lane
-                title="From your AI tools"
-                count={summaries.chats.length > 1 ? `${summaries.chats.length} chats` : undefined}
-              >
-                <ChatSummaries summaries={summaries} />
-              </Lane>
-            )}
 
             <Lane
               title="Needs you"
@@ -223,6 +201,7 @@ export function Today() {
         )}
       </div>
       <ItemPeek item={peeked} onClose={() => setPeekId(null)} onTask={setTaskId} />
+      <ToolsPanel open={view === 'ai-tools'} onClose={closeToolsPanel} />
       <TaskSheet
         task={openTask}
         onClose={() => setTaskId(null)}

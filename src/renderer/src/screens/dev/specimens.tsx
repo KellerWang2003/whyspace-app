@@ -96,7 +96,7 @@ import { Bubble, DuetNote } from '@/app/reply-dialog'
 import { TaskList } from '@/app/task-list'
 import { ThreadIcon, ThreadTag } from '@/app/thread-ui'
 import { intentOf, summaryOf, useThreads } from '@/app/threads'
-import { useNeedsRows, useTodayRows } from '@/app/today-model'
+import { useNeedsRows, useTodayRows, useTodayStack } from '@/app/today-model'
 import { ViewPills } from '@/app/view-pills'
 import { sentence } from '@/lib/format'
 import { navigate } from '@/lib/router'
@@ -1116,13 +1116,15 @@ export const CardSection = () => <WithPilot body={Card} />
 /* ---------- Needs you ---------- */
 
 export function NeedsSection() {
-  const queue = useNeedsQueue(useNeedsItems(useTodayRows()))
+  // Today's stack, with From your AI tools; beside a thread, one card a decision.
+  const queue = useNeedsQueue(useNeedsItems(useTodayStack()))
+  const besideThread = useNeedsQueue(useNeedsItems(useTodayRows()))
   // The longest reason a guess of yours was saved with: the overlay offers it as a one-tap answer.
   const reason = DECISIONS.flatMap((d) => (d.owner === ME.id && d.status === 'inf' && d.why) || [])
     .sort((a, b) => b.length - a.length)
     .at(0)
   // The count above the stack, as the section header shows it: where you are, and how many you skipped.
-  const head = (compact?: boolean) => (
+  const head = (q: typeof queue, compact?: boolean) => (
     <div
       className={
         compact
@@ -1130,13 +1132,13 @@ export function NeedsSection() {
           : 'mb-4 flex h-8 items-center gap-2 text-sm'
       }
     >
-      {queue.current && (
+      {q.current && (
         <span className="text-muted-foreground tabular-nums">
-          {queue.pos} of {queue.total}
+          {q.pos} of {q.total}
         </span>
       )}
       <div className="ml-auto">
-        <Skipped queue={queue} compact={compact} />
+        <Skipped queue={q} compact={compact} />
       </div>
     </div>
   )
@@ -1144,17 +1146,17 @@ export function NeedsSection() {
     <>
       <Group
         title="On Today"
-        note="One at a time, with its source and the answers as chips; the next ones wait behind, and skipped ones wait in the list above"
+        note="One at a time, with its source and the answers as chips; the next ones wait behind, and skipped ones wait in the list above. Every card is one height, with long words cut short"
       >
         <div className="max-w-3xl">
-          {head()}
+          {head(queue)}
           <NeedsFocus queue={queue} onOpen={() => {}} />
         </div>
       </Group>
       <Group title="Compact" note="Beside a thread">
         <div className="max-w-sm">
-          {head(true)}
-          <NeedsFocus queue={queue} onOpen={() => {}} compact />
+          {head(besideThread, true)}
+          <NeedsFocus queue={besideThread} onOpen={() => {}} compact />
         </div>
       </Group>
       {reason && (

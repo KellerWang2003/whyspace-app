@@ -1,10 +1,11 @@
 import { useSyncExternalStore } from 'react'
-import { skipNeed as saveSkip, unskipNeed as dropSkip, type SkipTarget } from '@/lib/data'
+import { skipNeeds as saveSkips, unskipNeeds as dropSkips, type SkipTarget } from '@/lib/data'
 import { SKIPPED, change, useDataVersion } from '@/lib/workspace'
 
 // Skipped Needs you cards: out of the stack for now, not done. They wait in the skipped list beside the stack
 // until you put them back. Today, the thread page and the rail badge share them, and they're saved
-// (skipped_needs), so they stay skipped on your next visit.
+// (skipped_needs), so they stay skipped on your next visit. Skipping From your AI tools saves a skip
+// for each decision in it, so a decision that arrives later brings the card back.
 
 // A card's id says what it's about: d- a decision, t- a knot, i- a notice, q- a question to your Duet.
 const TARGET = { d: 'decision_id', t: 'knot_id', i: 'notice_id', q: 'duet_action_id' } as const
@@ -31,31 +32,43 @@ const subscribe = (listener: () => void) => {
     listeners.delete(listener)
   }
 }
-const set = (id: string, skipped: boolean | undefined) => {
+const set = (ids: string[], skipped: boolean | undefined) => {
   const next = { ...pending }
-  if (skipped === undefined) delete next[id]
-  else next[id] = skipped
+  for (const id of ids) {
+    if (skipped === undefined) delete next[id]
+    else next[id] = skipped
+  }
   pending = next
   stamp += 1
   for (const listener of listeners) listener()
 }
 
-export function skipNeed(id: string) {
-  const target = targetOf(id)
-  if (!target) return
-  set(id, true)
-  void change(() => saveSkip(target)).then(() => set(id, undefined))
+// Skips cards, in one save: one card, or each decision in From your AI tools.
+export function skipNeeds(ids: string[]) {
+  const targets = ids.flatMap((id) => {
+    const target = targetOf(id)
+    return target ? [{ id, target }] : []
+  })
+  if (!targets.length) return
+  const skipping = targets.map((t) => t.id)
+  set(skipping, true)
+  void change(() => saveSkips(targets.map((t) => t.target))).then(() => set(skipping, undefined))
 }
 
-export function unskipNeed(id: string) {
-  const saved = SKIPPED.find((s) => cardIdOf(s) === id)
-  set(id, false)
-  void change(() => (saved ? dropSkip(saved.id) : Promise.resolve())).then(() => set(id, undefined))
+export function unskipNeeds(ids: string[]) {
+  const saved = SKIPPED.filter((s) => ids.includes(cardIdOf(s))).map((s) => s.id)
+  set(ids, false)
+  void change(() => (saved.length ? dropSkips(saved) : Promise.resolve())).then(() =>
+    set(ids, undefined)
+  )
 }
 
 export function useSkipped() {
   useDataVersion()
   useSyncExternalStore(subscribe, () => stamp)
   const saved = new Set(SKIPPED.map(cardIdOf))
-  return (r: { id: string }) => pending[r.id] ?? saved.has(r.id)
+  const one = (id: string) => pending[id] ?? saved.has(id)
+  // A card that stands for several (From your AI tools, one card for many decisions) is skipped
+  // when each of them is.
+  return (r: { id: string; parts?: string[] }) => (r.parts?.length ? r.parts.every(one) : one(r.id))
 }

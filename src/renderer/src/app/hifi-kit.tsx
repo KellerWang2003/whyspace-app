@@ -1,7 +1,10 @@
+import { ChevronRight } from 'lucide-react'
 import { Blob } from '@/components/brand/paint'
 import { PIGMENT } from '@/components/brand/hand'
 import type { CSSProperties } from 'react'
+import { ProjectMark } from '@/components/app/project-mark'
 import { cn } from '@/lib/utils'
+import { projectName } from '@/lib/workspace'
 import { pigmentOf } from './hifi-model'
 import { threadOf, useThreads } from './threads'
 import { ThreadIcon } from './thread-ui'
@@ -27,6 +30,23 @@ export function ThreadChip({
     >
       <ThreadIcon thread={t} className="size-4 text-(--thread)" />
       <span className="truncate">{t.name}</span>
+    </span>
+  )
+}
+
+// Which project and thread something belongs to: the project's mark and name, then the thread.
+// Needs you cards and the From your AI tools panel use it.
+export function Where({ project, part }: { project: string; part?: string }) {
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1.5 text-muted-foreground">
+      <ProjectMark project={project} className="size-4" />
+      <span>{projectName(project).replace(/\s*\(.*\)$/, '')}</span>
+      {part && (
+        <>
+          <ChevronRight className="size-3.5 opacity-60" aria-hidden />
+          <ThreadChip projectId={project} part={part} />
+        </>
+      )}
     </span>
   )
 }
