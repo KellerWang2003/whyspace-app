@@ -2,10 +2,11 @@
 
 import * as React from 'react'
 import { cn } from '@/lib/utils'
-import { XIcon } from 'lucide-react'
+import { AppWindowIcon, PanelRightIcon, XIcon } from 'lucide-react'
 import { Dialog as SheetPrimitive } from '@base-ui/react/dialog'
 import { ResizeHandle } from '@/components/app/resize-handle'
 import { usePanelWidth } from '@/lib/use-panel-width'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 function Sheet({ ...props }: SheetPrimitive.Root.Props) {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />
@@ -23,7 +24,8 @@ function SheetPortal({ ...props }: SheetPrimitive.Portal.Props) {
   return <SheetPrimitive.Portal data-slot="sheet-portal" {...props} />
 }
 
-// Like DialogOverlay: the dim holds its faded-out end while the sheet finishes sliding away.
+// Like DialogOverlay: the dim holds its faded-out end while the sheet finishes sliding away. A drawer that opens as an
+// overlay takes the dialogs' lighter dim (globals.css, data-look).
 function SheetOverlay({ className, ...props }: SheetPrimitive.Backdrop.Props) {
   return (
     <SheetPrimitive.Backdrop
@@ -37,19 +39,63 @@ function SheetOverlay({ className, ...props }: SheetPrimitive.Backdrop.Props) {
   )
 }
 
+/** How a drawer opens: from the side, or as an overlay in the middle of the window, like Notion's side and center peek. */
+export type SheetLook = 'drawer' | 'overlay'
+
+const SheetLookContext = React.createContext<SheetLook>('drawer')
+
+/** Whether the drawer around you is open as a drawer or as an overlay. */
+function useSheetLook() {
+  return React.useContext(SheetLookContext)
+}
+
+const LOOK_PREFIX = 'whyspace.drawer-look.'
+
+function useRememberedLook(key: string | undefined, initial: SheetLook) {
+  const [look, setLookState] = React.useState<SheetLook>(() => {
+    if (!key) return initial
+    try {
+      const v = localStorage.getItem(LOOK_PREFIX + key)
+      return v === 'drawer' || v === 'overlay' ? v : initial
+    } catch {
+      return initial
+    }
+  })
+  const setLook = (l: SheetLook) => {
+    setLookState(l)
+    if (key)
+      try {
+        localStorage.setItem(LOOK_PREFIX + key, l)
+      } catch {
+        /* storage blocked: it still switches for now */
+      }
+  }
+  return [look, setLook] as const
+}
+
+// The buttons in a drawer's top corner, the same size and inset as Settings' close button.
+const CORNER_BUTTON =
+  'flex size-8 items-center justify-center rounded-settings-close text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4'
+
 function SheetContent({
   className,
   children,
   side = 'right',
   showCloseButton = true,
-  resizeKey,
+  remember,
+  defaultLook = 'drawer',
+  canOverlay = side === 'right',
   style,
   ...props
 }: SheetPrimitive.Popup.Props & {
   side?: 'top' | 'right' | 'bottom' | 'left'
   showCloseButton?: boolean
-  /** Side sheets can be dragged wider or narrower by their inner edge; the width is remembered under this key. */
-  resizeKey?: string
+  /** Remembers, under this name, the width the drawer was dragged to and whether it last opened as an overlay. */
+  remember?: string
+  /** How it opens until someone switches it. */
+  defaultLook?: SheetLook
+  /** Every drawer from the right can turn into an overlay, with one button beside its X. */
+  canOverlay?: boolean
 }) {
   const [node, setNode] = React.useState<HTMLDivElement | null>(null)
   const [measured, setMeasured] = React.useState(0)
@@ -59,21 +105,28 @@ function SheetContent({
     ro.observe(node)
     return () => ro.disconnect()
   }, [node])
-  const [saved, setSaved] = usePanelWidth(resizeKey ? `sheet.${resizeKey}` : undefined, 0)
+  const [saved, setSaved] = usePanelWidth(remember ? `sheet.${remember}` : undefined, 0)
   const [width, setWidth] = React.useState(saved)
-  const resizable = side === 'left' || side === 'right'
+  const [chosen, setLook] = useRememberedLook(canOverlay ? remember : undefined, defaultLook)
+  const look: SheetLook = canOverlay ? chosen : 'drawer'
+  const overlay = look === 'overlay'
+  const resizable = !overlay && (side === 'left' || side === 'right')
   const onWidth = (w: number) => {
     setWidth(w)
     setSaved(w)
   }
+  const SwitchIcon = overlay ? PanelRightIcon : AppWindowIcon
+  const switchLabel = overlay ? 'Open as a drawer' : 'Open as an overlay'
   return (
     <SheetPortal>
-      <SheetOverlay />
+      <SheetOverlay data-look={look} />
       <SheetPrimitive.Popup
         data-slot="sheet-content"
+        data-look={look}
         className={cn(
           'fixed z-50 flex flex-col gap-4 bg-background shadow-sm transition ease-in-out data-closed:animate-out data-closed:duration-300 data-open:animate-in data-open:duration-500',
-          side === 'right' &&
+          !overlay &&
+            side === 'right' &&
             'inset-y-0 right-0 h-full w-3/4 border-l data-closed:slide-out-to-right data-open:slide-in-from-right sm:max-w-sm',
           side === 'left' &&
             'inset-y-0 left-0 h-full w-3/4 border-r data-closed:slide-out-to-left data-open:slide-in-from-left sm:max-w-sm',
@@ -81,7 +134,11 @@ function SheetContent({
             'inset-x-0 top-0 h-auto border-b data-closed:slide-out-to-top data-open:slide-in-from-top',
           side === 'bottom' &&
             'inset-x-0 bottom-0 h-auto border-t data-closed:slide-out-to-bottom data-open:slide-in-from-bottom',
-          className
+          className,
+          // Settings' look: one paper sheet in the middle of the window, as tall as Settings. It comes after the
+          // drawer's own classes so its size wins over the drawer's width.
+          overlay &&
+            'top-1/2 left-1/2 h-(--peek-h) w-(--peek-w) max-w-none -translate-x-1/2 -translate-y-1/2 rounded-dialog border-0 shadow-none outline-none data-closed:duration-200 data-closed:fade-out-0 data-closed:zoom-out-95 data-open:duration-200 data-open:fade-in-0 data-open:zoom-in-95 sm:max-w-none'
         )}
         style={resizable && width > 0 ? { width, maxWidth: 'calc(100vw - 3rem)', ...style } : style}
         ref={setNode}
@@ -99,15 +156,49 @@ function SheetContent({
             style={side === 'right' ? { right: measured - 4 } : { left: measured - 4 }}
           />
         )}
-        {children}
+        <SheetLookContext.Provider value={look}>{children}</SheetLookContext.Provider>
         {showCloseButton && (
-          <SheetPrimitive.Close className="absolute top-4 right-4 rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-open:bg-secondary">
-            <XIcon className="size-4" />
-            <span className="sr-only">Close</span>
-          </SheetPrimitive.Close>
+          <div
+            data-slot="sheet-corner"
+            className="absolute top-(--settings-close-inset) right-(--settings-close-inset) z-10 flex items-center gap-1"
+          >
+            {canOverlay && (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <button
+                      type="button"
+                      className={CORNER_BUTTON}
+                      aria-label={switchLabel}
+                      onClick={() => setLook(overlay ? 'drawer' : 'overlay')}
+                    />
+                  }
+                >
+                  <SwitchIcon />
+                </TooltipTrigger>
+                <TooltipContent>{switchLabel}</TooltipContent>
+              </Tooltip>
+            )}
+            <SheetPrimitive.Close className={CORNER_BUTTON}>
+              <XIcon />
+              <span className="sr-only">Close</span>
+            </SheetPrimitive.Close>
+          </div>
         )}
       </SheetPrimitive.Popup>
     </SheetPortal>
+  )
+}
+
+/** What a drawer holds: its full width as a drawer, and a column in the middle when it opens as an overlay. */
+function SheetColumn({ className, ...props }: React.ComponentProps<'div'>) {
+  const look = useSheetLook()
+  return (
+    <div
+      data-slot="sheet-column"
+      className={cn(look === 'overlay' && 'mx-auto w-full max-w-2xl', className)}
+      {...props}
+    />
   )
 }
 
@@ -156,8 +247,10 @@ export {
   SheetTrigger,
   SheetClose,
   SheetContent,
+  SheetColumn,
   SheetHeader,
   SheetFooter,
   SheetTitle,
-  SheetDescription
+  SheetDescription,
+  useSheetLook
 }

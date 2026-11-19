@@ -1,7 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import {
-  AppWindow,
   BookOpen,
   CalendarDays,
   Check,
@@ -9,23 +8,20 @@ import {
   FileText,
   FlaskConical,
   History,
-  Maximize2,
   MessageSquare,
-  PanelRight,
   Play,
   Sparkles,
   Users
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent } from '@/components/ui/dialog'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import {
+  Sheet,
+  SheetColumn,
+  SheetContent,
+  SheetDescription,
+  SheetTitle
+} from '@/components/ui/sheet'
 import { PersonAvatar } from '@/components/app/person'
 import { StatusBadge } from '@/components/app/status-badge'
 import {
@@ -79,7 +75,6 @@ export function DecisionSheetHost() {
   const decision = decisionById(
     routed ?? (sheet?.at === window.location.hash ? sheet.id : undefined)
   )
-  const [mode, setMode] = useOpenMode()
   // A link to a decision that was deleted: say so and show the list. A project you're not in
   // shows No access instead, so it says nothing about what's inside.
   const gone = !!routed && !decision && (first !== 'p' || MY_PROJECTS.some((p) => p.id === second))
@@ -96,73 +91,22 @@ export function DecisionSheetHost() {
     navigate(path)
   }
   const body = decision && (
-    <DecisionBody
-      key={decision.id}
-      decision={decision}
-      mode={mode}
-      onMode={setMode}
-      onLeave={leave}
-      onClose={close}
-    />
+    <DecisionBody key={decision.id} decision={decision} onLeave={leave} onClose={close} />
   )
 
-  // Opens like a task: centered window (default), side panel or full page.
-  if (mode === 'side') {
-    return (
-      <Sheet open={!!decision} onOpenChange={(open) => !open && close()}>
-        <SheetContent
-          resizeKey="decision"
-          initialFocus={false}
-          className="w-[560px] gap-0 overflow-y-auto sm:max-w-[560px]"
-        >
-          {body}
-        </SheetContent>
-      </Sheet>
-    )
-  }
+  // Opens like a knot: as an overlay until you switch it to a drawer, which it then remembers.
   return (
-    <Dialog open={!!decision} onOpenChange={(open) => !open && close()}>
-      <DialogContent
+    <Sheet open={!!decision} onOpenChange={(open) => !open && close()}>
+      <SheetContent
+        remember="decision"
+        defaultLook="overlay"
         initialFocus={false}
-        className={cn(
-          'gap-0 overflow-y-auto p-0',
-          mode === 'full'
-            ? 'top-0 left-0 h-screen w-screen max-w-none translate-x-0 translate-y-0 rounded-none border-0 sm:max-w-none'
-            : 'max-h-[85vh] max-w-2xl sm:max-w-2xl'
-        )}
+        className="w-[560px] gap-0 overflow-y-auto sm:max-w-[560px]"
       >
         {body}
-      </DialogContent>
-    </Dialog>
+      </SheetContent>
+    </Sheet>
   )
-}
-
-type OpenMode = 'center' | 'side' | 'full'
-const OPEN_MODES: [OpenMode, string, typeof PanelRight][] = [
-  ['center', 'Center peek', AppWindow],
-  ['side', 'Side peek', PanelRight],
-  ['full', 'Full page', Maximize2]
-]
-function useOpenMode() {
-  const [mode, setMode] = useState<OpenMode>(() => {
-    try {
-      const m = localStorage.getItem('whyspace-decision-open')
-      return m === 'side' || m === 'full' ? m : 'center'
-    } catch {
-      return 'center'
-    }
-  })
-  return [
-    mode,
-    (m: OpenMode) => {
-      setMode(m)
-      try {
-        localStorage.setItem('whyspace-decision-open', m)
-      } catch {
-        /* storage blocked: still switches for now */
-      }
-    }
-  ] as const
 }
 
 const EVIDENCE_ICON: Record<Evidence['kind'], typeof Play> = {
@@ -230,14 +174,10 @@ const Row = ({ children }: { children: ReactNode }) => (
 
 function DecisionBody({
   decision: d,
-  mode,
-  onMode,
   onLeave,
   onClose
 }: {
   decision: Decision
-  mode: OpenMode
-  onMode: (m: OpenMode) => void
   onLeave: (path: string) => void
   onClose: () => void
 }) {
@@ -267,42 +207,9 @@ function DecisionBody({
           (x): x is Decision => !!x
         )
       : []
-  const ModeIcon = OPEN_MODES.find(([m]) => m === mode)![2]
 
   return (
-    <div
-      className={cn(
-        'relative flex min-w-0 flex-col gap-8 p-8',
-        mode === 'full' && 'mx-auto w-full max-w-2xl py-16'
-      )}
-    >
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <Button
-              variant="ghost"
-              size="icon"
-              className={cn(
-                'absolute right-11 size-7 text-muted-foreground',
-                mode === 'full' ? 'top-3 fixed' : 'top-2.5'
-              )}
-              aria-label="Open as"
-            >
-              <ModeIcon />
-            </Button>
-          }
-        />
-        <DropdownMenuContent align="end">
-          {OPEN_MODES.map(([m, label, Icon]) => (
-            <DropdownMenuItem key={m} onClick={() => onMode(m)}>
-              <Icon />
-              {label}
-              {m === mode && <Check className="ml-auto" />}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-
+    <SheetColumn className="relative flex min-w-0 flex-col gap-8 p-8">
       <header className="flex flex-col gap-2">
         <SheetDescription className="flex items-center gap-1 text-xs">
           {project?.name} · <ThreadTag projectId={d.project} part={d.part} link />
@@ -535,6 +442,6 @@ function DecisionBody({
           )}
         </form>
       </Block>
-    </div>
+    </SheetColumn>
   )
 }
