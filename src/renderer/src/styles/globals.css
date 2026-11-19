@@ -1,6 +1,11 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 
+/* One light look (no dark mode in v1). shadcn's components carry dark: classes, and Tailwind's dark: follows the
+   computer's dark mode unless told otherwise, which turned the off switch's knob black on a Mac in dark mode. Here
+   dark: applies only inside .dark, which nothing sets. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* Whyspace's theme: every color, type size, radius and size the app uses, copied from the high-fidelity
    wireframe (whyspace-wireframe, src/index.css, with its High-fi look always on). Components and screens
    style with Tailwind classes built from these variables, never a raw hex, size or radius. A value the
@@ -122,6 +127,11 @@
   --overlay-radius: 24px;
   --overlay-pad: 8px;
   --overlay-card-radius: calc(var(--overlay-radius) - var(--overlay-pad));
+  /* The message box at the foot of a chat (app/chats.tsx): a gray fill that holds what you're replying to and the
+     send button 6px in. Both take the inner corner (the send button gets it from --hifi-button-radius, also 10px). */
+  --composer-radius: 16px;
+  --composer-pad: 6px;
+  --composer-inner-radius: calc(var(--composer-radius) - var(--composer-pad));
   /* Dialogs: paper sheets over the page, rounder than menus. */
   --dialog-radius: 24px;
   /* Settings (screens/settings-dialog.tsx): one big dialog over the page, about Notion's size, with at least 5rem of the
@@ -168,6 +178,8 @@
   --radius-picture: var(--picture-radius);
   --radius-overlay: var(--overlay-radius);
   --radius-overlay-card: var(--overlay-card-radius);
+  --radius-composer: var(--composer-radius);
+  --radius-composer-inner: var(--composer-inner-radius);
   --radius-dialog: var(--dialog-radius);
   --radius-settings-close: var(--settings-close-radius);
   --color-background: var(--background);
