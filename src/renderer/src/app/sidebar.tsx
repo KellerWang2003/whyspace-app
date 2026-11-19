@@ -177,7 +177,7 @@ export function ProjectNavList({
                   <button
                     aria-label={`${t.name} options`}
                     className={cn(
-                      'absolute top-1 flex size-5 items-center justify-center rounded-md text-sidebar-foreground opacity-0 group-hover/menu-sub-item:opacity-100 hover:bg-sidebar-accent focus-visible:opacity-100 data-popup-open:opacity-100',
+                      'absolute top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-md text-sidebar-foreground opacity-0 group-hover/menu-sub-item:opacity-100 hover:bg-sidebar-accent focus-visible:opacity-100 data-popup-open:opacity-100',
                       hifi ? 'right-[10px]' : 'right-1.5'
                     )}
                   >

@@ -267,7 +267,7 @@ export function DuetPanel({ route }: { route: string[] }) {
                 <button
                   type="button"
                   aria-label={`${titleOf(c)} options`}
-                  className="absolute top-1.5 right-1.5 flex size-5 items-center justify-center rounded-md text-sidebar-foreground opacity-0 group-hover/menu-sub-item:opacity-100 hover:bg-sidebar-accent focus-visible:opacity-100 data-popup-open:opacity-100"
+                  className="absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded-md text-sidebar-foreground opacity-0 group-hover/menu-sub-item:opacity-100 hover:bg-sidebar-accent focus-visible:opacity-100 data-popup-open:opacity-100"
                 >
                   <MoreHorizontal className="size-3.5" />
                 </button>
