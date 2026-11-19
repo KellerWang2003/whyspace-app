@@ -373,15 +373,33 @@ export async function logDecision(input: NewDecision): Promise<string> {
   return id
 }
 
-// Only the person a decision belongs to can change or confirm it. The why can come later, and
-// confirming a decision that has none can take the why with it. The database writes who confirmed
-// it and when.
+const CANT_CONFIRM =
+  'You can’t confirm this decision. Only whoever made it can, or a member once they’ve left.'
+
+// Only the person a decision belongs to can change or confirm it, or, once they've left its
+// project, any member of the workspace (canConfirm). The why can come later, and confirming a
+// decision that has none can take the why with it. The database writes who confirmed it and when.
 export async function confirmDecision(id: string, why?: string): Promise<void> {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('decisions')
     .update({ state: 'confirmed', ...(why?.trim() && { why: why.trim() }) })
     .eq('id', id)
+    .select('id')
   fail(error)
+  // The access rules leave a decision you can't confirm as it was, without an error.
+  if (!data?.length) throw new Error(CANT_CONFIRM)
+  await tellAskers(id)
+}
+
+// An open question decided: the answer becomes its title, and it's confirmed, in one save.
+export async function decideQuestion(id: string, answer: string): Promise<void> {
+  const { data, error } = await supabase
+    .from('decisions')
+    .update({ title: answer.trim(), state: 'confirmed' })
+    .eq('id', id)
+    .select('id')
+  fail(error)
+  if (!data?.length) throw new Error(CANT_CONFIRM)
   await tellAskers(id)
 }
 
@@ -452,8 +470,9 @@ export async function updateDecision(
   id: string,
   patch: Partial<{ title: string; why: string | null; thread_id: string | null }>
 ): Promise<void> {
-  const { error } = await supabase.from('decisions').update(patch).eq('id', id)
+  const { data, error } = await supabase.from('decisions').update(patch).eq('id', id).select('id')
   fail(error)
+  if (!data?.length) throw new Error('You can’t change this decision.')
 }
 
 // Takes a decision of yours out of every list, like a guess an AI tool logged that wasn't one.

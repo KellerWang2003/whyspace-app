@@ -1143,6 +1143,18 @@ export const stillHere = (id: string | null | undefined): boolean =>
 // nothing new from it goes to them.
 export const inProjectNow = (project: string, id: string | null | undefined): boolean =>
   !!id && !!PROJECTS.find((p) => p.id === project)?.members.includes(id)
+// Whether you can confirm a decision, decide it when it's an open question, or add the why it's
+// missing. Those are its author's to do. Once they've left its project, any member of the
+// workspace can do them instead (Keller, Nov 18), but not someone with limited access. The
+// database holds the same rule.
+export const canConfirm = (d: Decision): boolean =>
+  d.owner === ME.id || (!WORKSPACE.limited && !inProjectNow(d.project, d.owner))
+// Who confirmed a decision, when that wasn't whoever decided it, like a member confirming the
+// guess of someone who left.
+export const confirmedByOther = (d: Decision): string | undefined =>
+  d.confirmedBy && d.confirmedBy !== d.owner && !d.deciders?.includes(d.confirmedBy)
+    ? d.confirmedBy
+    : undefined
 
 // A decision, or one a current decision replaced (for "What it replaced").
 export const decisionById = (id?: string): Decision | undefined =>

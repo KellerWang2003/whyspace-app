@@ -4,7 +4,7 @@ import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { PersonAvatar } from '@/components/app/person'
 import { MarkIcon, StatusIcon } from '@/components/app/status-badge'
-import { ME, type Artifact, type Decision } from '@/lib/workspace'
+import { canConfirm, type Artifact, type Decision } from '@/lib/workspace'
 import { markOf } from '@/lib/marks'
 import { useStore } from '@/lib/store'
 import { useConfirmed, useStatusOf, useWithdrawn } from '@/lib/work'
@@ -98,7 +98,7 @@ export function DecisionCard({
         {status !== 'open' && (
           <PersonAvatar id={d.owner} agent={guess && !!d.tool} className="mt-0.5 size-5" />
         )}
-        {status === 'inf' && d.owner === ME.id && (
+        {status === 'inf' && canConfirm(d) && (
           <Button
             size="xs"
             onClick={() => {
@@ -198,7 +198,7 @@ export function DecisionCard({
                 {status !== 'open' && (
                   <PersonAvatar id={d.owner} agent={guess && !!d.tool} className="mt-0.5 size-5" />
                 )}
-                {status === 'inf' && d.owner === ME.id && (
+                {status === 'inf' && canConfirm(d) && (
                   <Button
                     size="xs"
                     onClick={() => {

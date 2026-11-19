@@ -57,7 +57,8 @@ export function useCaught(projectId?: string): Caught {
   const inScope = (project: string) =>
     projectId ? project === projectId : MY_PROJECTS.some((p) => p.id === project)
   const after = (at: string | undefined, project: string) => !!at && at >= sinceOf(project)
-  const theirs = (d: Decision) => d.owner !== ME.id
+  // Who confirmed it: its author, or a member who confirmed it once its author left.
+  const theirs = (d: Decision) => (d.confirmedBy ?? d.owner) !== ME.id
   const clashes: CaughtClash[] = []
   for (const c of CLASHES) {
     if (!c.open || !inScope(c.project)) continue

@@ -6,6 +6,7 @@ import { MarkIcon, StatusIcon } from '@/components/app/status-badge'
 import {
   ME,
   WEEK_SUMMARY,
+  confirmedByOther,
   decisionById,
   projectName,
   stillHere,
@@ -63,7 +64,7 @@ const facesOf = (c: Caught, k: Kind): string[] => [
         ? c.waiting.map((l) => l.who)
         : k === 'answered'
           ? c.answered.map((h) => h.who)
-          : c.confirmed.map((d) => d.owner)
+          : c.confirmed.map((d) => d.confirmedBy ?? d.owner)
   )
 ]
 const names = (ids: string[]) => {
@@ -242,26 +243,30 @@ export function CaughtList({
       )}
       {c.confirmed.length > 0 && (!only || only === 'confirmed') && (
         <Group title="Confirmed" count={c.confirmed.length} compact={compact} bare={!!only}>
-          {c.confirmed.map((d) => (
-            <Item
-              key={d.id}
-              face={<PersonAvatar id={d.owner} className="size-6" />}
-              text={d.title}
-              mark={
-                <StatusIcon
-                  status={statusOf(d)}
-                  className="size-3 shrink-0 text-muted-foreground"
-                />
-              }
-              sub={[
-                d.by ?? first(d.owner),
-                ...(d.tool ? [d.tool] : []),
-                whenOf(d),
-                ...where(d.project)
-              ]}
-              onOpen={() => openDecision(d.id)}
-            />
-          ))}
+          {c.confirmed.map((d) => {
+            const by = confirmedByOther(d)
+            return (
+              <Item
+                key={d.id}
+                face={<PersonAvatar id={d.confirmedBy ?? d.owner} className="size-6" />}
+                text={d.title}
+                mark={
+                  <StatusIcon
+                    status={statusOf(d)}
+                    className="size-3 shrink-0 text-muted-foreground"
+                  />
+                }
+                sub={[
+                  d.by ?? first(d.owner),
+                  ...(by ? [`Confirmed by ${first(by)}`] : []),
+                  ...(d.tool ? [d.tool] : []),
+                  whenOf(d),
+                  ...where(d.project)
+                ]}
+                onOpen={() => openDecision(d.id)}
+              />
+            )
+          })}
         </Group>
       )}
     </div>

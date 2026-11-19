@@ -74,6 +74,7 @@ import {
   MY_PROJECTS,
   PEOPLE,
   WORKSPACE,
+  canConfirm,
   decisionById,
   inProjectNow,
   projectName,
@@ -1158,7 +1159,8 @@ function DecisionCard({ id, onOpen }: { id: string; onOpen: (to: string) => void
   )
 }
 
-// A decision said in a group, caught as a guess for whoever said it. Only they can confirm it.
+// A decision said in a group, caught as a guess for whoever said it. Only they can confirm it, or,
+// once they've left the project, any member (canConfirm).
 function Guess({ id, onOpen }: { id: string; onOpen: (to: string) => void }) {
   const { confirmDecision } = useStore()
   const statusOf = useStatusOf()
@@ -1166,6 +1168,7 @@ function Guess({ id, onOpen }: { id: string; onOpen: (to: string) => void }) {
   if (!d) return null
   const status = statusOf(d)
   const guess = markOf(status) === 'empty'
+  const yours = guess && (d.owner === ME.id || (status === 'inf' && canConfirm(d)))
   return (
     <div
       className={cn(
@@ -1177,9 +1180,12 @@ function Guess({ id, onOpen }: { id: string; onOpen: (to: string) => void }) {
         <StatusIcon status={status} className="size-3 shrink-0" />
         <span className="flex-1">
           {stateLabel(status)}
-          {guess && d.owner !== ME.id && ` · Waiting for ${first(d.owner)}`}
+          {guess &&
+            !yours &&
+            inProjectNow(d.project, d.owner) &&
+            ` · Waiting for ${first(d.owner)}`}
         </span>
-        {guess && d.owner === ME.id && (
+        {yours && (
           <Button size="xs" onClick={() => confirmDecision(d.id)}>
             Confirm
           </Button>
@@ -1792,7 +1798,7 @@ function BesideDecision({
             {[d.by ?? first(d.owner), d.tool, whenOf(d)].filter(Boolean).join(' · ')}
           </p>
           <div className="flex gap-2">
-            {guess && d.owner === ME.id && (
+            {guess && (d.owner === ME.id || (status === 'inf' && canConfirm(d))) && (
               <Button size="xs" onClick={() => confirmDecision(d.id)}>
                 Confirm
               </Button>
