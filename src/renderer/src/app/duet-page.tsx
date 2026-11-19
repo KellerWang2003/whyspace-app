@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react'
-import { MessageCircleCheck, MoreHorizontal, Pencil, Plus, Smile, Trash2 } from 'lucide-react'
+import {
+  MessageCircleCheck,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Settings2,
+  Smile,
+  Trash2
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -334,7 +342,7 @@ export function DuetListener() {
   return null
 }
 
-// The Duet's ⋯ menu: change your Duet's face, in the "Your Duet" face maker.
+// The Duet's ⋯ menu: change your Duet's face in the "Your Duet" face maker, or open Settings › Duet.
 function DuetMenu() {
   const [faceOpen, setFaceOpen] = useState(false)
   return (
@@ -355,6 +363,10 @@ function DuetMenu() {
           <DropdownMenuItem onClick={() => setFaceOpen(true)}>
             <Smile />
             Change face
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => navigate('/settings/duet')}>
+            <Settings2 />
+            Duet settings
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

@@ -17,6 +17,8 @@ const twMerge = extendTailwindMerge<'type'>({
         'picture',
         'overlay',
         'overlay-card',
+        'composer',
+        'composer-inner',
         'dialog',
         'settings-close'
       ]

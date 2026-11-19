@@ -1365,20 +1365,20 @@ function Composer({
         e.preventDefault()
         send()
       }}
-      className="rounded-2xl border border-border/80 bg-background p-2 transition-colors focus-within:border-ring/50"
+      className="rounded-composer bg-muted p-(--composer-pad)"
     >
+      {/* The message you're replying to, as wide as it needs and no wider. */}
       {quoted && (
-        <div className="mb-1.5 flex items-center gap-2 rounded-lg bg-muted px-2.5 py-1.5 text-xs">
-          <Reply className="size-3 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 flex-1 truncate">
-            <span className="font-medium">{nameOf(quoted)}</span>{' '}
-            <span className="text-muted-foreground">{quoted.text}</span>
-          </span>
+        <div className="mb-(--composer-pad) flex w-fit max-w-md items-start gap-3 rounded-composer-inner bg-background px-3 py-2">
+          <div className="min-w-0">
+            <p className="text-xs text-muted-foreground">Replying to {nameOf(quoted)}</p>
+            <p className="truncate text-sm">{quoted.text}</p>
+          </div>
           <button
             type="button"
             onClick={onClearQuote}
-            aria-label="Remove quote"
-            className="rounded p-0.5 text-muted-foreground hover:bg-background hover:text-foreground"
+            aria-label="Stop replying"
+            className="-mr-1 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             <X className="size-3" />
           </button>
@@ -1403,10 +1403,15 @@ function Composer({
           aria-label={`Message ${to}`}
           className="max-h-40 min-h-9 resize-none border-0 bg-transparent px-1.5 py-2 shadow-none focus-visible:shadow-none! focus-visible:ring-0"
         />
+        {/* Forest only once there is something to send; until then a quiet gray arrow. */}
         <Button
           type="submit"
           size="icon-sm"
-          className="shrink-0 rounded-lg"
+          variant={text.trim() ? 'default' : 'ghost'}
+          className={cn(
+            'shrink-0 rounded-lg',
+            !text.trim() && 'text-muted-foreground disabled:opacity-100'
+          )}
           disabled={!text.trim()}
           aria-label="Send"
         >

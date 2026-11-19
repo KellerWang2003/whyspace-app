@@ -424,6 +424,12 @@ const CONCENTRIC: { name: string; where: string; outer: string; inner: string }[
     inner: 'rounded-overlay-card bg-card'
   },
   {
+    name: 'rounded-composer › rounded-composer-inner',
+    where: 'A chat’s message box and the message you’re replying to',
+    outer: 'rounded-composer bg-muted p-(--composer-pad)',
+    inner: 'rounded-composer-inner bg-background'
+  },
+  {
     name: 'rounded-dialog › rounded-settings-close',
     where: 'Settings and its close button',
     outer: 'rounded-dialog bg-background p-(--settings-close-inset) ring-1 ring-border',

@@ -92,7 +92,7 @@ import { Message } from '@/app/chats'
 import { foldReplies, useChats } from '@/app/chats-model'
 import { ConfirmedCount, ThreadCount } from '@/app/confirmed'
 import { DuetFaceMaker } from '@/app/duet-avatar'
-import { DuetSettings, LEVELS } from '@/app/duet-settings'
+import { DuetSettings, DuetSettingsPage, LEVELS, TeammatesAsk } from '@/app/duet-settings'
 import { EmptyStart } from '@/app/empty-start'
 import { pigmentOf } from '@/app/hifi-model'
 import { Count } from '@/app/home'
@@ -111,7 +111,7 @@ import { navigate } from '@/lib/router'
 import { useSavedViews, type SavedView } from '@/lib/saved-views'
 import { useStore } from '@/lib/store'
 import { useTasks } from '@/lib/work'
-import { ComingSoon, PhotoField } from '@/screens/account'
+import { ComingSoon, Notifications, PhotoField } from '@/screens/account'
 import { InviteRow, LimitDialog, RoleSelect } from '@/screens/settings'
 import { CreateWorkspaceSoon, InviteItem } from '@/screens/welcome'
 import {
@@ -452,11 +452,28 @@ export function ChoicesSection() {
           <DuetSettings />
         </div>
       </Group>
+      <Group
+        title="Setting beside a title"
+        note="Decided for you: what it's set to, and the choices in a popover"
+      >
+        <TeammatesAsk />
+      </Group>
       <Group title="Switch">
-        <label className="flex items-center gap-3 text-sm">
-          <Switch defaultChecked />
-          Email me about clashes
-        </label>
+        <div className="flex flex-col gap-3">
+          <label className="flex items-center gap-3 text-sm">
+            <Switch defaultChecked />
+            Email me about clashes
+          </label>
+          <label className="flex items-center gap-3 text-sm">
+            <Switch />
+            Email me about mentions
+          </label>
+        </div>
+      </Group>
+      <Group title="Switch list" note="Settings › Notifications. Flipping one saves it.">
+        <div className="max-w-2xl">
+          <Notifications />
+        </div>
       </Group>
       <Group title="Toggle group">
         <ToggleGroup variant="outline" size="sm" defaultValue={['week']} aria-label="Calendar view">
@@ -869,8 +886,21 @@ export function PeopleSection() {
             ))}
           </Row>
           <Row>
-            <Specimen name="DuetFaceMaker" note="Your Duet, from the Duet list">
+            <Specimen
+              name="DuetFaceMaker"
+              note="Change face, in the Duet list's ⋯ and Settings › Duet"
+            >
               <DuetFaceMaker />
+            </Specimen>
+          </Row>
+          <Row>
+            <Specimen
+              name="DuetSettingsPage"
+              note="Settings › Duet: the face maker opens in a popover"
+            >
+              <div className="w-xl">
+                <DuetSettingsPage />
+              </div>
             </Specimen>
           </Row>
         </div>
