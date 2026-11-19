@@ -34,7 +34,9 @@ import {
   MY_PROJECTS,
   PEOPLE,
   PROJECTS,
+  canConfirm,
   change,
+  confirmedByOther,
   decisionById,
   stillHere,
   useDataVersion,
@@ -42,7 +44,7 @@ import {
   type Evidence
 } from '@/lib/workspace'
 import { askWhyspace, useCanAsk } from '@/lib/ask'
-import { updateDecision } from '@/lib/data'
+import { decideQuestion, updateDecision } from '@/lib/data'
 import { sentence } from '@/lib/format'
 import { navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
@@ -241,7 +243,7 @@ function DecisionBody({
   onLeave: (path: string) => void
   onClose: () => void
 }) {
-  const { replies: added, addReply, confirmDecision, clashes, settleClash } = useStore()
+  const { replies: added, addReply, confirmed, confirmDecision, clashes, settleClash } = useStore()
   const statusOf = useStatusOf()
   const status = statusOf(d)
   // The confirmed decision this one clashes with, and how you settled it, if you did.
@@ -250,10 +252,20 @@ function DecisionBody({
   const [reason, setReason] = useState('')
   const reach = useReach(d.id)
   const [reply, setReply] = useState('')
-  // A decision of yours with no why yet, like one an AI tool logged without one: you add it here.
-  const canAddWhy = !d.why && d.status !== 'open' && d.owner === ME.id
+  // Yours to confirm, decide or give its why: your own, or one whose author left (canConfirm).
+  const yours = canConfirm(d)
+  // A decision with no why yet, like one an AI tool logged without one: you add it here.
+  const canAddWhy = !d.why && d.status !== 'open' && yours
   const [why, setWhy] = useState('')
   const [savingWhy, setSavingWhy] = useState(false)
+  // An open question you decide here: your answer becomes the decision.
+  const [deciding, setDeciding] = useState(false)
+  const [answer, setAnswer] = useState('')
+  const [savingAnswer, setSavingAnswer] = useState(false)
+  // Who confirmed it, when that wasn't whoever decided it, like a member confirming the guess of
+  // someone who left. Yours shows as soon as you confirm.
+  const confirmer =
+    confirmedByOther(d) ?? (confirmed[d.id] && d.owner !== ME.id ? ME.id : undefined)
   // "Ask Duet" opens the Duet tab with the question, as long as something listens for it.
   const canAsk = useCanAsk()
   const project = PROJECTS.find((p) => p.id === d.project)
@@ -313,8 +325,9 @@ function DecisionBody({
           <span>
             {who}
             {d.when ? ` · ${d.when}` : d.due ? ` · due ${d.due}` : ''}
+            {confirmer && ` · Confirmed by ${PEOPLE[confirmer]?.name.split(' ')[0] ?? 'someone'}`}
           </span>
-          {d.status === 'inf' && status !== 'conf' && d.owner === ME.id && (
+          {d.status === 'inf' && status !== 'conf' && yours && (
             <Button
               size="sm"
               className="ml-auto"
@@ -327,7 +340,56 @@ function DecisionBody({
               Confirm
             </Button>
           )}
+          {d.status === 'open' && status === 'open' && yours && !deciding && (
+            <Button size="sm" className="ml-auto" onClick={() => setDeciding(true)}>
+              <Check />
+              Decide
+            </Button>
+          )}
         </div>
+        {deciding && (
+          <form
+            className="flex items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const text = answer.trim()
+              if (!text || savingAnswer) return
+              setSavingAnswer(true)
+              void change(
+                () => decideQuestion(d.id, text.charAt(0).toUpperCase() + text.slice(1)),
+                'Decision saved'
+              ).then((saved) => {
+                setSavingAnswer(false)
+                if (saved) setDeciding(false)
+              })
+            }}
+          >
+            <Input
+              autoFocus
+              value={answer}
+              onChange={(e) => setAnswer(e.target.value)}
+              placeholder="What did you decide?"
+              aria-label="What did you decide"
+              maxLength={200}
+              className="h-8"
+            />
+            <Button type="submit" size="sm" disabled={!answer.trim() || savingAnswer}>
+              Save decision
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="text-muted-foreground"
+              onClick={() => {
+                setDeciding(false)
+                setAnswer('')
+              }}
+            >
+              Cancel
+            </Button>
+          </form>
+        )}
       </header>
 
       <Block title="Why">
@@ -346,7 +408,7 @@ function DecisionBody({
             <Input
               value={why}
               onChange={(e) => setWhy(e.target.value)}
-              placeholder="Why did you decide this?"
+              placeholder={d.owner === ME.id ? 'Why did you decide this?' : 'Why was this decided?'}
               aria-label="Why"
               maxLength={1999}
               className="h-8"

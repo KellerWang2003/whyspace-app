@@ -17,6 +17,7 @@ import {
   MY_PROJECTS,
   PEOPLE,
   SESSIONS,
+  canConfirm,
   threadById,
   useDataVersion,
   type InboxItem,
@@ -449,7 +450,7 @@ function ItemPeek({
                 {decision.why && <p className="text-sm text-muted-foreground">{decision.why}</p>}
                 <div className="flex flex-wrap gap-2">
                   {(statusOf(decision) === 'inf' || statusOf(decision) === 'prec') &&
-                    decision.owner === ME.id && (
+                    canConfirm(decision) && (
                       <Button
                         size="sm"
                         onClick={() => {
