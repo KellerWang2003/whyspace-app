@@ -1814,6 +1814,7 @@ export type Database = {
         Row: {
           avatar_path: string | null
           created_at: string
+          duet_face: Json | null
           email: string
           id: string
           name: string
@@ -1823,6 +1824,7 @@ export type Database = {
         Insert: {
           avatar_path?: string | null
           created_at?: string
+          duet_face?: Json | null
           email: string
           id?: string
           name: string
@@ -1832,6 +1834,7 @@ export type Database = {
         Update: {
           avatar_path?: string | null
           created_at?: string
+          duet_face?: Json | null
           email?: string
           id?: string
           name?: string

@@ -5,7 +5,7 @@ import { sentence } from './format'
 import { platform } from './platform'
 import { WEB_APP_URL } from './router'
 import { projectUrl, supabase } from './supabase'
-import type { Database, Tables } from './database.types'
+import type { Database, Json, Tables } from './database.types'
 
 type Enums = Database['public']['Enums']
 export type DecisionState = Enums['decision_state']
@@ -1366,6 +1366,26 @@ export type SettingsPatch = Partial<
     | 'email_mentions'
   >
 >
+
+// Duet faces: everyone's you can see, by profile id, saved on their account. Resolves to null when
+// the database doesn't keep them yet (its migration hasn't run), so faces stay on this computer.
+export async function loadDuetFaces(): Promise<Record<string, unknown> | null> {
+  const { data, error } = await supabase.from('profiles').select('id, duet_face')
+  if (error) {
+    if (error.code === '42703' || /duet_face/.test(error.message)) return null
+    fail(error)
+  }
+  return Object.fromEntries((data ?? []).flatMap((p) => (p.duet_face ? [[p.id, p.duet_face]] : [])))
+}
+
+// Your Duet's face, or null for the starting one.
+export async function saveDuetFace(profileId: string, face: object | null): Promise<void> {
+  const { error } = await supabase
+    .from('profiles')
+    .update({ duet_face: face as Json })
+    .eq('id', profileId)
+  fail(error)
+}
 
 // Your own settings: how your Duet answers teammates, and what Whyspace emails you about.
 export async function saveSettings(profileId: string, patch: SettingsPatch): Promise<void> {

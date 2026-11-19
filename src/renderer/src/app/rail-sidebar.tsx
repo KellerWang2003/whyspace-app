@@ -47,7 +47,6 @@ import { DuetAvatar, duetOutline } from './duet-avatar'
 import { DuetCard } from './duet-card'
 import { useDuetFace } from './duet-face'
 import { DuetPanel } from './duet-page'
-import { DuetSettingsRow } from './duet-settings'
 import { lastDuetChat } from './duet-state'
 import { PROJECT_TABS } from '@/lib/project-tabs'
 import { RailPeekLayer, closePeek, enterPeek, leavePeek } from './rail-peek'
@@ -193,11 +192,6 @@ export function RailSidebar({ at }: { at?: string[] } = {}) {
                 <ChatsPanel route={route} />
               )}
             </div>
-            {duet && (
-              <div className="p-2">
-                <DuetSettingsRow className="w-full" />
-              </div>
-            )}
           </div>
         )}
       </SidebarContent>
