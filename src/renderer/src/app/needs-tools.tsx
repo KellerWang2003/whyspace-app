@@ -4,7 +4,13 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import {
+  Sheet,
+  SheetColumn,
+  SheetContent,
+  SheetDescription,
+  SheetTitle
+} from '@/components/ui/sheet'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { StatusIcon } from '@/components/app/status-badge'
 import { ToolLogo } from '@/components/app/tool-logo'
@@ -126,7 +132,8 @@ function RemoveButton({ decision: d }: { decision: Decision }) {
 
 // The panel over Today: every decision to confirm, under the session it came from. Each one can be
 // confirmed, removed, or given a why when the tool logged none; Confirm all does the rest, with any
-// why you typed. It reads the same list as the card, so both change together.
+// why you typed. It reads the same list as the card, so both change together. Like every drawer, it
+// can turn into an overlay; its header, list and footer sit in one SheetColumn for both looks.
 export function ToolsPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   const sessions = useToConfirm()
   const { confirmDecisions, unconfirmDecisions } = useStore()
@@ -147,48 +154,50 @@ export function ToolsPanel({ open, onClose }: { open: boolean; onClose: () => vo
   return (
     <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
       <SheetContent
-        resizeKey="ai-tools"
+        remember="ai-tools"
         initialFocus={false}
         className="w-(--side-panel-w) gap-0 sm:max-w-(--side-panel-w)"
       >
-        <header className="flex flex-col gap-1.5 px-8 pt-8 pb-4">
-          <SheetTitle className="type-title">From your AI tools</SheetTitle>
-          {n > 0 && (
-            <SheetDescription className="text-sm text-muted-foreground tabular-nums">
-              {n} {n === 1 ? 'decision' : 'decisions'} to confirm, from {sessions.length}{' '}
-              {sessions.length === 1 ? 'session' : 'sessions'}
-            </SheetDescription>
-          )}
-        </header>
-        {n > 0 ? (
-          <>
-            <div className="min-h-0 flex-1 overflow-y-auto px-8 pb-8">
-              <ToolsList
-                sessions={sessions}
-                whys={whys}
-                onWhy={(id, why) => setWhys((all) => ({ ...all, [id]: why }))}
-              />
+        <SheetColumn className="flex h-full min-h-0 flex-col">
+          <header className="flex flex-col gap-1.5 px-8 pt-8 pb-4">
+            <SheetTitle className="type-title">From your AI tools</SheetTitle>
+            {n > 0 && (
+              <SheetDescription className="text-sm text-muted-foreground tabular-nums">
+                {n} {n === 1 ? 'decision' : 'decisions'} to confirm, from {sessions.length}{' '}
+                {sessions.length === 1 ? 'session' : 'sessions'}
+              </SheetDescription>
+            )}
+          </header>
+          {n > 0 ? (
+            <>
+              <div className="min-h-0 flex-1 overflow-y-auto px-8 pb-8">
+                <ToolsList
+                  sessions={sessions}
+                  whys={whys}
+                  onWhy={(id, why) => setWhys((all) => ({ ...all, [id]: why }))}
+                />
+              </div>
+              <footer className="border-t px-8 py-4">
+                <Button onClick={confirmAll}>
+                  <Check />
+                  {n > 1 ? `Confirm all ${n}` : 'Confirm'}
+                </Button>
+              </footer>
+            </>
+          ) : (
+            <div className="px-8 pb-8">
+              <Empty className="border border-dashed py-16">
+                <EmptyHeader>
+                  <Illo name="caught-up" className="mb-3 h-20" />
+                  <EmptyTitle>Nothing left to confirm.</EmptyTitle>
+                  <EmptyDescription>
+                    Decisions your AI tools log wait here for your yes.
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
             </div>
-            <footer className="border-t px-8 py-4">
-              <Button onClick={confirmAll}>
-                <Check />
-                {n > 1 ? `Confirm all ${n}` : 'Confirm'}
-              </Button>
-            </footer>
-          </>
-        ) : (
-          <div className="px-8 pb-8">
-            <Empty className="border border-dashed py-16">
-              <EmptyHeader>
-                <Illo name="caught-up" className="mb-3 h-20" />
-                <EmptyTitle>Nothing left to confirm.</EmptyTitle>
-                <EmptyDescription>
-                  Decisions your AI tools log wait here for your yes.
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          </div>
-        )}
+          )}
+        </SheetColumn>
       </SheetContent>
     </Sheet>
   )

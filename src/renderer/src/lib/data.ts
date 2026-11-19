@@ -473,8 +473,14 @@ export async function confirmDecisions(
   whys: Record<string, string> = {}
 ): Promise<void> {
   if (!ids.length) return
-  const { error } = await supabase.from('decisions').update({ state: 'confirmed' }).in('id', ids)
+  const { data, error } = await supabase
+    .from('decisions')
+    .update({ state: 'confirmed' })
+    .in('id', ids)
+    .select('id')
   fail(error)
+  // As with confirmDecision: the access rules leave a decision you can't confirm as it was.
+  if (!data?.length) throw new Error(CANT_CONFIRM)
   for (const id of ids) {
     const why = whys[id]?.trim()
     if (why) await updateDecision(id, { why })
