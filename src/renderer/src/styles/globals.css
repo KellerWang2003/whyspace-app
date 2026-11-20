@@ -164,6 +164,12 @@
   --titlebar-inset: 88px;
   /* Search sits in the middle of the bar (the web app gets the same bar, with the logo at its left). */
   --titlebar-search-w: min(420px, calc(100vw - 24rem));
+  /* Search opens in place: its field is the bar's row, centered on the title bar. */
+  --search-field-h: 32px;
+  --search-drop-top: calc((var(--titlebar-h) - var(--search-field-h)) / 2);
+  --search-drop-w: 680px;
+  --search-drop-radius: var(--menu-radius);
+  --search-list-h: min(60vh, 520px);
 
   /* The layer behind the paper sheet, and the ink count badges. */
   --hifi-layer: var(--color-layer);
@@ -643,6 +649,17 @@ html[data-resizing] * {
 :root :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"]) { border: 0; box-shadow: none; border-radius: var(--dialog-radius); padding: 28px; gap: 20px; }
 /* Settings is one big dialog with its own room inside: the list of sections, and the open one. */
 :root [data-slot="dialog-content"][data-settings] { padding: 0; gap: 0; }
+/* Search drops down from the title bar's search field: its field sits where the bar was, and it grows out of the bar. */
+:root [data-slot="dialog-content"][data-search-drop] {
+  top: var(--search-drop-top); translate: -50% 0; padding: 0; gap: 0; max-width: calc(100vw - 2rem);
+  width: var(--search-drop-w); border-radius: var(--search-drop-radius); box-shadow: 0 0 0 1px var(--hifi-hairline);
+  animation: none; clip-path: inset(0 round var(--search-drop-radius));
+  transition: clip-path 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
+}
+:root [data-slot="dialog-content"][data-search-drop]:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+  clip-path: inset(0 calc(50% - var(--titlebar-search-w) / 2) calc(100% - var(--search-field-h)) round var(--hifi-button-radius));
+}
 /* A narrower window shows less of the page around Settings. Narrower than a tablet, it nearly fills the window. */
 @media (max-width: 1023px) {
   :root { --settings-w: calc(100% - 4rem); --peek-w: min(960px, calc(100% - 4rem)); }
