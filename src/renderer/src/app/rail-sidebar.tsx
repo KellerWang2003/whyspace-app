@@ -14,8 +14,11 @@ import {
   MoreHorizontal,
   Pin,
   PinOff,
-  Plus
+  Plus,
+  Search
 } from 'lucide-react'
+import { WhyspaceMark } from '@/components/brand/logo'
+import { platform } from '@/lib/platform'
 import { AccountMenuContent } from '@/components/app/account-menu'
 import { ProjectMark } from '@/components/app/project-mark'
 import { NewMenu } from '@/app/new-menu'
@@ -63,7 +66,7 @@ const unfold = () => setPanelCollapsed(false)
 export function RailSidebar({ at }: { at?: string[] } = {}) {
   const here = useRoute()
   const route = at ?? here
-  const { current, setNewProjectOpen } = useStore()
+  const { current, setNewProjectOpen, setSearchOpen } = useStore()
   useDataVersion()
   const projects = MY_PROJECTS
   const pinnedOnly = usePinnedFilter()
@@ -89,7 +92,22 @@ export function RailSidebar({ at }: { at?: string[] } = {}) {
       <SidebarContent className="flex-row gap-0 overflow-visible">
         <div className="relative z-10 w-(--rail-w) shrink-0">
           <nav ref={railRef} aria-label="Rail" className={RAIL}>
+            {/* The web app has no title bar, so it keeps the Whyspace mark on top and search in the rail
+                (Keller, Nov 20). The desktop app shows no mark and keeps search in its title bar. */}
+            {!platform.titleBar && (
+              <>
+                <div className="mt-(--sheet-gap) flex h-9 w-full shrink-0 items-center justify-center">
+                  <WhyspaceMark className="w-[22px]" />
+                </div>
+                <div className="mx-1.5 my-1 h-px shrink-0 bg-sidebar-border" />
+              </>
+            )}
             <div data-rail-zone className="flex min-h-0 flex-col gap-(--rail-gap)">
+              {!platform.titleBar && (
+                <RailButton label="Search" hint="⌘K" onClick={() => setSearchOpen(true)}>
+                  <Search className="size-4" />
+                </RailButton>
+              )}
               <RailButton
                 label="Today"
                 active={route[0] === 'today' || route.length === 0}

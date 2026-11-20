@@ -671,11 +671,13 @@ html[data-resizing] * {
 /* Clip, not hide: focusing the field while it still sits out at the bar's spot would scroll a hidden box sideways. */
 :root [data-slot="dialog-content"][data-search-drop],
 :root [data-slot="dialog-content"][data-search-drop] [data-slot="command"] { overflow: clip; }
-:root [data-slot="dialog-content"][data-search-drop]:is([data-starting-style], [data-ending-style]) {
+:root [data-slot="dialog-content"][data-search-drop="center"] { top: 12vh; transition: opacity 150ms ease; }
+:root [data-slot="dialog-content"][data-search-drop="center"]:is([data-starting-style], [data-ending-style]) { opacity: 0; }
+:root [data-slot="dialog-content"][data-search-drop="bar"]:is([data-starting-style], [data-ending-style]) {
   opacity: 0;
   clip-path: inset(0 calc(50% - var(--titlebar-search-w) / 2) calc(100% - var(--search-bar-h)) round var(--hifi-button-radius));
 }
-:root [data-slot="dialog-content"][data-search-drop]:is([data-starting-style], [data-ending-style]) [data-slot="command-input-wrapper"] > * {
+:root [data-slot="dialog-content"][data-search-drop="bar"]:is([data-starting-style], [data-ending-style]) [data-slot="command-input-wrapper"] > * {
   translate: var(--search-dx) var(--search-dy);
 }
 /* A narrower window shows less of the page around Settings. Narrower than a tablet, it nearly fills the window. */
@@ -721,17 +723,17 @@ html[data-resizing] * {
 :root [data-overlay] [data-rows] > li:last-child { border-bottom-left-radius: 16px; border-bottom-right-radius: 16px; }
 :root [data-overlay] [data-overlay-side] { background: var(--background); border: 0; border-radius: 16px; padding: 0.75rem 0.875rem; }
 
-/* The bar across the top (components/app/title-bar.tsx): the desktop app's title bar on a Mac, and the same strip on
-   the web, holding search. The bar is the layer itself: the rail and the sheet start under it, and on a Mac the whole
-   bar moves the window, except its buttons. */
+/* The desktop app's title bar on a Mac (components/app/title-bar.tsx), holding search. The bar is the layer itself:
+   the rail and the sheet start under it, and the whole bar moves the window, except its buttons. The web app has no
+   bar: its rail keeps the mark and search. */
 :root [data-title-bar] { -webkit-app-region: drag; app-region: drag; }
 :root [data-title-bar] :is(button, a, input) { -webkit-app-region: no-drag; app-region: no-drag; }
 /* Anything that can sit over the bar stays clickable: the debug tab when it's dragged to the top edge, and
    menus, popovers and dialogs that open up there. */
 :root :is([data-no-drag], [role="dialog"], [role="menu"], [role="listbox"], [data-slot$="-content"]) { -webkit-app-region: no-drag; app-region: no-drag; }
-:root [data-slot="sidebar-wrapper"] { padding-top: var(--titlebar-h); }
-:root [data-slot="sidebar-container"] { top: var(--titlebar-h); height: calc(100svh - var(--titlebar-h)); }
+:root[data-titlebar] [data-slot="sidebar-wrapper"] { padding-top: var(--titlebar-h); }
+:root[data-titlebar] [data-slot="sidebar-container"] { top: var(--titlebar-h); height: calc(100svh - var(--titlebar-h)); }
 @media (min-width: 768px) {
-  :root [data-slot="sidebar-inset"],
-  :root [data-rail-panel] { margin-top: 0; }
+  :root[data-titlebar] [data-slot="sidebar-inset"],
+  :root[data-titlebar] [data-rail-panel] { margin-top: 0; }
 }

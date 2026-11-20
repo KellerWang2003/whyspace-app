@@ -19,6 +19,7 @@ import {
   type Status
 } from '@/lib/workspace'
 import { MARKS, MARK_LABEL, markOf, stateLabel, type Mark } from '@/lib/marks'
+import { platform } from '@/lib/platform'
 import { navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
@@ -29,8 +30,9 @@ import { threadsNow } from './threads'
 import { Illo } from '@/components/brand/illo/pieces'
 import { useAllTasks, useArtifactsOf } from './work'
 
-// ⌘K search, over every project. It opens in place: the title bar's search field grows into a wider panel and
-// the results drop down under it (Keller, Nov 20). Tags under the field narrow it to one kind of work, and
+// ⌘K search, over every project. In the desktop app it opens in place: the title bar's search field grows into a
+// wider panel and the results drop down under it (Keller, Nov 20). The web app, with search in its rail, opens the
+// same panel near the top of the window. Tags under the field narrow it to one kind of work, and
 // Decisions adds state tags. Each tag shows how many matches it holds.
 
 type Kind = 'decision' | 'task' | 'artifact' | 'thread' | 'project'
@@ -235,7 +237,7 @@ export function SearchPanel() {
       <Dialog open={searchOpen} onOpenChange={(open) => (open ? setSearchOpen(true) : close())}>
         <DialogContent
           showCloseButton={false}
-          data-search-drop
+          data-search-drop={platform.titleBar ? 'bar' : 'center'}
           className="gap-0 overflow-hidden p-0"
         >
           <DialogTitle className="sr-only">Search</DialogTitle>

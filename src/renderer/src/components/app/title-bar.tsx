@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, PanelLeft, Search } from 'lucide-react'
-import { WhyspaceMark } from '@/components/brand/logo'
 import { setPanelCollapsed, usePanelCollapsed } from '@/app/rail-state'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { platform } from '@/lib/platform'
@@ -85,18 +84,13 @@ function BarButton({
   )
 }
 
-// Search, in the middle of the bar across the top of every app page (Keller, Nov 19: out of the rail). On a Mac
-// it sits in the desktop app's title bar; the web app gets the same strip, with the Whyspace mark at its left,
-// since the desktop app shows no logo. ⌘K opens it too (app/search.tsx).
+// Search, in the middle of the desktop app's title bar on a Mac (Keller, Nov 19: out of the rail). The web app has no
+// bar, so it keeps search in the rail (app/rail-sidebar.tsx). ⌘K opens it too (app/search.tsx).
 export function TopBar() {
   const { setSearchOpen } = useStore()
+  if (!platform.titleBar) return null
   return (
     <div className="pointer-events-none fixed inset-x-0 top-0 z-40 h-(--titlebar-h)">
-      {!platform.titleBar && (
-        <div className="absolute inset-y-0 left-0 flex w-(--rail-w) items-center justify-center">
-          <WhyspaceMark className="w-[22px]" />
-        </div>
-      )}
       <button
         type="button"
         data-no-drag
