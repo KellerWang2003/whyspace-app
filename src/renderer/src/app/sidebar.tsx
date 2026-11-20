@@ -8,6 +8,9 @@ import { pigmentOf } from './hifi-model'
 import { NewThreadDialog, ShowThreadsMenu, ThreadIcon, ThreadMenu } from './thread-ui'
 
 // A project's pages in the panel. The code calls knots tasks; people see Knots.
+// Counts in the nav are hidden for now, like the rail's (Keller, Nov 19: people couldn't tell what they counted).
+const SHOW_COUNTS = false
+
 const SECTION_LABEL = { tasks: 'Knots', artifacts: 'Artifacts', decisions: 'Decisions' } as const
 
 // A project's pages and threads: Home, Tasks, Artifacts, Decisions, then threads (drag to reorder, + to add).
@@ -58,7 +61,7 @@ export function ProjectNavList({
             render={
               <a href={`#/p/${id}/home`}>
                 Home
-                {needs.length > 0 && (
+                {SHOW_COUNTS && needs.length > 0 && (
                   <span className="ml-auto text-xs tabular-nums text-muted-foreground">
                     {needs.length}
                   </span>
@@ -158,7 +161,7 @@ export function ProjectNavList({
                     <span className="truncate">{t.name}</span>
                     {/* One slot on the right, lined up with Home's count: how many decisions wait on you here.
                       Hovering swaps it for the options button in the same spot. */}
-                    {waiting > 0 && (
+                    {SHOW_COUNTS && waiting > 0 && (
                       <span
                         className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground group-hover/menu-sub-item:invisible group-has-[[data-popup-open]]/menu-sub-item:invisible"
                         title={`${waiting} ${waiting === 1 ? 'decision needs' : 'decisions need'} you`}

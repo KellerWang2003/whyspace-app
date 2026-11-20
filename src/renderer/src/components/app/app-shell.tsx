@@ -12,7 +12,7 @@ import { SidebarInset, SidebarProvider, SidebarTrigger, useSidebar } from '@/com
 import { ResizeHandle } from '@/components/app/resize-handle'
 import { usePanelWidth } from '@/lib/use-panel-width'
 import { RailSidebar } from '@/app/rail-sidebar'
-import { TitleBarControls } from '@/components/app/title-bar'
+import { TitleBarControls, TopBar } from '@/components/app/title-bar'
 import { platform } from '@/lib/platform'
 import { setPanelCollapsed, usePanelCollapsed } from '@/app/rail-state'
 import { useRoute } from '@/lib/router'
@@ -110,6 +110,7 @@ function Shell({ children }: { children: ReactNode }) {
       }
     >
       <CloseSheetOnNavigate />
+      <TopBar />
       <TitleBarControls />
       <RailSidebar />
       {!railOnly && <SidebarResizer width={sidebarWidth} onWidth={setSidebarWidth} />}

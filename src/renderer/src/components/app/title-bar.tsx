@@ -1,9 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, PanelLeft } from 'lucide-react'
+import { ArrowLeft, ArrowRight, PanelLeft, Search } from 'lucide-react'
+import { WhyspaceMark } from '@/components/brand/logo'
 import { setPanelCollapsed, usePanelCollapsed } from '@/app/rail-state'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { platform } from '@/lib/platform'
 import { useRoute } from '@/lib/router'
+import { useStore } from '@/lib/store'
 import { MY_PROJECTS, useDataVersion } from '@/lib/workspace'
 
 // The desktop app's own title bar on a Mac, like Cursor's: a --titlebar-h strip of the layer across the top,
@@ -80,6 +82,32 @@ function BarButton({
         {hint && <span className="ml-1.5 opacity-60">{hint}</span>}
       </TooltipContent>
     </Tooltip>
+  )
+}
+
+// Search, in the middle of the bar across the top of every app page (Keller, Nov 19: out of the rail). On a Mac
+// it sits in the desktop app's title bar; the web app gets the same strip, with the Whyspace mark at its left,
+// since the desktop app shows no logo. ⌘K opens it too (app/search.tsx).
+export function TopBar() {
+  const { setSearchOpen } = useStore()
+  return (
+    <div className="pointer-events-none fixed inset-x-0 top-0 z-40 h-(--titlebar-h)">
+      {!platform.titleBar && (
+        <div className="absolute inset-y-0 left-0 flex w-(--rail-w) items-center justify-center">
+          <WhyspaceMark className="w-[22px]" />
+        </div>
+      )}
+      <button
+        type="button"
+        data-no-drag
+        onClick={() => setSearchOpen(true)}
+        className="pointer-events-auto absolute top-1/2 left-1/2 flex h-7 w-(--titlebar-search-w) -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-[var(--hifi-button-radius)] bg-foreground/5 px-2.5 text-sm text-muted-foreground outline-none hover:bg-foreground/8 focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+      >
+        <Search className="size-3.5" />
+        <span>Search</span>
+        <kbd className="ml-auto font-sans text-xs opacity-80">⌘K</kbd>
+      </button>
+    </div>
   )
 }
 

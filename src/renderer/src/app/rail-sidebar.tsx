@@ -1,7 +1,5 @@
 import {
-  useLayoutEffect,
   useRef,
-  useState,
   type ComponentProps,
   type FocusEvent,
   type MouseEvent,
@@ -16,13 +14,10 @@ import {
   MoreHorizontal,
   Pin,
   PinOff,
-  Plus,
-  Search
+  Plus
 } from 'lucide-react'
 import { AccountMenuContent } from '@/components/app/account-menu'
-import { ProjectMark, markOutline } from '@/components/app/project-mark'
-import { RailCount } from '@/components/app/count-badge'
-import { WhyspaceMark } from '@/components/brand/logo'
+import { ProjectMark } from '@/components/app/project-mark'
 import { NewMenu } from '@/app/new-menu'
 import {
   DropdownMenu,
@@ -33,53 +28,45 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Sidebar, SidebarContent } from '@/components/ui/sidebar'
-import { ME, MY_PROJECTS, PROJECTS, WEEK_SUMMARY, change, useDataVersion } from '@/lib/workspace'
+import { ME, MY_PROJECTS, change, useDataVersion } from '@/lib/workspace'
 import { updateProject } from '@/lib/data'
 import { PersonAvatar } from '@/components/app/person'
 import { linkTo, navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
-import { useNeedsYou } from '@/lib/work'
+import { usePanelWidth } from '@/lib/use-panel-width'
 import { ProjectNavList } from './sidebar'
 import { ChatsPanel } from './chats'
-import { lastChat, useUnread } from './chats-model'
-import { DuetAvatar, duetOutline } from './duet-avatar'
-import { DuetCard } from './duet-card'
-import { useDuetFace } from './duet-face'
+import { lastChat } from './chats-model'
+import { DuetAvatar } from './duet-avatar'
 import { DuetPanel } from './duet-page'
 import { lastDuetChat } from './duet-state'
 import { PROJECT_TABS } from '@/lib/project-tabs'
-import { RailPeekLayer, closePeek, enterPeek, leavePeek } from './rail-peek'
-import { railTabPath } from './rail-tab-shape'
+import { RailPeekLayer, closePeek, enterPeek, leavePeek, usePeekKey } from './rail-peek'
 import { setPanelCollapsed, usePanelCollapsed } from './rail-state'
 import { FoldPanelButton } from './fold-panel'
-import { useTodayStack } from './today-model'
-import { useSkipped } from './needs-skip'
 import { setPinned, usePinned, usePinnedFilter } from './pins'
 
 // Clicking the open project again brings back its folded panel.
 const unfold = () => setPanelCollapsed(false)
 
 // The sidebar, rail version: built for many projects with many threads.
-// A thin rail, in the order people use it: Search, Today, Duet, All projects, then your pinned projects.
-// Chats sits at the bottom above your photo. The panel beside it shows only in a project (that project),
-// in the Duet tab (your chats with your Duet) and in Chats (the chat list). Settings opens over the page.
+// A thin rail, in the order people use it: Today, Duet, All projects, then your pinned projects. Chats sits at the
+// bottom above your photo. Search lives in the bar across the top (components/app/title-bar.tsx), and there's no
+// logo in the rail. Counts on the tabs are hidden for now (Keller, Nov 19: people couldn't tell what they counted).
+// The panel beside the rail shows in a project (that project), in the Duet tab (your chats with your Duet) and in
+// Chats (the chat list). It sits inside the paper sheet on a faint tint (globals.css, [data-rail-panel]).
+// While no panel is open, hovering a tab that has one floats that panel over the page, and clicking the tab opens it
+// for good in the same spot. While one is open, every tab shows only its name. Settings opens over the page.
 // The rail is --rail-w wide (tiles --rail-tile, styles/globals.css); AppShell shrinks the sidebar to that everywhere else.
-// Hovering a tab shows its name in a tooltip; hovering a project shows a small card with what's new there.
 // `at` lets the design system page show the rail on a given page.
 export function RailSidebar({ at }: { at?: string[] } = {}) {
   const here = useRoute()
   const route = at ?? here
-  const { current, setSearchOpen, setNewProjectOpen } = useStore()
+  const { current, setNewProjectOpen } = useStore()
   useDataVersion()
   const projects = MY_PROJECTS
   const pinnedOnly = usePinnedFilter()
-  // Today's stack, as it shows there: From your AI tools counts as the one card it is. Skipped cards
-  // wait outside the stack, so they leave the badge too.
-  const isSkipped = useSkipped()
-  const needs = useTodayStack().filter((r) => !isSkipped(r)).length
-  // What waits on you in Chats, plus what teammates said since you last looked.
-  const unread = Object.values(useUnread()).reduce((a, b) => a + b, 0)
   const openId = route[0] === 'p' ? route[1] : null
   const open = projects.find((p) => p.id === openId)
   // Only pinned projects sit in the rail. An unpinned project you open from All projects shows at the end while it's open.
@@ -87,37 +74,25 @@ export function RailSidebar({ at }: { at?: string[] } = {}) {
   if (open && !inRail.includes(open)) inRail.push(open)
   const duet = route[0] === 'duet'
   const chats = route[0] === 'chats'
-  const panel = !!open || duet || chats
-  const duetShape = duetOutline(useDuetFace(ME.id))
   const folded = usePanelCollapsed()
+  const panel = (!!open && !folded) || duet || chats
+  // The floating panel is as wide as the panel it previews (the sidebar's width, less the rail).
+  const [sidebarWidth] = usePanelWidth('sidebar', 256)
+  const peekWidth = Math.max(200, sidebarWidth - 52)
+  // Floating panels only while no panel is open; otherwise a tab shows its name.
+  const float = (content: ReactNode) => (panel ? undefined : content)
   const railRef = useRef<HTMLElement>(null)
 
   return (
-    // z-30 keeps the wide rail above the page's own layers (sticky rows, the calendar's now line).
+    // z-30 keeps the rail above the page's own layers (sticky rows, the calendar's now line).
     <Sidebar className="z-30">
       <SidebarContent className="flex-row gap-0 overflow-visible">
         <div className="relative z-10 w-(--rail-w) shrink-0">
           <nav ref={railRef} aria-label="Rail" className={RAIL}>
-            <RailSheetTab at={route.join('/')} />
-            {/* The Whyspace mark alone, 22px wide (about 15px clear each side of the rail), centered on the panel title's line. */}
-            {/* The panel is a sheet set 8px down, so the mark drops the same 8px. */}
-            {/* Under the desktop app's title bar the sheet starts at the bar, so the mark drops nothing (globals.css). */}
-            <div
-              data-rail-logo
-              className="mt-2 flex h-9 w-full shrink-0 items-center justify-center"
-            >
-              <WhyspaceMark className="w-[22px]" />
-            </div>
-            {/* Same divider as the one above the pinned projects. */}
-            <div className="mx-1.5 my-1 h-px shrink-0 bg-sidebar-border" />
             <div data-rail-zone className="flex min-h-0 flex-col gap-(--rail-gap)">
-              <RailButton label="Search" hint="⌘K" onClick={() => setSearchOpen(true)}>
-                <Search className="size-4" />
-              </RailButton>
               <RailButton
                 label="Today"
                 active={route[0] === 'today' || route.length === 0}
-                badge={needs}
                 onClick={() => navigate('/today')}
               >
                 <DateGlyph day={new Date().getDate()} />
@@ -126,8 +101,8 @@ export function RailSidebar({ at }: { at?: string[] } = {}) {
               <RailButton
                 label="Duet"
                 active={duet}
-                outline={duetShape}
-                card={<DuetCard />}
+                peekWidth={peekWidth}
+                panel={float(<DuetPanel route={route} />)}
                 onClick={() => navigate(lastDuetChat() ? `/duet/${lastDuetChat()}` : '/duet')}
               >
                 <DuetAvatar owner={ME.id} className="size-[30px]" />
@@ -145,7 +120,21 @@ export function RailSidebar({ at }: { at?: string[] } = {}) {
                 className="-mx-(--rail-pad) flex min-h-0 flex-col gap-(--rail-gap) overflow-y-auto px-(--rail-pad)"
               >
                 {inRail.map((p) => (
-                  <RailProject key={p.id} id={p.id} name={p.name} active={p.id === openId} />
+                  <RailButton
+                    key={p.id}
+                    data-rail-project
+                    label={p.name}
+                    active={p.id === openId}
+                    peekWidth={peekWidth}
+                    panel={float(<ProjectPanel id={p.id} name={p.name} route={route} />)}
+                    onClick={() => {
+                      if (p.id === openId) unfold()
+                      navigate(`/p/${p.id}/home`)
+                    }}
+                  >
+                    {/* A painted tile (Nov 14), its icon 18px. */}
+                    <ProjectMark project={p.id} look="tile" className="size-[30px]" />
+                  </RailButton>
                 ))}
                 {/* Starting a project is for members of the workspace. */}
                 {!current?.limited && (
@@ -160,8 +149,9 @@ export function RailSidebar({ at }: { at?: string[] } = {}) {
             <RailButton
               label="Chats"
               active={chats}
-              badge={unread}
               className="mt-1"
+              peekWidth={peekWidth}
+              panel={float(<ChatsPanel route={route} />)}
               onClick={() => navigate(lastChat() ? `/chats/${lastChat()}` : '/chats')}
             >
               <MessageCircle className="size-4" />
@@ -186,7 +176,7 @@ export function RailSidebar({ at }: { at?: string[] } = {}) {
 
         {/* The panel only exists inside a project, in the Duet tab and in Chats. Other pages get the rail alone. */}
         {/* Only a project panel folds; the Duet and Chats lists always show. */}
-        {panel && !(open && folded) && (
+        {panel && (
           <div data-rail-panel className="flex min-w-0 flex-1 flex-col overflow-hidden">
             <div className="min-h-0 flex-1 overflow-y-auto">
               {open ? (
@@ -201,81 +191,6 @@ export function RailSidebar({ at }: { at?: string[] } = {}) {
         )}
       </SidebarContent>
     </Sidebar>
-  )
-}
-
-// The open tab's paper tile, one piece that slides from tab to tab when you switch.
-function RailSheetTab({ at }: { at: string }) {
-  const self = useRef<HTMLDivElement>(null)
-  const [box, setBox] = useState<{
-    top: number
-    height: number
-    slide: boolean
-    d?: string
-  } | null>(null)
-  useLayoutEffect(() => {
-    const nav = self.current?.parentElement
-    if (!nav) return
-    const place = (slide: boolean) => {
-      const tab = nav.querySelector<HTMLElement>('[aria-current="page"]')
-      if (!tab) return setBox(null)
-      const t = tab.getBoundingClientRect()
-      const top = t.top - nav.getBoundingClientRect().top
-      // A painted tile or the Duet hands over its outline, so the tab can follow it (rail-tab-shape.ts).
-      const outline = tab.dataset.railOutline
-      const tile = tab.querySelector<HTMLElement>('[data-rail-icon] > :first-child')?.offsetWidth
-      const d =
-        outline && tile
-          ? railTabPath(
-              outline,
-              tab.dataset.railOutlineT,
-              tile,
-              t.height,
-              self.current?.offsetWidth ?? t.width
-            )
-          : undefined
-      setBox((b) =>
-        b && b.top === top && b.height === t.height && b.d === d
-          ? b
-          : { top, height: t.height, slide: slide && !!b, d }
-      )
-    }
-    place(true)
-    // Scrolling the project list or resizing moves the tab without sliding.
-    const still = () => place(false)
-    const list = nav.querySelector('[data-rail-projects]')
-    list?.addEventListener('scroll', still)
-    const watch = new ResizeObserver(still)
-    watch.observe(nav)
-    return () => {
-      list?.removeEventListener('scroll', still)
-      watch.disconnect()
-    }
-  }, [at])
-  return (
-    <div
-      ref={self}
-      data-rail-sheet
-      data-hand={box?.d ? '' : undefined}
-      aria-hidden
-      className="pointer-events-none absolute top-0 right-0 left-(--rail-pad)"
-      style={
-        box
-          ? {
-              height: box.height,
-              transform: `translateY(${box.top}px)`,
-              transition: box.slide ? 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none'
-            }
-          : { display: 'none' }
-      }
-    >
-      {/* One clean path: the shape grown by an even ring of paper (thicker for round shapes), then into the sheet. */}
-      {box?.d && (
-        <svg>
-          <path d={box.d} />
-        </svg>
-      )}
-    </div>
   )
 }
 
@@ -312,25 +227,22 @@ function DateGlyph({ day }: { day: number }) {
 }
 
 const RAIL =
-  'absolute inset-y-0 left-0 flex w-(--rail-w) flex-col gap-(--rail-gap) overflow-hidden border-r border-sidebar-border bg-sidebar px-(--rail-pad) py-2'
+  'absolute inset-y-0 left-0 flex w-(--rail-w) flex-col gap-(--rail-gap) overflow-hidden bg-sidebar px-(--rail-pad) py-2'
 
-// The open tab: a darker gray tile, its icon in full ink and its name in medium. The other icons stay quiet
-// gray until hovered, and hover is a lighter gray, so a hovered tab never reads as the open one.
+// The open tab is a paper tile with its icon in full ink (globals.css). The other icons stay quiet gray until
+// hovered, and hover is a faint gray, so a hovered tab never reads as the open one.
 const TAB =
-  'group/tab relative flex h-(--rail-tile) w-full shrink-0 items-center rounded-lg text-left text-sidebar-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent'
-const TAB_OPEN = 'bg-sidebar-foreground/[0.07] hover:bg-sidebar-foreground/[0.07]'
+  'group/tab relative flex h-(--rail-tile) w-full shrink-0 items-center rounded-lg text-left text-sidebar-foreground outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring'
 const ICON_QUIET =
-  'text-muted-foreground group-hover/tab:text-sidebar-foreground group-focus-visible/tab:text-sidebar-foreground group-data-popup-open/tab:text-sidebar-foreground'
+  'text-muted-foreground group-hover/tab:text-sidebar-foreground group-focus-visible/tab:text-sidebar-foreground group-data-popup-open/tab:text-sidebar-foreground group-data-peeking/tab:text-sidebar-foreground'
 
-// A rail tab: an icon with its badge. Hover shows its name, or a `card` when given (projects).
+// A rail tab. Hover shows its name, or the panel it opens (`panel`, given only while no panel is open).
 function RailButton({
   label,
   hint,
   active,
-  badge,
-  dot,
-  card,
-  outline,
+  panel,
+  peekWidth,
   tip = true,
   className,
   children,
@@ -340,29 +252,28 @@ function RailButton({
   label: string
   hint?: string
   active?: boolean
-  badge?: number
-  dot?: boolean
-  card?: ReactNode
-  outline?: { d: string; transform?: string }
+  panel?: ReactNode
+  peekWidth?: number
   tip?: boolean
   children: ReactNode
 } & ComponentProps<'button'>) {
-  // Counts sit inside the tile, small, so nothing is clipped; a project shows only a dot.
+  const peeking = usePeekKey() === label && !!panel
   // A mouse click doesn't leave focus in the rail, so a dialog closing later doesn't hand focus back to it.
   const click = (e: MouseEvent<HTMLButtonElement>) => {
     closePeek()
     if (e.detail > 0) e.currentTarget.blur()
     onClick?.(e)
   }
-  // The rail's one peek (rail-peek.tsx): the name, or the project's card.
+  // The rail's one peek (rail-peek.tsx): the floating panel, or the name.
   const peek =
-    card || tip
+    panel || tip
       ? (el: HTMLElement) =>
           enterPeek({
             key: label,
             el,
-            kind: card ? 'card' : 'tip',
-            content: card ?? (
+            kind: panel ? 'panel' : 'tip',
+            width: peekWidth,
+            content: panel ?? (
               <>
                 {label}
                 {hint && <span className="ml-1.5 opacity-60">{hint}</span>}
@@ -375,9 +286,8 @@ function RailButton({
       type="button"
       aria-label={label}
       aria-current={active ? 'page' : undefined}
-      data-rail-outline={outline?.d}
-      data-rail-outline-t={outline?.transform}
-      className={cn(TAB, active && TAB_OPEN, className)}
+      data-peeking={peeking || undefined}
+      className={cn(TAB, className)}
       onClick={click}
       onPointerEnter={
         peek
@@ -405,79 +315,8 @@ function RailButton({
         )}
       >
         {children}
-        {badge ? <RailCount n={badge} dot={dot} /> : null}
       </span>
     </button>
-  )
-}
-
-function RailProject({ id, name, active }: { id: string; name: string; active: boolean }) {
-  const needs = useNeedsYou(id)
-  return (
-    <RailButton
-      data-rail-project
-      label={name}
-      active={active}
-      badge={needs.length}
-      outline={{ d: markOutline(id) }}
-      card={<ProjectCard id={id} name={name} needs={needs} />}
-      onClick={() => {
-        if (active) unfold()
-        navigate(`/p/${id}/home`)
-      }}
-    >
-      {/* A painted tile (Nov 14), its icon 18px; projects show their count like Today. */}
-      <ProjectMark project={id} look="tile" className="size-[30px]" />
-    </RailButton>
-  )
-}
-
-// Hover card for a rail project: a glance at what's new, not a page. Empty projects say so.
-function ProjectCard({
-  id,
-  name,
-  needs
-}: {
-  id: string
-  name: string
-  needs: ReturnType<typeof useNeedsYou>
-}) {
-  const project = PROJECTS.find((p) => p.id === id)
-  const summary = WEEK_SUMMARY[id]?.match(/^.*?[.!?](\s|$)/)?.[0].trim()
-  const verb = { answer: 'Answer', confirm: 'Confirm', review: 'Review', clash: 'Clash' } as const
-  const rows = needs
-    .slice(0, 2)
-    .map((n) =>
-      n.kind === 'decide'
-        ? { id: n.id, lead: verb[n.ask], title: n.decision.title }
-        : { id: n.id, lead: 'Do', title: n.task.title }
-    )
-  return (
-    <div className="flex flex-col gap-2 text-sm">
-      <div className="flex items-center gap-2">
-        <ProjectMark project={id} look="tile" className="size-6" />
-        <span className="min-w-0 flex-1 truncate font-medium">{name}</span>
-        {project?.updated && (
-          <span className="shrink-0 text-xs text-muted-foreground">{project.updated}</span>
-        )}
-      </div>
-      <p className="text-xs leading-relaxed text-muted-foreground">
-        {summary ?? 'Nothing new yet.'}
-      </p>
-      {rows.length > 0 && (
-        <ul className="flex flex-col gap-1 border-t pt-2">
-          {rows.map((r) => (
-            <li key={r.id} className="flex gap-1.5 text-xs">
-              <span className="shrink-0 text-muted-foreground">{r.lead}</span>
-              <span className="min-w-0 truncate">{r.title}</span>
-            </li>
-          ))}
-          {needs.length > 2 && (
-            <li className="text-xs text-muted-foreground">+{needs.length - 2} more</li>
-          )}
-        </ul>
-      )}
-    </div>
   )
 }
 

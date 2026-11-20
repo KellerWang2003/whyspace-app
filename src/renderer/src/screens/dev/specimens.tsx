@@ -6,6 +6,7 @@ import {
   ArrowUp,
   Check,
   Kanban,
+  LayoutGrid,
   LayoutList,
   MessageCircle,
   MoreHorizontal,
@@ -655,6 +656,44 @@ function Overlays({ project }: { project: Project }) {
               />
               <TooltipContent>Collapse sidebar</TooltipContent>
             </Tooltip>
+          </Specimen>
+        </Row>
+      </Group>
+      <Group title="Rail" note="One tooltip look. A panel floats only while none is open.">
+        <Row>
+          <Specimen name="Tabs" note="Open, hover, quiet">
+            <div className="flex gap-1 rounded-xl bg-sidebar p-1.5">
+              <span className="flex size-(--rail-tile) items-center justify-center rounded-lg bg-background">
+                <LayoutGrid className="size-5" />
+              </span>
+              <span className="flex size-(--rail-tile) items-center justify-center rounded-lg bg-foreground/5">
+                <LayoutGrid className="size-5" />
+              </span>
+              <span className="flex size-(--rail-tile) items-center justify-center rounded-lg text-muted-foreground">
+                <LayoutGrid className="size-5" />
+              </span>
+            </div>
+          </Specimen>
+          <Specimen name="Tooltip">
+            <div data-rail-tip className="rounded-md px-3 py-1.5 text-xs">
+              All projects
+            </div>
+          </Specimen>
+          <Specimen name="Floating panel" note="4px inside the sheet">
+            <div className="rounded-sheet bg-background p-(--rail-peek-gap) shadow-[0_0_0_1px_var(--hifi-hairline)]">
+              <div data-rail-peek className="flex w-48 flex-col gap-0.5 p-1.5 text-sm">
+                {['Home', 'Knots', 'Artifacts', 'Decisions'].map((n, i) => (
+                  <span
+                    key={n}
+                    className={
+                      i === 0 ? 'rounded-md bg-background px-3 py-2 font-medium' : 'px-3 py-2'
+                    }
+                  >
+                    {n}
+                  </span>
+                ))}
+              </div>
+            </div>
           </Specimen>
         </Row>
       </Group>
