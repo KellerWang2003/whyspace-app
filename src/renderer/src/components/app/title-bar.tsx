@@ -101,7 +101,7 @@ export function TopBar() {
         type="button"
         data-no-drag
         onClick={() => setSearchOpen(true)}
-        className="pointer-events-auto absolute top-1/2 left-1/2 flex h-7 w-(--titlebar-search-w) -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-[var(--hifi-button-radius)] bg-foreground/5 px-2.5 text-sm text-muted-foreground outline-none hover:bg-foreground/8 focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+        className="pointer-events-auto absolute top-1/2 left-1/2 flex h-(--search-bar-h) w-(--titlebar-search-w) -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-[var(--hifi-button-radius)] bg-foreground/5 px-(--search-bar-pad) text-sm text-muted-foreground outline-none hover:bg-foreground/8 focus-visible:ring-2 focus-visible:ring-sidebar-ring"
       >
         <Search className="size-3.5" />
         <span>Search</span>

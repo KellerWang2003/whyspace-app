@@ -243,7 +243,7 @@ export function SearchPanel() {
           <Command
             shouldFilter={false}
             loop
-            className="**:data-[slot=command-input-wrapper]:h-(--search-field-h) **:data-[slot=command-input-wrapper]:gap-2 **:data-[slot=command-input-wrapper]:border-b-0 **:data-[slot=command-input-wrapper]:px-2.5 [&_[data-slot=command-input-wrapper]_svg]:size-3.5 [&_[data-slot=command-input-wrapper]_svg]:text-muted-foreground [&_[data-slot=command-input-wrapper]_svg]:opacity-100"
+            className="**:data-[slot=command-input-wrapper]:h-(--search-field-h) **:data-[slot=command-input-wrapper]:gap-2 **:data-[slot=command-input-wrapper]:border-b-0 **:data-[slot=command-input-wrapper]:px-(--search-field-pad) [&_[data-slot=command-input-wrapper]_svg]:size-3.5 [&_[data-slot=command-input-wrapper]_svg]:text-muted-foreground [&_[data-slot=command-input-wrapper]_svg]:opacity-100"
           >
             <CommandInput
               value={query}
@@ -252,7 +252,7 @@ export function SearchPanel() {
               placeholder="Search"
               className="h-(--search-field-h) text-sm"
             />
-            <div className="flex flex-col gap-2 border-b px-2.5 pt-2 pb-3">
+            <div className="flex flex-col gap-2 border-b px-(--search-field-pad) pt-1 pb-3">
               <div
                 role="radiogroup"
                 aria-label="Type"

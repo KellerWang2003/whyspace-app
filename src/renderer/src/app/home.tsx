@@ -86,14 +86,15 @@ export function ProjectHome({
               </h1>
             )}
             <div className="ml-auto flex items-center gap-2">
-              <ProjectSearch
-                label={`Search ${project.name}`}
-                value={search}
-                onChange={(q) => {
-                  setFound({ id: project.id, q })
-                  if (tab === 'home' && q) navigate(`/p/${project.id}/tasks`)
-                }}
-              />
+              {/* Home has no field of its own: the title bar's search covers it (Keller, Nov 20). The list pages
+                  keep theirs, since it narrows the list in front of you. */}
+              {tab !== 'home' && (
+                <ProjectSearch
+                  label={`Search ${project.name}`}
+                  value={search}
+                  onChange={(q) => setFound({ id: project.id, q })}
+                />
+              )}
               <NewMenu
                 project={project}
                 align="end"
