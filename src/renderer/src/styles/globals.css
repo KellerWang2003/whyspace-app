@@ -498,6 +498,11 @@ html[data-resizing] * {
     margin: var(--sheet-gap) var(--sheet-gap) var(--sheet-gap) 0;
     border-radius: var(--sheet-radius);
   }
+  /* With the nav hidden the sheet's left side meets the window too: the same gap there keeps all four corners
+     concentric with the window's. The Duet and Chats list inside clips to the sheet's corners. */
+  :root [data-slot="sidebar"][data-state="collapsed"] ~ [data-slot="sidebar-inset"] {
+    margin-left: var(--sheet-gap);
+  }
 }
 
 /* Today's Needs you stack: how the next card arrives. Rise comes up from where it waited behind; fade just appears. */
