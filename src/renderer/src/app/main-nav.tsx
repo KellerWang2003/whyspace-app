@@ -46,7 +46,7 @@ import { moveThread, useHidden, useThreads } from './threads'
 // Search sits on top (⌘K), then Today, Duet and Chats, then your projects. A project's row is its Home and its
 // threads sit right under it, so the nav has two levels you can pick: the project, or one of its threads.
 // Decisions and artifacts are no longer pages here: they live in each page's Library (app/library.tsx).
-// In the Duet tab and Chats, their own lists open under their row the same way.
+// In the Duet tab and Chats, their own lists open in a panel beside the nav.
 export function MainNav() {
   const route = useRoute()
   const { current, setNewProjectOpen, setSearchOpen } = useStore()
@@ -61,8 +61,8 @@ export function MainNav() {
 
   return (
     <Sidebar className="z-30">
-      <SidebarContent className="gap-0">
-        <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col px-2 pb-2">
+      <SidebarContent className="flex-row gap-0">
+        <nav aria-label="Main" className="flex w-(--nav-w) shrink-0 flex-col px-2 pb-2">
           {/* The desktop app's window buttons and its sidebar, back and forward buttons sit in this strip
               (components/app/title-bar.tsx). The web app shows the mark there instead. */}
           <div data-title-bar className="flex h-(--titlebar-h) shrink-0 items-center px-2.5">
@@ -85,24 +85,18 @@ export function MainNav() {
               active={route[0] === 'today' || route.length === 0}
               onClick={() => navigate('/today')}
             />
-            {duet ? (
-              <DuetPanel route={route} nested />
-            ) : (
-              <NavRow
-                icon={<DuetAvatar owner={ME.id} className="size-5" />}
-                label="Duet"
-                onClick={() => navigate(lastDuetChat() ? `/duet/${lastDuetChat()}` : '/duet')}
-              />
-            )}
-            {chats ? (
-              <ChatsPanel route={route} nested />
-            ) : (
-              <NavRow
-                icon={<MessageCircle className="size-4" />}
-                label="Chats"
-                onClick={() => navigate(lastChat() ? `/chats/${lastChat()}` : '/chats')}
-              />
-            )}
+            <NavRow
+              icon={<DuetAvatar owner={ME.id} className="size-5" />}
+              label="Duet"
+              active={duet}
+              onClick={() => navigate(lastDuetChat() ? `/duet/${lastDuetChat()}` : '/duet')}
+            />
+            <NavRow
+              icon={<MessageCircle className="size-4" />}
+              label="Chats"
+              active={chats}
+              onClick={() => navigate(lastChat() ? `/chats/${lastChat()}` : '/chats')}
+            />
 
             <div className="mt-5 mb-1 flex h-7 shrink-0 items-center pr-1 pl-2.5 text-xs text-muted-foreground">
               <button
@@ -147,13 +141,20 @@ export function MainNav() {
               }
             >
               <PersonAvatar id={ME.id} className="size-6" />
-              <span className="min-w-0 flex-1 truncate text-left">
-                {ME.name || 'Account'}
-              </span>
+              <span className="min-w-0 flex-1 truncate text-left">{ME.name || 'Account'}</span>
             </DropdownMenuTrigger>
             <AccountMenuContent side="top" align="start" />
           </DropdownMenu>
         </nav>
+        {/* The Duet tab and Chats keep their list in a panel of its own beside the nav, inside the sheet on a
+            faint tint (globals.css, [data-rail-panel]), as before (Keller, Nov 21). */}
+        {(duet || chats) && (
+          <div data-rail-panel className="flex min-w-0 flex-1 flex-col overflow-hidden">
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              {duet ? <DuetPanel route={route} /> : <ChatsPanel route={route} />}
+            </div>
+          </div>
+        )}
       </SidebarContent>
     </Sidebar>
   )

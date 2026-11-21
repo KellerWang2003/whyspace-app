@@ -15,7 +15,6 @@ import {
   Link2,
   LogOut,
   Mail,
-  MessageCircle,
   MoreHorizontal,
   PanelRight,
   Pencil,
@@ -150,8 +149,7 @@ const canChange = (m: ChatMsg, quoted?: ChatMsg, reply?: ChatMsg) =>
 
 // The list, in the panel beside the rail: DMs and groups, latest first.
 // A chat is bold, with a count, while something there waits on you or is new.
-// nested: the list opens under the Chats row of the main nav (app/main-nav.tsx), its header being that row.
-export function ChatsPanel({ route, nested }: { route: string[]; nested?: boolean }) {
+export function ChatsPanel({ route }: { route: string[] }) {
   const s = useChatsState()
   const chats = useChats()
   const unread = useUnread()
@@ -168,19 +166,8 @@ export function ChatsPanel({ route, nested }: { route: string[]; nested?: boolea
     { title: 'Direct messages', chats: sorted.filter((c) => c.kind === 'dm') }
   ].filter((x) => x.chats.length)
   return (
-    <div className={nested ? '[&_[data-sidebar=menu-sub-button]]:pl-(--nav-thread-indent) flex flex-col gap-1' : 'p-2'}>
-      <div
-        className={
-          nested
-            ? 'flex h-(--nav-row-h) shrink-0 items-center gap-1 rounded-lg pr-1 pl-2.5 text-sm'
-            : 'mb-3 flex h-9 items-center gap-1 pr-1 pl-2'
-        }
-      >
-        {nested && (
-          <span className="mr-1.5 flex size-5 shrink-0 items-center justify-center">
-            <MessageCircle className="size-4" />
-          </span>
-        )}
+    <div className="p-2">
+      <div className="mb-3 flex h-9 items-center gap-1 pr-1 pl-2">
         <span className="min-w-0 flex-1 truncate text-sm font-medium">Chats</span>
         <button
           type="button"

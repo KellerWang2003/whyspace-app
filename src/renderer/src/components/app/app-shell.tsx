@@ -56,22 +56,31 @@ export function AppShell({
 // The main nav (app/main-nav.tsx) beside the page, both full height (Keller, Nov 21): there's no bar across the
 // window. Drag the nav's edge to resize it; ⌘B or the title bar's button hides it.
 function Shell({ children }: { children: ReactNode }) {
-  const [sidebarWidth, setSidebarWidth] = usePanelWidth('nav', NAV_W)
+  const [navWidth, setNavWidth] = usePanelWidth('nav', NAV_W)
+  // The Duet tab and Chats add their list in a panel beside the nav.
+  const [first] = useRoute()
+  const panel = first === 'duet' || first === 'chats'
   return (
     <SidebarProvider
       className="h-svh overflow-hidden"
-      style={{ '--sidebar-width': `${sidebarWidth}px` } as CSSProperties}
+      style={
+        {
+          '--nav-w': `${navWidth}px`,
+          '--sidebar-width': `${navWidth + (panel ? PANEL_W : 0)}px`
+        } as CSSProperties
+      }
     >
       <CloseSheetOnNavigate />
       <TitleBarControls />
       <MainNav />
-      <SidebarResizer width={sidebarWidth} onWidth={setSidebarWidth} />
+      {!panel && <SidebarResizer width={navWidth} onWidth={setNavWidth} />}
       {children}
     </SidebarProvider>
   )
 }
 
 const NAV_W = 232
+const PANEL_W = 240
 
 // The paper sheet: no top bar. The sidebar toggle only shows once the sidebar is hidden (⌘B also toggles it).
 function Page({ children }: { children: ReactNode }) {
