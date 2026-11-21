@@ -40,6 +40,7 @@ import { ComingUp } from './coming-up'
 import { NeedsFocus, Skipped } from './needs-focus'
 import { ToolsPanel } from './needs-tools'
 import { WorkingByProject } from './people-cards'
+import { SIDE_CARD, SideCard, SideColumn } from './project-side'
 import { SureMark } from './sure-mark'
 import { useNeedsItems, useNeedsQueue, type NeedsItem } from './needs-model'
 import { InboxWhere } from './where'
@@ -64,9 +65,6 @@ const KIND_LABEL: Record<InboxKind, string> = {
 const labelOf = (item: InboxItem) =>
   item.need === 'do' ? 'Do' : item.need === 'decide' ? 'Decide' : KIND_LABEL[item.kind]
 const isMine = (t: Task) => t.owner === ME.id || !!t.assignees?.includes(ME.id)
-// A side column card: the faintest gray on the paper. --side-bg lets avatar rings cut out against it.
-const SIDE_CARD =
-  'rounded-card bg-[color-mix(in_oklab,var(--foreground)_2%,var(--background))] p-5 [--side-bg:color-mix(in_oklab,var(--foreground)_2%,var(--background))]'
 
 export function Today() {
   useDataVersion()
@@ -194,17 +192,15 @@ export function Today() {
             )}
           </div>
         </div>
-        {/* The side column: what's coming up and who's working where. Two soft cards on the paper, no column fill. */}
+        {/* The side column: Events and Who's on what, two soft cards on the paper, no column fill. A project's Home and
+            threads use the same column. */}
         {!empty && (
-          <aside
-            aria-label="Around you"
-            className="flex shrink-0 flex-col gap-3 border-t p-6 sm:px-5 sm:py-12 xl:w-84 xl:overflow-y-auto xl:border-t-0"
-          >
+          <SideColumn>
             <ComingUp limit={4} className={SIDE_CARD} />
-            <Lane title="Working now" className={SIDE_CARD}>
+            <SideCard title="Who’s on what">
               <WorkingByProject projects={MY_PROJECTS.map((p) => p.id)} />
-            </Lane>
-          </aside>
+            </SideCard>
+          </SideColumn>
         )}
       </div>
       <ItemPeek item={peeked} onClose={() => setPeekId(null)} onTask={setTaskId} />

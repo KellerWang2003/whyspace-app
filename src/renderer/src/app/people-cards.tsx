@@ -218,16 +218,28 @@ function Doing({
   )
 }
 
-// Working now in brief, for Today's side column: grouped by project, each person with their thread and what they're
-// doing, at most `cap` people per project before "Show all". The full cards stay on each project's page.
+// Who's on what in brief, for the side column: grouped by project, each person with their thread and what they're
+// doing, at most `cap` people per project before "Show all". With one project (its Home) the project's header goes;
+// with a `part` too (a thread page) only that thread's people show, and the thread on each row goes as well.
 const shortName = (id: string) =>
   (PROJECTS.find((p) => p.id === id)?.name ?? id).replace(/\s*\(.*\)$/, '')
-export function WorkingByProject({ projects, cap = 4 }: { projects: string[]; cap?: number }) {
+export function WorkingByProject({
+  projects,
+  part,
+  cap = 4
+}: {
+  projects: string[]
+  part?: string
+  cap?: number
+}) {
   const allTasks = useAllTasks()
   const [expanded, setExpanded] = useState<string[]>([])
-  const live = ACTIVITY.filter((a) => a.state === 'active' && projects.includes(a.project))
+  const live = ACTIVITY.filter(
+    (a) => a.state === 'active' && projects.includes(a.project) && (!part || a.part === part)
+  )
   const tasks = allTasks.filter(
-    (t) => t.status !== 'done' && projects.includes(idOfProject(t.project))
+    (t) =>
+      t.status !== 'done' && projects.includes(idOfProject(t.project)) && (!part || t.part === part)
   )
   const people = [
     ...new Set([
@@ -256,11 +268,13 @@ export function WorkingByProject({ projects, cap = 4 }: { projects: string[]; ca
         const all = expanded.includes(project)
         return (
           <div key={project} className="flex flex-col gap-1">
-            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <ProjectMark project={project} className="size-3.5" />
-              <span className="text-foreground">{shortName(project)}</span>
-              <span className="ml-auto tabular-nums">{who.length} working</span>
-            </p>
+            {projects.length > 1 && (
+              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <ProjectMark project={project} className="size-3.5" />
+                <span className="text-foreground">{shortName(project)}</span>
+                <span className="ml-auto tabular-nums">{who.length} working</span>
+              </p>
+            )}
             <ul className="-mx-2 flex flex-col">
               {(all ? who : who.slice(0, cap)).map((id) => {
                 const spot = spotIn(id, project)!
@@ -277,11 +291,13 @@ export function WorkingByProject({ projects, cap = 4 }: { projects: string[]; ca
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-2">
                         <span className="shrink-0 font-medium">{firstName(id)}</span>
-                        <ThreadChip
-                          projectId={project}
-                          part={spot.part}
-                          className="ml-auto text-xs text-muted-foreground [&_svg]:size-3.5"
-                        />
+                        {!part && (
+                          <ThreadChip
+                            projectId={project}
+                            part={spot.part}
+                            className="ml-auto text-xs text-muted-foreground [&_svg]:size-3.5"
+                          />
+                        )}
                       </span>
                       <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                         {spot.doing ? (

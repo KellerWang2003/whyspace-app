@@ -1,203 +1,74 @@
-import { useState, type ReactNode } from 'react'
-import { Plus } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { PersonAvatar } from '@/components/app/person'
-import { ProjectCalendar } from '@/components/app/calendar/calendar'
-import { fmtDay, fmtTime, useEvents, type CalEvent } from '@/components/app/calendar/events'
-import { ScheduleMeetingDialog } from '@/components/app/schedule-meeting'
-import { todayNumber } from '@/lib/days'
+import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
-import type { Project } from '@/lib/workspace'
-import { WorkingNow } from './people-cards'
 
-// What sits beside a project's or thread's knots (Keller, Nov 21, IA refresh): Events, then Who's on what. Beside the
-// knots they're one column; while the Library is open they move under the knots, one above the other (`wide`).
+// The side column (Keller, Nov 21, IA refresh: Home follows Today). Today, a project's Home and a thread page all put
+// Events and Who's on what in one column at the far right of the page, each in a soft card. While the Library is
+// open on a project page, the cards move under the main content instead, one above the other.
 
-export function SideSection({
+// A side column card: the faintest gray on the paper. --side-bg lets avatar rings cut out against it.
+export const SIDE_CARD =
+  'rounded-card bg-[color-mix(in_oklab,var(--foreground)_2%,var(--background))] p-5 [--side-bg:color-mix(in_oklab,var(--foreground)_2%,var(--background))]'
+
+// One side card with its header: a title, an optional count and an action at the right.
+export function SideCard({
   title,
+  count,
   action,
-  children
+  children,
+  className
 }: {
   title: string
+  count?: ReactNode
   action?: ReactNode
   children: ReactNode
+  className?: string
 }) {
   return (
-    <section className="flex flex-col gap-3">
-      <div className="flex h-8 items-center justify-between">
+    <section aria-label={title} className={cn('flex flex-col gap-5', SIDE_CARD, className)}>
+      <div className="flex h-8 items-center gap-2">
         <h2 className="type-section">{title}</h2>
-        {action}
+        {count !== undefined && (
+          <span className="text-sm text-muted-foreground tabular-nums">{count}</span>
+        )}
+        {action && <div className="ml-auto">{action}</div>}
       </div>
       {children}
     </section>
   )
 }
 
-// "In 2 hours", "Tomorrow at 9:30", "Fri at 18:00": how far off the next meeting is.
-function whenOf(e: CalEvent, now = Date.now()) {
-  if (e.status === 'Live') return 'Now'
-  const mins = Math.round((e.start - now) / 60000)
-  if (mins < 60) return `In ${Math.max(1, mins)} min`
-  const today = new Date(now).toDateString()
-  const tomorrow = new Date(now + 86_400_000).toDateString()
-  const day = new Date(e.start).toDateString()
-  if (day === today) {
-    const hours = Math.round(mins / 60)
-    return `In ${hours} ${hours === 1 ? 'hour' : 'hours'}`
-  }
-  if (day === tomorrow) return `Tomorrow at ${fmtTime(e.start)}`
-  return `${fmtDay(e.start, { weekday: 'short' })} at ${fmtTime(e.start)}`
-}
-
-const SHOWN = 4
-
-// Events, option C (Keller, Nov 21): the next meeting in a soft box with who's going, then the rest one line each.
-// The project's meetings: a meeting belongs to a project, not a thread, so a thread shows its project's too.
-export function ProjectEvents({ project }: { project: Project }) {
-  const [scheduling, setScheduling] = useState(false)
-  const [calendar, setCalendar] = useState(false)
-  const events = useEvents()
-    .filter((e) => e.project === project.id && e.status !== 'Ended')
-    .sort((a, b) => Number(b.status === 'Live') - Number(a.status === 'Live') || a.start - b.start)
-  const [next, ...rest] = events
-  const more = rest.length - SHOWN
+// The column itself: full height at the right on wide windows with its own scroll, under the page on narrow ones.
+export function SideColumn({ children }: { children: ReactNode }) {
   return (
-    <SideSection
-      title="Events"
-      action={
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="text-muted-foreground"
-          aria-label="Schedule a meeting"
-          onClick={() => setScheduling(true)}
-        >
-          <Plus />
-        </Button>
-      }
+    <aside
+      aria-label="Events and people"
+      className="flex shrink-0 flex-col gap-3 border-t p-6 sm:px-5 sm:py-12 xl:w-84 xl:overflow-y-auto xl:border-t-0"
     >
-      {next ? (
-        <div className="flex flex-col gap-2">
-          <button
-            type="button"
-            onClick={() => setCalendar(true)}
-            className="flex flex-col gap-1 rounded-card-inner bg-muted px-3 py-2.5 text-left outline-none hover:bg-muted/80 focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <span
-              className={cn(
-                'text-xs text-muted-foreground',
-                next.status === 'Live' && 'text-foreground'
-              )}
-            >
-              Next · {whenOf(next)}
-            </span>
-            <span className="truncate text-sm font-medium">{next.title}</span>
-            <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <span className="tabular-nums">
-                {fmtDay(next.start, { weekday: 'short' })} {fmtTime(next.start)}
-              </span>
-              {next.repeats && (
-                <>
-                  <span aria-hidden>·</span>
-                  <span className="truncate">{next.repeats}</span>
-                </>
-              )}
-              <span className="ml-auto flex shrink-0 -space-x-1.5">
-                {next.people.slice(0, 4).map((id) => (
-                  <PersonAvatar key={id} id={id} className="size-5 ring-2 ring-muted" />
-                ))}
-              </span>
-            </span>
-          </button>
-          {rest.length > 0 && (
-            <ul className="flex flex-col px-3">
-              {rest.slice(0, SHOWN).map((e) => (
-                <li key={e.id}>
-                  <button
-                    type="button"
-                    onClick={() => setCalendar(true)}
-                    className="flex w-full items-baseline gap-3 rounded-md py-1.5 text-left text-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <span className="w-(--event-when-w) shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-                      {fmtDay(e.start, { weekday: 'short' })} {fmtTime(e.start)}
-                    </span>
-                    <span className="min-w-0 truncate">{e.title}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {more > 0 && (
-            <button
-              type="button"
-              onClick={() => setCalendar(true)}
-              className="self-start px-3 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {more} more
-            </button>
-          )}
-        </div>
-      ) : (
-        <p className="text-sm text-muted-foreground">Nothing scheduled.</p>
-      )}
-      <ScheduleMeetingDialog project={project.id} open={scheduling} onOpenChange={setScheduling} />
-      <Dialog open={calendar} onOpenChange={setCalendar}>
-        <DialogContent className="sm:max-w-5xl">
-          <DialogHeader>
-            <DialogTitle>{project.name}</DialogTitle>
-          </DialogHeader>
-          <ProjectCalendar project={project} today={todayNumber()} />
-        </DialogContent>
-      </Dialog>
-    </SideSection>
+      {children}
+    </aside>
   )
 }
 
-// Who's on what: the little person cards (people-cards.tsx). One column beside the knots, two under them.
-export function WhoIsOnWhat({
-  project,
-  part,
-  wide
-}: {
-  project: Project
-  part?: string
-  wide?: boolean
-}) {
-  return (
-    <SideSection title="Who’s on what">
-      <WorkingNow
-        projects={[project.id]}
-        part={part}
-        className={wide ? 'grid-cols-2' : '@4xl:grid-cols-1'}
-      />
-    </SideSection>
-  )
-}
-
-// The knots and what sits beside them. Beside: Events and Who's on what in a column at the right. With the Library
-// open (or in a narrow page) they stack under the knots, Events first, the cards two across.
-export function KnotsWithSide({
+// A project or thread page with the side column. `children` is the page's main content, centered on the left.
+// `stacked` (the Library is open): the side cards follow the main content instead.
+export function PageWithSide({
   stacked,
-  knots,
-  side
+  side,
+  children
 }: {
   stacked: boolean
-  knots: ReactNode
-  side: (wide: boolean) => ReactNode
+  side: ReactNode
+  children: ReactNode
 }) {
   return (
-    <div
-      className={cn(
-        'grid items-start gap-10',
-        !stacked && '@4xl:grid-cols-[minmax(0,1fr)_var(--side-column-w)]'
-      )}
-    >
-      {/* The knots size their table to their own width, not the page's. */}
-      <div className="@container min-w-0">{knots}</div>
-      <aside aria-label="Events and people" className="flex min-w-0 flex-col gap-8">
-        {side(stacked)}
-      </aside>
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto xl:flex-row xl:overflow-hidden">
+      <div className="@container min-w-0 shrink-0 xl:flex-1 xl:shrink xl:overflow-y-auto">
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-6 pt-8 pb-10 sm:px-10">
+          {children}
+          {stacked && <div className="flex flex-col gap-3">{side}</div>}
+        </div>
+      </div>
+      {!stacked && <SideColumn>{side}</SideColumn>}
     </div>
   )
 }

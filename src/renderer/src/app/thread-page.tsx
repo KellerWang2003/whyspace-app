@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { Archive } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -13,7 +13,9 @@ import { useTasks } from '@/lib/work'
 import { ThreadArtifacts, artifactMatches } from './artifact-views'
 import { DecisionList, DecisionsFooter, decisionMatches } from './decision-list'
 import { useLibrary } from './library-state'
-import { KnotsWithSide, ProjectEvents, WhoIsOnWhat } from './project-side'
+import { PageWithSide, SIDE_CARD, SideCard } from './project-side'
+import { ComingUp } from './coming-up'
+import { WorkingByProject } from './people-cards'
 import { ProjectSearch } from './project-search'
 import { Count } from './home'
 import { TaskList } from './task-list'
@@ -26,8 +28,8 @@ import { useNeedsItems, useNeedsQueue } from './needs-model'
 import { useTodayRows } from './today-model'
 
 // A thread's own page (Keller, Nov 21, IA refresh): its name and what it's for (its intent, one sentence, editable,
-// read by agents over MCP), what needs you here, its knots, and beside them Events, Who's on what and changes from
-// other threads. Its decisions and artifacts sit in the Library; their full lists are still pages, under "See all".
+// read by agents over MCP), what needs you here and its knots; in the side column at the far right, as on Today,
+// Events, Who's on what and changes from other threads. Its decisions and artifacts sit in the Library; their full lists are still pages, under "See all".
 
 export type ThreadTab = 'tasks' | 'decisions' | 'artifacts'
 
@@ -139,78 +141,42 @@ export function ThreadPage({
     )
 
   return (
-    <div className="@container min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-6 pt-8 pb-10 sm:px-10">
-        <div className="flex flex-col gap-2">
-          {/* The icon's button pulls left so the icon itself lines up with the knots below. */}
-          <header className="flex items-center gap-2.5">
-            <ThreadIconButton projectId={project.id} thread={thread} className="-mr-1 -ml-1.5" />
-            <h1 className="min-w-0 truncate type-title">{thread.name}</h1>
-            <ThreadMenu projectId={project.id} thread={thread} />
-          </header>
-          <Intent projectId={project.id} thread={thread} />
+    <PageWithSide
+      stacked={library}
+      side={
+        <>
+          <ComingUp project={project} limit={6} className={SIDE_CARD} />
+          <SideCard title="Who’s on what">
+            <WorkingByProject projects={[project.id]} part={thread.part} />
+          </SideCard>
+          <FromOtherThreads project={project} thread={thread} />
+        </>
+      }
+    >
+      <div className="flex flex-col gap-2">
+        {/* The icon's button pulls left so the icon itself lines up with the knots below. */}
+        <header className="flex items-center gap-2.5">
+          <ThreadIconButton projectId={project.id} thread={thread} className="-mr-1 -ml-1.5" />
+          <h1 className="min-w-0 truncate type-title">{thread.name}</h1>
+          <ThreadMenu projectId={project.id} thread={thread} />
+        </header>
+        <Intent projectId={project.id} thread={thread} />
+      </div>
+      {archivedNote}
+      <ThreadNeeds project={project} thread={thread} />
+      <section aria-labelledby="knots" className="flex flex-col gap-3">
+        <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2">
+          <h2 id="knots" className="type-section">
+            Knots
+          </h2>
+          {/* The knots' own controls (filter, New knot) land here. */}
+          <div ref={setToolbar} className="flex flex-1 items-center gap-2" />
         </div>
-        {archivedNote}
-        <KnotsWithSide
-          stacked={library}
-          knots={
-            // Needs you sits in the main column above the knots (Keller, Nov 21), not in the side column.
-            <div className="flex flex-col gap-8">
-              <ThreadNeeds project={project} thread={thread} />
-              <section aria-labelledby="knots" className="flex flex-col gap-3">
-                <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2">
-                  <h2 id="knots" className="type-section">
-                    Knots
-                  </h2>
-                  {/* The knots' own controls (filter, New knot) land here. */}
-                  <div ref={setToolbar} className="flex flex-1 items-center gap-2" />
-                </div>
-                <ThreadToolbarSlot.Provider value={toolbar}>
-                  <TaskList key={thread.id} projectId={project.id} tasks={tasks} thread={thread} />
-                </ThreadToolbarSlot.Provider>
-              </section>
-            </div>
-          }
-          side={(wide) => (
-            <>
-              <ProjectEvents project={project} />
-              <WhoIsOnWhat project={project} part={thread.part} wide={wide} />
-              <FromOtherThreads project={project} thread={thread} />
-            </>
-          )}
-        />
-      </div>
-    </div>
-  )
-}
-
-function Block({
-  title,
-  icon,
-  count,
-  aside,
-  children
-}: {
-  title: string
-  icon?: ReactNode
-  count?: ReactNode
-  aside?: ReactNode
-  children: ReactNode
-}) {
-  return (
-    <section className="flex flex-col gap-2">
-      <div className="flex items-center gap-2">
-        <h2 className="flex items-center gap-1.5 type-section">
-          {icon}
-          {title}
-          {count !== undefined && (
-            <span className="font-normal text-muted-foreground tabular-nums">{count}</span>
-          )}
-        </h2>
-        {aside && <div className="ml-auto">{aside}</div>}
-      </div>
-      {children}
-    </section>
+        <ThreadToolbarSlot.Provider value={toolbar}>
+          <TaskList key={thread.id} projectId={project.id} tasks={tasks} thread={thread} />
+        </ThreadToolbarSlot.Provider>
+      </section>
+    </PageWithSide>
   )
 }
 
@@ -264,7 +230,7 @@ function FromOtherThreads({ project, thread }: { project: Project; thread: Threa
 
   if (!upstream.length) return null
   return (
-    <Block title="From other threads" count={upstream.length}>
+    <SideCard title="From other threads" count={upstream.length}>
       <ul className="space-y-2.5">
         {upstream.map(({ d, what }) => (
           <li key={d.id}>
@@ -281,7 +247,7 @@ function FromOtherThreads({ project, thread }: { project: Project; thread: Threa
           </li>
         ))}
       </ul>
-    </Block>
+    </SideCard>
   )
 }
 

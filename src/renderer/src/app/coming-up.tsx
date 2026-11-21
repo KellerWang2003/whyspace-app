@@ -1,19 +1,31 @@
 import { useState } from 'react'
-import { CalendarDays } from 'lucide-react'
+import { CalendarDays, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ProjectLabel } from '@/components/app/project-mark'
-import { Calendar } from '@/components/app/calendar/calendar'
+import { Calendar, ProjectCalendar } from '@/components/app/calendar/calendar'
 import { fmtDay, fmtTime, useEvents } from '@/components/app/calendar/events'
+import { ScheduleMeetingDialog } from '@/components/app/schedule-meeting'
 import { todayNumber } from '@/lib/days'
 import { cn } from '@/lib/utils'
+import type { Project } from '@/lib/workspace'
 
-// Meetings across all your projects, next first, as a short list grouped by day. Reads the same
-// calendar the project Home edits. Calendar opens every project on one calendar.
-export function ComingUp({ className, limit = 8 }: { className?: string; limit?: number }) {
+// Events: meetings, next first, as a short list grouped by day. On Today it spans all your projects and Calendar
+// opens every project on one calendar. Given a `project` (its Home and threads), it shows only that project's
+// meetings, drops the project on each row, opens that project's calendar and can schedule a meeting.
+export function ComingUp({
+  className,
+  limit = 8,
+  project
+}: {
+  className?: string
+  limit?: number
+  project?: Project
+}) {
   const [open, setOpen] = useState(false)
+  const [scheduling, setScheduling] = useState(false)
   const next = useEvents()
-    .filter((e) => e.status !== 'Ended')
+    .filter((e) => e.status !== 'Ended' && (!project || e.project === project.id))
     .sort((a, b) => Number(b.status === 'Live') - Number(a.status === 'Live') || a.start - b.start)
     .slice(0, limit)
   const days: [string, typeof next][] = []
@@ -24,9 +36,9 @@ export function ComingUp({ className, limit = 8 }: { className?: string; limit?:
     else days.push([day, [e]])
   }
   return (
-    <section className={cn('flex flex-col gap-3', className)}>
-      <div className="flex h-8 items-center justify-between">
-        <h2 className="type-section">Coming up</h2>
+    <section aria-label="Events" className={cn('flex flex-col gap-3', className)}>
+      <div className="flex h-8 items-center gap-1">
+        <h2 className="mr-auto type-section">Events</h2>
         <Button
           variant="ghost"
           size="xs"
@@ -36,6 +48,18 @@ export function ComingUp({ className, limit = 8 }: { className?: string; limit?:
           <CalendarDays />
           Calendar
         </Button>
+        {project && (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className="text-muted-foreground"
+            aria-label="Schedule a meeting"
+            title="Schedule a meeting"
+            onClick={() => setScheduling(true)}
+          >
+            <Plus />
+          </Button>
+        )}
       </div>
       {days.length === 0 && <p className="text-sm text-muted-foreground">Nothing scheduled.</p>}
       {days.map(([day, events]) => (
@@ -48,7 +72,9 @@ export function ComingUp({ className, limit = 8 }: { className?: string; limit?:
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">{e.title}</span>
-                <ProjectLabel project={e.project} className="text-xs text-muted-foreground" />
+                {!project && (
+                  <ProjectLabel project={e.project} className="text-xs text-muted-foreground" />
+                )}
               </span>
             </div>
           ))}
@@ -57,11 +83,22 @@ export function ComingUp({ className, limit = 8 }: { className?: string; limit?:
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-5xl">
           <DialogHeader>
-            <DialogTitle>All projects</DialogTitle>
+            <DialogTitle>{project ? project.name : 'All projects'}</DialogTitle>
           </DialogHeader>
-          <Calendar today={todayNumber()} title={null} />
+          {project ? (
+            <ProjectCalendar project={project} today={todayNumber()} />
+          ) : (
+            <Calendar today={todayNumber()} title={null} />
+          )}
         </DialogContent>
       </Dialog>
+      {project && (
+        <ScheduleMeetingDialog
+          project={project.id}
+          open={scheduling}
+          onOpenChange={setScheduling}
+        />
+      )}
     </section>
   )
 }

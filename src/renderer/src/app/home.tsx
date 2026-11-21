@@ -8,7 +8,9 @@ import { cn } from '@/lib/utils'
 import { HomeArtifacts, artifactMatches } from './artifact-views'
 import { DecisionList, DecisionsFooter, decisionMatches } from './decision-list'
 import { useLibrary } from './library-state'
-import { KnotsWithSide, ProjectEvents, WhoIsOnWhat } from './project-side'
+import { PageWithSide, SIDE_CARD, SideCard } from './project-side'
+import { ComingUp } from './coming-up'
+import { WorkingByProject } from './people-cards'
 import { ProjectSearch } from './project-search'
 import { TaskList, taskMatches } from './task-list'
 import { ThreadToolbarSlot } from './thread-toolbar'
@@ -18,8 +20,8 @@ import { pigmentOf } from './hifi-model'
 import { NewThreadDialog, ShowThreadsMenu, ThreadIcon } from './thread-ui'
 import { intentOf, summaryOf, useShownThreads, useThreads } from './threads'
 
-// Home: the project's landing page (Keller, Nov 21, IA refresh): its knots, grouped by thread, with Events and
-// Who's on what beside them. Threads live in the main nav, decisions and artifacts in the Library. The full
+// Home: the project's landing page (Keller, Nov 21, IA refresh): its threads and knots, with Events and Who's on what
+// in the side column at the far right, as on Today. Threads live in the main nav, decisions and artifacts in the Library. The full
 // lists (Knots, Decisions, Artifacts) are still pages, reached from the Library's "See all".
 
 export type HomeTab = 'home' | 'tasks' | 'decisions' | 'artifacts'
@@ -46,42 +48,36 @@ export function ProjectHome({
 
   if (tab === 'home')
     return (
-      <div className="@container min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-6 pt-8 pb-10 sm:px-10">
-          {/* No New here (Keller, Nov 21): threads, knots and events each have their own +. */}
-          <header className="flex items-center gap-3">
-            <ProjectIconButton id={project.id} className="size-9 rounded-lg" />
-            <h1 className="min-w-0 truncate type-title">{project.name}</h1>
-          </header>
-          <KnotsWithSide
-            stacked={library}
-            knots={
-              // Threads sit in the main column above the knots (Keller, Nov 21), not across the side's column too.
-              <div className="flex flex-col gap-8">
-                <ProjectThreads project={project} tasks={tasks} />
-                <section aria-labelledby="knots" className="flex flex-col gap-3">
-                  <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2">
-                    <h2 id="knots" className="type-section">
-                      Knots
-                    </h2>
-                    {/* The knots' own controls (views, filter, New knot) land here. */}
-                    <div ref={setToolbar} className="flex flex-1 items-center gap-2" />
-                  </div>
-                  <ThreadToolbarSlot.Provider value={toolbar}>
-                    <TaskList key={project.id} projectId={project.id} tasks={tasks} />
-                  </ThreadToolbarSlot.Provider>
-                </section>
-              </div>
-            }
-            side={(wide) => (
-              <>
-                <ProjectEvents project={project} />
-                <WhoIsOnWhat project={project} wide={wide} />
-              </>
-            )}
-          />
-        </div>
-      </div>
+      <PageWithSide
+        stacked={library}
+        side={
+          <>
+            <ComingUp project={project} limit={6} className={SIDE_CARD} />
+            <SideCard title="Who’s on what">
+              <WorkingByProject projects={[project.id]} />
+            </SideCard>
+          </>
+        }
+      >
+        {/* No New here (Keller, Nov 21): threads, knots and events each have their own +. */}
+        <header className="flex items-center gap-3">
+          <ProjectIconButton id={project.id} className="size-9 rounded-lg" />
+          <h1 className="min-w-0 truncate type-title">{project.name}</h1>
+        </header>
+        <ProjectThreads project={project} tasks={tasks} />
+        <section aria-labelledby="knots" className="flex flex-col gap-3">
+          <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2">
+            <h2 id="knots" className="type-section">
+              Knots
+            </h2>
+            {/* The knots' own controls (views, filter, New knot) land here. */}
+            <div ref={setToolbar} className="flex flex-1 items-center gap-2" />
+          </div>
+          <ThreadToolbarSlot.Provider value={toolbar}>
+            <TaskList key={project.id} projectId={project.id} tasks={tasks} />
+          </ThreadToolbarSlot.Provider>
+        </section>
+      </PageWithSide>
     )
 
   return (
