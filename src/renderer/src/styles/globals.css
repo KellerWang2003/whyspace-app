@@ -96,8 +96,9 @@
   /* The main nav (app/main-nav.tsx, Keller, Nov 21): a row's height, and how far a thread sits in under its project. */
   --nav-row-h: 32px;
   --nav-thread-indent: 2.25rem;
-  /* A page's own top bar (app/content-bar.tsx): the breadcrumb and Library, with a hairline under it. */
-  --content-bar-h: 48px;
+  /* A page's own top bar (app/content-bar.tsx): the breadcrumb and Library, with a hairline under it. As tall as the
+     desktop app's title bar, so the window's buttons, the bar's own and the breadcrumb share one line (Keller, Nov 21). */
+  --content-bar-h: calc(var(--titlebar-h) - 2 * var(--sheet-gap));
   /* The column beside a project's knots (app/project-side.tsx), and the room an event's day and time take there. */
   --side-column-w: 300px;
   --event-when-w: 4.5rem;
@@ -171,8 +172,9 @@
   --peek-h: var(--settings-h);
 
   /* The desktop app's own title bar on a Mac (components/app/title-bar.tsx): its height, and the room the
-     window's close, minimize and zoom buttons take at its left. src/main/index.ts places the buttons: change both. */
-  --titlebar-h: 40px;
+     window's close, minimize and zoom buttons take at its left. src/main/index.ts places the buttons: change both.
+     48px so a page's top bar (--content-bar-h), --sheet-gap below the window's top, centers on the same line. */
+  --titlebar-h: 48px;
   --titlebar-inset: 88px;
   /* Search sits in the middle of the bar (the web app gets the same bar, with the logo at its left). */
   --titlebar-search-w: min(420px, calc(100vw - 24rem));

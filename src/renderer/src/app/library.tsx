@@ -55,7 +55,7 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
     >
       <div
         data-title-bar
-        className="flex h-(--content-bar-h) shrink-0 items-center gap-2 border-b border-border pr-3 pl-5"
+        className="flex h-(--content-bar-h) shrink-0 items-center gap-2 border-b border-border pr-1.5 pl-5"
       >
         <h2 className="type-section">Library</h2>
         <span className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">

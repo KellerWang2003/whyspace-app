@@ -154,11 +154,11 @@ function DuetChat({ id }: { id?: string }) {
         <header
           data-page-bar
           className={cn(
-            'flex h-14 shrink-0 items-center gap-3 border-b px-4 sm:px-6',
+            'flex h-(--content-bar-h) shrink-0 items-center gap-2 border-b pr-1 pl-4 sm:pl-6',
             roomForButtons && 'pl-(--titlebar-controls-w) sm:pl-(--titlebar-controls-w)'
           )}
         >
-          <PersonAvatar id={ME.id} agent className="size-8" />
+          <PersonAvatar id={ME.id} agent className="size-6" />
           <h1 className="min-w-0 flex-1 truncate text-sm font-medium">
             {titleOf(chat ?? { msgs: convo.msgs })}
           </h1>

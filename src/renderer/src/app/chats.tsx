@@ -599,14 +599,13 @@ function ChatHeader({ chat, open, onToggle }: { chat: Chat; open: boolean; onTog
   const who = (
     <button
       type="button"
-      className="-ml-1.5 flex min-w-0 items-center gap-3 rounded-lg py-1 pr-2 pl-1.5 text-left"
+      className="-ml-1.5 flex min-w-0 items-center gap-2 rounded-lg py-1 pr-2 pl-1.5 text-left"
     >
-      <ChatFace chat={chat} size="size-8" />
-      <span className="min-w-0">
-        <span className="block truncate text-sm leading-tight font-medium hover:underline">
-          {chat.name}
-        </span>
-        {sub && <span className="block truncate text-xs text-muted-foreground">{sub}</span>}
+      <ChatFace chat={chat} size="size-6" />
+      {/* One line, so the header is as tall as a page's top bar (--content-bar-h). */}
+      <span className="flex min-w-0 items-baseline gap-2">
+        <span className="shrink-0 truncate text-sm font-medium hover:underline">{chat.name}</span>
+        {sub && <span className="truncate text-xs text-muted-foreground">{sub}</span>}
       </span>
     </button>
   )
@@ -614,7 +613,7 @@ function ChatHeader({ chat, open, onToggle }: { chat: Chat; open: boolean; onTog
     <header
       data-page-bar
       className={cn(
-        'flex h-14 shrink-0 items-center gap-2 border-b px-4 sm:px-6',
+        'flex h-(--content-bar-h) shrink-0 items-center gap-2 border-b pr-1 pl-4 sm:pl-6',
         roomForButtons && 'pl-(--titlebar-controls-w) sm:pl-(--titlebar-controls-w)'
       )}
     >
@@ -1466,7 +1465,7 @@ function ChatSide({
       aria-label="Context"
       className="absolute inset-0 z-10 flex min-h-0 flex-col bg-background lg:static lg:w-[360px] lg:shrink-0 lg:border-l"
     >
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b pr-2 pl-4">
+      <header className="flex h-(--content-bar-h) shrink-0 items-center gap-2 border-b pr-1 pl-4">
         <Tabs value={side.tab} onValueChange={(t) => onOpen(String(t))} className="min-w-0 flex-1">
           <TabsList variant="line" className="-ml-2">
             <TabsTrigger value="decisions">Decisions</TabsTrigger>

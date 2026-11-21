@@ -23,7 +23,7 @@ export function ContentBar({ crumbs, actions }: { crumbs: BarCrumb[]; actions?: 
       data-title-bar
       data-page-bar
       className={cn(
-        'flex h-(--content-bar-h) shrink-0 items-center gap-2 border-b border-border pr-3 pl-5 text-sm',
+        'flex h-(--content-bar-h) shrink-0 items-center gap-2 border-b border-border pr-1 pl-5 text-sm',
         roomForButtons && 'pl-(--titlebar-controls-w)'
       )}
     >
