@@ -13,6 +13,7 @@ import {
   PanelLeft,
   Pencil,
   Plus,
+  Search as SearchIcon,
   Settings as SettingsIcon,
   Spline,
   Trash2,
@@ -108,6 +109,7 @@ import { ThreadIcon, ThreadTag } from '@/app/thread-ui'
 import { ContentBar, LibraryButton } from '@/app/content-bar'
 import { intentOf, summaryOf, useThreads, type Thread } from '@/app/threads'
 import { ProjectBar } from '@/app/project-header'
+import { PanelTabsHeader } from '@/components/app/panel-tabs-header'
 import { useNeedsRows, useTodayRows, useTodayStack } from '@/app/today-model'
 import { ViewPills } from '@/app/view-pills'
 import { sentence } from '@/lib/format'
@@ -557,10 +559,63 @@ function Tabbed({ project }: { project: Project }) {
       <Group title="Saved views" note="Deleting one says so in a toast, with Undo.">
         <ViewPills v={views} />
       </Group>
+      <Group
+        title="Panel header"
+        note="A side panel's tabs are its top row, extra buttons and the X beside them: Chat's Context, the Library"
+      >
+        <PanelHeaderSpecimen />
+      </Group>
     </>
   )
 }
 export const TabsSection = () => <WithPilot body={Tabbed} />
+
+// Chat's Context panel and the Library share this header. The Library adds search before the X.
+function PanelHeaderSpecimen() {
+  const [tab, setTab] = useState<'decisions' | 'artifacts'>('decisions')
+  const [searching, setSearching] = useState(false)
+  const tabs = [
+    { value: 'decisions' as const, label: 'Decisions' },
+    { value: 'artifacts' as const, label: 'Artifacts' }
+  ]
+  return (
+    <Row>
+      <Specimen name="Context">
+        <div className="w-sm rounded-xl border bg-background">
+          <PanelTabsHeader tabs={tabs} value={tab} onValue={setTab} onClose={() => {}} />
+        </div>
+      </Specimen>
+      <Specimen name="Library" note="Search opens a field in the row below">
+        <div className="w-sm rounded-xl border bg-background">
+          <PanelTabsHeader
+            tabs={tabs}
+            value={tab}
+            onValue={setTab}
+            onClose={() => {}}
+            closeLabel="Close Library"
+            actions={
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className={searching ? 'text-foreground' : 'text-muted-foreground'}
+                aria-label="Search the Library"
+                aria-pressed={searching}
+                onClick={() => setSearching(!searching)}
+              >
+                <SearchIcon />
+              </Button>
+            }
+          />
+          {searching && (
+            <div className="px-4 py-3">
+              <Input autoFocus placeholder="Search decisions" aria-label="Search decisions" />
+            </div>
+          )}
+        </div>
+      </Specimen>
+    </Row>
+  )
+}
 
 // The project's bar in each state. Its tabs are links to the project's real pages. With the nav hidden in the desktop
 // app the bar starts after the window's buttons; the web app has none, so that state only shows in the desktop app.

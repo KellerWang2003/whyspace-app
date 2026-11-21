@@ -53,7 +53,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem } from '@/components/ui/sidebar'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { PanelTabsHeader } from '@/components/app/panel-tabs-header'
 import { Textarea } from '@/components/ui/textarea'
 import { AppShell } from '@/components/app/app-shell'
 import { CountBadge } from '@/components/app/count-badge'
@@ -357,6 +357,10 @@ export function ChatsPage({ id, item }: { id?: string; item?: string }) {
 // or a decision id to open it there) or the artifacts ("artifacts"). People open in a card from
 // their face or name, not in the panel.
 type Side = { tab: 'decisions' | 'artifacts'; focus?: string }
+const SIDE_TABS: { value: Side['tab']; label: string }[] = [
+  { value: 'decisions', label: 'Decisions' },
+  { value: 'artifacts', label: 'Artifacts' }
+]
 function sideOf(item?: string): Side | undefined {
   if (!item) return undefined
   if (item === 'artifacts') return { tab: item }
@@ -1462,23 +1466,12 @@ function ChatSide({
       aria-label="Context"
       className="absolute inset-0 z-10 flex min-h-0 flex-col bg-background lg:static lg:w-[360px] lg:shrink-0 lg:border-l"
     >
-      <header className="flex h-(--content-bar-h) shrink-0 items-center gap-2 border-b pr-1 pl-4">
-        <Tabs value={side.tab} onValueChange={(t) => onOpen(String(t))} className="min-w-0 flex-1">
-          <TabsList variant="line" className="-ml-2">
-            <TabsTrigger value="decisions">Decisions</TabsTrigger>
-            <TabsTrigger value="artifacts">Artifacts</TabsTrigger>
-          </TabsList>
-        </Tabs>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="text-muted-foreground"
-          aria-label="Close"
-          onClick={() => onOpen()}
-        >
-          <X />
-        </Button>
-      </header>
+      <PanelTabsHeader
+        tabs={SIDE_TABS}
+        value={side.tab}
+        onValue={(t) => onOpen(t)}
+        onClose={() => onOpen()}
+      />
       <div className="min-h-0 flex-1 overflow-y-auto">
         {side.tab === 'decisions' && (
           <div className="flex flex-col gap-5 p-2 pt-3">

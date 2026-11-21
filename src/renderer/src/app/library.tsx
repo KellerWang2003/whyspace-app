@@ -1,10 +1,9 @@
 import { useState } from 'react'
-import { ArrowRight, Search, X } from 'lucide-react'
+import { ArrowRight, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetColumn, SheetContent } from '@/components/ui/sheet'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { ProjectMark } from '@/components/app/project-mark'
+import { PanelTabsHeader } from '@/components/app/panel-tabs-header'
 import { StatusIcon } from '@/components/app/status-badge'
 import { stateLabel } from '@/lib/marks'
 import { navigate } from '@/lib/router'
@@ -26,6 +25,11 @@ import { setLibrary, useLibrary, type LibraryTab } from './library-state'
 // page's top bar opens it, docked at the page's right for the project or thread you're on. It takes room from the
 // page and never covers it, so it isn't a drawer (Keller: it must dock, never overlap). The full lists stay one
 // click away under "See all".
+
+const LIBRARY_TABS: { value: LibraryTab; label: string }[] = [
+  { value: 'decisions', label: 'Decisions' },
+  { value: 'artifacts', label: 'Artifacts' }
+]
 
 export function LibraryPanel({ project, thread }: { project: Project; thread?: Thread }) {
   const { tab } = useLibrary()
@@ -53,52 +57,32 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
       aria-label="Library"
       className="flex w-(--library-w) shrink-0 flex-col border-l border-border"
     >
-      <div
-        data-title-bar
-        className="flex h-(--content-bar-h) shrink-0 items-center gap-2 border-b border-border pr-1.5 pl-5"
-      >
-        <h2 className="type-section">Library</h2>
-        <span className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
-          {thread ? (
-            <ThreadIcon thread={thread} style={{ color: pigmentOf(thread) }} />
-          ) : (
-            <ProjectMark project={project.id} look="tile" className="size-4" />
-          )}
-          <span className="truncate">{thread?.name ?? project.name}</span>
-        </span>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="ml-auto text-muted-foreground"
-          aria-label="Close Library"
-          onClick={() => setLibrary({ open: false })}
-        >
-          <X />
-        </Button>
-      </div>
-      <div className="flex shrink-0 items-center gap-2 px-5 pt-4">
-        <Tabs value={tab} onValueChange={(v) => setLibrary({ tab: v as LibraryTab })}>
-          <TabsList>
-            <TabsTrigger value="decisions">Decisions</TabsTrigger>
-            <TabsTrigger value="artifacts">Artifacts</TabsTrigger>
-          </TabsList>
-        </Tabs>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className={cn('ml-auto text-muted-foreground', searching && 'text-foreground')}
-          aria-label="Search the Library"
-          aria-pressed={searching}
-          onClick={() => {
-            setSearching(!searching)
-            setFound('')
-          }}
-        >
-          <Search />
-        </Button>
-      </div>
+      {/* Its tabs are its header, like Chat's Context panel (Keller, Nov 21). The page's top bar says where you are,
+          so there's no title. Search opens a field in the row below. */}
+      <PanelTabsHeader
+        tabs={LIBRARY_TABS}
+        value={tab}
+        onValue={(t) => setLibrary({ tab: t })}
+        onClose={() => setLibrary({ open: false })}
+        closeLabel="Close Library"
+        actions={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className={cn('text-muted-foreground', searching && 'text-foreground')}
+            aria-label="Search the Library"
+            aria-pressed={searching}
+            onClick={() => {
+              setSearching(!searching)
+              setFound('')
+            }}
+          >
+            <Search />
+          </Button>
+        }
+      />
       {searching && (
-        <div className="shrink-0 px-5 pt-3">
+        <div className="shrink-0 px-4 pt-3">
           <Input
             autoFocus
             value={found}
