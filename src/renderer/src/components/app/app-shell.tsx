@@ -54,7 +54,7 @@ export function AppShell({
 }
 
 // The main nav (app/main-nav.tsx) beside the page, both full height (Keller, Nov 21): there's no bar across the
-// window. Drag the nav's edge to resize it; ⌘B or the title bar's button hides it.
+// window. Drag the nav's edge to resize it; ⌘S or the title bar's button hides it.
 function Shell({ children }: { children: ReactNode }) {
   const [navWidth, setNavWidth] = usePanelWidth('nav', NAV_W)
   return (
@@ -75,7 +75,7 @@ function Shell({ children }: { children: ReactNode }) {
 
 const NAV_W = 232
 
-// The paper sheet: no top bar. The sidebar toggle only shows once the sidebar is hidden (⌘B also toggles it).
+// The paper sheet: no top bar. The sidebar toggle only shows once the sidebar is hidden (⌘S also toggles it).
 function Page({ children }: { children: ReactNode }) {
   // In a narrow window the sidebar is a sheet and its toggle floats top left: keep a strip for it.
   const narrow = useIsMobile()

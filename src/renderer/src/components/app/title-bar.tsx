@@ -33,7 +33,7 @@ export function TitleBarControls() {
     >
       <BarButton
         label={state === 'expanded' ? 'Hide sidebar' : 'Show sidebar'}
-        hint="⌘B"
+        hint={/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘S' : 'Ctrl+S'}
         onClick={toggleSidebar}
       >
         <PanelLeft />

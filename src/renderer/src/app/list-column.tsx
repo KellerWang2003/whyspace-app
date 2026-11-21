@@ -5,7 +5,7 @@ import { useRoomForFloatingTrigger, useRoomForTitleBarButtons } from './title-ba
 
 // The Duet tab and Chats (Keller, Nov 21, IA refresh, option A): the main nav stays as it is, and their list is the
 // left column inside the page, on the paper, with a hairline between it and the conversation. In a narrow window
-// only the conversation shows. ⌘B (or the title bar's button) hides the main nav; the list stays.
+// only the conversation shows. ⌘S (or the title bar's button) hides the main nav; the list stays.
 export function WithList({ list, children }: { list: ReactNode; children: ReactNode }) {
   const narrow = useIsMobile()
   if (narrow) return children
