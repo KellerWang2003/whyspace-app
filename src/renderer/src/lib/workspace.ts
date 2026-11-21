@@ -15,6 +15,7 @@ import {
   errorText,
   loadWorkspaceRows,
   signedLinks,
+  updateProject,
   type ArtifactKindRow,
   type MyInvite,
   type WorkspaceRows
@@ -666,7 +667,7 @@ export async function loadWorkspace(): Promise<void> {
     photos,
     covers
   }
-  shape(last)
+  shape(withPreviews(last))
   LOADED = turn
   loaded = true
   bump()
@@ -676,9 +677,37 @@ export async function loadWorkspace(): Promise<void> {
 export function switchWorkspace(id: string): void {
   if (!last || id === WORKSPACE.id || !WORKSPACES.some((w) => w.id === id)) return
   chooseWorkspace(id)
-  shape(last)
+  shape(withPreviews(last))
   bump()
 }
+
+// ---- Changes shown before they're saved (Keller, Nov 21: optimistic UX) ----------------------
+//
+// A quick action (pin, rename, archive, an icon, a thread's place) shows at once: its preview edits the loaded rows
+// and the screens draw from them straight away. Then it saves and everything loads again. A preview stays on top of
+// every load until its own save is back, so a load that lands while another change is still saving never undoes
+// it. If the save fails, the preview comes off and the screens go back to what the database holds: the access
+// rules still decide, and a preview is only a preview.
+export type Preview = (rows: WorkspaceRows) => WorkspaceRows
+const previews = new Map<number, Preview>()
+let previewCount = 0
+const withPreviews = (loaded: Loaded): Loaded =>
+  previews.size
+    ? { ...loaded, rows: [...previews.values()].reduce((rows, p) => p(rows), loaded.rows) }
+    : loaded
+function reshape(): void {
+  if (!last) return
+  shape(withPreviews(last))
+  bump()
+}
+
+// A preview that edits one list of rows: `edit(rows.projects)` and so on.
+export const previewRows =
+  <K extends keyof WorkspaceRows>(
+    key: K,
+    edit: (rows: WorkspaceRows[K]) => WorkspaceRows[K]
+  ): Preview =>
+  (rows) => ({ ...rows, [key]: edit(rows[key]) })
 
 // Fills the lists for the workspace you're in.
 function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): void {
@@ -1104,18 +1133,49 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
 
 // Saves a change, then reloads so every screen shows it. When it doesn't work, says why
 // and reloads anyway, so nothing shows a change that didn't happen.
-export async function change(work: () => Promise<unknown>, done?: string): Promise<boolean> {
+// `preview` shows the change before it's saved (above). `failed` is what the toast says if it doesn't save, in
+// plain words ("Couldn't pin Whiskr. Try again."); without it the toast says what went wrong.
+export async function change(
+  work: () => Promise<unknown>,
+  done?: string,
+  { preview, failed }: { preview?: Preview; failed?: string } = {}
+): Promise<boolean> {
+  const id = preview ? ++previewCount : 0
+  if (preview) {
+    previews.set(id, preview)
+    reshape()
+  }
   try {
     await work()
     await loadWorkspace()
+    if (id) {
+      previews.delete(id)
+      reshape()
+    }
     if (done) toast(done)
     return true
   } catch (e) {
-    toast.error(errorText(e))
+    if (id) {
+      previews.delete(id)
+      reshape()
+    }
+    toast.error(failed ?? errorText(e))
     await loadWorkspace().catch(() => undefined)
     return false
   }
 }
+
+// Saves a change to a project, shown at once.
+export const saveProject = (
+  id: string,
+  patch: Parameters<typeof updateProject>[1],
+  done?: string,
+  failed?: string
+): Promise<boolean> =>
+  change(() => updateProject(id, patch), done, {
+    preview: previewRows('projects', (ps) => ps.map((p) => (p.id === id ? { ...p, ...patch } : p))),
+    failed
+  })
 
 // Takes an invite sent to your email and opens its workspace. False when it didn't work: a toast
 // said why, and the invites loaded again.

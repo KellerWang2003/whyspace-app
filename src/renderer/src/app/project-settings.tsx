@@ -35,7 +35,7 @@ import { PersonAvatar } from '@/components/app/person'
 import { ProjectCover } from '@/components/app/project-cover'
 import { useCoverPicker } from './cover-picker'
 import { AI_TOOLS as TOOL_LOGOS, ToolLogo } from '@/components/app/tool-logo'
-import { addProjectMember, removeProjectMember, updateProject } from '@/lib/data'
+import { addProjectMember, removeProjectMember } from '@/lib/data'
 import { PROJECT_TABS } from '@/lib/project-tabs'
 import { navigate } from '@/lib/router'
 import { useStore } from '@/lib/store'
@@ -51,6 +51,7 @@ import {
   change,
   firstName,
   leavingOnPurpose,
+  saveProject,
   type Project
 } from '@/lib/workspace'
 
@@ -70,18 +71,18 @@ export function ProjectSettings({ project, tab: asked }: { project: Project; tab
   const [brief, setBrief] = useState(project.brief)
   const changed = name.trim() !== project.name || brief.trim() !== project.brief
   const save = () =>
-    void change(
-      () =>
-        updateProject(project.id, {
-          name: name.trim() || project.name,
-          brief: brief.trim() || null
-        }),
-      'Saved'
+    void saveProject(
+      project.id,
+      { name: name.trim() || project.name, brief: brief.trim() || null },
+      'Saved',
+      'Your changes didn’t save. Try again.'
     )
   const archive = (archived: boolean) => {
-    void change(
-      () => updateProject(project.id, { archived_at: archived ? new Date().toISOString() : null }),
-      archived ? `${project.name} archived` : `${project.name} is back`
+    void saveProject(
+      project.id,
+      { archived_at: archived ? new Date().toISOString() : null },
+      archived ? `${project.name} archived` : `${project.name} is back`,
+      `That didn’t save. Try again.`
     )
     if (archived) navigate('/projects')
   }

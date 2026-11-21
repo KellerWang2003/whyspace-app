@@ -6,6 +6,7 @@ import {
   ME,
   SESSIONS,
   change,
+  previewRows,
   decisionById,
   projectName,
   stillHere,
@@ -149,10 +150,21 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
   }
   // Saves new words for a decision of yours and confirms it.
   const decide = (d: Decision, text: string, done: string, item?: InboxItem) => {
-    void change(async () => {
-      await updateDecision(d.id, { title: upper(text.trim()) })
-      await saveConfirm(d.id)
-    }, done)
+    const title = upper(text.trim())
+    // Shown at once; the save follows (Keller, Nov 21: optimistic UX).
+    void change(
+      async () => {
+        await updateDecision(d.id, { title })
+        await saveConfirm(d.id)
+      },
+      done,
+      {
+        preview: previewRows('decisions', (ds) =>
+          ds.map((x) => (x.id === d.id ? { ...x, title, state: 'confirmed' as const } : x))
+        ),
+        failed: 'Your decision didn’t save. Try again.'
+      }
+    )
     if (item) setInboxDone(item.id, true)
   }
 

@@ -25,13 +25,12 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Sidebar, SidebarContent, useSidebar } from '@/components/ui/sidebar'
-import { updateProject } from '@/lib/data'
 import { platform } from '@/lib/platform'
 import { PROJECT_TABS } from '@/lib/project-tabs'
 import { linkTo, navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
-import { ME, MY_PROJECTS, change, useDataVersion } from '@/lib/workspace'
+import { ME, MY_PROJECTS, saveProject, useDataVersion } from '@/lib/workspace'
 import { lastChat, useUnread } from './chats-model'
 import { DuetAvatar } from './duet-avatar'
 import { lastDuetChat } from './duet-state'
@@ -320,9 +319,11 @@ function copyLink(id: string) {
 // Archiving takes the project out of everyone's nav and lists. Settings brings it back.
 function archive(id: string, name: string) {
   navigate('/projects')
-  void change(
-    () => updateProject(id, { archived_at: new Date().toISOString() }),
-    `${name} archived`
+  void saveProject(
+    id,
+    { archived_at: new Date().toISOString() },
+    `${name} archived`,
+    `Couldn’t archive ${name}. Try again.`
   )
 }
 

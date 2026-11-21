@@ -4,13 +4,12 @@ import { Card } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { AppShell, PageHeader } from '@/components/app/app-shell'
-import { updateProject } from '@/lib/data'
 import {
   MY_PROJECTS,
   PROJECTS,
   WEEK_SUMMARY,
-  change,
   nextMilestone,
+  saveProject,
   useDataVersion,
   type Project
 } from '@/lib/workspace'
@@ -198,7 +197,12 @@ function Archived({ projects }: { projects: Project[] }) {
                 size="sm"
                 variant="outline"
                 onClick={() =>
-                  void change(() => updateProject(p.id, { archived_at: null }), `${p.name} is back`)
+                  void saveProject(
+                    p.id,
+                    { archived_at: null },
+                    `${p.name} is back`,
+                    `Couldn’t bring ${p.name} back. Try again.`
+                  )
                 }
               >
                 Bring back
