@@ -9,6 +9,7 @@ import { platform } from '@/lib/platform'
 import { useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { LostConnection } from '@/app/rare-states'
+import { ErrorBoundary } from '@/components/app/error-boundary'
 import { cn } from '@/lib/utils'
 import { useIsMobile } from '@/hooks/use-mobile'
 
@@ -81,6 +82,7 @@ function Page({ children }: { children: ReactNode }) {
   // In a narrow window the sidebar is a sheet and its toggle floats top left: keep a strip for it.
   const narrow = useIsMobile()
   const { state } = useSidebar()
+  const route = useRoute()
   return (
     <SidebarInset
       data-room-for-buttons={platform.titleBar && !narrow && state === 'collapsed' ? '' : undefined}
@@ -97,7 +99,8 @@ function Page({ children }: { children: ReactNode }) {
         className={cn('relative flex min-h-0 flex-1 flex-col overflow-y-auto', narrow && 'pt-10')}
       >
         <LostConnection />
-        {children}
+        {/* A page that breaks shows "Something went wrong" here, and the nav stays. */}
+        <ErrorBoundary resetKey={route.join('/')}>{children}</ErrorBoundary>
       </div>
     </SidebarInset>
   )

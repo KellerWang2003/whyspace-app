@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ShellHost } from '@/components/app/app-shell'
+import { ErrorBoundary } from '@/components/app/error-boundary'
 import { TitleBar } from '@/components/app/title-bar'
 import { GlobalDialogs } from '@/components/app/global-dialogs'
 import { DecisionSheetHost } from '@/components/decisions/decision-sheet'
@@ -80,7 +81,10 @@ export default function App(): React.JSX.Element {
   return (
     <TooltipProvider>
       <TitleBar />
-      <SessionGate />
+      {/* Anything that breaks outside a page (the nav, signing in) shows "Something went wrong", never a blank window. */}
+      <ErrorBoundary fullWindow>
+        <SessionGate />
+      </ErrorBoundary>
       <Toaster position="bottom-right" />
     </TooltipProvider>
   )
