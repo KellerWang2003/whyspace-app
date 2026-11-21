@@ -482,33 +482,17 @@ html[data-resizing] * {
 :root nav[aria-label="Rail"] [data-rail-icon] > [data-date-glyph] { width: 21px; height: 21px; }
 /* The rail's one tooltip look: paper with a faint ring, the same for every tab (Keller, Nov 19). */
 :root [data-rail-tip] { background: var(--background); color: var(--foreground); box-shadow: 0 0 0 1px var(--hifi-hairline); }
-/* The panel beside the rail is part of the sheet, on a faint tint. The open page in it is a paper row, like the
-   rail's open tab; hover is a faint gray. The floating peek is the same panel with a faint ring. */
-:root :is([data-rail-panel], [data-rail-peek]) {
-  --sidebar: var(--panel-tint);
-  --sidebar-accent: var(--background);
-  background: var(--panel-tint);
-}
-:root :is([data-rail-panel], [data-rail-peek]) :is([data-sidebar="menu-sub-button"], [data-sidebar="menu-button"]):not([data-active="true"]):hover,
-:root :is([data-rail-panel], [data-rail-peek]) button:not([data-sidebar]):hover { background: color-mix(in oklab, var(--foreground) 5%, transparent); }
-:root [data-rail-peek] { border-radius: var(--rail-peek-radius); box-shadow: 0 0 0 1px var(--hifi-hairline); }
-/* The panel's tabs: text sits further in from the rounded highlight. */
-:root [data-rail-panel] [data-sidebar="menu-sub-button"] { padding-left: 12px; }
-:root [data-rail-panel] [data-sidebar="menu-sub-button"]:not(.pr-7) { padding-right: 12px; }
-/* The paper sheet sits --sheet-gap in from the window, so its corners are concentric with the window's. A project's
-   panel joins it on the left with the same corners. */
+/* The Duet tab's and Chats' list in the nav's place: rows like the nav's, the open one a paper row, hover a faint gray.
+   Text sits further in from the rounded highlight. */
+:root [data-nav-list] { --sidebar-accent: var(--background); }
+:root [data-nav-list] :is([data-sidebar="menu-sub-button"], [data-sidebar="menu-button"]):not([data-active="true"]):hover { background: color-mix(in oklab, var(--foreground) 5%, transparent); }
+:root [data-nav-list] [data-sidebar="menu-sub-button"] { padding-left: 10px; }
+:root [data-nav-list] [data-sidebar="menu-sub-button"]:not(.pr-7) { padding-right: 10px; }
+/* The paper sheet sits --sheet-gap in from the window, so its corners are concentric with the window's. */
 @media (min-width: 768px) {
   :root [data-slot="sidebar-inset"] {
     margin: var(--sheet-gap) var(--sheet-gap) var(--sheet-gap) 0;
     border-radius: var(--sheet-radius);
-  }
-  :root [data-rail-panel] {
-    margin: var(--sheet-gap) 0;
-    border-radius: var(--sheet-radius) 0 0 var(--sheet-radius);
-  }
-  :root [data-slot="sidebar-wrapper"]:has([data-rail-panel]) [data-slot="sidebar-inset"] {
-    border-top-left-radius: 0;
-    border-bottom-left-radius: 0;
   }
 }
 

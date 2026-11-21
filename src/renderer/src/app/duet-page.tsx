@@ -55,7 +55,7 @@ import {
   type DuetChat as Chat
 } from './duet-state'
 
-// The Duet tab, a tab of its own: your chats with your Duet, listed beside the rail with Decided for
+// The Duet tab, a tab of its own: your chats with your Duet, listed in the nav's place with Decided for
 // you (#/duet/decided) pinned on top. #/duet is a new chat and #/duet/<id> one you've had; each can
 // be renamed and deleted from its ⋯. Questions your Duet couldn't answer wait in Today, the one
 // place for what needs you, so #/duet/waiting goes there.
@@ -211,14 +211,14 @@ function DuetChat({ id }: { id?: string }) {
   )
 }
 
-// The list beside the rail: Decided for you pinned on top, then your chats, latest first.
+// The list in the nav's place (app/main-nav.tsx): Decided for you pinned on top, then your chats, latest first.
 export function DuetPanel({ route }: { route: string[] }) {
   const s = useDuetChatsState()
   const past = useDuetChats().filter((c) => c.msgs.length)
   return (
     <div className="p-2">
-      {/* Your Duet's face sits on the rail's Duet tab, so the title here is just the word. */}
-      <div className="mb-3 flex h-9 items-center gap-1 pr-1 pl-3">
+      {/* Your Duet's face sits on the nav's Duet row, so the title here is just the word. */}
+      <div className="mb-3 flex h-9 items-center gap-1 pr-1 pl-2">
         <span className="min-w-0 flex-1 truncate text-sm font-medium">Duet</span>
         <button
           type="button"

@@ -124,7 +124,7 @@ import {
   type Link
 } from './chats-model'
 
-// The Chats tab (see chats-model.ts): the list beside the rail, a chat, and the work it's about
+// The Chats tab (see chats-model.ts): the list in the nav's place, a chat, and the work it's about
 // opening beside it. Your Duet has its own tab, so the list holds only people.
 
 const shortName = (project: string) => projectName(project).replace(/\s*\(.*\)$/, '')
@@ -147,7 +147,7 @@ const dayOf = (at: string) => toDay(new Date(at))
 const canChange = (m: ChatMsg, quoted?: ChatMsg, reply?: ChatMsg) =>
   m.who === ME.id && !m.duet && !m.sending && !m.ask && !quoted?.ask && !reply
 
-// The list, in the panel beside the rail: DMs and groups, latest first.
+// The list, in the nav's place (app/main-nav.tsx): DMs and groups, latest first.
 // A chat is bold, with a count, while something there waits on you or is new.
 export function ChatsPanel({ route }: { route: string[] }) {
   const s = useChatsState()
