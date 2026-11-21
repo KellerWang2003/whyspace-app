@@ -15,6 +15,7 @@ import { WhyspaceMark } from '@/components/brand/logo'
 import { AccountMenuContent } from '@/components/app/account-menu'
 import { ProjectMark } from '@/components/app/project-mark'
 import { PersonAvatar } from '@/components/app/person'
+import { CountBadge } from '@/components/app/count-badge'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -31,7 +32,7 @@ import { linkTo, navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { ME, MY_PROJECTS, change, useDataVersion } from '@/lib/workspace'
-import { lastChat } from './chats-model'
+import { lastChat, useUnread } from './chats-model'
 import { DuetAvatar } from './duet-avatar'
 import { lastDuetChat } from './duet-state'
 import { setPinned, usePinned, usePinnedFilter } from './pins'
@@ -55,6 +56,8 @@ export function MainNav() {
   if (open && !projects.includes(open)) projects.push(open)
   const duet = route[0] === 'duet'
   const chats = route[0] === 'chats'
+  // Unread messages across your chats, live (Realtime): the same counts as each chat's row in Chats.
+  const unread = Object.values(useUnread()).reduce((a, n) => a + n, 0)
   // While the nav is hidden it can peek in over the page (app/nav-peek.ts).
   const { state, isMobile } = useSidebar()
   const peeking = usePeeking() && state === 'collapsed' && !isMobile
@@ -110,12 +113,6 @@ export function MainNav() {
               active={duet}
               onClick={() => navigate(lastDuetChat() ? `/duet/${lastDuetChat()}` : '/duet')}
             />
-            <NavRow
-              icon={<MessageCircle className="size-4" />}
-              label="Chats"
-              active={chats}
-              onClick={() => navigate(lastChat() ? `/chats/${lastChat()}` : '/chats')}
-            />
 
             <div className="mt-5 mb-1 flex h-7 shrink-0 items-center pr-1 pl-2.5 text-xs text-muted-foreground">
               <button
@@ -148,6 +145,16 @@ export function MainNav() {
             {projects.length === 0 && (
               <p className="px-2.5 py-1 text-sm text-muted-foreground">No projects yet.</p>
             )}
+          </div>
+          {/* Chats sits at the bottom, above you (Keller, Nov 21), with how many messages wait for you. */}
+          <div className="mt-2 shrink-0">
+            <NavRow
+              icon={<MessageCircle className="size-4" />}
+              label="Chats"
+              active={chats}
+              count={unread}
+              onClick={() => navigate(lastChat() ? `/chats/${lastChat()}` : '/chats')}
+            />
           </div>
           {/* You, under a hairline inset like the rows: your name, and the workspace you're in under it. */}
           <div className="mx-2 mt-2 h-px shrink-0 bg-border" />
@@ -187,15 +194,18 @@ export function MainNav() {
 const NAV_ROW =
   'group/row relative flex h-(--nav-row-h) w-full shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-left text-sm text-sidebar-foreground outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-sidebar-ring aria-[current=page]:bg-background aria-[current=page]:hover:bg-background'
 
+// `count`: only Chats shows one (Keller, Nov 21); no other row in the nav carries a number. Nothing shows at 0.
 function NavRow({
   icon,
   label,
   active,
+  count,
   onClick
 }: {
   icon: ReactNode
   label: string
   active?: boolean
+  count?: number
   onClick: () => void
 }) {
   return (
@@ -214,6 +224,7 @@ function NavRow({
         {icon}
       </span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
+      {count ? <CountBadge n={count} /> : null}
     </button>
   )
 }

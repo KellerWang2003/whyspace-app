@@ -781,6 +781,30 @@ function Overlays({ project }: { project: Project }) {
             </div>
           </Specimen>
           <Specimen
+            name="Nav bottom"
+            note="Chats above you, with unread messages; no number at 0. The only row with a count."
+          >
+            <div className="flex gap-4">
+              {[4, 0].map((n) => (
+                <div key={n} className="flex w-56 flex-col rounded-xl bg-sidebar p-2 text-sm">
+                  <span className="flex h-(--nav-row-h) items-center gap-2.5 rounded-lg px-2.5">
+                    <MessageCircle className="size-4 text-muted-foreground" />
+                    <span className="flex-1">Chats</span>
+                    {n > 0 && <CountBadge n={n} />}
+                  </span>
+                  <div className="mx-2 mt-2 h-px bg-border" />
+                  <span className="mt-2 flex h-11 items-center gap-2.5 rounded-lg px-2">
+                    <PersonAvatar id={ME.id} className="size-6" />
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate">{ME.name || 'Account'}</span>
+                      <span className="truncate text-xs text-muted-foreground">Workspace</span>
+                    </span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          </Specimen>
+          <Specimen
             name="Page bar"
             note="Settings and the full lists: breadcrumb, hairline, Library"
           >
