@@ -38,8 +38,7 @@ import { RenameDialog } from '@/components/app/rename-dialog'
 import { Illo } from '@/components/brand/illo/pieces'
 import { navigate, useRoute } from '@/lib/router'
 import { ME, switchWorkspace } from '@/lib/workspace'
-import { cn } from '@/lib/utils'
-import { useRoomForTitleBarButtons } from './title-bar-room'
+import { ListHeader, WithList } from './list-column'
 import { DuetFaceMaker } from './duet-avatar'
 import { PIGMENT_HEX, useDuetFace } from './duet-face'
 import { DuetDecided } from './duet-lines'
@@ -57,7 +56,7 @@ import {
   type DuetChat as Chat
 } from './duet-state'
 
-// The Duet tab, a tab of its own: your chats with your Duet, listed in the nav's place with Decided for
+// The Duet tab, a tab of its own: your chats with your Duet, listed in a column inside the page with Decided for
 // you (#/duet/decided) pinned on top. #/duet is a new chat and #/duet/<id> one you've had; each can
 // be renamed and deleted from its ⋯. Questions your Duet couldn't answer wait in Today, the one
 // place for what needs you, so #/duet/waiting goes there.
@@ -77,7 +76,9 @@ export function DuetPage({ view }: { view?: string }) {
   const title = view === 'decided' ? 'Decided for you' : chat ? titleOf(chat) : undefined
   return (
     <AppShell crumbs={[{ label: 'Duet' }, ...(title ? [{ label: title }] : [])]}>
-      {view === 'decided' ? <DuetDecided /> : <DuetChat key={view ?? 'new'} id={view} />}
+      <WithList list={<DuetPanel route={view ? ['duet', view] : ['duet']} />}>
+        {view === 'decided' ? <DuetDecided /> : <DuetChat key={view ?? 'new'} id={view} />}
+      </WithList>
     </AppShell>
   )
 }
@@ -92,7 +93,6 @@ function DuetChat({ id }: { id?: string }) {
     if (elsewhere) switchWorkspace(elsewhere)
   }, [elsewhere])
   const convo = useConversation(id)
-  const roomForButtons = useRoomForTitleBarButtons()
   // Every new chat opens on your Duet, wearing its face color.
   const face = useDuetFace(ME.id)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -151,13 +151,8 @@ function DuetChat({ id }: { id?: string }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {convo.hasMsgs && (
-        <header
-          data-page-bar
-          className={cn(
-            'flex h-(--content-bar-h) shrink-0 items-center gap-2 border-b pr-1 pl-4 sm:pl-6',
-            roomForButtons && 'pl-(--titlebar-controls-w) sm:pl-(--titlebar-controls-w)'
-          )}
-        >
+        // The list beside it is the page's top bar, so this header never needs room for the window's buttons.
+        <header className="flex h-(--content-bar-h) shrink-0 items-center gap-2 border-b pr-1 pl-4 sm:pl-6">
           <PersonAvatar id={ME.id} agent className="size-6" />
           <h1 className="min-w-0 flex-1 truncate text-sm font-medium">
             {titleOf(chat ?? { msgs: convo.msgs })}
@@ -220,15 +215,15 @@ function DuetChat({ id }: { id?: string }) {
   )
 }
 
-// The list in the nav's place (app/main-nav.tsx): Decided for you pinned on top, then your chats, latest first.
+// The list, the left column inside the page (app/list-column.tsx): Decided for you pinned on top, then your chats,
+// latest first.
 export function DuetPanel({ route }: { route: string[] }) {
   const s = useDuetChatsState()
   const past = useDuetChats().filter((c) => c.msgs.length)
   return (
-    <div className="p-2">
+    <>
       {/* Your Duet's face sits on the nav's Duet row, so the title here is just the word. */}
-      <div className="mb-3 flex h-9 items-center gap-1 pr-1 pl-2">
-        <span className="min-w-0 flex-1 truncate text-sm font-medium">Duet</span>
+      <ListHeader title="Duet">
         <button
           type="button"
           onClick={() => navigate('/duet')}
@@ -238,67 +233,69 @@ export function DuetPanel({ route }: { route: string[] }) {
           <Plus className="size-4" />
         </button>
         <DuetMenu />
-      </div>
-      <SidebarMenuSub className="mx-0 translate-x-0 border-l-0 px-0">
-        <SidebarMenuSubItem>
-          <SidebarMenuSubButton
-            isActive={route[1] === 'decided'}
-            className="h-8"
-            render={
-              <a href="#/duet/decided">
-                <MessageCircleCheck />
-                <span className="min-w-0 flex-1 truncate">Decided for you</span>
-              </a>
-            }
-          />
-        </SidebarMenuSubItem>
-      </SidebarMenuSub>
-      {past.length > 0 && <div className="mx-2 my-2 h-px bg-sidebar-border" />}
-      <SidebarMenuSub aria-label="Chats" className="mx-0 translate-x-0 border-l-0 px-0">
-        {past.map((c) => (
-          <SidebarMenuSubItem key={c.id}>
+      </ListHeader>
+      <div className="min-h-0 flex-1 overflow-y-auto p-2">
+        <SidebarMenuSub className="mx-0 translate-x-0 border-l-0 px-0">
+          <SidebarMenuSubItem>
             <SidebarMenuSubButton
-              isActive={route[1] === c.id}
+              isActive={route[1] === 'decided'}
               className="h-8"
               render={
-                <a href={`#/duet/${c.id}`}>
-                  {/* The name makes room for the ⋯ that shows on the row. */}
-                  <span className="min-w-0 flex-1 truncate group-focus-within/menu-sub-item:pr-5 group-hover/menu-sub-item:pr-5 group-has-[[data-popup-open]]/menu-sub-item:pr-5">
-                    {titleOf(c)}
-                  </span>
+                <a href="#/duet/decided">
+                  <MessageCircleCheck />
+                  <span className="min-w-0 flex-1 truncate">Decided for you</span>
                 </a>
               }
             />
-            <ChatMenu
-              chat={c}
-              side="right"
-              trigger={
-                <button
-                  type="button"
-                  aria-label={`${titleOf(c)} options`}
-                  className="absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded-md text-sidebar-foreground opacity-0 group-hover/menu-sub-item:opacity-100 hover:bg-sidebar-accent focus-visible:opacity-100 data-popup-open:opacity-100"
-                >
-                  <MoreHorizontal className="size-3.5" />
-                </button>
-              }
-            />
           </SidebarMenuSubItem>
-        ))}
-      </SidebarMenuSub>
-      {!s.rows &&
-        (s.status === 'error' ? (
-          <div className="mt-2 flex flex-col items-start gap-1.5 px-2" role="alert">
-            <p className="text-sm text-muted-foreground">Your chats didn’t load.</p>
-            <Button variant="outline" size="xs" onClick={() => void loadDuetChats()}>
-              Try again
-            </Button>
-          </div>
-        ) : (
-          <p className="mt-2 px-2 text-sm text-muted-foreground" role="status">
-            Loading…
-          </p>
-        ))}
-    </div>
+        </SidebarMenuSub>
+        {past.length > 0 && <div className="mx-2 my-2 h-px bg-sidebar-border" />}
+        <SidebarMenuSub aria-label="Chats" className="mx-0 translate-x-0 border-l-0 px-0">
+          {past.map((c) => (
+            <SidebarMenuSubItem key={c.id}>
+              <SidebarMenuSubButton
+                isActive={route[1] === c.id}
+                className="h-8"
+                render={
+                  <a href={`#/duet/${c.id}`}>
+                    {/* The name makes room for the ⋯ that shows on the row. */}
+                    <span className="min-w-0 flex-1 truncate group-focus-within/menu-sub-item:pr-5 group-hover/menu-sub-item:pr-5 group-has-[[data-popup-open]]/menu-sub-item:pr-5">
+                      {titleOf(c)}
+                    </span>
+                  </a>
+                }
+              />
+              <ChatMenu
+                chat={c}
+                side="right"
+                trigger={
+                  <button
+                    type="button"
+                    aria-label={`${titleOf(c)} options`}
+                    className="absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded-md text-sidebar-foreground opacity-0 group-hover/menu-sub-item:opacity-100 hover:bg-sidebar-accent focus-visible:opacity-100 data-popup-open:opacity-100"
+                  >
+                    <MoreHorizontal className="size-3.5" />
+                  </button>
+                }
+              />
+            </SidebarMenuSubItem>
+          ))}
+        </SidebarMenuSub>
+        {!s.rows &&
+          (s.status === 'error' ? (
+            <div className="mt-2 flex flex-col items-start gap-1.5 px-2" role="alert">
+              <p className="text-sm text-muted-foreground">Your chats didn’t load.</p>
+              <Button variant="outline" size="xs" onClick={() => void loadDuetChats()}>
+                Try again
+              </Button>
+            </div>
+          ) : (
+            <p className="mt-2 px-2 text-sm text-muted-foreground" role="status">
+              Loading…
+            </p>
+          ))}
+      </div>
+    </>
   )
 }
 

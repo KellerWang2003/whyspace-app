@@ -67,7 +67,7 @@ import { markOf, stateLabel } from '@/lib/marks'
 import { navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
-import { useRoomForTitleBarButtons } from './title-bar-room'
+import { ListHeader, WithList } from './list-column'
 import { useStatusOf } from '@/lib/work'
 import {
   DECISIONS,
@@ -125,7 +125,7 @@ import {
   type Link
 } from './chats-model'
 
-// The Chats tab (see chats-model.ts): the list in the nav's place, a chat, and the work it's about
+// The Chats tab (see chats-model.ts): the list in a column inside the page, a chat, and the work it's about
 // opening beside it. Your Duet has its own tab, so the list holds only people.
 
 const shortName = (project: string) => projectName(project).replace(/\s*\(.*\)$/, '')
@@ -148,7 +148,7 @@ const dayOf = (at: string) => toDay(new Date(at))
 const canChange = (m: ChatMsg, quoted?: ChatMsg, reply?: ChatMsg) =>
   m.who === ME.id && !m.duet && !m.sending && !m.ask && !quoted?.ask && !reply
 
-// The list, in the nav's place (app/main-nav.tsx): DMs and groups, latest first.
+// The list, the left column inside the page (app/list-column.tsx): DMs and groups, latest first.
 // A chat is bold, with a count, while something there waits on you or is new.
 export function ChatsPanel({ route }: { route: string[] }) {
   const s = useChatsState()
@@ -167,9 +167,8 @@ export function ChatsPanel({ route }: { route: string[] }) {
     { title: 'Direct messages', chats: sorted.filter((c) => c.kind === 'dm') }
   ].filter((x) => x.chats.length)
   return (
-    <div className="p-2">
-      <div className="mb-3 flex h-9 items-center gap-1 pr-1 pl-2">
-        <span className="min-w-0 flex-1 truncate text-sm font-medium">Chats</span>
+    <>
+      <ListHeader title="Chats">
         <button
           type="button"
           onClick={() => setMaking(true)}
@@ -178,34 +177,36 @@ export function ChatsPanel({ route }: { route: string[] }) {
         >
           <Plus className="size-4" />
         </button>
-      </div>
-      {!s.rows && s.status !== 'error' && (
-        <p className="px-2 text-sm text-muted-foreground" role="status">
-          Loading…
-        </p>
-      )}
-      <div className="flex flex-col gap-4">
-        {sections.map((x) => (
-          <section key={x.title} aria-label={x.title} className="flex flex-col gap-1">
-            <h2 className="px-2 type-label text-muted-foreground">{x.title}</h2>
-            <SidebarMenuSub className="mx-0 translate-x-0 border-l-0 px-0">
-              {x.chats.map((c) => (
-                <ChatRow
-                  key={c.id}
-                  id={c.id}
-                  active={openId === c.id}
-                  name={c.name}
-                  face={<ChatFace chat={c} />}
-                  unread={unread[c.id]}
-                  faded={!canWriteIn(c)}
-                />
-              ))}
-            </SidebarMenuSub>
-          </section>
-        ))}
+      </ListHeader>
+      <div className="min-h-0 flex-1 overflow-y-auto p-2">
+        {!s.rows && s.status !== 'error' && (
+          <p className="px-2 text-sm text-muted-foreground" role="status">
+            Loading…
+          </p>
+        )}
+        <div className="flex flex-col gap-4">
+          {sections.map((x) => (
+            <section key={x.title} aria-label={x.title} className="flex flex-col gap-1">
+              <h2 className="px-2 type-label text-muted-foreground">{x.title}</h2>
+              <SidebarMenuSub className="mx-0 translate-x-0 border-l-0 px-0">
+                {x.chats.map((c) => (
+                  <ChatRow
+                    key={c.id}
+                    id={c.id}
+                    active={openId === c.id}
+                    name={c.name}
+                    face={<ChatFace chat={c} />}
+                    unread={unread[c.id]}
+                    faded={!canWriteIn(c)}
+                  />
+                ))}
+              </SidebarMenuSub>
+            </section>
+          ))}
+        </div>
       </div>
       <NewChatDialog open={making} onOpenChange={setMaking} />
-    </div>
+    </>
   )
 }
 
@@ -304,48 +305,50 @@ export function ChatsPage({ id, item }: { id?: string; item?: string }) {
   }, [last])
   return (
     <AppShell crumbs={[{ label: 'Chats' }, ...(chat ? [{ label: chat.name }] : [])]}>
-      {chat ? (
-        <ChatView key={chat.id} chat={chat} item={item} />
-      ) : (!s.rows && s.status !== 'error') || elsewhere ? (
-        <p className="p-6 text-sm text-muted-foreground sm:p-8" role="status">
-          Loading…
-        </p>
-      ) : (
-        <div className="p-6 sm:p-8">
-          <Empty className="border border-dashed py-16">
-            {s.status === 'error' ? (
-              <>
-                <EmptyHeader>
-                  <Illo name="went-wrong" className="mb-3 h-20" />
-                  <EmptyTitle>Your chats didn’t load.</EmptyTitle>
-                  {s.error && <EmptyDescription>{s.error}</EmptyDescription>}
-                </EmptyHeader>
-                <EmptyContent>
-                  <Button variant="outline" size="sm" onClick={() => void loadChats()}>
-                    Try again
-                  </Button>
-                </EmptyContent>
-              </>
-            ) : (
-              <>
-                <EmptyHeader>
-                  <Illo
-                    name={id ? 'went-wrong' : 'no-chats'}
-                    className={id ? 'mb-3 h-20' : 'mb-3 h-32'}
-                  />
-                  <EmptyTitle>{id ? 'This chat isn’t here anymore' : 'No chats yet'}</EmptyTitle>
-                </EmptyHeader>
-                <EmptyContent>
-                  <Button variant="outline" size="sm" onClick={() => setMaking(true)}>
-                    New chat
-                  </Button>
-                </EmptyContent>
-              </>
-            )}
-          </Empty>
-          <NewChatDialog open={making} onOpenChange={setMaking} />
-        </div>
-      )}
+      <WithList list={<ChatsPanel route={id ? ['chats', id] : ['chats']} />}>
+        {chat ? (
+          <ChatView key={chat.id} chat={chat} item={item} />
+        ) : (!s.rows && s.status !== 'error') || elsewhere ? (
+          <p className="p-6 text-sm text-muted-foreground sm:p-8" role="status">
+            Loading…
+          </p>
+        ) : (
+          <div className="p-6 sm:p-8">
+            <Empty className="border border-dashed py-16">
+              {s.status === 'error' ? (
+                <>
+                  <EmptyHeader>
+                    <Illo name="went-wrong" className="mb-3 h-20" />
+                    <EmptyTitle>Your chats didn’t load.</EmptyTitle>
+                    {s.error && <EmptyDescription>{s.error}</EmptyDescription>}
+                  </EmptyHeader>
+                  <EmptyContent>
+                    <Button variant="outline" size="sm" onClick={() => void loadChats()}>
+                      Try again
+                    </Button>
+                  </EmptyContent>
+                </>
+              ) : (
+                <>
+                  <EmptyHeader>
+                    <Illo
+                      name={id ? 'went-wrong' : 'no-chats'}
+                      className={id ? 'mb-3 h-20' : 'mb-3 h-32'}
+                    />
+                    <EmptyTitle>{id ? 'This chat isn’t here anymore' : 'No chats yet'}</EmptyTitle>
+                  </EmptyHeader>
+                  <EmptyContent>
+                    <Button variant="outline" size="sm" onClick={() => setMaking(true)}>
+                      New chat
+                    </Button>
+                  </EmptyContent>
+                </>
+              )}
+            </Empty>
+            <NewChatDialog open={making} onOpenChange={setMaking} />
+          </div>
+        )}
+      </WithList>
     </AppShell>
   )
 }
@@ -583,7 +586,6 @@ function ChatView({ chat, item }: { chat: Chat; item?: string }) {
 }
 
 function ChatHeader({ chat, open, onToggle }: { chat: Chat; open: boolean; onToggle: () => void }) {
-  const roomForButtons = useRoomForTitleBarButtons()
   // A group's windows: its name, and who else to bring in.
   const [doing, setDoing] = useState<'rename' | 'add' | null>(null)
   const other = chat.kind === 'dm' ? others(chat)[0] : undefined
@@ -610,13 +612,8 @@ function ChatHeader({ chat, open, onToggle }: { chat: Chat; open: boolean; onTog
     </button>
   )
   return (
-    <header
-      data-page-bar
-      className={cn(
-        'flex h-(--content-bar-h) shrink-0 items-center gap-2 border-b pr-1 pl-4 sm:pl-6',
-        roomForButtons && 'pl-(--titlebar-controls-w) sm:pl-(--titlebar-controls-w)'
-      )}
-    >
+    // The list beside it is the page's top bar, so this header never needs room for the window's buttons.
+    <header className="flex h-(--content-bar-h) shrink-0 items-center gap-2 border-b pr-1 pl-4 sm:pl-6">
       <div className="flex min-w-0 flex-1">
         {other ? (
           <PersonCard id={other} align="start">
