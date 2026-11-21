@@ -530,8 +530,6 @@ html[data-resizing] * {
   }
   :root [data-slot="sidebar-inset"] { transition: margin var(--sidebar-duration) var(--sidebar-ease); }
 }
-/* A page without its own top bar makes room for the window's buttons in step with the nav (app-shell.tsx). */
-:root [data-page-scroll] { transition: padding-top var(--sidebar-duration) var(--sidebar-ease); }
 /* With reduced motion the nav and everything moving with it switch at once. */
 @media (prefers-reduced-motion: reduce) {
   :root { --sidebar-duration: 0ms; }
@@ -775,5 +773,3 @@ html[data-resizing] * {
 /* The page's top moves the desktop app's window too (components/app/app-shell.tsx). Everything you can click on the
    page stays clickable over it. */
 :root [data-slot="sidebar-inset"] :is(button, a, input, textarea, select, label, summary, [role="button"], [role="tab"], [role="checkbox"], [contenteditable="true"], [tabindex]:not([tabindex="-1"])) { -webkit-app-region: no-drag; app-region: no-drag; }
-/* While the nav is hidden, a page without its own top bar keeps a strip at its top for the window's buttons. */
-:root [data-room-for-buttons]:not(:has([data-page-bar])) > [data-page-scroll] { padding-top: var(--titlebar-h); }

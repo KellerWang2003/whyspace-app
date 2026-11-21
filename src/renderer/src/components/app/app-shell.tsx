@@ -81,13 +81,11 @@ const NAV_W = 232
 function Page({ children }: { children: ReactNode }) {
   // In a narrow window the sidebar is a sheet and its toggle floats top left: keep a strip for it.
   const narrow = useIsMobile()
-  const { state } = useSidebar()
   const route = useRoute()
+  // Nothing here changes with the nav: a page's top is the same shown or hidden (Keller, Nov 21). Pages without a top
+  // bar start low enough to clear the window's buttons either way; only things across (bars, the sheet's gap) move.
   return (
-    <SidebarInset
-      data-room-for-buttons={platform.titleBar && !narrow && state === 'collapsed' ? '' : undefined}
-      className="relative min-h-0 min-w-0 overflow-hidden"
-    >
+    <SidebarInset className="relative min-h-0 min-w-0 overflow-hidden">
       {/* In the desktop app the page's top moves the window, like the nav's top strip. It comes first, so
           everything you can click in the page (after it) stays clickable (globals.css). */}
       {platform.titleBar && (

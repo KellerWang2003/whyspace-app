@@ -99,7 +99,8 @@ export function Projects() {
 
   return (
     <AppShell crumbs={[{ label: current?.name ?? '' }, { label: 'All projects' }]}>
-      <div className="flex flex-1 flex-col gap-6 p-6 sm:p-8">
+      {/* Its top clears the window's buttons with the nav shown or hidden, so nothing moves down when you hide it. */}
+      <div className="flex flex-1 flex-col gap-6 p-6 sm:px-8 sm:pt-12 sm:pb-8">
         <PageHeader
           title="All projects"
           actions={
