@@ -5,6 +5,10 @@ import { cn } from '@/lib/utils'
 // Events and Who's on what in one column at the far right of the page, each in a soft card. While the Library is
 // open on a project page, the cards move under the main content instead, one above the other.
 
+// The main column beside it, on Today, a project's Home and a thread page: one max width and padding, so the pages
+// match and the title lines up with the side cards. Each page sets its own gap between sections.
+export const MAIN_COLUMN = 'mx-auto flex w-full max-w-4xl flex-col p-6 sm:px-12 sm:pt-12 sm:pb-16'
+
 // A side column card: the faintest gray on the paper. --side-bg lets avatar rings cut out against it.
 export const SIDE_CARD =
   'rounded-card bg-[color-mix(in_oklab,var(--foreground)_2%,var(--background))] p-5 [--side-bg:color-mix(in_oklab,var(--foreground)_2%,var(--background))]'
@@ -62,8 +66,9 @@ export function PageWithSide({
 }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto xl:flex-row xl:overflow-hidden">
-      <div className="@container min-w-0 shrink-0 xl:flex-1 xl:shrink xl:overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-6 pt-8 pb-10 sm:px-10">
+      <div className="min-w-0 shrink-0 xl:flex-1 xl:shrink xl:overflow-y-auto">
+        {/* The thread cards and knots size themselves to this column, not the window. */}
+        <div className={cn('@container gap-8', MAIN_COLUMN)}>
           {children}
           {stacked && <div className="flex flex-col gap-3">{side}</div>}
         </div>

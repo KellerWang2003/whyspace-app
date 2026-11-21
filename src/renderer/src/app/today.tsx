@@ -40,7 +40,7 @@ import { ComingUp } from './coming-up'
 import { NeedsFocus, Skipped } from './needs-focus'
 import { ToolsPanel } from './needs-tools'
 import { WorkingByProject } from './people-cards'
-import { SIDE_CARD, SideCard, SideColumn } from './project-side'
+import { MAIN_COLUMN, SIDE_CARD, SideCard, SideColumn } from './project-side'
 import { SureMark } from './sure-mark'
 import { useNeedsItems, useNeedsQueue, type NeedsItem } from './needs-model'
 import { InboxWhere } from './where'
@@ -133,7 +133,7 @@ export function Today() {
     <AppShell crumbs={[{ label: 'Today' }]}>
       <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
         <div className="min-w-0 flex-1 xl:overflow-y-auto">
-          <div className="relative mx-auto flex w-full max-w-4xl flex-col gap-12 p-6 sm:px-12 sm:pt-12 sm:pb-16">
+          <div className={cn('relative gap-12', MAIN_COLUMN)}>
             <header className="flex flex-col gap-1.5">
               <h1 className="type-title">Today</h1>
               <span className="text-sm text-muted-foreground">
