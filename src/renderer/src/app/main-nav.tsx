@@ -50,10 +50,8 @@ export function MainNav() {
   const { current, setNewProjectOpen, setSearchOpen } = useStore()
   useDataVersion()
   const pinnedOnly = usePinnedFilter()
-  const openId = route[0] === 'p' ? route[1] : null
+  // Only your pinned projects (Keller, Nov 21); every project is one click away in All projects.
   const projects = pinnedOnly(MY_PROJECTS)
-  const open = MY_PROJECTS.find((p) => p.id === openId)
-  if (open && !projects.includes(open)) projects.push(open)
   const duet = route[0] === 'duet'
   const chats = route[0] === 'chats'
   // Unread messages across your chats, live (Realtime): the same counts as each chat's row in Chats.
@@ -114,19 +112,15 @@ export function MainNav() {
               onClick={() => navigate(lastDuetChat() ? `/duet/${lastDuetChat()}` : '/duet')}
             />
 
+            <NavRow
+              icon={<LayoutGrid className="size-4" />}
+              label="All projects"
+              active={route[0] === 'projects'}
+              onClick={() => navigate('/projects')}
+            />
+
             <div className="mt-5 mb-1 flex h-7 shrink-0 items-center pr-1 pl-2.5 text-xs text-muted-foreground">
-              <button
-                type="button"
-                onClick={() => navigate('/projects')}
-                className={cn(
-                  'flex items-center gap-1.5 rounded-md outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring',
-                  route[0] === 'projects' && 'text-foreground'
-                )}
-                title="All projects"
-              >
-                Projects
-                <LayoutGrid className="size-3" />
-              </button>
+              <span>Pinned</span>
               {/* Starting a project is for members of the workspace. */}
               {!current?.limited && (
                 <button
@@ -143,7 +137,9 @@ export function MainNav() {
               <ProjectGroup key={p.id} id={p.id} name={p.name} route={route} />
             ))}
             {projects.length === 0 && (
-              <p className="px-2.5 py-1 text-sm text-muted-foreground">No projects yet.</p>
+              <p className="px-2.5 py-1 text-sm text-muted-foreground">
+                Pin a project to keep it here.
+              </p>
             )}
           </div>
           {/* Chats sits at the bottom, above you (Keller, Nov 21), with how many messages wait for you. */}

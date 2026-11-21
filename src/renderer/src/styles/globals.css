@@ -146,6 +146,9 @@
      its 1px border and 14px padding. An artifact's picture sits 12px inside its card (rounded-xl). */
   --card-radius: 24px;
   --card-inner-radius: calc(var(--card-radius) - 1px - var(--spacing) * 3.5);
+  /* The edit button on a project card's cover in All projects: in from the card's corner, its corner concentric. */
+  --cover-edit-gap: 0.5rem;
+  --cover-edit-radius: calc(var(--radius-xl) - var(--cover-edit-gap));
   --picture-radius: calc(var(--radius) + 4px - var(--spacing) * 3);
   /* Needs you on Today (app/needs-focus.tsx): every card in the stack is at least this tall, so nothing below it
      moves when the next one comes up. Long words are cut short to fit; a possible misalignment, the fullest card,

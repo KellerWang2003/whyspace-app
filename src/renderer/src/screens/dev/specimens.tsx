@@ -81,6 +81,7 @@ import { Greeting, Jumpstarts, Messages as DuetMessages } from '@/components/app
 import { CANT_ANSWER, SUGGESTIONS } from '@/components/app/conversation'
 import { CountBadge, NeedsDot } from '@/components/app/count-badge'
 import { PersonAvatar } from '@/components/app/person'
+import { ProjectCard } from '@/screens/projects'
 import { ProjectCover } from '@/components/app/project-cover'
 import { MARK_COLORS } from '@/components/app/project-icon'
 import { ProjectIconButton } from '@/components/app/project-icon-picker'
@@ -773,8 +774,32 @@ function Overlays({ project }: { project: Project }) {
               </span>
               <span className="flex h-(--nav-row-h) items-center gap-2.5 rounded-lg px-2.5">
                 <LayoutGrid className="size-4 text-muted-foreground" />
-                Quiet
+                All projects
               </span>
+            </div>
+          </Specimen>
+          <Specimen name="Pinned" note="Only pinned projects; a quiet line while none are">
+            <div className="flex gap-4">
+              {[true, false].map((any) => (
+                <div
+                  key={String(any)}
+                  className="flex w-56 flex-col gap-0.5 rounded-xl bg-sidebar p-2 text-sm"
+                >
+                  <span className="mb-1 flex h-7 items-center px-2.5 text-xs text-muted-foreground">
+                    Pinned
+                  </span>
+                  {any ? (
+                    <span className="flex h-(--nav-row-h) items-center gap-2.5 rounded-lg px-2.5">
+                      <ProjectMark project={project.id} look="tile" className="size-5" />
+                      {project.name}
+                    </span>
+                  ) : (
+                    <p className="px-2.5 py-1 text-sm text-muted-foreground">
+                      Pin a project to keep it here.
+                    </p>
+                  )}
+                </div>
+              ))}
             </div>
           </Specimen>
           <Specimen
@@ -1179,6 +1204,13 @@ function Places({ project }: { project: Project }) {
             className="block w-full max-w-2xl"
           >
             <CoverField project={project} />
+          </Specimen>
+          <Specimen
+            name="Project card"
+            note="All projects. Name and pin on one row, when it changed under it; hover shows Change cover on the art."
+            className="block w-full max-w-sm"
+          >
+            <ProjectCard project={project} />
           </Specimen>
         </div>
       </Group>

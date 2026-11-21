@@ -1,6 +1,5 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Archive, ArchiveRestore, MoreHorizontal, UserPlus } from 'lucide-react'
-import { toast } from 'sonner'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -34,16 +33,9 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { PersonAvatar } from '@/components/app/person'
 import { ProjectCover } from '@/components/app/project-cover'
+import { useCoverPicker } from './cover-picker'
 import { AI_TOOLS as TOOL_LOGOS, ToolLogo } from '@/components/app/tool-logo'
-import {
-  addProjectMember,
-  pictureProblem,
-  pictureTypes,
-  removeCover,
-  removeProjectMember,
-  updateProject,
-  uploadCover
-} from '@/lib/data'
+import { addProjectMember, removeProjectMember, updateProject } from '@/lib/data'
 import { PROJECT_TABS } from '@/lib/project-tabs'
 import { navigate } from '@/lib/router'
 import { useStore } from '@/lib/store'
@@ -397,22 +389,9 @@ export function AddRow({
 // with, or a picture anyone in the project uploads. A picture saves as soon as it's picked. There's
 // no helper text under it: the picker only offers what a cover takes, and a toast says why a file
 // can't be used.
+// The hook lives in its own file so this one stays components only (fast refresh).
 export function CoverField({ project }: { project: Project }) {
-  const [busy, setBusy] = useState<'uploading' | 'removing' | null>(null)
-  const file = useRef<HTMLInputElement>(null)
-  const upload = async (picked: File | undefined) => {
-    if (!picked) return
-    const problem = pictureProblem('project-covers', picked)
-    if (problem) return void toast.error(problem)
-    setBusy('uploading')
-    await change(() => uploadCover(project.id, picked), 'Cover changed')
-    setBusy(null)
-  }
-  const remove = async () => {
-    setBusy('removing')
-    await change(() => removeCover(project.id), 'Picture removed')
-    setBusy(null)
-  }
+  const { busy, pick, remove, input } = useCoverPicker(project)
   return (
     <Field>
       <FieldLabel>Cover</FieldLabel>
@@ -421,12 +400,7 @@ export function CoverField({ project }: { project: Project }) {
           <ProjectCover id={project.id} name={project.name} className="h-22" />
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!!busy}
-            onClick={() => file.current?.click()}
-          >
+          <Button variant="outline" size="sm" disabled={!!busy} onClick={pick}>
             {busy === 'uploading'
               ? 'Uploading…'
               : project.cover
@@ -445,17 +419,7 @@ export function CoverField({ project }: { project: Project }) {
             </Button>
           )}
         </div>
-        <input
-          ref={file}
-          type="file"
-          accept={pictureTypes('project-covers')}
-          aria-label="Cover picture"
-          className="hidden"
-          onChange={(e) => {
-            void upload(e.target.files?.[0])
-            e.target.value = ''
-          }}
-        />
+        {input}
       </div>
     </Field>
   )
