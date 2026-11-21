@@ -20,7 +20,6 @@ import { ProjectSearch } from './project-search'
 import { Count } from './home'
 import { TaskList } from './task-list'
 import { ThreadIcon } from './thread-ui'
-import { ProjectHeader } from './project-header'
 import { ThreadToolbarSlot } from './thread-toolbar'
 import { intentOf, threadOf, updateThread, useAnyThread, type Thread } from './threads'
 import { useAllTasks, useArtifacts } from './work'
@@ -28,9 +27,10 @@ import { NeedsFocus, Skipped } from './needs-focus'
 import { useNeedsItems, useNeedsQueue } from './needs-model'
 import { useTodayRows } from './today-model'
 
-// A thread's own page (Keller, Nov 21, IA refresh): its name and what it's for (its intent, one sentence, editable,
-// read by agents over MCP), what needs you here and its knots; in the side column at the far right, as on Today,
-// Events, Who's on what and changes from other threads. Its decisions and artifacts sit in the Library; their full lists are still pages, under "See all".
+// A thread's own page (Keller, Nov 21, IA refresh), its tab in the project's bar (app/project-header.tsx): what it's
+// for (its intent, one sentence, editable, read by agents over MCP), what needs you here and its knots; in the side
+// column at the far right, as on Today, Events, Who's on what and changes from other threads. Its decisions and
+// artifacts sit in the Library; their full lists are still pages, under "See all".
 
 export type ThreadTab = 'tasks' | 'decisions' | 'artifacts'
 
@@ -154,10 +154,8 @@ export function ThreadPage({
         </>
       }
     >
-      {/* The project's name and its tabs, this thread's open with its ⋯ (rename, icon, archive). Its intent under them. */}
-      <ProjectHeader project={project} thread={thread}>
-        <Intent projectId={project.id} thread={thread} />
-      </ProjectHeader>
+      {/* No title: the bar's open tab names the thread and holds its ⋯ (rename, icon, archive). Its intent comes first. */}
+      <Intent projectId={project.id} thread={thread} />
       {archivedNote}
       <ThreadNeeds project={project} thread={thread} />
       <section aria-labelledby="knots" className="flex flex-col gap-3">

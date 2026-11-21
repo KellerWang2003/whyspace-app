@@ -107,7 +107,7 @@ import { TaskList } from '@/app/task-list'
 import { ThreadIcon, ThreadTag } from '@/app/thread-ui'
 import { ContentBar, LibraryButton } from '@/app/content-bar'
 import { intentOf, summaryOf, useThreads, type Thread } from '@/app/threads'
-import { ProjectHeader, ProjectTabRow } from '@/app/project-header'
+import { ProjectBar } from '@/app/project-header'
 import { useNeedsRows, useTodayRows, useTodayStack } from '@/app/today-model'
 import { ViewPills } from '@/app/view-pills'
 import { sentence } from '@/lib/format'
@@ -562,10 +562,11 @@ function Tabbed({ project }: { project: Project }) {
 }
 export const TabsSection = () => <WithPilot body={Tabbed} />
 
-// The project header's tab row in each state. Its tabs are links to the project's real pages.
-function ProjectHeaderSpecimens({ project, threads }: { project: Project; threads: Thread[] }) {
+// The project's bar in each state. Its tabs are links to the project's real pages. With the nav hidden in the desktop
+// app the bar starts after the window's buttons; the web app has none, so that state only shows in the desktop app.
+function ProjectBarSpecimens({ project, threads }: { project: Project; threads: Thread[] }) {
   const open = threads[0]
-  // Enough threads to overflow the row: copies of the pilot's, with the real open one last so it scrolls into view.
+  // Enough threads to overflow the bar: copies of the pilot's, with a real one last and open so it scrolls into view.
   const many = [
     ...Array.from({ length: 3 }, (_, i) =>
       threads.map((t) => ({ ...t, id: `${t.id}-copy-${i}`, name: `${t.name} ${i + 2}` }))
@@ -573,34 +574,30 @@ function ProjectHeaderSpecimens({ project, threads }: { project: Project; thread
     ...threads
   ]
   const states: [string, ReactNode][] = [
-    ['All open', <ProjectHeader key="all" project={project} />],
+    ['All open', <ProjectBar key="all" project={project} />],
     [
       'A thread open, with its ⋯',
-      open && <ProjectHeader key="thread" project={project} thread={open} />
+      open && <ProjectBar key="thread" project={project} thread={open} />
     ],
     [
       'Many threads',
-      <ProjectTabRow
+      <ProjectBar
         key="many"
-        projectId={project.id}
+        project={project}
         threads={many}
-        openId={threads[threads.length - 1]?.id}
-        actions={<LibraryButton />}
+        thread={threads[threads.length - 1]}
       />
     ],
-    [
-      'No threads',
-      <ProjectTabRow key="none" projectId={project.id} threads={[]} actions={<LibraryButton />} />
-    ]
+    ['No threads', <ProjectBar key="none" project={project} threads={[]} />]
   ]
   return (
-    <div className="flex flex-col gap-8">
+    <SidebarProvider className="min-h-0 flex-col gap-8">
       {states.map(([name, body]) => (
         <Specimen key={name} name={name}>
-          <div className="w-xl max-w-full rounded-xl border bg-background p-6">{body}</div>
+          <div className="w-xl max-w-full rounded-xl border bg-background">{body}</div>
         </Specimen>
       ))}
-    </div>
+    </SidebarProvider>
   )
 }
 
@@ -754,10 +751,10 @@ function Overlays({ project }: { project: Project }) {
         </Row>
       </Group>
       <Group
-        title="Project header"
+        title="Project bar"
         note="Home and each thread: the project's name, then All and one tab per thread, + and Library"
       >
-        <ProjectHeaderSpecimens project={project} threads={threads} />
+        <ProjectBarSpecimens project={project} threads={threads} />
       </Group>
       <Group title="Drawers" note="The button beside the X turns one into the other">
         <Row>

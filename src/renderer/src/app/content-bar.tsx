@@ -9,6 +9,7 @@ import { useRoomForFloatingTrigger, useRoomForTitleBarButtons } from './title-ba
 import { LibraryPanel } from './library'
 import { setLibrary, useLibrary } from './library-state'
 import { ThreadIcon } from './thread-ui'
+import { ProjectBar } from './project-header'
 import type { Thread } from './threads'
 
 // A project page's own top bar, like Claude's (Keller, Nov 21): there's no bar across the window, so the page says
@@ -86,8 +87,8 @@ export function LibraryButton() {
 
 // A project page in its frame: the top bar, the page, and the Library docked at the right while it's open.
 // `library` is false on pages that are themselves a full list (Decisions, Artifacts, Knots) or settings.
-// Home and a thread's page have no top bar (Keller, Nov 21, mockup B): their own header names the project and holds
-// the tabs and Library (app/project-header.tsx). Pages with a `crumb` (settings, the full lists) keep the bar.
+// Home and a thread's page have the project's bar instead, with its threads as tabs (Keller, Nov 21, mockup A,
+// app/project-header.tsx). Pages with a `crumb` (settings, the full lists) keep the breadcrumb bar.
 export function ProjectFrame({
   project,
   thread,
@@ -120,7 +121,11 @@ export function ProjectFrame({
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
-        {crumb && <ContentBar crumbs={crumbs} actions={library ? <LibraryButton /> : undefined} />}
+        {crumb ? (
+          <ContentBar crumbs={crumbs} actions={library ? <LibraryButton /> : undefined} />
+        ) : (
+          <ProjectBar project={project} thread={thread} />
+        )}
         <div className="flex min-h-0 flex-1 flex-col">{children}</div>
       </div>
       {docked && <LibraryPanel project={project} thread={thread} />}

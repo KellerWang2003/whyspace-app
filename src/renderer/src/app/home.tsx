@@ -10,10 +10,8 @@ import { ProjectSearch } from './project-search'
 import { TaskList, taskMatches } from './task-list'
 import { ThreadToolbarSlot } from './thread-toolbar'
 import { useAllTasks, useArtifacts } from './work'
-import { ProjectHeader } from './project-header'
 
-// Home: the project's landing page (Keller, Nov 21, IA refresh): the project's header with its tabs ("All" is this
-// page, then one per thread), its knots, and Events and Who's on what in the side column at the far right, as on Today. Threads live in the main nav, decisions and artifacts in the Library. The full
+// Home: the project's landing page (Keller, Nov 21, IA refresh), its bar's All tab (app/project-header.tsx): its knots, and Events and Who's on what in the side column at the far right, as on Today. Threads live in the main nav, decisions and artifacts in the Library. The full
 // lists (Knots, Decisions, Artifacts) are still pages, reached from the Library's "See all".
 
 export type HomeTab = 'home' | 'tasks' | 'decisions' | 'artifacts'
@@ -51,8 +49,6 @@ export function ProjectHome({
           </>
         }
       >
-        {/* The project's name and its tabs: All (here) and one per thread, with + and Library. */}
-        <ProjectHeader project={project} />
         <section aria-labelledby="knots" className="flex flex-col gap-3">
           <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2">
             <h2 id="knots" className="type-section">
