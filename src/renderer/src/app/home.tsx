@@ -53,22 +53,25 @@ export function ProjectHome({
             <ProjectIconButton id={project.id} className="size-9 rounded-lg" />
             <h1 className="min-w-0 truncate type-title">{project.name}</h1>
           </header>
-          <ProjectThreads project={project} tasks={tasks} />
           <KnotsWithSide
             stacked={library}
             knots={
-              <section aria-labelledby="knots" className="flex flex-col gap-3">
-                <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2">
-                  <h2 id="knots" className="type-section">
-                    Knots
-                  </h2>
-                  {/* The knots' own controls (views, filter, New knot) land here. */}
-                  <div ref={setToolbar} className="flex flex-1 items-center gap-2" />
-                </div>
-                <ThreadToolbarSlot.Provider value={toolbar}>
-                  <TaskList key={project.id} projectId={project.id} tasks={tasks} />
-                </ThreadToolbarSlot.Provider>
-              </section>
+              // Threads sit in the main column above the knots (Keller, Nov 21), not across the side's column too.
+              <div className="flex flex-col gap-8">
+                <ProjectThreads project={project} tasks={tasks} />
+                <section aria-labelledby="knots" className="flex flex-col gap-3">
+                  <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2">
+                    <h2 id="knots" className="type-section">
+                      Knots
+                    </h2>
+                    {/* The knots' own controls (views, filter, New knot) land here. */}
+                    <div ref={setToolbar} className="flex flex-1 items-center gap-2" />
+                  </div>
+                  <ThreadToolbarSlot.Provider value={toolbar}>
+                    <TaskList key={project.id} projectId={project.id} tasks={tasks} />
+                  </ThreadToolbarSlot.Provider>
+                </section>
+              </div>
             }
             side={(wide) => (
               <>
