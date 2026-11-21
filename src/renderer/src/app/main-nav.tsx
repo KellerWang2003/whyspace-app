@@ -135,11 +135,11 @@ export function MainNav() {
                 render={
                   <button
                     type="button"
-                    className="flex h-12 w-full shrink-0 items-center gap-2.5 rounded-lg px-2 text-left outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-foreground/5"
+                    className="flex h-11 w-full shrink-0 items-center gap-2.5 rounded-lg px-2 text-left outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-foreground/5"
                   />
                 }
               >
-                <PersonAvatar id={ME.id} className="size-7 shrink-0" />
+                <PersonAvatar id={ME.id} className="size-6 shrink-0" />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-sm">{ME.name || 'Account'}</span>
                   <span className="truncate text-xs text-muted-foreground">
