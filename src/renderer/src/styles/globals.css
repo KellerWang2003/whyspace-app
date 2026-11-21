@@ -460,6 +460,26 @@ html[data-resizing] * {
 :root [data-button][data-variant="outline"]:hover { background: color-mix(in oklab, var(--foreground) 9%, transparent); }
 :root [data-slot="sidebar-wrapper"] { background: var(--hifi-layer); }
 :root [data-slot="sidebar-container"] { border: 0; }
+/* The hidden nav's peek (app/nav-peek.ts): the whole nav slides in over the page as a card, inset by the sheet's gap
+   with the sheet's concentric corners and a hairline instead of a shadow. Clicking the button docks it: the card
+   grows flush into the docked nav while the page slides over to make room. Same timing as the nav. */
+:root [data-slot="sidebar-container"] {
+  transition-property: left, right, width, top, bottom, border-radius, outline-color;
+  transition-duration: var(--sidebar-duration);
+  transition-timing-function: var(--sidebar-ease);
+  outline: 1px solid transparent;
+  /* Sized by its top and bottom (inset-y-0), so growing out of the peek's insets has nothing to jump. */
+  height: auto;
+  overflow: hidden;
+}
+:root [data-slot="sidebar"][data-state="collapsed"] [data-slot="sidebar-container"][data-peek] {
+  left: var(--sheet-gap);
+  top: var(--sheet-gap);
+  bottom: var(--sheet-gap);
+  z-index: 15;
+  border-radius: var(--sheet-radius);
+  outline-color: var(--border);
+}
 :root nav[aria-label="Rail"] { border-right-color: transparent; box-shadow: none; }
 /* Lucide draws at 2px; high-fi thins every icon to 1.5px. */
 :root svg.lucide { stroke-width: 1.5px; }

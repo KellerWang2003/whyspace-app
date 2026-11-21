@@ -3,6 +3,7 @@ import { SidebarInset, SidebarProvider, SidebarTrigger, useSidebar } from '@/com
 import { ResizeHandle } from '@/components/app/resize-handle'
 import { usePanelWidth } from '@/lib/use-panel-width'
 import { MainNav } from '@/app/main-nav'
+import { peekTriggerProps } from '@/app/nav-peek'
 import { TitleBarControls } from '@/components/app/title-bar'
 import { platform } from '@/lib/platform'
 import { useRoute } from '@/lib/router'
@@ -122,6 +123,7 @@ function FloatingTrigger() {
   // with the nav's slide rather than popping.
   return (
     <SidebarTrigger
+      {...peekTriggerProps(!isMobile && state === 'collapsed')}
       inert={hidden}
       className={cn(
         'absolute top-1.5 left-3 z-20 transition-opacity duration-(--sidebar-duration) ease-(--sidebar-ease)',

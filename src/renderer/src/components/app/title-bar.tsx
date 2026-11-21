@@ -1,8 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ComponentProps, type ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, PanelLeft } from 'lucide-react'
 import { useSidebar } from '@/components/ui/sidebar'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { platform } from '@/lib/platform'
+import { peekTriggerProps } from '@/app/nav-peek'
 
 // The desktop app's own title bar on a Mac, like Cursor's: a --titlebar-h strip of the layer across the top,
 // with the window's close, minimize and zoom buttons at its left (placed by src/main/index.ts). Dragging the
@@ -31,7 +32,9 @@ export function TitleBarControls() {
       data-title-bar
       className="fixed top-0 left-(--titlebar-inset) z-50 flex h-(--titlebar-h) items-center gap-1"
     >
+      {/* While the nav is hidden, hovering this peeks it in over the page (app/nav-peek.ts); clicking docks it. */}
       <BarButton
+        {...peekTriggerProps(state === 'collapsed')}
         label={state === 'expanded' ? 'Hide sidebar' : 'Show sidebar'}
         hint={/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘S' : 'Ctrl+S'}
         onClick={toggleSidebar}
@@ -53,14 +56,15 @@ function BarButton({
   hint,
   disabled,
   onClick,
-  children
+  children,
+  ...rest
 }: {
   label: string
   hint?: string
   disabled?: boolean
   onClick: () => void
   children: ReactNode
-}) {
+} & ComponentProps<'button'>) {
   return (
     <Tooltip>
       <TooltipTrigger
@@ -70,6 +74,7 @@ function BarButton({
             aria-label={label}
             disabled={disabled}
             onClick={onClick}
+            {...rest}
             className="flex size-7 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring disabled:pointer-events-none disabled:opacity-40 [&>svg]:size-4"
           />
         }

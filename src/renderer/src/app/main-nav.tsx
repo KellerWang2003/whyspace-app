@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import {
   Archive,
@@ -23,7 +23,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { Sidebar, SidebarContent } from '@/components/ui/sidebar'
+import { Sidebar, SidebarContent, useSidebar } from '@/components/ui/sidebar'
 import { updateProject } from '@/lib/data'
 import { platform } from '@/lib/platform'
 import { PROJECT_TABS } from '@/lib/project-tabs'
@@ -36,6 +36,7 @@ import { DuetAvatar } from './duet-avatar'
 import { lastDuetChat } from './duet-state'
 import { setPinned, usePinned, usePinnedFilter } from './pins'
 import { NewThreadDialog } from './thread-ui'
+import { peek, usePeeking } from './nav-peek'
 
 // The main nav (Keller, Nov 21, IA refresh): one wide column with words instead of the rail and its panel.
 // Search sits on top (⌘K), then Today, Duet and Chats, then your projects. A project's row is its Home; its threads
@@ -54,15 +55,38 @@ export function MainNav() {
   if (open && !projects.includes(open)) projects.push(open)
   const duet = route[0] === 'duet'
   const chats = route[0] === 'chats'
+  // While the nav is hidden it can peek in over the page (app/nav-peek.ts).
+  const { state, isMobile } = useSidebar()
+  const peeking = usePeeking() && state === 'collapsed' && !isMobile
+  useEffect(() => {
+    if (state === 'expanded' || isMobile) peek.close()
+  }, [state, isMobile])
+  useEffect(() => {
+    if (!peeking) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && peek.close()
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('hashchange', peek.close)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('hashchange', peek.close)
+    }
+  }, [peeking])
 
   return (
-    <Sidebar className="z-30">
+    <Sidebar
+      className="z-30"
+      data-peek={peeking ? '' : undefined}
+      onPointerEnter={(e) => peeking && e.pointerType === 'mouse' && peek.keep()}
+      onPointerLeave={(e) => peeking && e.pointerType === 'mouse' && peek.leave()}
+      onFocus={() => peeking && peek.keep()}
+    >
       <SidebarContent className="flex-row gap-0">
         <nav aria-label="Main" className="flex w-(--nav-w) shrink-0 flex-col px-2 pb-2">
           {/* The desktop app's window buttons and its sidebar, back and forward buttons sit in this strip
               (components/app/title-bar.tsx). The web app shows the mark there instead. */}
           <div data-title-bar className="flex h-(--titlebar-h) shrink-0 items-center px-2.5">
-            {!platform.titleBar && <WhyspaceMark className="w-[20px]" />}
+            {/* While it peeks, the web app's floating toggle sits here instead. */}
+            {!platform.titleBar && !peeking && <WhyspaceMark className="w-[20px]" />}
           </div>
           <button
             type="button"
