@@ -128,20 +128,33 @@ export function MainNav() {
               <p className="px-2.5 py-1 text-sm text-muted-foreground">No projects yet.</p>
             )}
           </div>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <button
-                  type="button"
-                  className="mt-2 flex h-10 shrink-0 items-center gap-2.5 rounded-lg px-2 text-sm outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-foreground/5"
-                />
-              }
-            >
-              <PersonAvatar id={ME.id} className="size-6" />
-              <span className="min-w-0 flex-1 truncate text-left">{ME.name || 'Account'}</span>
-            </DropdownMenuTrigger>
-            <AccountMenuContent side="top" align="start" />
-          </DropdownMenu>
+          {/* You, under a hairline across the nav: your name, and the workspace you're in under it. */}
+          <div className="-mx-2 mt-2 border-t border-border px-2 pt-2">
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <button
+                    type="button"
+                    className="flex h-12 w-full shrink-0 items-center gap-2.5 rounded-lg px-2 text-left outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-foreground/5"
+                  />
+                }
+              >
+                <PersonAvatar id={ME.id} className="size-7 shrink-0" />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate text-sm">{ME.name || 'Account'}</span>
+                  <span className="truncate text-xs text-muted-foreground">
+                    {current?.name ||
+                      (current?.ownerId === ME.id
+                        ? 'Owner'
+                        : current?.limited
+                          ? 'Limited access'
+                          : 'Member')}
+                  </span>
+                </span>
+              </DropdownMenuTrigger>
+              <AccountMenuContent side="top" align="start" />
+            </DropdownMenu>
+          </div>
         </nav>
       </SidebarContent>
     </Sidebar>
