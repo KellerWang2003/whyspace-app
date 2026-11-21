@@ -731,3 +731,8 @@ html[data-resizing] * {
    nav's top strip, which moves the window, and so does a page's own top bar. The strip across the window is only
    for the screens without the nav (signing in). */
 :root:has([data-slot="sidebar-wrapper"]) [data-title-bar-strip] { display: none; }
+/* The page's top moves the desktop app's window too (components/app/app-shell.tsx). Everything you can click on the
+   page stays clickable over it. */
+:root [data-slot="sidebar-inset"] :is(button, a, input, textarea, select, label, summary, [role="button"], [role="tab"], [role="checkbox"], [contenteditable="true"], [tabindex]:not([tabindex="-1"])) { -webkit-app-region: no-drag; app-region: no-drag; }
+/* While the nav is hidden, a page without its own top bar keeps a strip at its top for the window's buttons. */
+:root [data-room-for-buttons]:not(:has([data-page-bar])) > [data-page-scroll] { padding-top: var(--titlebar-h); }

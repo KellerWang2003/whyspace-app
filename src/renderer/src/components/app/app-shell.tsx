@@ -63,10 +63,12 @@ function Shell({ children }: { children: ReactNode }) {
       style={{ '--nav-w': `${navWidth}px`, '--sidebar-width': `${navWidth}px` } as CSSProperties}
     >
       <CloseSheetOnNavigate />
-      <TitleBarControls />
       <MainNav />
       <SidebarResizer width={navWidth} onWidth={setNavWidth} />
       {children}
+      {/* Last on purpose: the desktop app works out which parts of the window drag from the page in order, and a
+          later strip that drags (the nav's top, the page's) would swallow these buttons' clicks. */}
+      <TitleBarControls />
     </SidebarProvider>
   )
 }
@@ -77,10 +79,20 @@ const NAV_W = 232
 function Page({ children }: { children: ReactNode }) {
   // In a narrow window the sidebar is a sheet and its toggle floats top left: keep a strip for it.
   const narrow = useIsMobile()
+  const { state } = useSidebar()
   return (
-    <SidebarInset className="relative min-h-0 min-w-0 overflow-hidden">
+    <SidebarInset
+      data-room-for-buttons={platform.titleBar && !narrow && state === 'collapsed' ? '' : undefined}
+      className="relative min-h-0 min-w-0 overflow-hidden"
+    >
+      {/* In the desktop app the page's top moves the window, like the nav's top strip. It comes first, so
+          everything you can click in the page (after it) stays clickable (globals.css). */}
+      {platform.titleBar && (
+        <div data-title-bar aria-hidden className="absolute inset-x-0 top-0 h-(--titlebar-h)" />
+      )}
       <FloatingTrigger />
       <div
+        data-page-scroll
         className={cn('relative flex min-h-0 flex-1 flex-col overflow-y-auto', narrow && 'pt-10')}
       >
         <LostConnection />

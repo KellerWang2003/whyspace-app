@@ -49,8 +49,10 @@ import { moveThread, useHidden, useThreads } from './threads'
 // Decisions and artifacts are no longer pages here: they live in each page's Library (app/library.tsx).
 // In the Duet tab and Chats, their own list takes the nav's place, with Back on top and no search (Keller, Nov 21):
 // one column of navigation, never two side by side.
-// Where Back in the Duet tab or Chats goes: the last page you were on outside them.
+// Where Back in the Duet tab or Chats goes: the last page you were on outside them. And which list showed last, so
+// it can slide back out on its way to the right.
 let lastOutside = '/today'
+let lastList: 'duet' | 'chats' = 'chats'
 
 export function MainNav() {
   const route = useRoute()
@@ -66,7 +68,9 @@ export function MainNav() {
   const list = duet || chats
   useEffect(() => {
     if (!list) lastOutside = '/' + route.join('/')
-  }, [list, route])
+    else lastList = duet ? 'duet' : 'chats'
+  }, [list, duet, route])
+  const shownList = list ? (duet ? 'duet' : 'chats') : lastList
 
   return (
     <Sidebar className="z-30">
@@ -77,86 +81,104 @@ export function MainNav() {
           <div data-title-bar className="flex h-(--titlebar-h) shrink-0 items-center px-2.5">
             {!platform.titleBar && <WhyspaceMark className="w-[20px]" />}
           </div>
-          {!list && (
-            <button
-              type="button"
-              onClick={() => setSearchOpen(true)}
-              className="flex h-(--nav-row-h) shrink-0 items-center gap-2.5 rounded-lg bg-background/60 px-2.5 text-sm text-muted-foreground outline-none hover:bg-background focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+          {/* Going into the Duet tab or Chats, the main nav fades out to the left as their list fades in from the
+              right; Back plays it the other way (Keller, Nov 21). */}
+          <div className="relative -mx-2 min-h-0 flex-1 overflow-hidden">
+            <div
+              inert={list}
+              className={cn(
+                'absolute inset-0 flex flex-col px-2 transition duration-200 ease-out motion-reduce:transition-none',
+                list && 'pointer-events-none -translate-x-8 opacity-0'
+              )}
             >
-              <Search className="size-4" />
-              <span className="flex-1 text-left">Search</span>
-              <kbd className="font-sans text-xs opacity-80">⌘K</kbd>
-            </button>
-          )}
-
-          {list ? (
-            <div data-nav-list className="flex min-h-0 flex-1 flex-col overflow-y-auto">
               <button
                 type="button"
-                onClick={() => navigate(lastOutside)}
-                className="flex h-(--nav-row-h) shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+                onClick={() => setSearchOpen(true)}
+                className="flex h-(--nav-row-h) shrink-0 items-center gap-2.5 rounded-lg bg-background/60 px-2.5 text-sm text-muted-foreground outline-none hover:bg-background focus-visible:ring-2 focus-visible:ring-sidebar-ring"
               >
-                <ChevronLeft className="size-4" />
-                Back
+                <Search className="size-4" />
+                <span className="flex-1 text-left">Search</span>
+                <kbd className="font-sans text-xs opacity-80">⌘K</kbd>
               </button>
-              <div className="-mx-2 mt-2">
-                {duet ? <DuetPanel route={route} /> : <ChatsPanel route={route} />}
-              </div>
-            </div>
-          ) : (
-            <div className="mt-3 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
-              <NavRow
-                icon={<DateGlyph day={new Date().getDate()} />}
-                label="Today"
-                active={route[0] === 'today' || route.length === 0}
-                onClick={() => navigate('/today')}
-              />
-              <NavRow
-                icon={<DuetAvatar owner={ME.id} className="size-5" />}
-                label="Duet"
-                active={duet}
-                onClick={() => navigate(lastDuetChat() ? `/duet/${lastDuetChat()}` : '/duet')}
-              />
-              <NavRow
-                icon={<MessageCircle className="size-4" />}
-                label="Chats"
-                active={chats}
-                onClick={() => navigate(lastChat() ? `/chats/${lastChat()}` : '/chats')}
-              />
+              <div className="mt-3 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
+                <NavRow
+                  icon={<DateGlyph day={new Date().getDate()} />}
+                  label="Today"
+                  active={route[0] === 'today' || route.length === 0}
+                  onClick={() => navigate('/today')}
+                />
+                <NavRow
+                  icon={<DuetAvatar owner={ME.id} className="size-5" />}
+                  label="Duet"
+                  active={duet}
+                  onClick={() => navigate(lastDuetChat() ? `/duet/${lastDuetChat()}` : '/duet')}
+                />
+                <NavRow
+                  icon={<MessageCircle className="size-4" />}
+                  label="Chats"
+                  active={chats}
+                  onClick={() => navigate(lastChat() ? `/chats/${lastChat()}` : '/chats')}
+                />
 
-              <div className="mt-5 mb-1 flex h-7 shrink-0 items-center pr-1 pl-2.5 text-xs text-muted-foreground">
-                <button
-                  type="button"
-                  onClick={() => navigate('/projects')}
-                  className={cn(
-                    'flex items-center gap-1.5 rounded-md outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring',
-                    route[0] === 'projects' && 'text-foreground'
-                  )}
-                  title="All projects"
-                >
-                  Projects
-                  <LayoutGrid className="size-3" />
-                </button>
-                {/* Starting a project is for members of the workspace. */}
-                {!current?.limited && (
+                <div className="mt-5 mb-1 flex h-7 shrink-0 items-center pr-1 pl-2.5 text-xs text-muted-foreground">
                   <button
                     type="button"
-                    onClick={() => setNewProjectOpen(true)}
-                    aria-label="New project"
-                    className="ml-auto flex size-6 items-center justify-center rounded-md outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+                    onClick={() => navigate('/projects')}
+                    className={cn(
+                      'flex items-center gap-1.5 rounded-md outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring',
+                      route[0] === 'projects' && 'text-foreground'
+                    )}
+                    title="All projects"
                   >
-                    <Plus className="size-3.5" />
+                    Projects
+                    <LayoutGrid className="size-3" />
                   </button>
+                  {/* Starting a project is for members of the workspace. */}
+                  {!current?.limited && (
+                    <button
+                      type="button"
+                      onClick={() => setNewProjectOpen(true)}
+                      aria-label="New project"
+                      className="ml-auto flex size-6 items-center justify-center rounded-md outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+                    >
+                      <Plus className="size-3.5" />
+                    </button>
+                  )}
+                </div>
+                {projects.map((p) => (
+                  <ProjectGroup key={p.id} id={p.id} name={p.name} route={route} />
+                ))}
+                {projects.length === 0 && (
+                  <p className="px-2.5 py-1 text-sm text-muted-foreground">No projects yet.</p>
                 )}
               </div>
-              {projects.map((p) => (
-                <ProjectGroup key={p.id} id={p.id} name={p.name} route={route} />
-              ))}
-              {projects.length === 0 && (
-                <p className="px-2.5 py-1 text-sm text-muted-foreground">No projects yet.</p>
-              )}
             </div>
-          )}
+            <div
+              inert={!list}
+              className={cn(
+                'absolute inset-0 flex flex-col transition duration-200 ease-out motion-reduce:transition-none',
+                !list && 'pointer-events-none translate-x-8 opacity-0'
+              )}
+            >
+              <div data-nav-list className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2">
+                <button
+                  type="button"
+                  onClick={() => navigate(lastOutside)}
+                  className="flex h-(--nav-row-h) shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+                >
+                  <ChevronLeft className="size-4" />
+                  Back
+                </button>
+                <div className="-mx-2 mt-2">
+                  {shownList === 'duet' ? (
+                    <DuetPanel route={duet ? route : ['duet']} />
+                  ) : (
+                    <ChatsPanel route={chats ? route : ['chats']} />
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
 
           <DropdownMenu>
             <DropdownMenuTrigger

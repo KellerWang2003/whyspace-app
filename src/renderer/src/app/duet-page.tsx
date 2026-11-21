@@ -38,6 +38,8 @@ import { RenameDialog } from '@/components/app/rename-dialog'
 import { Illo } from '@/components/brand/illo/pieces'
 import { navigate, useRoute } from '@/lib/router'
 import { ME, switchWorkspace } from '@/lib/workspace'
+import { cn } from '@/lib/utils'
+import { useRoomForTitleBarButtons } from './title-bar-room'
 import { DuetFaceMaker } from './duet-avatar'
 import { PIGMENT_HEX, useDuetFace } from './duet-face'
 import { DuetDecided } from './duet-lines'
@@ -90,6 +92,7 @@ function DuetChat({ id }: { id?: string }) {
     if (elsewhere) switchWorkspace(elsewhere)
   }, [elsewhere])
   const convo = useConversation(id)
+  const roomForButtons = useRoomForTitleBarButtons()
   // Every new chat opens on your Duet, wearing its face color.
   const face = useDuetFace(ME.id)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -148,7 +151,13 @@ function DuetChat({ id }: { id?: string }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {convo.hasMsgs && (
-        <header className="flex h-14 shrink-0 items-center gap-3 border-b px-4 sm:px-6">
+        <header
+          data-page-bar
+          className={cn(
+            'flex h-14 shrink-0 items-center gap-3 border-b px-4 sm:px-6',
+            roomForButtons && 'pl-(--titlebar-controls-w) sm:pl-(--titlebar-controls-w)'
+          )}
+        >
           <PersonAvatar id={ME.id} agent className="size-8" />
           <h1 className="min-w-0 flex-1 truncate text-sm font-medium">
             {titleOf(chat ?? { msgs: convo.msgs })}

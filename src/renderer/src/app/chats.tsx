@@ -67,6 +67,7 @@ import { markOf, stateLabel } from '@/lib/marks'
 import { navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
+import { useRoomForTitleBarButtons } from './title-bar-room'
 import { useStatusOf } from '@/lib/work'
 import {
   DECISIONS,
@@ -582,6 +583,7 @@ function ChatView({ chat, item }: { chat: Chat; item?: string }) {
 }
 
 function ChatHeader({ chat, open, onToggle }: { chat: Chat; open: boolean; onToggle: () => void }) {
+  const roomForButtons = useRoomForTitleBarButtons()
   // A group's windows: its name, and who else to bring in.
   const [doing, setDoing] = useState<'rename' | 'add' | null>(null)
   const other = chat.kind === 'dm' ? others(chat)[0] : undefined
@@ -609,7 +611,13 @@ function ChatHeader({ chat, open, onToggle }: { chat: Chat; open: boolean; onTog
     </button>
   )
   return (
-    <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4 sm:px-6">
+    <header
+      data-page-bar
+      className={cn(
+        'flex h-14 shrink-0 items-center gap-2 border-b px-4 sm:px-6',
+        roomForButtons && 'pl-(--titlebar-controls-w) sm:pl-(--titlebar-controls-w)'
+      )}
+    >
       <div className="flex min-w-0 flex-1">
         {other ? (
           <PersonCard id={other} align="start">

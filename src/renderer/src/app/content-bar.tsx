@@ -1,12 +1,11 @@
 import { Fragment, type ReactNode } from 'react'
 import { ChevronRight, Library } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { useSidebar } from '@/components/ui/sidebar'
 import { ProjectMark } from '@/components/app/project-mark'
-import { platform } from '@/lib/platform'
 import { cn } from '@/lib/utils'
 import type { Project } from '@/lib/workspace'
 import { pigmentOf } from './hifi-model'
+import { useRoomForTitleBarButtons } from './title-bar-room'
 import { LibraryPanel } from './library'
 import { setLibrary, useLibrary } from './library-state'
 import { ThreadIcon } from './thread-ui'
@@ -18,12 +17,11 @@ import type { Thread } from './threads'
 export type BarCrumb = { label: string; to?: string; icon?: ReactNode }
 
 export function ContentBar({ crumbs, actions }: { crumbs: BarCrumb[]; actions?: ReactNode }) {
-  const { state, isMobile } = useSidebar()
-  // While the nav is hidden, the window's buttons and the title bar's own sit over the bar's left end.
-  const roomForButtons = platform.titleBar && !isMobile && state === 'collapsed'
+  const roomForButtons = useRoomForTitleBarButtons()
   return (
     <div
       data-title-bar
+      data-page-bar
       className={cn(
         'flex h-(--content-bar-h) shrink-0 items-center gap-2 border-b border-border pr-3 pl-5 text-sm',
         roomForButtons && 'pl-(--titlebar-controls-w)'
