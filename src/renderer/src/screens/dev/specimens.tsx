@@ -630,10 +630,7 @@ function ProjectBarSpecimens({ project, threads }: { project: Project; threads: 
   ]
   const states: [string, ReactNode][] = [
     ['All open', <ProjectBar key="all" project={project} />],
-    [
-      'A thread open, with its ⋯',
-      open && <ProjectBar key="thread" project={project} thread={open} />
-    ],
+    ['A thread open', open && <ProjectBar key="thread" project={project} thread={open} />],
     [
       'Many threads',
       <ProjectBar

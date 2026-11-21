@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactElement, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import {
   Archive,
@@ -260,21 +260,35 @@ function ProjectGroup({ id, name, route }: { id: string; name: string; route: st
   )
 }
 
-function ProjectMenu({ id, name }: { id: string; name: string }) {
+// A project's options: its settings, pin, copy link, archive. The nav's row and Home's title share it; `trigger`
+// replaces the row's small ⋯, and `side` where the menu opens.
+export function ProjectMenu({
+  id,
+  name,
+  trigger,
+  side = 'right'
+}: {
+  id: string
+  name: string
+  trigger?: ReactElement
+  side?: 'right' | 'bottom'
+}) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <button
-            type="button"
-            aria-label={`${name} options`}
-            className="flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
-          >
-            <MoreHorizontal className="size-3.5" />
-          </button>
+          trigger ?? (
+            <button
+              type="button"
+              aria-label={`${name} options`}
+              className="flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+            >
+              <MoreHorizontal className="size-3.5" />
+            </button>
+          )
         }
       />
-      <DropdownMenuContent side="right" align="start" className="w-48">
+      <DropdownMenuContent side={side} align="start" className="w-48">
         <DropdownMenuLabel className="text-xs text-muted-foreground">Settings</DropdownMenuLabel>
         {PROJECT_TABS.map(([key, label]) => (
           <DropdownMenuItem key={key} onClick={() => navigate(`/p/${id}/settings/${key}`)}>

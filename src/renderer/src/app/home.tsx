@@ -1,8 +1,12 @@
 import { useState } from 'react'
+import { MoreHorizontal } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { ProjectIconButton } from '@/components/app/project-icon-picker'
 import { DECISIONS, type Project } from '@/lib/workspace'
 import { HomeArtifacts, artifactMatches } from './artifact-views'
 import { DecisionList, DecisionsFooter, decisionMatches } from './decision-list'
 import { useLibrary } from './library-state'
+import { ProjectMenu } from './main-nav'
 import { PageWithSide, SIDE_CARD, SideCard } from './project-side'
 import { ComingUp } from './coming-up'
 import { WorkingByProject } from './people-cards'
@@ -49,6 +53,26 @@ export function ProjectHome({
           </>
         }
       >
+        {/* The project's name with its icon and ⋯ (settings, pin, copy link, archive), as in the nav (Keller, Nov 21). */}
+        <header className="flex items-center gap-3">
+          <ProjectIconButton id={project.id} className="size-9 rounded-lg" />
+          <h1 className="min-w-0 truncate type-title">{project.name}</h1>
+          <ProjectMenu
+            id={project.id}
+            name={project.name}
+            side="bottom"
+            trigger={
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="shrink-0 text-muted-foreground"
+                aria-label={`${project.name} options`}
+              >
+                <MoreHorizontal />
+              </Button>
+            }
+          />
+        </header>
         <section aria-labelledby="knots" className="flex flex-col gap-3">
           <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2">
             <h2 id="knots" className="type-section">

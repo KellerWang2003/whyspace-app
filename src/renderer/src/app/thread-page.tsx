@@ -19,7 +19,7 @@ import { WorkingByProject } from './people-cards'
 import { ProjectSearch } from './project-search'
 import { Count } from './home'
 import { TaskList } from './task-list'
-import { ThreadIcon } from './thread-ui'
+import { ThreadIcon, ThreadIconButton, ThreadMenu } from './thread-ui'
 import { ThreadToolbarSlot } from './thread-toolbar'
 import { intentOf, threadOf, updateThread, useAnyThread, type Thread } from './threads'
 import { useAllTasks, useArtifacts } from './work'
@@ -154,8 +154,17 @@ export function ThreadPage({
         </>
       }
     >
-      {/* No title: the bar's open tab names the thread and holds its ⋯ (rename, icon, archive). Its intent comes first. */}
-      <Intent projectId={project.id} thread={thread} />
+      {/* The thread's name with its icon and ⋯ (rename, icon, archive), then what it's for (Keller, Nov 21: options
+          live with the title in the page, not on the bar's tab). The icon's button pulls left so the icon itself
+          lines up with the knots below. */}
+      <div className="flex flex-col gap-2">
+        <header className="flex items-center gap-2.5">
+          <ThreadIconButton projectId={project.id} thread={thread} className="-mr-1 -ml-1.5" />
+          <h1 className="min-w-0 truncate type-title">{thread.name}</h1>
+          <ThreadMenu projectId={project.id} thread={thread} />
+        </header>
+        <Intent projectId={project.id} thread={thread} />
+      </div>
       {archivedNote}
       <ThreadNeeds project={project} thread={thread} />
       <section aria-labelledby="knots" className="flex flex-col gap-3">

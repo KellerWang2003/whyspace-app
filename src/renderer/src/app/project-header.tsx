@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { MoreHorizontal, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { ProjectMark } from '@/components/app/project-mark'
 import { cn } from '@/lib/utils'
 import type { Project } from '@/lib/workspace'
 import { LibraryButton } from './content-bar'
 import { GLIDE, useRoomForFloatingTrigger, useRoomForTitleBarButtons } from './title-bar-room'
-import { NewThreadDialog, ThreadMenu } from './thread-ui'
+import { NewThreadDialog } from './thread-ui'
 import { useHidden, useThreads, type Thread } from './threads'
 
 // The top bar of a project's Home and of each of its threads (Keller, Nov 21, IA refresh, mockup A "tabs in the top
 // bar"): "Whiskr | All · Research · Brand · App · Marketing +", Library at the right. The threads are tabs here
-// instead of rows under the project in the nav, and there's no big title: the page starts right at its content.
+// instead of rows under the project in the nav. The tabs are plain labels: a project's or thread's options sit
+// beside its title in the page (Keller, Nov 21).
 // Like every page's top bar it moves the desktop window and leaves room for the window's buttons while the nav is
 // hidden. `threads` replaces the project's own list (the design system page).
 export function ProjectBar({
@@ -72,36 +73,11 @@ export function ProjectBar({
         <Tab href={`#/p/${project.id}/home`} open={!openId}>
           All
         </Tab>
-        {threads.map((t) => {
-          const open = t.id === openId
-          return (
-            <Tab
-              key={t.id}
-              href={`#/p/${project.id}/t/${t.id}`}
-              open={open}
-              options={
-                open && (
-                  <ThreadMenu
-                    projectId={project.id}
-                    thread={t}
-                    trigger={
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        className="text-muted-foreground"
-                        aria-label={`${t.name} options`}
-                      >
-                        <MoreHorizontal />
-                      </Button>
-                    }
-                  />
-                )
-              }
-            >
-              {t.name}
-            </Tab>
-          )
-        })}
+        {threads.map((t) => (
+          <Tab key={t.id} href={`#/p/${project.id}/t/${t.id}`} open={t.id === openId}>
+            {t.name}
+          </Tab>
+        ))}
       </div>
       <Button
         variant="ghost"
@@ -123,17 +99,7 @@ export function ProjectBar({
 
 // One tab, in the design system's line-tab look (ViewTabs, components/app/view-tabs.tsx): a link in quiet text,
 // underlined on the bar's hairline while open, with the open thread's ⋯ beside its label like a saved view's options.
-function Tab({
-  href,
-  open,
-  options,
-  children
-}: {
-  href: string
-  open: boolean
-  options?: ReactNode
-  children: ReactNode
-}) {
+function Tab({ href, open, children }: { href: string; open: boolean; children: ReactNode }) {
   return (
     // The row hangs 1px over the bar's hairline (-mb-px), so the underline sits on it. A 1px clear top border
     // balances the 2px underline, keeping the label on the same center line as the project's name and Library.
@@ -154,7 +120,6 @@ function Tab({
       >
         {children}
       </a>
-      {options}
     </div>
   )
 }
