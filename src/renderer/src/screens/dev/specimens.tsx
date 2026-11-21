@@ -74,6 +74,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { SidebarProvider } from '@/components/ui/sidebar'
 import { AccessField } from '@/components/app/access-field'
 import { Greeting, Jumpstarts, Messages as DuetMessages } from '@/components/app/ask-whyspace'
 import { CANT_ANSWER, SUGGESTIONS } from '@/components/app/conversation'
@@ -104,6 +105,7 @@ import { AddRow, CoverField, MemberRow } from '@/app/project-settings'
 import { Bubble, DuetNote } from '@/app/reply-dialog'
 import { TaskList } from '@/app/task-list'
 import { ThreadIcon, ThreadTag } from '@/app/thread-ui'
+import { ContentBar, LibraryButton } from '@/app/content-bar'
 import { intentOf, summaryOf, useThreads } from '@/app/threads'
 import { useNeedsRows, useTodayRows, useTodayStack } from '@/app/today-model'
 import { ViewPills } from '@/app/view-pills'
@@ -659,41 +661,55 @@ function Overlays({ project }: { project: Project }) {
           </Specimen>
         </Row>
       </Group>
-      <Group title="Rail" note="One tooltip look. A panel floats only while none is open.">
+      <Group
+        title="Main nav and page bar"
+        note="A row is a paper tile while open, a faint gray on hover. A project page's bar names where you are."
+      >
         <Row>
-          <Specimen name="Tabs" note="Open, hover, quiet">
-            <div className="flex gap-1 rounded-xl bg-sidebar p-1.5">
-              <span className="flex size-(--rail-tile) items-center justify-center rounded-lg bg-background">
-                <LayoutGrid className="size-5" />
+          <Specimen name="Nav rows" note="Open, hover, quiet, a thread">
+            <div className="flex w-56 flex-col gap-0.5 rounded-xl bg-sidebar p-2 text-sm">
+              <span className="flex h-(--nav-row-h) items-center gap-2.5 rounded-lg bg-background px-2.5">
+                <ProjectMark project={project.id} look="tile" className="size-5" />
+                {project.name}
               </span>
-              <span className="flex size-(--rail-tile) items-center justify-center rounded-lg bg-foreground/5">
-                <LayoutGrid className="size-5" />
+              <span className="flex h-(--nav-row-h) items-center gap-2.5 rounded-lg bg-foreground/5 px-2.5">
+                <MessageCircle className="size-4 text-muted-foreground" />
+                Chats
               </span>
-              <span className="flex size-(--rail-tile) items-center justify-center rounded-lg text-muted-foreground">
-                <LayoutGrid className="size-5" />
+              <span className="flex h-(--nav-row-h) items-center gap-2.5 rounded-lg px-2.5">
+                <LayoutGrid className="size-4 text-muted-foreground" />
+                Quiet
               </span>
+              {threads.slice(0, 1).map((t) => (
+                <span
+                  key={t.id}
+                  className="flex h-(--nav-row-h) items-center gap-2.5 rounded-lg pr-2.5 pl-(--nav-thread-indent)"
+                >
+                  <ThreadIcon thread={t} />
+                  {t.name}
+                </span>
+              ))}
             </div>
           </Specimen>
-          <Specimen name="Tooltip">
-            <div data-rail-tip className="rounded-md px-3 py-1.5 text-xs">
-              All projects
-            </div>
-          </Specimen>
-          <Specimen name="Floating panel" note="4px inside the sheet">
-            <div className="rounded-sheet bg-background p-(--rail-peek-gap) shadow-[0_0_0_1px_var(--hifi-hairline)]">
-              <div data-rail-peek className="flex w-48 flex-col gap-0.5 p-1.5 text-sm">
-                {['Home', 'Knots', 'Artifacts', 'Decisions'].map((n, i) => (
-                  <span
-                    key={n}
-                    className={
-                      i === 0 ? 'rounded-md bg-background px-3 py-2 font-medium' : 'px-3 py-2'
-                    }
-                  >
-                    {n}
-                  </span>
-                ))}
+          <Specimen name="Page bar" note="Breadcrumb, hairline, Library">
+            <SidebarProvider className="min-h-0 w-xl">
+              <div className="w-full rounded-xl border bg-background">
+                <ContentBar
+                  crumbs={[
+                    {
+                      label: project.name,
+                      to: '/dev',
+                      icon: <ProjectMark project={project.id} look="tile" className="size-5" />
+                    },
+                    ...threads.slice(0, 1).map((t) => ({
+                      label: t.name,
+                      icon: <ThreadIcon thread={t} />
+                    }))
+                  ]}
+                  actions={<LibraryButton />}
+                />
               </div>
-            </div>
+            </SidebarProvider>
           </Specimen>
         </Row>
       </Group>

@@ -93,6 +93,18 @@
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: var(--color-leaf);
 
+  /* The main nav (app/main-nav.tsx, Keller, Nov 21): a row's height, and how far a thread sits in under its project. */
+  --nav-row-h: 32px;
+  --nav-thread-indent: 2.25rem;
+  /* A page's own top bar (app/content-bar.tsx): the breadcrumb and Library, with a hairline under it. */
+  --content-bar-h: 48px;
+  /* The column beside a project's knots (app/project-side.tsx), and the room an event's day and time take there. */
+  --side-column-w: 300px;
+  --event-when-w: 4.5rem;
+  /* Library, docked at the page's right (app/library.tsx). It takes room from the page and never covers it. */
+  --library-w: 380px;
+  /* The room the desktop app's window buttons and its own three buttons take while the nav is hidden. */
+  --titlebar-controls-w: 196px;
   /* The rail (components/app/rail-sidebar.tsx): its width, each tab's tile, and the space between tabs. */
   --rail-w: 52px;
   --rail-tile: 40px;
@@ -731,9 +743,7 @@ html[data-resizing] * {
 /* Anything that can sit over the bar stays clickable: the debug tab when it's dragged to the top edge, and
    menus, popovers and dialogs that open up there. */
 :root :is([data-no-drag], [role="dialog"], [role="menu"], [role="listbox"], [data-slot$="-content"]) { -webkit-app-region: no-drag; app-region: no-drag; }
-:root[data-titlebar] [data-slot="sidebar-wrapper"] { padding-top: var(--titlebar-h); }
-:root[data-titlebar] [data-slot="sidebar-container"] { top: var(--titlebar-h); height: calc(100svh - var(--titlebar-h)); }
-@media (min-width: 768px) {
-  :root[data-titlebar] [data-slot="sidebar-inset"],
-  :root[data-titlebar] [data-rail-panel] { margin-top: 0; }
-}
+/* In the app the nav and the page both run the window's full height (Keller, Nov 21): the window buttons sit in the
+   nav's top strip, which moves the window, and so does a page's own top bar. The strip across the window is only
+   for the screens without the nav (signing in). */
+:root:has([data-slot="sidebar-wrapper"]) [data-title-bar-strip] { display: none; }

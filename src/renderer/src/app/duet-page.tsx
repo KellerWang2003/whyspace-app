@@ -38,7 +38,7 @@ import { RenameDialog } from '@/components/app/rename-dialog'
 import { Illo } from '@/components/brand/illo/pieces'
 import { navigate, useRoute } from '@/lib/router'
 import { ME, switchWorkspace } from '@/lib/workspace'
-import { DuetFaceMaker } from './duet-avatar'
+import { DuetAvatar, DuetFaceMaker } from './duet-avatar'
 import { PIGMENT_HEX, useDuetFace } from './duet-face'
 import { DuetDecided } from './duet-lines'
 import {
@@ -212,13 +212,25 @@ function DuetChat({ id }: { id?: string }) {
 }
 
 // The list beside the rail: Decided for you pinned on top, then your chats, latest first.
-export function DuetPanel({ route }: { route: string[] }) {
+// nested: the list opens under the Duet row of the main nav (app/main-nav.tsx), its header being that row.
+export function DuetPanel({ route, nested }: { route: string[]; nested?: boolean }) {
   const s = useDuetChatsState()
   const past = useDuetChats().filter((c) => c.msgs.length)
   return (
-    <div className="p-2">
+    <div className={nested ? '[&_[data-sidebar=menu-sub-button]]:pl-(--nav-thread-indent) flex flex-col' : 'p-2'}>
       {/* Your Duet's face sits on the rail's Duet tab, so the title here is just the word. */}
-      <div className="mb-3 flex h-9 items-center gap-1 pr-1 pl-3">
+      <div
+        className={
+          nested
+            ? 'flex h-(--nav-row-h) shrink-0 items-center gap-1 rounded-lg pr-1 pl-2.5 text-sm'
+            : 'mb-3 flex h-9 items-center gap-1 pr-1 pl-3'
+        }
+      >
+        {nested && (
+          <span className="mr-1.5 flex size-5 shrink-0 items-center justify-center">
+            <DuetAvatar owner={ME.id} className="size-5" />
+          </span>
+        )}
         <span className="min-w-0 flex-1 truncate text-sm font-medium">Duet</span>
         <button
           type="button"

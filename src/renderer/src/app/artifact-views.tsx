@@ -17,7 +17,7 @@ import { ThreadToolbar } from './thread-toolbar'
 // Artifacts. Home: a shelf per thread, in sidebar order. A thread page: its own
 // artifacts in a wrapping grid. Both open the same artifact sheet, and both take drops.
 
-function useArtifactActions(projectId: string) {
+export function useArtifactActions(projectId: string) {
   const move = (id: string, part: string) =>
     void moveArtifact(id, part, `Moved to ${threadOf(projectId, part).name}`)
   const remove = (a: Item, after: () => void) => {

@@ -1,11 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, PanelLeft, Search } from 'lucide-react'
-import { setPanelCollapsed, usePanelCollapsed } from '@/app/rail-state'
+import { ArrowLeft, ArrowRight, PanelLeft } from 'lucide-react'
+import { useSidebar } from '@/components/ui/sidebar'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { platform } from '@/lib/platform'
-import { useRoute } from '@/lib/router'
-import { useStore } from '@/lib/store'
-import { MY_PROJECTS, useDataVersion } from '@/lib/workspace'
 
 // The desktop app's own title bar on a Mac, like Cursor's: a --titlebar-h strip of the layer across the top,
 // with the window's close, minimize and zoom buttons at its left (placed by src/main/index.ts). Dragging the
@@ -13,17 +10,20 @@ import { MY_PROJECTS, useDataVersion } from '@/lib/workspace'
 // It sits over every screen, signed in or not; the app's pages add their buttons with TitleBarControls.
 export function TitleBar() {
   if (!platform.titleBar) return null
-  return <div data-title-bar aria-hidden className="fixed inset-x-0 top-0 z-40 h-(--titlebar-h)" />
+  return (
+    <div
+      data-title-bar
+      data-title-bar-strip
+      aria-hidden
+      className="fixed inset-x-0 top-0 z-40 h-(--titlebar-h)"
+    />
+  )
 }
 
-// The app's buttons in the bar, right of the window's: fold the project's panel, back and forward.
-// The panel only folds in your projects, so elsewhere its button stays in place, dimmed, and the arrows never move.
-// On the desktop app this replaces the fold button in the panel's header (app/fold-panel.tsx).
+// The app's buttons in the bar, right of the window's: hide or show the sidebar, back and forward. They sit in the
+// main nav's top strip (app/main-nav.tsx), and stay there over the page while the nav is hidden.
 export function TitleBarControls() {
-  const route = useRoute()
-  const folded = usePanelCollapsed()
-  useDataVersion()
-  const foldable = route[0] === 'p' && MY_PROJECTS.some((p) => p.id === route[1])
+  const { state, toggleSidebar } = useSidebar()
   const { back, forward } = useHistorySteps()
   if (!platform.titleBar) return null
   return (
@@ -32,9 +32,9 @@ export function TitleBarControls() {
       className="fixed top-0 left-(--titlebar-inset) z-50 flex h-(--titlebar-h) items-center gap-1"
     >
       <BarButton
-        label={folded ? 'Show sidebar' : 'Hide sidebar'}
-        disabled={!foldable}
-        onClick={() => setPanelCollapsed(!folded)}
+        label={state === 'expanded' ? 'Hide sidebar' : 'Show sidebar'}
+        hint="⌘B"
+        onClick={toggleSidebar}
       >
         <PanelLeft />
       </BarButton>
@@ -81,27 +81,6 @@ function BarButton({
         {hint && <span className="ml-1.5 opacity-60">{hint}</span>}
       </TooltipContent>
     </Tooltip>
-  )
-}
-
-// Search, in the middle of the desktop app's title bar on a Mac (Keller, Nov 19: out of the rail). The web app has no
-// bar, so it keeps search in the rail (app/rail-sidebar.tsx). ⌘K opens it too (app/search.tsx).
-export function TopBar() {
-  const { setSearchOpen } = useStore()
-  if (!platform.titleBar) return null
-  return (
-    <div className="pointer-events-none fixed inset-x-0 top-0 z-40 h-(--titlebar-h)">
-      <button
-        type="button"
-        data-no-drag
-        onClick={() => setSearchOpen(true)}
-        className="pointer-events-auto absolute top-1/2 left-1/2 flex h-(--search-bar-h) w-(--titlebar-search-w) -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-[var(--hifi-button-radius)] bg-foreground/5 px-(--search-bar-pad) text-sm text-muted-foreground outline-none hover:bg-foreground/8 focus-visible:ring-2 focus-visible:ring-sidebar-ring"
-      >
-        <Search className="size-3.5" />
-        <span>Search</span>
-        <kbd className="ml-auto font-sans text-xs opacity-80">⌘K</kbd>
-      </button>
-    </div>
   )
 }
 

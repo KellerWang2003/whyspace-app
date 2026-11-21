@@ -384,11 +384,8 @@ export function TaskList({
                   </>
                 )}
               </FilterMenu>
-              <Button
-                size="sm"
-                variant={thread ? 'default' : 'outline'}
-                onClick={() => setCreating(true)}
-              >
+              {/* Secondary, not the page's main action (Keller, Nov 21): each kind of thing has its own +. */}
+              <Button size="sm" variant="secondary" onClick={() => setCreating(true)}>
                 <Plus />
                 New knot
               </Button>

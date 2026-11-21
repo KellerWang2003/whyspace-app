@@ -1,0 +1,127 @@
+import { Fragment, type ReactNode } from 'react'
+import { ChevronRight, Library } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { useSidebar } from '@/components/ui/sidebar'
+import { ProjectMark } from '@/components/app/project-mark'
+import { platform } from '@/lib/platform'
+import { cn } from '@/lib/utils'
+import type { Project } from '@/lib/workspace'
+import { pigmentOf } from './hifi-model'
+import { LibraryPanel } from './library'
+import { setLibrary, useLibrary } from './library-state'
+import { ThreadIcon } from './thread-ui'
+import type { Thread } from './threads'
+
+// A project page's own top bar, like Claude's (Keller, Nov 21): there's no bar across the window, so the page says
+// where you are at its top left, "Whiskr" on Home and "Whiskr › Marketing" on a thread, with a hairline under it.
+// Library sits at its right. The bar moves the window in the desktop app, like the nav's top strip.
+export type BarCrumb = { label: string; to?: string; icon?: ReactNode }
+
+export function ContentBar({ crumbs, actions }: { crumbs: BarCrumb[]; actions?: ReactNode }) {
+  const { state, isMobile } = useSidebar()
+  // While the nav is hidden, the window's buttons and the title bar's own sit over the bar's left end.
+  const roomForButtons = platform.titleBar && !isMobile && state === 'collapsed'
+  return (
+    <div
+      data-title-bar
+      className={cn(
+        'flex h-(--content-bar-h) shrink-0 items-center gap-2 border-b border-border pr-3 pl-5 text-sm',
+        roomForButtons && 'pl-(--titlebar-controls-w)'
+      )}
+    >
+      <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5">
+        {crumbs.map((c, i) => {
+          const last = i === crumbs.length - 1
+          const inner = (
+            <>
+              {c.icon}
+              <span className="truncate">{c.label}</span>
+            </>
+          )
+          return (
+            <Fragment key={i}>
+              {i > 0 && (
+                <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+              )}
+              {c.to && !last ? (
+                <a
+                  href={`#${c.to}`}
+                  className="flex min-w-0 items-center gap-1.5 rounded-md px-1 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {inner}
+                </a>
+              ) : (
+                <span
+                  aria-current={last ? 'page' : undefined}
+                  className="flex min-w-0 items-center gap-1.5 px-1"
+                >
+                  {inner}
+                </span>
+              )}
+            </Fragment>
+          )
+        })}
+      </nav>
+      {actions && <div className="ml-auto flex shrink-0 items-center gap-2">{actions}</div>}
+    </div>
+  )
+}
+
+// The Library button: secondary, so it reads as part of the page (Keller, Nov 21), and pressed while open.
+export function LibraryButton() {
+  const { open } = useLibrary()
+  return (
+    <Button
+      variant="secondary"
+      size="sm"
+      aria-pressed={open}
+      onClick={() => setLibrary({ open: !open })}
+      className={cn(open && 'ring-1 ring-foreground/20 ring-inset')}
+    >
+      <Library />
+      Library
+    </Button>
+  )
+}
+
+// A project page in its frame: the top bar, the page, and the Library docked at the right while it's open.
+// `library` is false on pages that are themselves a full list (Decisions, Artifacts, Knots) or settings.
+export function ProjectFrame({
+  project,
+  thread,
+  crumb,
+  library = true,
+  children
+}: {
+  project: Project
+  thread?: Thread
+  crumb?: string
+  library?: boolean
+  children: ReactNode
+}) {
+  const { open } = useLibrary()
+  const crumbs: BarCrumb[] = [
+    {
+      label: project.name,
+      to: `/p/${project.id}/home`,
+      icon: <ProjectMark project={project.id} look="tile" className="size-5" />
+    }
+  ]
+  if (thread)
+    crumbs.push({
+      label: thread.name,
+      to: crumb ? `/p/${project.id}/t/${thread.id}` : undefined,
+      icon: <ThreadIcon thread={thread} style={{ color: pigmentOf(thread) }} />
+    })
+  if (crumb) crumbs.push({ label: crumb })
+  const docked = library && open
+  return (
+    <div className="flex min-h-0 flex-1">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <ContentBar crumbs={crumbs} actions={library ? <LibraryButton /> : undefined} />
+        <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+      </div>
+      {docked && <LibraryPanel project={project} thread={thread} />}
+    </div>
+  )
+}

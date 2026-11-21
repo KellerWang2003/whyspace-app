@@ -72,7 +72,7 @@ import type { Item } from './work'
 // Artifacts are a quiet shelf of links: the work lives in its own tool. Only uploads and pasted text
 // are stored in Whyspace.
 
-const SOURCE_ICON: Record<ArtifactSource, typeof FileText> = {
+export const SOURCE_ICON: Record<ArtifactSource, typeof FileText> = {
   Figma: PenTool,
   'Google Drive': HardDrive,
   GitHub: Code,
