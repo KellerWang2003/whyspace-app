@@ -5,7 +5,7 @@ import { ProjectMark } from '@/components/app/project-mark'
 import { cn } from '@/lib/utils'
 import type { Project } from '@/lib/workspace'
 import { pigmentOf } from './hifi-model'
-import { useRoomForFloatingTrigger, useRoomForTitleBarButtons } from './title-bar-room'
+import { GLIDE, useRoomForFloatingTrigger, useRoomForTitleBarButtons } from './title-bar-room'
 import { LibraryPanel } from './library'
 import { setLibrary, useLibrary } from './library-state'
 import { ThreadIcon } from './thread-ui'
@@ -26,6 +26,7 @@ export function ContentBar({ crumbs, actions }: { crumbs: BarCrumb[]; actions?: 
       data-page-bar
       className={cn(
         'flex h-(--content-bar-h) shrink-0 items-center gap-2 border-b border-border pr-1 pl-5 text-sm',
+        GLIDE,
         roomForButtons && 'pl-(--titlebar-controls-w)',
         roomForTrigger && 'pl-13'
       )}

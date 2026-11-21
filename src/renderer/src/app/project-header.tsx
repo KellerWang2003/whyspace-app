@@ -5,7 +5,7 @@ import { ProjectMark } from '@/components/app/project-mark'
 import { cn } from '@/lib/utils'
 import type { Project } from '@/lib/workspace'
 import { LibraryButton } from './content-bar'
-import { useRoomForFloatingTrigger, useRoomForTitleBarButtons } from './title-bar-room'
+import { GLIDE, useRoomForFloatingTrigger, useRoomForTitleBarButtons } from './title-bar-room'
 import { NewThreadDialog, ThreadMenu } from './thread-ui'
 import { useHidden, useThreads, type Thread } from './threads'
 
@@ -50,6 +50,7 @@ export function ProjectBar({
       data-page-bar
       className={cn(
         'flex h-(--content-bar-h) shrink-0 items-stretch gap-2 border-b border-border pr-1 pl-5 text-sm',
+        GLIDE,
         roomForButtons && 'pl-(--titlebar-controls-w)',
         roomForTrigger && 'pl-13'
       )}

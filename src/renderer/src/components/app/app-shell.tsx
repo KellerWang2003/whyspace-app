@@ -115,11 +115,20 @@ function CloseSheetOnNavigate() {
 
 function FloatingTrigger() {
   const { state, isMobile } = useSidebar()
-  if (!isMobile && state === 'expanded') return null
   // The desktop app's title bar has its own sidebar button.
   if (!isMobile && platform.titleBar) return null
-  // Centered on a page's top bar (--content-bar-h), which starts after it (app/title-bar-room.ts).
-  return <SidebarTrigger className="absolute top-1.5 left-3 z-20" />
+  const hidden = !isMobile && state === 'expanded'
+  // Centered on a page's top bar (--content-bar-h), which starts after it (app/title-bar-room.ts). It fades in and out
+  // with the nav's slide rather than popping.
+  return (
+    <SidebarTrigger
+      inert={hidden}
+      className={cn(
+        'absolute top-1.5 left-3 z-20 transition-opacity duration-(--sidebar-duration) ease-(--sidebar-ease)',
+        hidden && 'pointer-events-none opacity-0'
+      )}
+    />
+  )
 }
 
 // Drag the sidebar's right edge to resize it; double-click resets.
