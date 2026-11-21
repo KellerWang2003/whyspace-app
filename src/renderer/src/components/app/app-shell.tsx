@@ -3,7 +3,6 @@ import { SidebarInset, SidebarProvider, SidebarTrigger, useSidebar } from '@/com
 import { ResizeHandle } from '@/components/app/resize-handle'
 import { usePanelWidth } from '@/lib/use-panel-width'
 import { MainNav } from '@/app/main-nav'
-import { useForgetNavChoice, useNavLayout } from '@/app/nav-state'
 import { TitleBarControls } from '@/components/app/title-bar'
 import { platform } from '@/lib/platform'
 import { useRoute } from '@/lib/router'
@@ -58,17 +57,16 @@ export function AppShell({
 // window. Drag the nav's edge to resize it; ⌘B or the title bar's button hides it.
 function Shell({ children }: { children: ReactNode }) {
   const [navWidth, setNavWidth] = usePanelWidth('nav', NAV_W)
-  // The Duet tab and Chats add their list in a panel beside the nav, which then shrinks to its icons.
-  const { panel, compact } = useNavLayout()
-  useForgetNavChoice(panel)
-  const nav = compact ? 'var(--rail-w)' : `${navWidth}px`
+  // The Duet tab and Chats add their list in a panel beside the nav.
+  const [first] = useRoute()
+  const panel = first === 'duet' || first === 'chats'
   return (
     <SidebarProvider
       className="h-svh overflow-hidden"
       style={
         {
-          '--nav-w': nav,
-          '--sidebar-width': panel ? `calc(${nav} + ${PANEL_W}px)` : nav
+          '--nav-w': `${navWidth}px`,
+          '--sidebar-width': `${navWidth + (panel ? PANEL_W : 0)}px`
         } as CSSProperties
       }
     >
