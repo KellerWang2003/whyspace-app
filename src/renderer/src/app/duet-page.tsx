@@ -249,7 +249,8 @@ export function DuetPanel({ route }: { route: string[] }) {
             />
           </SidebarMenuSubItem>
         </SidebarMenuSub>
-        {past.length > 0 && <div className="mx-2 my-2 h-px bg-sidebar-border" />}
+        {/* Inset like the rows' text, never edge to edge. */}
+        {past.length > 0 && <div className="mx-2.5 my-2 h-px bg-border" />}
         <SidebarMenuSub aria-label="Chats" className="mx-0 translate-x-0 border-l-0 px-0">
           {past.map((c) => (
             <SidebarMenuSubItem key={c.id}>

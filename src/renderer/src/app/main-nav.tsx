@@ -128,8 +128,9 @@ export function MainNav() {
               <p className="px-2.5 py-1 text-sm text-muted-foreground">No projects yet.</p>
             )}
           </div>
-          {/* You, under a hairline across the nav: your name, and the workspace you're in under it. */}
-          <div className="-mx-2 mt-2 border-t border-border px-2 pt-2">
+          {/* You, under a hairline inset like the rows: your name, and the workspace you're in under it. */}
+          <div className="mx-2 mt-2 h-px shrink-0 bg-border" />
+          <div className="pt-2">
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
