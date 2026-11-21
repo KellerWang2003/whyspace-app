@@ -118,7 +118,8 @@ function FloatingTrigger() {
   if (!isMobile && state === 'expanded') return null
   // The desktop app's title bar has its own sidebar button.
   if (!isMobile && platform.titleBar) return null
-  return <SidebarTrigger className="absolute top-3 left-3 z-20" />
+  // Centered on a page's top bar (--content-bar-h), which starts after it (app/title-bar-room.ts).
+  return <SidebarTrigger className="absolute top-1.5 left-3 z-20" />
 }
 
 // Drag the sidebar's right edge to resize it; double-click resets.

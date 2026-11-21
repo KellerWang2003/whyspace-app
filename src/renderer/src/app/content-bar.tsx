@@ -5,7 +5,7 @@ import { ProjectMark } from '@/components/app/project-mark'
 import { cn } from '@/lib/utils'
 import type { Project } from '@/lib/workspace'
 import { pigmentOf } from './hifi-model'
-import { useRoomForTitleBarButtons } from './title-bar-room'
+import { useRoomForFloatingTrigger, useRoomForTitleBarButtons } from './title-bar-room'
 import { LibraryPanel } from './library'
 import { setLibrary, useLibrary } from './library-state'
 import { ThreadIcon } from './thread-ui'
@@ -18,13 +18,15 @@ export type BarCrumb = { label: string; to?: string; icon?: ReactNode }
 
 export function ContentBar({ crumbs, actions }: { crumbs: BarCrumb[]; actions?: ReactNode }) {
   const roomForButtons = useRoomForTitleBarButtons()
+  const roomForTrigger = useRoomForFloatingTrigger()
   return (
     <div
       data-title-bar
       data-page-bar
       className={cn(
         'flex h-(--content-bar-h) shrink-0 items-center gap-2 border-b border-border pr-1 pl-5 text-sm',
-        roomForButtons && 'pl-(--titlebar-controls-w)'
+        roomForButtons && 'pl-(--titlebar-controls-w)',
+        roomForTrigger && 'pl-13'
       )}
     >
       <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5">
