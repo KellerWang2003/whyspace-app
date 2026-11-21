@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, PanelLeft } from 'lucide-react'
 import { useSidebar } from '@/components/ui/sidebar'
+import { setNavExpanded, useNavLayout } from '@/app/nav-state'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { platform } from '@/lib/platform'
 
@@ -24,18 +25,24 @@ export function TitleBar() {
 // main nav's top strip (app/main-nav.tsx), and stay there over the page while the nav is hidden.
 export function TitleBarControls() {
   const { state, toggleSidebar } = useSidebar()
+  const { panel, compact } = useNavLayout()
   const { back, forward } = useHistorySteps()
   if (!platform.titleBar) return null
+  // Beside the Duet tab's or Chats' list, the button grows the icons back to the full nav, and shrinks it again.
+  const sidebar =
+    state === 'collapsed'
+      ? { label: 'Show sidebar', onClick: toggleSidebar }
+      : compact
+        ? { label: 'Show the full sidebar', onClick: () => setNavExpanded(true) }
+        : panel
+          ? { label: 'Show only icons', onClick: () => setNavExpanded(false) }
+          : { label: 'Hide sidebar', onClick: toggleSidebar }
   return (
     <div
       data-title-bar
       className="fixed top-0 left-(--titlebar-inset) z-50 flex h-(--titlebar-h) items-center gap-1"
     >
-      <BarButton
-        label={state === 'expanded' ? 'Hide sidebar' : 'Show sidebar'}
-        hint="⌘B"
-        onClick={toggleSidebar}
-      >
+      <BarButton label={sidebar.label} onClick={sidebar.onClick}>
         <PanelLeft />
       </BarButton>
       <BarButton label="Back" disabled={!back} onClick={() => history.back()}>

@@ -482,6 +482,8 @@ html[data-resizing] * {
 :root nav[aria-label="Rail"] [data-rail-icon] > [data-date-glyph] { width: 21px; height: 21px; }
 /* The rail's one tooltip look: paper with a faint ring, the same for every tab (Keller, Nov 19). */
 :root [data-rail-tip] { background: var(--background); color: var(--foreground); box-shadow: 0 0 0 1px var(--hifi-hairline); }
+/* The paper tip has no arrow: the dark arrow of the default tooltip doesn't belong on it. */
+:root [data-rail-tip] > [class*="rotate-45"] { display: none; }
 /* The panel beside the rail is part of the sheet, on a faint tint. The open page in it is a paper row, like the
    rail's open tab; hover is a faint gray. The floating peek is the same panel with a faint ring. */
 :root :is([data-rail-panel], [data-rail-peek]) {
