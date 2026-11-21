@@ -138,7 +138,8 @@ const SORTS: [string, string][] = [
 // The views everyone starts with. They're made when the page draws, not when this file loads,
 // because "My open knots" needs to know who is signed in.
 const builtInViews = (): SavedView<TaskFilters>[] => [
-  { id: 'all', name: 'All', filters: BLANK, sort: null, locked: true },
+  // "All knots", not "All", so it doesn't read like the project's All tab (Keller, Nov 21).
+  { id: 'all', name: 'All knots', filters: BLANK, sort: null, locked: true },
   {
     id: 'mine',
     name: 'My open knots',

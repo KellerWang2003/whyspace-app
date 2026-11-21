@@ -19,7 +19,8 @@ import { WorkingByProject } from './people-cards'
 import { ProjectSearch } from './project-search'
 import { Count } from './home'
 import { TaskList } from './task-list'
-import { ThreadIcon, ThreadIconButton, ThreadMenu } from './thread-ui'
+import { ThreadIcon } from './thread-ui'
+import { ProjectHeader } from './project-header'
 import { ThreadToolbarSlot } from './thread-toolbar'
 import { intentOf, threadOf, updateThread, useAnyThread, type Thread } from './threads'
 import { useAllTasks, useArtifacts } from './work'
@@ -153,15 +154,10 @@ export function ThreadPage({
         </>
       }
     >
-      <div className="flex flex-col gap-2">
-        {/* The icon's button pulls left so the icon itself lines up with the knots below. */}
-        <header className="flex items-center gap-2.5">
-          <ThreadIconButton projectId={project.id} thread={thread} className="-mr-1 -ml-1.5" />
-          <h1 className="min-w-0 truncate type-title">{thread.name}</h1>
-          <ThreadMenu projectId={project.id} thread={thread} />
-        </header>
+      {/* The project's name and its tabs, this thread's open with its ⋯ (rename, icon, archive). Its intent under them. */}
+      <ProjectHeader project={project} thread={thread}>
         <Intent projectId={project.id} thread={thread} />
-      </div>
+      </ProjectHeader>
       {archivedNote}
       <ThreadNeeds project={project} thread={thread} />
       <section aria-labelledby="knots" className="flex flex-col gap-3">

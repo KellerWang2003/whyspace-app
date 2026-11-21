@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import {
   Archive,
@@ -106,7 +106,8 @@ import { Bubble, DuetNote } from '@/app/reply-dialog'
 import { TaskList } from '@/app/task-list'
 import { ThreadIcon, ThreadTag } from '@/app/thread-ui'
 import { ContentBar, LibraryButton } from '@/app/content-bar'
-import { intentOf, summaryOf, useThreads } from '@/app/threads'
+import { intentOf, summaryOf, useThreads, type Thread } from '@/app/threads'
+import { ProjectHeader, ProjectTabRow } from '@/app/project-header'
 import { useNeedsRows, useTodayRows, useTodayStack } from '@/app/today-model'
 import { ViewPills } from '@/app/view-pills'
 import { sentence } from '@/lib/format'
@@ -501,7 +502,7 @@ export function ChoicesSection() {
 // and never saved, so trying them here leaves your real views alone.
 type NoFilters = Record<string, never>
 const VIEW_SEED: SavedView<NoFilters>[] = [
-  { id: 'all', name: 'All', filters: {}, sort: null, locked: true },
+  { id: 'all', name: 'All knots', filters: {}, sort: null, locked: true },
   { id: 'mine', name: 'My open knots', filters: {}, sort: null },
   { id: 'week', name: 'Due this week', filters: {}, sort: null }
 ]
@@ -560,6 +561,48 @@ function Tabbed({ project }: { project: Project }) {
   )
 }
 export const TabsSection = () => <WithPilot body={Tabbed} />
+
+// The project header's tab row in each state. Its tabs are links to the project's real pages.
+function ProjectHeaderSpecimens({ project, threads }: { project: Project; threads: Thread[] }) {
+  const open = threads[0]
+  // Enough threads to overflow the row: copies of the pilot's, with the real open one last so it scrolls into view.
+  const many = [
+    ...Array.from({ length: 3 }, (_, i) =>
+      threads.map((t) => ({ ...t, id: `${t.id}-copy-${i}`, name: `${t.name} ${i + 2}` }))
+    ).flat(),
+    ...threads
+  ]
+  const states: [string, ReactNode][] = [
+    ['All open', <ProjectHeader key="all" project={project} />],
+    [
+      'A thread open, with its ⋯',
+      open && <ProjectHeader key="thread" project={project} thread={open} />
+    ],
+    [
+      'Many threads',
+      <ProjectTabRow
+        key="many"
+        projectId={project.id}
+        threads={many}
+        openId={threads[threads.length - 1]?.id}
+        actions={<LibraryButton />}
+      />
+    ],
+    [
+      'No threads',
+      <ProjectTabRow key="none" projectId={project.id} threads={[]} actions={<LibraryButton />} />
+    ]
+  ]
+  return (
+    <div className="flex flex-col gap-8">
+      {states.map(([name, body]) => (
+        <Specimen key={name} name={name}>
+          <div className="w-xl max-w-full rounded-xl border bg-background p-6">{body}</div>
+        </Specimen>
+      ))}
+    </div>
+  )
+}
 
 /* ---------- Menus and dialogs ---------- */
 
@@ -666,7 +709,10 @@ function Overlays({ project }: { project: Project }) {
         note="A row is a paper tile while open, a faint gray on hover. A project page's bar names where you are."
       >
         <Row>
-          <Specimen name="Nav rows" note="Open, hover, quiet, a thread">
+          <Specimen
+            name="Nav rows"
+            note="Open, hover, quiet. A project's threads are tabs on its page."
+          >
             <div className="flex w-56 flex-col gap-0.5 rounded-xl bg-sidebar p-2 text-sm">
               <span className="flex h-(--nav-row-h) items-center gap-2.5 rounded-lg bg-background px-2.5">
                 <ProjectMark project={project.id} look="tile" className="size-5" />
@@ -680,18 +726,12 @@ function Overlays({ project }: { project: Project }) {
                 <LayoutGrid className="size-4 text-muted-foreground" />
                 Quiet
               </span>
-              {threads.slice(0, 1).map((t) => (
-                <span
-                  key={t.id}
-                  className="flex h-(--nav-row-h) items-center gap-2.5 rounded-lg pr-2.5 pl-(--nav-thread-indent)"
-                >
-                  <ThreadIcon thread={t} />
-                  {t.name}
-                </span>
-              ))}
             </div>
           </Specimen>
-          <Specimen name="Page bar" note="Breadcrumb, hairline, Library">
+          <Specimen
+            name="Page bar"
+            note="Settings and the full lists: breadcrumb, hairline, Library"
+          >
             <SidebarProvider className="min-h-0 w-xl">
               <div className="w-full rounded-xl border bg-background">
                 <ContentBar
@@ -712,6 +752,12 @@ function Overlays({ project }: { project: Project }) {
             </SidebarProvider>
           </Specimen>
         </Row>
+      </Group>
+      <Group
+        title="Project header"
+        note="Home and each thread: the project's name, then All and one tab per thread, + and Library"
+      >
+        <ProjectHeaderSpecimens project={project} threads={threads} />
       </Group>
       <Group title="Drawers" note="The button beside the X turns one into the other">
         <Row>

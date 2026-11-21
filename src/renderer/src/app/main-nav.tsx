@@ -1,8 +1,7 @@
-import { useState, useSyncExternalStore, type DragEvent, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import {
   Archive,
-  ChevronRight,
   LayoutGrid,
   Link2,
   MessageCircle,
@@ -35,14 +34,12 @@ import { ME, MY_PROJECTS, change, useDataVersion } from '@/lib/workspace'
 import { lastChat } from './chats-model'
 import { DuetAvatar } from './duet-avatar'
 import { lastDuetChat } from './duet-state'
-import { pigmentOf } from './hifi-model'
 import { setPinned, usePinned, usePinnedFilter } from './pins'
-import { NewThreadDialog, ThreadIcon, ThreadMenu } from './thread-ui'
-import { moveThread, useHidden, useThreads } from './threads'
+import { NewThreadDialog } from './thread-ui'
 
 // The main nav (Keller, Nov 21, IA refresh): one wide column with words instead of the rail and its panel.
-// Search sits on top (⌘K), then Today, Duet and Chats, then your projects. A project's row is its Home and its
-// threads sit right under it, so the nav has two levels you can pick: the project, or one of its threads.
+// Search sits on top (⌘K), then Today, Duet and Chats, then your projects. A project's row is its Home; its threads
+// are tabs on the project's page (app/project-header.tsx).
 // Decisions and artifacts are no longer pages here: they live in each page's Library (app/library.tsx).
 // The nav is the same on every page. The Duet tab's and Chats' own lists sit inside their pages (app/list-column.tsx).
 
@@ -197,170 +194,32 @@ function NavRow({
   )
 }
 
-// Which projects have their threads showing. The open project always does. Kept per browser.
-const KEY = 'whyspace.nav.folded'
-let folded: string[] = (() => {
-  try {
-    return JSON.parse(localStorage.getItem(KEY) ?? '[]') as string[]
-  } catch {
-    return []
-  }
-})()
-const listeners = new Set<() => void>()
-function setFolded(id: string, fold: boolean) {
-  folded = fold ? [...new Set([...folded, id])] : folded.filter((x) => x !== id)
-  try {
-    localStorage.setItem(KEY, JSON.stringify(folded))
-  } catch {
-    /* storage blocked */
-  }
-  listeners.forEach((l) => l())
-}
-function useFolded() {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l)
-      return () => listeners.delete(l)
-    },
-    () => folded
-  )
-}
-
-// A project: its row opens Home, the arrow shows or hides its threads, and on hover + starts a thread and ⋯ holds
-// its settings. Its threads sit under it (drag to reorder).
+// A project: its row opens Home and stays open on any of its threads, which are tabs on the project's page now
+// (app/project-header.tsx), not rows here (Keller, Nov 21). On hover, + starts a thread and ⋯ holds its settings.
 function ProjectGroup({ id, name, route }: { id: string; name: string; route: string[] }) {
-  const inProject = route[0] === 'p' && route[1] === id
-  const onHome = inProject && route[2] !== 't' && route[2] !== 'settings'
-  const isFolded = useFolded().includes(id)
-  const showThreads = !isFolded
+  const open = route[0] === 'p' && route[1] === id && route[2] !== 'settings'
   const [creating, setCreating] = useState(false)
-  const [dragging, setDragging] = useState<string | null>(null)
-  const [over, setOver] = useState<string | null>(null)
-  // Threads you've hidden stay out of the list, unless you're on one.
-  const off = useHidden(id)
-  const threads = useThreads(id).filter(
-    (t) => !off.includes(t.id) || (inProject && route[2] === 't' && route[3] === t.id)
-  )
-  const drop = (e: DragEvent, before?: string) => {
-    e.preventDefault()
-    const moving = e.dataTransfer.getData('whyspace/thread')
-    if (moving) moveThread(id, moving, before)
-    setDragging(null)
-    setOver(null)
-  }
-
   return (
-    <div className="flex flex-col gap-0.5">
-      <div className="group/project relative">
-        <a
-          href={`#/p/${id}/home`}
-          aria-current={onHome ? 'page' : undefined}
-          onClick={() => isFolded && setFolded(id, false)}
-          className={cn(NAV_ROW, 'pr-16')}
+    <div className="group/project relative">
+      <a
+        href={`#/p/${id}/home`}
+        aria-current={open ? 'page' : undefined}
+        className={cn(NAV_ROW, 'pr-16')}
+      >
+        <ProjectMark project={id} look="tile" className="size-5" />
+        <span className="min-w-0 flex-1 truncate">{name}</span>
+      </a>
+      <div className="absolute top-1/2 right-1 flex -translate-y-1/2 items-center opacity-0 group-focus-within/project:opacity-100 group-hover/project:opacity-100 has-data-popup-open:opacity-100">
+        <ProjectMenu id={id} name={name} />
+        <button
+          type="button"
+          onClick={() => setCreating(true)}
+          aria-label={`New thread in ${name}`}
+          className="flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
         >
-          <ProjectMark project={id} look="tile" className="size-5" />
-          <span className="min-w-0 flex-1 truncate">{name}</span>
-        </a>
-        <div className="absolute top-1/2 right-1 flex -translate-y-1/2 items-center">
-          <span className="flex items-center opacity-0 group-focus-within/project:opacity-100 group-hover/project:opacity-100 has-data-popup-open:opacity-100">
-            <ProjectMenu id={id} name={name} />
-            <button
-              type="button"
-              onClick={() => setCreating(true)}
-              aria-label={`New thread in ${name}`}
-              className="flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
-            >
-              <Plus className="size-3.5" />
-            </button>
-          </span>
-          {threads.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setFolded(id, showThreads)}
-              aria-label={showThreads ? `Hide ${name}’s threads` : `Show ${name}’s threads`}
-              aria-expanded={showThreads}
-              className="flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
-            >
-              <ChevronRight
-                className={cn('size-3.5 transition-transform', showThreads && 'rotate-90')}
-              />
-            </button>
-          )}
-        </div>
+          <Plus className="size-3.5" />
+        </button>
       </div>
-      {showThreads && (
-        <ul aria-label={`${name} threads`} className="flex flex-col gap-0.5">
-          {threads.map((t) => {
-            const active = inProject && route[2] === 't' && route[3] === t.id
-            return (
-              <li
-                key={t.id}
-                draggable
-                onDragStart={(e) => {
-                  e.dataTransfer.setData('whyspace/thread', t.id)
-                  e.dataTransfer.effectAllowed = 'move'
-                  setDragging(t.id)
-                }}
-                onDragEnd={() => {
-                  setDragging(null)
-                  setOver(null)
-                }}
-                onDragOver={(e) => {
-                  if (dragging) {
-                    e.preventDefault()
-                    setOver(t.id)
-                  }
-                }}
-                onDrop={(e) => drop(e, t.id)}
-                className={cn(
-                  'group/thread relative',
-                  dragging === t.id && 'opacity-40',
-                  over === t.id &&
-                    dragging !== t.id &&
-                    'before:absolute before:inset-x-1 before:-top-0.5 before:h-0.5 before:rounded-full before:bg-foreground'
-                )}
-              >
-                <a
-                  href={`#/p/${id}/t/${t.id}`}
-                  aria-current={active ? 'page' : undefined}
-                  className={cn(NAV_ROW, 'pr-8 pl-(--nav-thread-indent)')}
-                >
-                  <ThreadIcon thread={t} style={{ color: pigmentOf(t) }} />
-                  <span className="min-w-0 flex-1 truncate">{t.name}</span>
-                </a>
-                <ThreadMenu
-                  projectId={id}
-                  thread={t}
-                  side="right"
-                  trigger={
-                    <button
-                      aria-label={`${t.name} options`}
-                      className="absolute top-1/2 right-1 flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground opacity-0 outline-none group-hover/thread:opacity-100 hover:bg-foreground/5 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:opacity-100"
-                    >
-                      <MoreHorizontal className="size-3.5" />
-                    </button>
-                  }
-                />
-              </li>
-            )
-          })}
-          {dragging && (
-            <li
-              aria-hidden
-              onDragOver={(e) => {
-                e.preventDefault()
-                setOver('__end')
-              }}
-              onDrop={(e) => drop(e)}
-              className={cn(
-                'relative h-3',
-                over === '__end' &&
-                  'before:absolute before:inset-x-1 before:top-0 before:h-0.5 before:rounded-full before:bg-foreground'
-              )}
-            />
-          )}
-        </ul>
-      )}
       <NewThreadDialog projectId={id} open={creating} onOpenChange={setCreating} />
     </div>
   )
