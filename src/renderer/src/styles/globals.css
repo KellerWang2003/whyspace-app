@@ -106,10 +106,8 @@
   --library-w: 380px;
   /* The room the desktop app's window buttons and its own three buttons take while the nav is hidden. */
   --titlebar-controls-w: 196px;
-  /* The Duet tab's and Chats' list, a column inside the page (app/list-column.tsx). While the nav is hidden in the
-     desktop app the window's buttons sit over its header, so it widens enough to keep its title and buttons clear. */
+  /* The Duet tab's and Chats' list, a column inside the page (app/list-column.tsx). */
   --list-column-w: 16rem;
-  --list-column-roomy-w: max(var(--list-column-w), calc(var(--titlebar-controls-w) + 8rem));
   /* The rail (components/app/rail-sidebar.tsx): its width, each tab's tile, and the space between tabs. */
   --rail-w: 52px;
   --rail-tile: 40px;

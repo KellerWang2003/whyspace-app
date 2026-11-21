@@ -8,17 +8,10 @@ import { useRoomForFloatingTrigger, useRoomForTitleBarButtons } from './title-ba
 // only the conversation shows. ⌘B (or the title bar's button) hides the main nav; the list stays.
 export function WithList({ list, children }: { list: ReactNode; children: ReactNode }) {
   const narrow = useIsMobile()
-  const roomForButtons = useRoomForTitleBarButtons()
   if (narrow) return children
   return (
     <div className="flex min-h-0 flex-1">
-      <div
-        data-list-column
-        className={cn(
-          'flex min-h-0 shrink-0 flex-col border-r',
-          roomForButtons ? 'w-(--list-column-roomy-w)' : 'w-(--list-column-w)'
-        )}
-      >
+      <div data-list-column className="flex min-h-0 w-(--list-column-w) shrink-0 flex-col border-r">
         {list}
       </div>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
@@ -26,19 +19,29 @@ export function WithList({ list, children }: { list: ReactNode; children: ReactN
   )
 }
 
-// The list's header: its name, then its buttons. It is the page's top bar: as tall as the conversation's header, it
-// moves the desktop window, and while the nav is hidden it leaves room for the window's buttons (or, on the web, the
-// nav's floating toggle).
+// The list's header: its name, then its buttons. It is the page's top bar: as tall as the conversation's header, and
+// it moves the desktop window. While the nav is hidden in the desktop app the window's buttons need that strip, so the
+// title drops a row below it (Keller, Nov 21) and the list keeps its width. On the web the nav's floating toggle is
+// small, so the title just starts after it.
 export function ListHeader({ title, children }: { title: string; children?: ReactNode }) {
   const roomForButtons = useRoomForTitleBarButtons()
   const roomForTrigger = useRoomForFloatingTrigger()
+  if (roomForButtons)
+    return (
+      <>
+        <div data-title-bar data-page-bar className="h-(--content-bar-h) shrink-0 border-b" />
+        <div className="mt-2 flex h-9 shrink-0 items-center gap-1 pr-3 pl-4">
+          <h2 className="min-w-0 flex-1 truncate type-section">{title}</h2>
+          {children}
+        </div>
+      </>
+    )
   return (
     <div
       data-title-bar
       data-page-bar
       className={cn(
         'flex h-(--content-bar-h) shrink-0 items-center gap-1 border-b pr-3 pl-4',
-        roomForButtons && 'pl-(--titlebar-controls-w)',
         roomForTrigger && 'pl-13'
       )}
     >
