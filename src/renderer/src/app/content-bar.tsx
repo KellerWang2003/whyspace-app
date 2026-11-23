@@ -17,7 +17,17 @@ import type { Thread } from './threads'
 // Library sits at its right. The bar moves the window in the desktop app, like the nav's top strip.
 export type BarCrumb = { label: string; to?: string; icon?: ReactNode }
 
-export function ContentBar({ crumbs, actions }: { crumbs: BarCrumb[]; actions?: ReactNode }) {
+// `children` goes after the crumbs, as the bar's last step, for a page whose name is a control (the Duet's chat
+// picker, app/duet-page.tsx).
+export function ContentBar({
+  crumbs,
+  actions,
+  children
+}: {
+  crumbs: BarCrumb[]
+  actions?: ReactNode
+  children?: ReactNode
+}) {
   const roomForButtons = useRoomForTitleBarButtons()
   const roomForTrigger = useRoomForFloatingTrigger()
   return (
@@ -33,7 +43,7 @@ export function ContentBar({ crumbs, actions }: { crumbs: BarCrumb[]; actions?: 
     >
       <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5">
         {crumbs.map((c, i) => {
-          const last = i === crumbs.length - 1
+          const last = i === crumbs.length - 1 && !children
           const inner = (
             <>
               {c.icon}
@@ -63,6 +73,14 @@ export function ContentBar({ crumbs, actions }: { crumbs: BarCrumb[]; actions?: 
             </Fragment>
           )
         })}
+        {children && (
+          <>
+            {crumbs.length > 0 && (
+              <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+            )}
+            {children}
+          </>
+        )}
       </nav>
       {actions && <div className="ml-auto flex shrink-0 items-center gap-2">{actions}</div>}
     </div>

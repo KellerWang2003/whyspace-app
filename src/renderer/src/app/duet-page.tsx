@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState, type ReactElement } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
-  MessageCircleCheck,
+  Check,
+  ChevronDown,
+  ChevronRight,
   MoreHorizontal,
   Pencil,
-  Plus,
   Settings2,
   Smile,
+  SquarePen,
   Trash2
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -17,9 +19,18 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList
+} from '@/components/ui/command'
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import {
@@ -29,19 +40,19 @@ import {
   EmptyHeader,
   EmptyTitle
 } from '@/components/ui/empty'
-import { SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem } from '@/components/ui/sidebar'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { AppShell } from '@/components/app/app-shell'
 import { Composer, Greeting, Jumpstarts, Messages } from '@/components/app/ask-whyspace'
 import { CANT_ANSWER, useAsked, useConversation } from '@/components/app/conversation'
-import { PersonAvatar } from '@/components/app/person'
 import { RenameDialog } from '@/components/app/rename-dialog'
 import { Illo } from '@/components/brand/illo/pieces'
 import { navigate, useRoute } from '@/lib/router'
 import { ME, switchWorkspace } from '@/lib/workspace'
-import { ListHeader, WithList } from './list-column'
+import { ContentBar } from './content-bar'
 import { DuetFaceMaker } from './duet-avatar'
 import { PIGMENT_HEX, useDuetFace } from './duet-face'
-import { DuetDecided } from './duet-lines'
+import { DecidedButton, DecidedPanel } from './duet-lines'
+import { setDecidedOpen, useDecidedOpen } from './decided-state'
 import {
   deleteDuetChat,
   duetChatElsewhere,
@@ -56,16 +67,24 @@ import {
   type DuetChat as Chat
 } from './duet-state'
 
-// The Duet tab, a tab of its own: your chats with your Duet, listed in a column inside the page with Decided for
-// you (#/duet/decided) pinned on top. #/duet is a new chat and #/duet/<id> one you've had; each can
-// be renamed and deleted from its ⋯. Questions your Duet couldn't answer wait in Today, the one
-// place for what needs you, so #/duet/waiting goes there.
+// The Duet tab (Keller, Nov 23, option A): one column, your chat with your Duet. The page's top bar says "Duet ›" and
+// the chat's name, and that name opens the list of your chats, with search. Beside it: a new chat, and the ⋯ for the
+// chat and your Duet. Decided for you docks at the right like the Library, opened and closed from its button at the
+// bar's right. #/duet is a new chat and #/duet/<id> one you've had. #/duet/decided, once a page of its own, opens the
+// panel. Questions your Duet couldn't answer wait in Today, the one place for what needs you, so #/duet/waiting goes
+// there.
 const PAGES = ['decided', 'waiting']
 
 export function DuetPage({ view }: { view?: string }) {
   const chat = useDuetChats().find((c) => c.id === view)
+  const decidedOpen = useDecidedOpen()
   useEffect(() => {
     if (view === 'waiting') window.location.replace('#/today')
+    if (view === 'decided') {
+      setDecidedOpen(true)
+      const last = lastDuetChat()
+      window.location.replace(last ? `#/duet/${last}` : '#/duet')
+    }
   }, [view])
   // Opening the tab picks up chats from your other devices.
   useEffect(() => refreshDuetChats(), [])
@@ -73,13 +92,102 @@ export function DuetPage({ view }: { view?: string }) {
   useEffect(() => {
     if (!view || !PAGES.includes(view)) setLastDuetChat(view)
   }, [view])
-  const title = view === 'decided' ? 'Decided for you' : chat ? titleOf(chat) : undefined
+  const title = chat ? titleOf(chat) : undefined
   return (
     <AppShell crumbs={[{ label: 'Duet' }, ...(title ? [{ label: title }] : [])]}>
-      <WithList list={<DuetPanel route={view ? ['duet', view] : ['duet']} />}>
-        {view === 'decided' ? <DuetDecided /> : <DuetChat key={view ?? 'new'} id={view} />}
-      </WithList>
+      <div className="flex min-h-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <DuetBar chat={chat} />
+          {view && PAGES.includes(view) ? null : <DuetChat key={view ?? 'new'} id={view} />}
+        </div>
+        {decidedOpen && <DecidedPanel />}
+      </div>
     </AppShell>
+  )
+}
+
+// The page's top bar: "Duet ›", the chat's name (the chat picker), a new chat and the ⋯, then Decided for you.
+export function DuetBar({ chat }: { chat?: Chat }) {
+  return (
+    <ContentBar crumbs={[]} actions={<DecidedButton />}>
+      {/* "Duet" keeps its room in a narrow window; the chat's name gives way first. */}
+      <span className="shrink-0 px-1">Duet</span>
+      <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+      <ChatPicker chat={chat} />
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className="shrink-0 text-muted-foreground"
+        aria-label="New chat"
+        onClick={() => navigate('/duet')}
+      >
+        <SquarePen />
+      </Button>
+      <DuetMenu chat={chat} />
+    </ContentBar>
+  )
+}
+
+// The chat's name in the top bar, which opens your chats with your Duet: search on top, then the latest first, a
+// check on the one that's open.
+function ChatPicker({ chat }: { chat?: Chat }) {
+  const [open, setOpen] = useState(false)
+  const s = useDuetChatsState()
+  const past = useDuetChats().filter((c) => c.msgs.length)
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={
+          <button
+            type="button"
+            aria-label="Your chats with your Duet"
+            className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-accent"
+          >
+            <span className="truncate">{chat ? titleOf(chat) : 'New chat'}</span>
+            <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+          </button>
+        }
+      />
+      <PopoverContent align="start" className="w-80 p-0">
+        {s.rows ? (
+          <Command>
+            <CommandInput placeholder="Search chats" />
+            <CommandList>
+              <CommandEmpty>{past.length ? 'No chats match.' : 'No chats yet.'}</CommandEmpty>
+              {past.length > 0 && (
+                <CommandGroup heading="Recent">
+                  {past.map((c) => (
+                    <CommandItem
+                      key={c.id}
+                      value={c.id}
+                      keywords={[titleOf(c)]}
+                      onSelect={() => {
+                        setOpen(false)
+                        navigate(`/duet/${c.id}`)
+                      }}
+                    >
+                      <span className="min-w-0 flex-1 truncate">{titleOf(c)}</span>
+                      {c.id === chat?.id && <Check className="ml-auto" />}
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              )}
+            </CommandList>
+          </Command>
+        ) : s.status === 'error' ? (
+          <div className="flex flex-col items-start gap-2 p-3" role="alert">
+            <p className="text-sm text-muted-foreground">Your chats didn’t load.</p>
+            <Button variant="outline" size="xs" onClick={() => void loadDuetChats()}>
+              Try again
+            </Button>
+          </div>
+        ) : (
+          <p className="p-3 text-sm text-muted-foreground" role="status">
+            Loading…
+          </p>
+        )}
+      </PopoverContent>
+    </Popover>
   )
 }
 
@@ -150,30 +258,6 @@ function DuetChat({ id }: { id?: string }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {convo.hasMsgs && (
-        // The list beside it is the page's top bar, so this header never needs room for the window's buttons.
-        <header className="flex h-(--content-bar-h) shrink-0 items-center gap-2 border-b pr-1 pl-4 sm:pl-6">
-          <PersonAvatar id={ME.id} agent className="size-6" />
-          <h1 className="min-w-0 flex-1 truncate text-sm font-medium">
-            {titleOf(chat ?? { msgs: convo.msgs })}
-          </h1>
-          {chat && (
-            <ChatMenu
-              chat={chat}
-              trigger={
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="shrink-0 text-muted-foreground"
-                  aria-label="Chat options"
-                >
-                  <MoreHorizontal />
-                </Button>
-              }
-            />
-          )}
-        </header>
-      )}
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col p-6 sm:p-8">
           {convo.hasMsgs ? (
@@ -215,130 +299,6 @@ function DuetChat({ id }: { id?: string }) {
   )
 }
 
-// The list, the left column inside the page (app/list-column.tsx): Decided for you pinned on top, then your chats,
-// latest first.
-export function DuetPanel({ route }: { route: string[] }) {
-  const s = useDuetChatsState()
-  const past = useDuetChats().filter((c) => c.msgs.length)
-  return (
-    <>
-      {/* Your Duet's face sits on the nav's Duet row, so the title here is just the word. */}
-      <ListHeader title="Duet">
-        <button
-          type="button"
-          onClick={() => navigate('/duet')}
-          aria-label="New chat"
-          className="flex size-6 items-center justify-center rounded-md hover:bg-sidebar-accent"
-        >
-          <Plus className="size-4" />
-        </button>
-        <DuetMenu />
-      </ListHeader>
-      <div className="min-h-0 flex-1 overflow-y-auto p-2">
-        <SidebarMenuSub className="mx-0 translate-x-0 border-l-0 px-0">
-          <SidebarMenuSubItem>
-            <SidebarMenuSubButton
-              isActive={route[1] === 'decided'}
-              className="h-8"
-              render={
-                <a href="#/duet/decided">
-                  <MessageCircleCheck />
-                  <span className="min-w-0 flex-1 truncate">Decided for you</span>
-                </a>
-              }
-            />
-          </SidebarMenuSubItem>
-        </SidebarMenuSub>
-        {/* Inset like the rows' text, never edge to edge. */}
-        {past.length > 0 && <div className="mx-2.5 my-2 h-px bg-border" />}
-        <SidebarMenuSub aria-label="Chats" className="mx-0 translate-x-0 border-l-0 px-0">
-          {past.map((c) => (
-            <SidebarMenuSubItem key={c.id}>
-              <SidebarMenuSubButton
-                isActive={route[1] === c.id}
-                className="h-8"
-                render={
-                  <a href={`#/duet/${c.id}`}>
-                    {/* The name makes room for the ⋯ that shows on the row. */}
-                    <span className="min-w-0 flex-1 truncate group-focus-within/menu-sub-item:pr-5 group-hover/menu-sub-item:pr-5 group-has-[[data-popup-open]]/menu-sub-item:pr-5">
-                      {titleOf(c)}
-                    </span>
-                  </a>
-                }
-              />
-              <ChatMenu
-                chat={c}
-                side="right"
-                trigger={
-                  <button
-                    type="button"
-                    aria-label={`${titleOf(c)} options`}
-                    className="absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded-md text-sidebar-foreground opacity-0 group-hover/menu-sub-item:opacity-100 hover:bg-sidebar-accent focus-visible:opacity-100 data-popup-open:opacity-100"
-                  >
-                    <MoreHorizontal className="size-3.5" />
-                  </button>
-                }
-              />
-            </SidebarMenuSubItem>
-          ))}
-        </SidebarMenuSub>
-        {!s.rows &&
-          (s.status === 'error' ? (
-            <div className="mt-2 flex flex-col items-start gap-1.5 px-2" role="alert">
-              <p className="text-sm text-muted-foreground">Your chats didn’t load.</p>
-              <Button variant="outline" size="xs" onClick={() => void loadDuetChats()}>
-                Try again
-              </Button>
-            </div>
-          ) : (
-            <p className="mt-2 px-2 text-sm text-muted-foreground" role="status">
-              Loading…
-            </p>
-          ))}
-      </div>
-    </>
-  )
-}
-
-// A chat's ⋯ menu, on its row in the list and in its header: rename it, or delete it.
-function ChatMenu({
-  chat,
-  trigger,
-  side
-}: {
-  chat: Chat
-  trigger: ReactElement
-  side?: 'right' | 'bottom'
-}) {
-  const [renaming, setRenaming] = useState(false)
-  return (
-    <>
-      <DropdownMenu>
-        <DropdownMenuTrigger render={trigger} />
-        <DropdownMenuContent side={side} align={side ? 'start' : 'end'} className="w-40">
-          <DropdownMenuItem onClick={() => setRenaming(true)}>
-            <Pencil />
-            Rename
-          </DropdownMenuItem>
-          <DropdownMenuItem variant="destructive" onClick={() => deleteDuetChat(chat)}>
-            <Trash2 />
-            Delete
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {renaming && (
-        <RenameDialog
-          title="Rename chat"
-          name={titleOf(chat)}
-          maxLength={120}
-          onSave={(title) => renameDuetChat(chat, title)}
-          onClose={() => setRenaming(false)}
-        />
-      )}
-    </>
-  )
-}
-
 // There's no corner panel: "Ask Duet" anywhere else (on a decision) lands in a chat with your Duet
 // and opens the Duet tab. One listener for the whole app, on every page. Ask Duet on a decision
 // starts a new chat; anything else joins the chat that's open, or the one open last.
@@ -349,24 +309,40 @@ export function DuetListener() {
   return null
 }
 
-// The Duet's ⋯ menu: change your Duet's face in the "Your Duet" face maker, or open Settings › Duet.
-function DuetMenu() {
+// The ⋯ beside the chat's name: rename or delete the open chat, change your Duet's face in the "Your Duet" face maker,
+// or open Settings › Duet.
+function DuetMenu({ chat }: { chat?: Chat }) {
   const [faceOpen, setFaceOpen] = useState(false)
+  const [renaming, setRenaming] = useState(false)
   return (
     <>
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
-            <button
-              type="button"
-              aria-label="Duet options"
-              className="flex size-6 items-center justify-center rounded-md hover:bg-sidebar-accent"
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="shrink-0 text-muted-foreground"
+              aria-label={chat ? 'Chat and Duet options' : 'Duet options'}
             >
-              <MoreHorizontal className="size-4" />
-            </button>
+              <MoreHorizontal />
+            </Button>
           }
         />
-        <DropdownMenuContent side="right" align="start" className="w-48">
+        <DropdownMenuContent align="start" className="w-48">
+          {chat && (
+            <>
+              <DropdownMenuItem onClick={() => setRenaming(true)}>
+                <Pencil />
+                Rename chat
+              </DropdownMenuItem>
+              <DropdownMenuItem variant="destructive" onClick={() => deleteDuetChat(chat)}>
+                <Trash2 />
+                Delete chat
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
           <DropdownMenuItem onClick={() => setFaceOpen(true)}>
             <Smile />
             Change face
@@ -377,6 +353,15 @@ function DuetMenu() {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {renaming && chat && (
+        <RenameDialog
+          title="Rename chat"
+          name={titleOf(chat)}
+          maxLength={120}
+          onSave={(title) => renameDuetChat(chat, title)}
+          onClose={() => setRenaming(false)}
+        />
+      )}
       <Dialog open={faceOpen} onOpenChange={setFaceOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>

@@ -92,22 +92,24 @@ function DuetProfile() {
 
 // When teammates ask, beside the title of Decided for you: what it's set to, and the choices in a
 // popover. Settings › Duet has the same choices.
-export function TeammatesAsk() {
+export function TeammatesAsk({ align = 'end' }: { align?: 'start' | 'end' }) {
   useDataVersion()
   const level = levelNow()
   return (
     <Popover>
       <PopoverTrigger
         render={
-          <Button variant="ghost" size="sm" className="text-muted-foreground">
+          <Button variant="ghost" size="sm" className="max-w-full text-muted-foreground">
             <Settings2 />
             When teammates ask:
-            <span className="text-foreground">{LEVELS.find((l) => l.value === level)?.label}</span>
+            <span className="min-w-0 truncate text-foreground">
+              {LEVELS.find((l) => l.value === level)?.label}
+            </span>
             <ChevronDown />
           </Button>
         }
       />
-      <PopoverContent align="end" className="w-sm p-3">
+      <PopoverContent align={align} className="w-sm p-3">
         <DuetSettings legend={false} />
       </PopoverContent>
     </Popover>

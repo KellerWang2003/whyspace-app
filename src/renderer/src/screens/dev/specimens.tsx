@@ -111,6 +111,8 @@ import { Bubble, DuetNote } from '@/app/reply-dialog'
 import { TaskList } from '@/app/task-list'
 import { ThreadIcon, ThreadTag } from '@/app/thread-ui'
 import { ContentBar, LibraryButton } from '@/app/content-bar'
+import { DuetBar } from '@/app/duet-page'
+import { DecidedPanel } from '@/app/duet-lines'
 import { intentOf, summaryOf, useThreads, type Thread } from '@/app/threads'
 import { ProjectBar } from '@/app/project-header'
 import { PanelTabsHeader } from '@/components/app/panel-tabs-header'
@@ -870,6 +872,21 @@ function Overlays({ project }: { project: Project }) {
                 />
               </div>
             </SidebarProvider>
+          </Specimen>
+          <Specimen
+            name="Duet bar"
+            note="The chat's name opens your chats, with search. Decided for you docks at the right"
+          >
+            <SidebarProvider className="min-h-0 w-xl">
+              <div className="w-full rounded-xl border bg-background">
+                <DuetBar />
+              </div>
+            </SidebarProvider>
+          </Specimen>
+          <Specimen name="Decided for you" note="Docked beside your Duet chats, like the Library">
+            <div className="flex h-96 overflow-hidden rounded-xl border bg-background">
+              <DecidedPanel />
+            </div>
           </Specimen>
         </Row>
       </Group>
