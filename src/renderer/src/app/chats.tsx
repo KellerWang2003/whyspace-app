@@ -15,6 +15,7 @@ import {
   Link2,
   LogOut,
   Mail,
+  MessageCircleCheck,
   MoreHorizontal,
   PanelRight,
   Pencil,
@@ -87,6 +88,8 @@ import {
 import { whenOf } from './caught-model'
 import { duetOf } from './duet'
 import { DuetReply } from './duet-reply'
+import { RepliedForYou } from './done-for-you'
+import { useRepliedForYou } from './done-model'
 import { first } from './duet-state'
 import { ThreadChip } from './hifi-kit'
 import { threadOf } from './threads'
@@ -158,7 +161,7 @@ export function ChatsPanel({ route }: { route: string[] }) {
   const [making, setMaking] = useState(false)
   const openId = route[1]
   useEffect(() => {
-    if (openId) setLastChat(openId)
+    if (openId && openId !== REPLIED) setLastChat(openId)
   }, [openId])
   const sorted = chats
     .filter((c) => isListed(c, openId))
@@ -186,6 +189,9 @@ export function ChatsPanel({ route }: { route: string[] }) {
           </p>
         )}
         <div className="flex flex-col gap-4">
+          <SidebarMenuSub className="mx-0 translate-x-0 border-l-0 px-0">
+            <RepliedRow active={openId === REPLIED} />
+          </SidebarMenuSub>
           {sections.map((x) => (
             <section key={x.title} aria-label={x.title} className="flex flex-col gap-1">
               <h2 className="px-2 type-label text-muted-foreground">{x.title}</h2>
@@ -200,6 +206,46 @@ export function ChatsPanel({ route }: { route: string[] }) {
       </div>
       <NewChatDialog open={making} onOpenChange={setMaking} />
     </>
+  )
+}
+
+// Replied for you (Keller, Nov 23): at the top of the list, the page of every answer your Duet gave for you in a
+// chat here, with its latest answer under the name like a chat's latest message.
+const REPLIED = 'replied'
+function RepliedRow({ active }: { active: boolean }) {
+  const latest = useRepliedForYou()[0]
+  return (
+    <SidebarMenuSubItem>
+      <SidebarMenuSubButton
+        isActive={active}
+        data-chat-row
+        className="h-auto gap-3 py-2"
+        render={
+          <a href={`#/chats/${REPLIED}`}>
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border bg-background text-muted-foreground">
+              <MessageCircleCheck className="size-4" />
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="flex items-baseline gap-2">
+                <span className="min-w-0 flex-1 truncate">Replied for you</span>
+                {latest && (
+                  <span className="shrink-0 type-caption text-muted-foreground">
+                    {whenOf(latest)}
+                  </span>
+                )}
+              </span>
+              <span className="flex h-5 items-center">
+                <span className="min-w-0 flex-1 truncate type-caption text-muted-foreground">
+                  {latest
+                    ? `To ${first(latest.who)}: ${latest.answer}`
+                    : 'Your Duet’s answers for you'}
+                </span>
+              </span>
+            </span>
+          </a>
+        }
+      />
+    </SidebarMenuSubItem>
   )
 }
 
@@ -312,6 +358,18 @@ function ChatFace({ chat, size = 'size-5' }: { chat: Chat; size?: string }) {
 // The chat page. `item`: what's open beside the chat: "decisions", "artifacts", or a decision's id
 // to open it there.
 export function ChatsPage({ id, item }: { id?: string; item?: string }) {
+  if (id === REPLIED)
+    return (
+      <AppShell crumbs={[{ label: 'Chats' }, { label: 'Replied for you' }]}>
+        <WithList list={<ChatsPanel route={['chats', REPLIED]} />}>
+          <RepliedForYou />
+        </WithList>
+      </AppShell>
+    )
+  return <ChatPage id={id} item={item} />
+}
+
+function ChatPage({ id, item }: { id?: string; item?: string }) {
   const s = useChatsState()
   const chat = useChats().find((c) => c.id === id)
   // A link to a chat in another of your workspaces opens that workspace.

@@ -119,7 +119,7 @@ import { TaskList } from '@/app/task-list'
 import { ThreadIcon, ThreadTag } from '@/app/thread-ui'
 import { ContentBar, LibraryButton } from '@/app/content-bar'
 import { DuetBar } from '@/app/duet-page'
-import { DecidedPanel } from '@/app/duet-lines'
+import { DonePanel, DoubtFlag, DuetSaid } from '@/app/done-for-you'
 import { intentOf, summaryOf, useThreads, type Thread } from '@/app/threads'
 import { ProjectBar } from '@/app/project-header'
 import { PanelTabsHeader } from '@/components/app/panel-tabs-header'
@@ -917,7 +917,7 @@ function Overlays({ project }: { project: Project }) {
           </Specimen>
           <Specimen
             name="Duet bar"
-            note="The chat's name opens your chats, with search. Decided for you docks at the right"
+            note="The chat's name opens your chats, with search. Done for you docks at the right"
           >
             <SidebarProvider className="min-h-0 w-xl">
               <div className="w-full rounded-xl border bg-background">
@@ -925,9 +925,27 @@ function Overlays({ project }: { project: Project }) {
               </div>
             </SidebarProvider>
           </Specimen>
-          <Specimen name="Decided for you" note="Docked beside your Duet chats, like the Library">
+          <Specimen
+            name="Done for you"
+            note="Docked beside your Duet chats, like the Library. A tab per place it answers; the expand button fills the page, the trail icon opens Because"
+          >
             <div className="flex h-96 overflow-hidden rounded-xl border bg-background">
-              <DecidedPanel />
+              <DonePanel />
+            </div>
+          </Specimen>
+          <Specimen
+            name="Your Duet said"
+            note="The answer on a soft slip, with your Duet's face. Only doubt is flagged"
+          >
+            <div className="flex w-80 flex-col gap-3">
+              {(['sure', 'fairly', 'unsure'] as const).map((sure) => (
+                <span key={sure} className="flex items-center gap-2">
+                  <DuetSaid text="Blue, from Trevor’s brand decision." />
+                  <span className="ml-auto">
+                    <DoubtFlag x={{ sure }} />
+                  </span>
+                </span>
+              ))}
             </div>
           </Specimen>
         </Row>

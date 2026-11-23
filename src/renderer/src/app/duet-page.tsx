@@ -51,8 +51,8 @@ import { ME, switchWorkspace } from '@/lib/workspace'
 import { ContentBar } from './content-bar'
 import { DuetFaceMaker } from './duet-avatar'
 import { PIGMENT_HEX, useDuetFace } from './duet-face'
-import { DecidedButton, DecidedPanel } from './duet-lines'
-import { setDecidedOpen, useDecidedOpen } from './decided-state'
+import { DoneButton, DoneFull, DonePanel } from './done-for-you'
+import { setDone, useDone } from './decided-state'
 import {
   deleteDuetChat,
   duetChatElsewhere,
@@ -69,7 +69,7 @@ import {
 
 // The Duet tab (Keller, Nov 23, option A): one column, your chat with your Duet. The page's top bar says "Duet ›" and
 // the chat's name, and that name opens the list of your chats, with search. Beside it: a new chat, and the ⋯ for the
-// chat and your Duet. Decided for you docks at the right like the Library, opened and closed from its button at the
+// chat and your Duet. Done for you docks at the right like the Library, opened and closed from its button at the
 // bar's right. #/duet is a new chat and #/duet/<id> one you've had. #/duet/decided, once a page of its own, opens the
 // panel. Questions your Duet couldn't answer wait in Today, the one place for what needs you, so #/duet/waiting goes
 // there.
@@ -77,11 +77,11 @@ const PAGES = ['decided', 'waiting']
 
 export function DuetPage({ view }: { view?: string }) {
   const chat = useDuetChats().find((c) => c.id === view)
-  const decidedOpen = useDecidedOpen()
+  const done = useDone()
   useEffect(() => {
     if (view === 'waiting') window.location.replace('#/today')
     if (view === 'decided') {
-      setDecidedOpen(true)
+      setDone({ open: true })
       const last = lastDuetChat()
       window.location.replace(last ? `#/duet/${last}` : '#/duet')
     }
@@ -96,18 +96,25 @@ export function DuetPage({ view }: { view?: string }) {
   return (
     <AppShell crumbs={[{ label: 'Duet' }, ...(title ? [{ label: title }] : [])]}>
       <div className="flex min-h-0 flex-1">
-        <div className="flex min-w-0 flex-1 flex-col">
-          <DuetBar chat={chat} />
-          {view && PAGES.includes(view) ? null : <DuetChat key={view ?? 'new'} id={view} />}
-        </div>
-        {decidedOpen && <DecidedPanel />}
+        {/* Expanded, Done for you takes the whole page; its shrink button puts it back at the side. */}
+        {done.open && done.full ? (
+          <DoneFull />
+        ) : (
+          <>
+            <div className="flex min-w-0 flex-1 flex-col">
+              <DuetBar chat={chat} />
+              {view && PAGES.includes(view) ? null : <DuetChat key={view ?? 'new'} id={view} />}
+            </div>
+            {done.open && <DonePanel />}
+          </>
+        )}
       </div>
     </AppShell>
   )
 }
 
 // The page's top bar: "Duet ›", the chat's name (the chat picker) and a new chat, then at the right the ⋯ and
-// Decided for you (Keller, Nov 23: the ⋯ sits just left of it).
+// Done for you (Keller, Nov 23: the ⋯ sits just left of it).
 export function DuetBar({ chat }: { chat?: Chat }) {
   return (
     <ContentBar
@@ -115,7 +122,7 @@ export function DuetBar({ chat }: { chat?: Chat }) {
       actions={
         <>
           <DuetMenu chat={chat} />
-          <DecidedButton />
+          <DoneButton />
         </>
       }
     >

@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 import type { Project } from '@/lib/workspace'
 import { pigmentOf } from './hifi-model'
 import { GLIDE, useRoomForFloatingTrigger, useRoomForTitleBarButtons } from './title-bar-room'
-import { LibraryPanel } from './library'
+import { LibraryFull, LibraryPanel } from './library'
 import { setLibrary, useLibrary } from './library-state'
 import { ThreadIcon } from './thread-ui'
 import { ProjectBar } from './project-header'
@@ -117,7 +117,7 @@ export function ProjectFrame({
   library?: boolean
   children: ReactNode
 }) {
-  const { open } = useLibrary()
+  const { open, full } = useLibrary()
   const crumbs: BarCrumb[] = [
     {
       label: project.name,
@@ -133,6 +133,13 @@ export function ProjectFrame({
     })
   if (crumb) crumbs.push({ label: crumb })
   const docked = library && open
+  // Expanded, the Library takes the whole page; its shrink button puts it back at the side.
+  if (docked && full)
+    return (
+      <div className="flex min-h-0 flex-1">
+        <LibraryFull project={project} thread={thread} />
+      </div>
+    )
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">

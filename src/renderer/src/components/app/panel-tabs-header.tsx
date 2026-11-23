@@ -12,7 +12,8 @@ export function PanelTabsHeader<T extends string>({
   onValue,
   actions,
   onClose,
-  closeLabel = 'Close'
+  closeLabel = 'Close',
+  dense = false
 }: {
   tabs: { value: T; label: string }[]
   value: T
@@ -20,14 +21,24 @@ export function PanelTabsHeader<T extends string>({
   actions?: ReactNode
   onClose: () => void
   closeLabel?: string
+  // Tighter tabs, for a panel with many (Done for you's five), so they fit beside its buttons.
+  dense?: boolean
 }) {
   return (
     <header
       data-title-bar
       className="flex h-(--content-bar-h) shrink-0 items-center gap-2 border-b pr-1 pl-4"
     >
-      <Tabs value={value} onValueChange={(v) => onValue(v as T)} className="min-w-0 flex-1">
-        <TabsList variant="line" className="-ml-2">
+      <Tabs
+        value={value}
+        onValueChange={(v) => onValue(v as T)}
+        className="min-w-0 flex-1 overflow-hidden"
+      >
+        <TabsList
+          variant="line"
+          className={dense ? '-ml-1' : '-ml-2'}
+          data-dense={dense || undefined}
+        >
           {tabs.map((t) => (
             <TabsTrigger key={t.value} value={t.value}>
               {t.label}
