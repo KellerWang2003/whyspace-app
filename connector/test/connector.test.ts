@@ -50,6 +50,46 @@ supabase.answer('connector_log_decision', (args) => ({
   related_confirmed: args.p_clashes_with ? [] : [decision(CONFIRMED, { mark: 'Confirmed' })]
 }))
 
+const DOC = randomUUID()
+const LINK = randomUUID()
+const BRIEF = '# Whiskr launch brief\n\nWe launch on December 4.'
+
+const doc = (more: Record<string, unknown> = {}): Record<string, unknown> => ({
+  id: DOC,
+  name: 'Whiskr launch brief',
+  kind: 'doc',
+  lives_in: 'Whyspace',
+  project_id: PROJECT,
+  project: 'Whiskr',
+  version: 2,
+  ...more
+})
+
+supabase.answer('connector_find_artifacts', () => ({
+  artifacts: [
+    doc(),
+    doc({ id: LINK, name: 'Swipe card frames', kind: 'link', lives_in: 'Link', version: undefined })
+  ]
+}))
+supabase.answer('connector_artifact', (args) =>
+  args.p_artifact_id === LINK
+    ? doc({ id: LINK, kind: 'link', lives_in: 'Figma', version: undefined })
+    : doc({ text: BRIEF, ...(args.p_version ? { showing_version: args.p_version } : {}) })
+)
+supabase.answer('connector_save_artifact', (args) =>
+  args.p_link
+    ? { saved: 'new', artifact: doc({ id: LINK, kind: 'link', version: undefined }) }
+    : {
+        saved: args.p_name === 'Whiskr launch brief' ? 'exists' : 'new',
+        artifact: doc({ version: 1 })
+      }
+)
+supabase.answer('connector_update_artifact', (args) =>
+  args.p_based_on === 2
+    ? { saved: 'updated', artifact: doc({ version: 3 }) }
+    : { saved: 'stale', artifact: doc({ text: BRIEF }) }
+)
+
 after(() => supabase.close())
 
 const hello = {
@@ -209,25 +249,39 @@ describe('who gets in', () => {
 })
 
 describe('the tools', () => {
-  it('offers list, find, get and log, and nothing that confirms or deletes', async () => {
+  it('offers list, find, get and log, the same for docs, and nothing that confirms or deletes', async () => {
     const listed = await ask(connector, supabase.token(), 'tools/list')
     const tools: { name: string; annotations: Record<string, boolean> }[] = listed.body.result.tools
     assert.deepEqual(
       tools.map((tool) => tool.name),
-      ['list_projects', 'find_decisions', 'get_decision', 'log_decision']
+      [
+        'list_projects',
+        'find_decisions',
+        'get_decision',
+        'log_decision',
+        'find_artifacts',
+        'get_artifact',
+        'save_artifact',
+        'update_artifact'
+      ]
     )
-    for (const tool of tools.slice(0, 3)) assert.equal(tool.annotations.readOnlyHint, true)
-    assert.deepEqual(tools[3].annotations, {
+    const changes = {
       readOnlyHint: false,
       destructiveHint: false,
       idempotentHint: true,
       openWorldHint: false
-    })
-    const missing = await ask(connector, supabase.token(), 'tools/call', {
-      name: 'delete_decision',
-      arguments: { decision_id: DECISION }
-    })
-    assert.equal(missing.body.error.code, -32602)
+    }
+    for (const tool of tools) {
+      if (/^(list|find|get)_/.test(tool.name)) assert.equal(tool.annotations.readOnlyHint, true)
+      else assert.deepEqual(tool.annotations, changes, tool.name)
+    }
+    for (const name of ['delete_decision', 'delete_artifact']) {
+      const missing = await ask(connector, supabase.token(), 'tools/call', {
+        name,
+        arguments: { decision_id: DECISION }
+      })
+      assert.equal(missing.body.error.code, -32602)
+    }
   })
 
   it('keeps the start of its instructions short enough for every tool', () => {
@@ -235,6 +289,7 @@ describe('the tools', () => {
     assert.ok(start.length < 512, `the first paragraph is ${start.length} characters`)
     assert.match(start, /log_decision/)
     assert.match(start, /find_decisions/)
+    assert.match(start, /get_artifact/)
   })
 
   it('acts as the member whose token came with the request', async () => {
@@ -374,6 +429,130 @@ describe('the tools', () => {
     assert.equal(supabase.callsTo('connector_log_decision', token)[0].args.p_thread_id, null)
   })
 
+  it('finds docs and hands each one its link in Whyspace', async () => {
+    const token = supabase.token()
+    const found = await callTool(connector, token, 'find_artifacts', { query: 'launch brief' })
+    assert.equal(found.failed, false)
+    assert.equal(
+      found.value.artifacts[0].url,
+      `https://app.whyspace.app/#/p/${PROJECT}/artifacts/${DOC}`
+    )
+    assert.match(found.value.next[0], /get_artifact/)
+    assert.deepEqual(supabase.callsTo('connector_find_artifacts', token)[0].args, {
+      p_query: 'launch brief',
+      p_project_id: null,
+      p_thread_id: null,
+      p_limit: 10
+    })
+  })
+
+  it('gets the newest version of a doc, and says to work from it and save on top of it', async () => {
+    const token = supabase.token()
+    const got = await callTool(connector, token, 'get_artifact', { artifact_id: DOC })
+    assert.equal(got.failed, false)
+    assert.equal(got.value.text, BRIEF)
+    assert.equal(got.value.url, `https://app.whyspace.app/#/p/${PROJECT}/artifacts/${DOC}`)
+    assert.deepEqual(got.value.next, [
+      'This is the newest version, version 2. Work from this text, not an earlier copy in this conversation. To save a change, call update_artifact with based_on 2.'
+    ])
+    assert.deepEqual(supabase.callsTo('connector_artifact', token)[0].args, {
+      p_artifact_id: DOC,
+      p_version: null
+    })
+
+    const older = await callTool(connector, token, 'get_artifact', { artifact_id: DOC, version: 1 })
+    assert.match(older.value.next[0], /^This is version 1\. The newest is version 2/)
+    assert.equal(supabase.callsTo('connector_artifact', token)[1].args.p_version, 1)
+
+    const link = await callTool(connector, token, 'get_artifact', { artifact_id: LINK })
+    assert.deepEqual(link.value.next, [
+      'It lives at its link, in Figma. Its newest version is there.'
+    ])
+  })
+
+  it('saves a doc as text, or work in another tool as its link', async () => {
+    const token = supabase.token()
+    const saved = await callTool(connector, token, 'save_artifact', {
+      project_id: PROJECT,
+      name: 'Vet partner shortlist',
+      text: '# Vet partner shortlist',
+      thread_id: THREAD,
+      summary: 'Three clinics that can take calls through the app.',
+      chat_id: CHAT
+    })
+    assert.equal(saved.failed, false)
+    assert.deepEqual(supabase.callsTo('connector_save_artifact', token)[0].args, {
+      p_project_id: PROJECT,
+      p_name: 'Vet partner shortlist',
+      p_text: '# Vet partner shortlist',
+      p_link: null,
+      p_thread_id: THREAD,
+      p_summary: 'Three clinics that can take calls through the app.',
+      p_note: null,
+      p_chat_id: CHAT
+    })
+    assert.equal(saved.value.saved, 'new')
+    assert.equal(
+      saved.value.artifact.url,
+      `https://app.whyspace.app/#/p/${PROJECT}/artifacts/${DOC}`
+    )
+    assert.match(saved.value.next[1], /update_artifact and based_on 1/)
+
+    const again = await callTool(connector, token, 'save_artifact', {
+      project_id: PROJECT,
+      name: 'Whiskr launch brief',
+      text: 'Another take.'
+    })
+    assert.equal(again.value.saved, 'exists')
+    assert.match(again.value.next[0], /already in this project, so nothing was saved/)
+
+    const link = await callTool(connector, token, 'save_artifact', {
+      project_id: PROJECT,
+      name: 'Swipe card frames',
+      text: null,
+      link: ' https://www.figma.com/design/abc123/Swipe-card '
+    })
+    assert.equal(link.failed, false)
+    assert.equal(
+      supabase.callsTo('connector_save_artifact', token)[2].args.p_link,
+      'https://www.figma.com/design/abc123/Swipe-card'
+    )
+    assert.match(link.value.next[0], /saved the link/)
+  })
+
+  it('updates a doc on top of the newest version, and hands back the newest when it was stale', async () => {
+    const token = supabase.token()
+    const updated = await callTool(connector, token, 'update_artifact', {
+      artifact_id: DOC,
+      text: `${BRIEF}\n\nIn Portland.`,
+      based_on: 2,
+      note: 'Added the city.'
+    })
+    assert.equal(updated.failed, false)
+    assert.deepEqual(supabase.callsTo('connector_update_artifact', token)[0].args, {
+      p_artifact_id: DOC,
+      p_text: `${BRIEF}\n\nIn Portland.`,
+      p_based_on: 2,
+      p_note: 'Added the city.',
+      p_chat_id: null
+    })
+    assert.equal(updated.value.saved, 'updated')
+    assert.deepEqual(updated.value.next, [
+      'Tell the person in one short line that you saved version 3 to Whyspace.',
+      'Send based_on 3 with your next update_artifact.'
+    ])
+
+    const stale = await callTool(connector, token, 'update_artifact', {
+      artifact_id: DOC,
+      text: 'An old copy, changed.',
+      based_on: 1
+    })
+    assert.equal(stale.failed, false)
+    assert.equal(stale.value.saved, 'stale')
+    assert.equal(stale.value.artifact.text, BRIEF)
+    assert.match(stale.value.next[0], /nothing was saved.*make your change again on it.*based_on 2/)
+  })
+
   it("tells the tool how to put right what Whyspace can't take, without asking the database", async () => {
     const token = supabase.token()
     const cases: [string, Record<string, unknown>, string][] = [
@@ -392,7 +571,29 @@ describe('the tools', () => {
         'log_decision',
         { project_id: PROJECT, title: 'Ship', builds_on: Array.from({ length: 6 }, randomUUID) },
         PROBLEMS.buildsOn
-      ]
+      ],
+      ['get_artifact', { artifact_id: DOC, version: 1.5 }, PROBLEMS.version],
+      ['save_artifact', { project_id: PROJECT, name: '', text: 'Hi.' }, PROBLEMS.noName],
+      ['save_artifact', { project_id: PROJECT, name: 'n'.repeat(121), text: 'Hi.' }, PROBLEMS.name],
+      ['save_artifact', { project_id: PROJECT, name: 'Brief' }, PROBLEMS.textOrLink],
+      [
+        'save_artifact',
+        { project_id: PROJECT, name: 'Brief', text: 'Hi.', link: 'https://www.figma.com/x' },
+        PROBLEMS.textOrLink
+      ],
+      [
+        'save_artifact',
+        { project_id: PROJECT, name: 'Brief', link: 'http://example.com/x' },
+        PROBLEMS.link
+      ],
+      [
+        'save_artifact',
+        { project_id: PROJECT, name: 'Brief', text: 't'.repeat(200_001) },
+        PROBLEMS.text
+      ],
+      ['update_artifact', { artifact_id: DOC, text: 'New.' }, PROBLEMS.basedOn],
+      ['update_artifact', { artifact_id: DOC, text: '', based_on: 2 }, PROBLEMS.noText],
+      ['update_artifact', { artifact_id: DOC, based_on: 2 }, PROBLEMS.noText]
     ]
     for (const [tool, args, words] of cases) {
       const answer = await callTool(connector, token, tool, args)
@@ -434,7 +635,7 @@ describe('the tools', () => {
     )
     assert.equal(
       await says(new DatabaseSays(400, '22P02', 'invalid input syntax for type uuid: "x"')),
-      "That id isn't one Whyspace knows. Use the ids from list_projects and find_decisions."
+      "That id isn't one Whyspace knows. Use the ids from list_projects, find_decisions and find_artifacts."
     )
     assert.equal(
       await says(new DatabaseSays(401, 'PGRST301', 'JWT expired')),

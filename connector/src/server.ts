@@ -1,22 +1,46 @@
-// The connector's four tools: list projects, and find, get and log decisions. There is no tool that
-// confirms or deletes, and the database turns an AI tool away from everything else too.
+// The connector's tools: list projects; find, get and log decisions; and find, get, save and update
+// docs. There is no tool that confirms or deletes, and the database turns an AI tool away from
+// everything else too.
 import type { AuthInfo, CallToolResult } from '@modelcontextprotocol/server'
 import { createMcpHandler } from 'mcp-handler'
 import { z } from 'zod'
 import { APP_URL } from './env.js'
-import { FIELDS, INSTRUCTIONS, PROBLEMS, TOOLS, nextSteps } from './words.js'
+import {
+  FIELDS,
+  INSTRUCTIONS,
+  PROBLEMS,
+  TOOLS,
+  docSteps,
+  nextSteps,
+  type ArtifactSaid
+} from './words.js'
 import { Refusal, call, forget } from './whyspace.js'
 
 // An id Whyspace handed out. The database has the last word on whether it is a real one.
 const id = z.guid(PROBLEMS.id)
 
-type Decision = { id: string; project_id: string } & Record<string, unknown>
+type InProject = { id: string; project_id: string } & Record<string, unknown>
+type Decision = InProject
+type Artifact = InProject & ArtifactSaid
 
-// Each decision goes out with its link in Whyspace, for the tool to hand to the person.
-const withLink = <D extends Decision>(d: D): D & { url: string } => ({
-  ...d,
-  url: `${APP_URL}/#/p/${d.project_id}/decisions/${d.id}`
-})
+// Each decision and doc goes out with its link in Whyspace, for the tool to hand to the person.
+const linkIn =
+  (page: 'decisions' | 'artifacts') =>
+  <T extends InProject>(item: T): T & { url: string } => ({
+    ...item,
+    url: `${APP_URL}/#/p/${item.project_id}/${page}/${item.id}`
+  })
+const withLink = linkIn('decisions')
+const withDocLink = linkIn('artifacts')
+
+const DOC_CHANGES = {
+  readOnlyHint: false,
+  // Every version is kept, so a save never loses anything.
+  destructiveHint: false,
+  // The same doc saved twice, or the same text sent again, changes nothing.
+  idempotentHint: true,
+  openWorldHint: false
+}
 
 const answer = (result: unknown): CallToolResult => ({
   content: [{ type: 'text', text: JSON.stringify(result) }]
@@ -185,11 +209,161 @@ export const mcp = createMcpHandler(
           }
         })
     )
+
+    server.registerTool(
+      'find_artifacts',
+      {
+        ...TOOLS.find_artifacts,
+        inputSchema: z.object({
+          query: z.string().max(500, PROBLEMS.query).nullish().describe(FIELDS.artifact.query),
+          project_id: id.nullish().describe(FIELDS.project_id),
+          thread_id: id.nullish().describe(FIELDS.thread_id),
+          limit: z.number().int().min(1).max(25).nullish().describe(FIELDS.artifact.limit)
+        }),
+        annotations: { readOnlyHint: true, openWorldHint: false }
+      },
+      (args, ctx) =>
+        run(ctx.http?.authInfo, async (token) => {
+          const found = await call<{ artifacts: Artifact[] }>(token, 'connector_find_artifacts', {
+            p_query: args.query ?? null,
+            p_project_id: args.project_id ?? null,
+            p_thread_id: args.thread_id ?? null,
+            p_limit: args.limit ?? 10
+          })
+          return {
+            artifacts: found.artifacts.map(withDocLink),
+            next: ["Call get_artifact for a doc's newest text before you read, quote or change it."]
+          }
+        })
+    )
+
+    server.registerTool(
+      'get_artifact',
+      {
+        ...TOOLS.get_artifact,
+        inputSchema: z.object({
+          artifact_id: id.describe(FIELDS.artifact.artifact_id),
+          version: z
+            .number(PROBLEMS.version)
+            .int(PROBLEMS.version)
+            .min(1, PROBLEMS.version)
+            .nullish()
+            .describe(FIELDS.artifact.version)
+        }),
+        annotations: { readOnlyHint: true, openWorldHint: false }
+      },
+      (args, ctx) =>
+        run(ctx.http?.authInfo, async (token) => {
+          const got = await call<Artifact>(token, 'connector_artifact', {
+            p_artifact_id: args.artifact_id,
+            p_version: args.version ?? null
+          })
+          return { ...withDocLink(got), next: docSteps('got', got) }
+        })
+    )
+
+    server.registerTool(
+      'save_artifact',
+      {
+        ...TOOLS.save_artifact,
+        inputSchema: z.object({
+          project_id: id.describe(FIELDS.artifact.project_id),
+          name: z
+            .string(PROBLEMS.noName)
+            .min(1, PROBLEMS.noName)
+            .max(120, PROBLEMS.name)
+            .describe(FIELDS.artifact.name),
+          text: z.string().max(200_000, PROBLEMS.text).nullish().describe(FIELDS.artifact.text),
+          link: z
+            .string()
+            .max(2000, PROBLEMS.link)
+            .regex(/^\s*https:\/\/\S+\s*$/i, PROBLEMS.link)
+            .nullish()
+            .describe(FIELDS.artifact.link),
+          thread_id: id.nullish().describe(FIELDS.artifact.thread_id),
+          summary: z
+            .string()
+            .max(200, PROBLEMS.summary)
+            .nullish()
+            .describe(FIELDS.artifact.summary),
+          note: z.string().max(200, PROBLEMS.note).nullish().describe(FIELDS.artifact.note),
+          chat_id: id.nullish().describe(FIELDS.artifact.chat_id)
+        }),
+        annotations: DOC_CHANGES
+      },
+      (args, ctx) =>
+        run(ctx.http?.authInfo, async (token) => {
+          const text = args.text || null
+          const link = args.link?.trim() || null
+          if (!text === !link) throw new Refusal('refused', PROBLEMS.textOrLink)
+          const saved = await call<{ saved: 'new' | 'exists'; artifact: Artifact }>(
+            token,
+            'connector_save_artifact',
+            {
+              p_project_id: args.project_id,
+              p_name: args.name,
+              p_text: text,
+              p_link: link,
+              p_thread_id: args.thread_id ?? null,
+              p_summary: args.summary ?? null,
+              p_note: args.note ?? null,
+              p_chat_id: args.chat_id ?? null
+            }
+          )
+          return {
+            saved: saved.saved,
+            artifact: withDocLink(saved.artifact),
+            next: docSteps(saved.saved, saved.artifact)
+          }
+        })
+    )
+
+    server.registerTool(
+      'update_artifact',
+      {
+        ...TOOLS.update_artifact,
+        inputSchema: z.object({
+          artifact_id: id.describe(FIELDS.artifact.artifact_id),
+          text: z
+            .string(PROBLEMS.noText)
+            .min(1, PROBLEMS.noText)
+            .max(200_000, PROBLEMS.text)
+            .describe(FIELDS.artifact.new_text),
+          based_on: z
+            .number(PROBLEMS.basedOn)
+            .int(PROBLEMS.basedOn)
+            .min(1, PROBLEMS.basedOn)
+            .describe(FIELDS.artifact.based_on),
+          note: z.string().max(200, PROBLEMS.note).nullish().describe(FIELDS.artifact.note),
+          chat_id: id.nullish().describe(FIELDS.artifact.chat_id)
+        }),
+        annotations: DOC_CHANGES
+      },
+      (args, ctx) =>
+        run(ctx.http?.authInfo, async (token) => {
+          const saved = await call<{
+            saved: 'updated' | 'stale' | 'unchanged'
+            artifact: Artifact
+          }>(token, 'connector_update_artifact', {
+            p_artifact_id: args.artifact_id,
+            p_text: args.text,
+            p_based_on: args.based_on,
+            p_note: args.note ?? null,
+            p_chat_id: args.chat_id ?? null
+          })
+          // Whyspace's copy wins: a stale update comes back with the newest text to start again from.
+          return {
+            saved: saved.saved,
+            artifact: withDocLink(saved.artifact),
+            next: docSteps(saved.saved, saved.artifact)
+          }
+        })
+    )
   },
   {
     serverInfo: { name: 'whyspace', version: '1.0.0' },
     instructions: INSTRUCTIONS,
-    // The four tools never change, so there is nothing to listen for. Saying so stops a tool on
+    // The tools never change, so there is nothing to listen for. Saying so stops a tool on
     // MCP's 2026-07-28 revision, like Claude, from holding a listening stream open, which Vercel
     // cuts after 30 seconds, each time, for as long as the tool stays connected.
     capabilities: { tools: { listChanged: false } },

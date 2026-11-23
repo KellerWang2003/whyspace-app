@@ -1418,7 +1418,7 @@ function ArtifactPictures({ projectId }: { projectId: string }) {
         <Specimen key={kind} name={kind}>
           <div className="h-24 w-40 overflow-hidden rounded-xl bg-muted p-2.5">
             <ArtifactPicture
-              artifact={{ ...sample, kind, content: undefined, where: 'whiskr-proto.vercel.app' }}
+              artifact={{ ...sample, kind, where: 'whiskr-proto.vercel.app' }}
               accent={accentOf(sample)}
             />
           </div>

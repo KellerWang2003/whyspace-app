@@ -118,6 +118,12 @@ export async function loadWorkspaceRows() {
         'id, project_id, thread_id, name, kind, source, location, url, file_path, body, summary, version, owner_id, added_by, created_at, updated_at'
       )
       .order('created_at'),
+    // Who saved each version of a doc, from which AI tool and why. Not the text: an older version's loads when
+    // someone opens it (versionText, below).
+    supabase
+      .from('artifact_versions')
+      .select('id, artifact_id, project_id, number, note, saved_by, tool, created_at')
+      .order('number', { ascending: false }),
     supabase
       .from('meetings')
       .select('id, project_id, title, agenda, starts_at, ends_at, repeats, host_id')
@@ -187,6 +193,7 @@ export async function loadWorkspaceRows() {
     knotComments,
     knotLinks,
     artifacts,
+    artifactVersions,
     meetings,
     attendees,
     milestones,
@@ -225,6 +232,7 @@ export async function loadWorkspaceRows() {
     knotComments: knotComments.data ?? [],
     knotLinks: knotLinks.data ?? [],
     artifacts: artifacts.data ?? [],
+    artifactVersions: artifactVersions.data ?? [],
     meetings: meetings.data ?? [],
     attendees: attendees.data ?? [],
     milestones: milestones.data ?? [],
@@ -736,6 +744,44 @@ export async function fileLink(filePath: string): Promise<string> {
   const link = links[filePath]
   if (!link) throw new Error('That file isn’t there anymore.')
   return link
+}
+
+// A stored text file's words (a .md upload, shown as a doc): fetched once through its hour-long link, then kept for
+// as long as the app is open. Uploads never change in place, so the same path is always the same words.
+const fileTexts = new Map<string, Promise<string>>()
+export function fileText(filePath: string): Promise<string> {
+  let text = fileTexts.get(filePath)
+  if (!text) {
+    text = fileLink(filePath)
+      .then((link) => fetch(link))
+      .then((res) => {
+        if (!res.ok) throw new Error('That file didn’t load.')
+        return res.text()
+      })
+    // A failure isn't kept, so Try again asks again.
+    text.catch(() => fileTexts.delete(filePath))
+    fileTexts.set(filePath, text)
+  }
+  return text
+}
+
+// An older version of a doc, when someone opens it. A version never changes once saved, so it's kept for as long as
+// the app is open.
+const versionTexts = new Map<string, Promise<string>>()
+export function versionText(versionId: string): Promise<string> {
+  let text = versionTexts.get(versionId)
+  if (!text) {
+    text = Promise.resolve(
+      supabase.from('artifact_versions').select('body').eq('id', versionId).maybeSingle()
+    ).then(({ data, error }) => {
+      fail(error)
+      if (!data) throw new Error('That version isn’t there anymore.')
+      return data.body
+    })
+    text.catch(() => versionTexts.delete(versionId))
+    versionTexts.set(versionId, text)
+  }
+  return text
 }
 
 // ---- Projects and threads -----------------------------------------------------

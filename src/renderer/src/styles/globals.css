@@ -175,6 +175,10 @@
   /* An artifact's drawer (components/app/artifact-drawer.tsx): its preview, and its top row, which lines up with the
      drawer's corner buttons (the overlay switch and the X, ui/sheet.tsx) and keeps their room free. */
   --artifact-drawer-preview-h: 180px;
+  /* A doc kept in Whyspace (components/app/artifact-doc.tsx): its card shows its real first lines at half size on a
+     paper page, and its drawer shows it whole and readable, in a taller preview you can scroll. */
+  --artifact-doc-zoom: 0.5;
+  --artifact-drawer-doc-h: 320px;
   --drawer-bar-h: calc(2 * var(--settings-close-inset) + 2rem);
   --drawer-corner-w: calc(var(--settings-close-inset) + 4.5rem);
   /* Needs you on Today (app/needs-focus.tsx): every card in the stack is at least this tall, so nothing below it
