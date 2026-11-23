@@ -118,6 +118,16 @@ begin
   where c.project_id = whiskr and c.state = 'confirmed' and c.withdrawn_at is null
     and not exists (select 1 from public.decisions n2 where n2.replaces_id = c.id and n2.state = 'confirmed' and n2.withdrawn_at is null);
 
+  -- What the API serves -----------------------------------------------------------------
+  -- A function that runs with its owner's rights lives in the private schema, behind one in
+  -- public that passes the call on. Supabase's security advisor warns about any other.
+  select count(*), coalesce(string_agg(p.proname, ', ' order by p.proname), 'none') into n, v
+  from pg_proc p join pg_namespace s on s.oid = p.pronamespace
+  where s.nspname = 'public' and p.prosecdef
+    and (has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute'))
+    and not exists (select 1 from pg_depend e where e.classid = 'pg_proc'::regclass and e.objid = p.oid and e.deptype = 'e');
+  r := r || format(E'\n%s the API: no function it serves runs with its owner''s rights (%s)', case when n = 0 then 'ok  ' else 'FAIL' end, v);
+
   -- What an AI tool can reach -----------------------------------------------------------
   perform set_config('role', 'authenticated', true);
   perform set_config('request.jwt.claims', as_claude, true);
