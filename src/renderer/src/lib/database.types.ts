@@ -1847,6 +1847,7 @@ export type Database = {
         Row: {
           joined_at: string
           last_seen_at: string | null
+          pin_position: number | null
           pinned: boolean
           profile_id: string
           project_id: string
@@ -1854,6 +1855,7 @@ export type Database = {
         Insert: {
           joined_at?: string
           last_seen_at?: string | null
+          pin_position?: number | null
           pinned?: boolean
           profile_id: string
           project_id: string
@@ -1861,6 +1863,7 @@ export type Database = {
         Update: {
           joined_at?: string
           last_seen_at?: string | null
+          pin_position?: number | null
           pinned?: boolean
           profile_id?: string
           project_id?: string

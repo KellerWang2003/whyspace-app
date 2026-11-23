@@ -1,4 +1,11 @@
-import { useEffect, useState, type ReactElement, type ReactNode } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type ReactElement,
+  type ReactNode
+} from 'react'
 import { toast } from 'sonner'
 import {
   Archive,
@@ -34,7 +41,7 @@ import { ME, MY_PROJECTS, saveProject, useDataVersion } from '@/lib/workspace'
 import { lastChat, useUnread } from './chats-model'
 import { DuetAvatar } from './duet-avatar'
 import { lastDuetChat } from './duet-state'
-import { setPinned, usePinned, usePinnedFilter } from './pins'
+import { inPinOrder, orderPinned, setPinned, usePinned, usePinnedFilter } from './pins'
 import { NewThreadDialog } from './thread-ui'
 import { peek, usePeeking } from './nav-peek'
 
@@ -49,8 +56,11 @@ export function MainNav() {
   const { current, setNewProjectOpen, setSearchOpen } = useStore()
   useDataVersion()
   const pinnedOnly = usePinnedFilter()
-  // Only your pinned projects (Keller, Nov 21); every project is one click away in All projects.
-  const projects = pinnedOnly(MY_PROJECTS)
+  // Only your pinned projects (Keller, Nov 21), in the order you dragged them into (Keller, Nov 23); every
+  // project is one click away in All projects.
+  const pinned = inPinOrder(pinnedOnly(MY_PROJECTS))
+  const reorder = usePinDrag(pinned.map((p) => p.id))
+  const projects = reorder.order.flatMap((id) => pinned.find((p) => p.id === id) ?? [])
   const duet = route[0] === 'duet'
   const chats = route[0] === 'chats'
   // Unread messages across your chats, live (Realtime): the same counts as each chat's row in Chats.
@@ -132,9 +142,24 @@ export function MainNav() {
                 </button>
               )}
             </div>
-            {projects.map((p) => (
-              <ProjectGroup key={p.id} id={p.id} name={p.name} route={route} />
-            ))}
+            <div
+              className="flex flex-col gap-0.5"
+              data-dragging={reorder.dragging ? '' : undefined}
+              onDragOver={reorder.over}
+              onDrop={reorder.drop}
+            >
+              {projects.map((p) => (
+                <ProjectGroup
+                  key={p.id}
+                  id={p.id}
+                  name={p.name}
+                  route={route}
+                  dragging={reorder.dragging === p.id}
+                  onDragStart={(e) => reorder.start(e, p.id)}
+                  onDragEnd={reorder.end}
+                />
+              ))}
+            </div>
             {projects.length === 0 && (
               <p className="px-2.5 py-1 text-sm text-muted-foreground">
                 Pin a project to keep it here.
@@ -186,8 +211,10 @@ export function MainNav() {
 }
 
 // The open page is a paper row, like the open tab used to be a paper tile. Hover is a faint gray.
+// Keyboard focus looks like hover (Keller, Nov 23: the green ring read as a broken selected state, and the
+// scrolling list cut it off); on the open page's paper row it's a hairline inside the row.
 const NAV_ROW =
-  'group/row relative flex h-(--nav-row-h) w-full shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-left text-sm text-sidebar-foreground outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-sidebar-ring aria-[current=page]:bg-background aria-[current=page]:hover:bg-background'
+  'group/row relative flex h-(--nav-row-h) w-full shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-left text-sm text-sidebar-foreground outline-none hover:bg-foreground/5 focus-visible:bg-foreground/5 aria-[current=page]:bg-background aria-[current=page]:hover:bg-background aria-[current=page]:focus-visible:inset-ring aria-[current=page]:focus-visible:inset-ring-border'
 
 // `count`: only Chats shows one (Keller, Nov 21); no other row in the nav carries a number. Nothing shows at 0.
 function NavRow({
@@ -224,22 +251,90 @@ function NavRow({
   )
 }
 
+// Dragging a pinned project reorders the list (Keller, Nov 23), the same way knots move on the board
+// (components/app/tasks.tsx): the rows make room as it passes over them, and the new order shows at once and saves
+// on drop. Dropped anywhere else, or Esc, puts it back.
+const PIN_DRAG = 'whyspace/pinned-project'
+
+function usePinDrag(ids: string[]) {
+  // The order while a project is held, and which one.
+  const [held, setHeld] = useState<{ id: string; order: string[] } | null>(null)
+  const picked = useRef<string | null>(null)
+  const order = held?.order ?? ids
+  const end = (): void => {
+    picked.current = null
+    setHeld(null)
+  }
+  return {
+    order,
+    dragging: held?.id ?? null,
+    end,
+    start(e: DragEvent<HTMLElement>, id: string): void {
+      e.dataTransfer.setData(PIN_DRAG, id)
+      e.dataTransfer.effectAllowed = 'move'
+      // The row fades a frame later, so the picture that follows the pointer is the whole row.
+      picked.current = id
+      requestAnimationFrame(() => picked.current === id && setHeld({ id, order: ids }))
+    },
+    // Over another row: the held one takes its place, above it in its top half and below it in its bottom half.
+    over(e: DragEvent<HTMLElement>): void {
+      if (!e.dataTransfer.types.includes(PIN_DRAG)) return
+      e.preventDefault()
+      e.dataTransfer.dropEffect = 'move'
+      const row = (e.target as HTMLElement).closest<HTMLElement>('[data-pin]')
+      const target = row?.dataset.pin
+      if (!held || !row || !target || target === held.id) return
+      const box = row.getBoundingClientRect()
+      const rest = held.order.filter((x) => x !== held.id)
+      const at = rest.indexOf(target) + (e.clientY < box.top + box.height / 2 ? 0 : 1)
+      const next = [...rest.slice(0, at), held.id, ...rest.slice(at)]
+      if (next.join() !== held.order.join()) setHeld({ ...held, order: next })
+    },
+    drop(e: DragEvent<HTMLElement>): void {
+      if (!e.dataTransfer.types.includes(PIN_DRAG)) return
+      e.preventDefault()
+      const next = held?.order
+      end()
+      if (next && next.join() !== ids.join()) orderPinned(next)
+    }
+  }
+}
+
 // A project: its row opens Home and stays open on any of its threads, which are tabs on the project's page now
 // (app/project-header.tsx), not rows here (Keller, Nov 21). On hover, + starts a thread and ⋯ holds its settings.
-function ProjectGroup({ id, name, route }: { id: string; name: string; route: string[] }) {
+// Drag the row to move it among your pinned projects.
+function ProjectGroup({
+  id,
+  name,
+  route,
+  dragging = false,
+  onDragStart,
+  onDragEnd
+}: {
+  id: string
+  name: string
+  route: string[]
+  dragging?: boolean
+  onDragStart: (e: DragEvent<HTMLElement>) => void
+  onDragEnd: () => void
+}) {
   const open = route[0] === 'p' && route[1] === id && route[2] !== 'settings'
   const [creating, setCreating] = useState(false)
   return (
-    <div className="group/project relative">
+    <div data-pin={id} className={cn('group/project relative', dragging && 'opacity-40')}>
       <a
         href={`#/p/${id}/home`}
         aria-current={open ? 'page' : undefined}
-        className={cn(NAV_ROW, 'pr-16')}
+        draggable
+        onDragStart={onDragStart}
+        onDragEnd={onDragEnd}
+        // While one is held, the rows passing under it don't light up and their actions stay hidden.
+        className={cn(NAV_ROW, 'pr-16', !open && 'in-data-dragging:hover:bg-transparent')}
       >
         <ProjectMark project={id} look="tile" className="size-5" />
         <span className="min-w-0 flex-1 truncate">{name}</span>
       </a>
-      <div className="absolute top-1/2 right-1 flex -translate-y-1/2 items-center opacity-0 group-focus-within/project:opacity-100 group-hover/project:opacity-100 has-data-popup-open:opacity-100">
+      <div className="absolute top-1/2 right-1 flex -translate-y-1/2 items-center opacity-0 group-focus-within/project:opacity-100 group-hover/project:opacity-100 has-data-popup-open:opacity-100 in-data-dragging:hidden">
         <ProjectMenu id={id} name={name} />
         <button
           type="button"

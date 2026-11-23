@@ -149,6 +149,8 @@ export type Project = {
   color: string
   cover?: string
   pinned: boolean
+  // Your place for it among your pinned projects, from 0; none until you drag it (app/pins.ts).
+  pinPosition?: number
   archived: boolean
   lastSeenAt?: string
   createdAt: string
@@ -814,6 +816,7 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
       color: p.color,
       cover: p.cover_path ? covers[p.cover_path] : undefined,
       pinned: mine?.pinned ?? true,
+      pinPosition: mine?.pin_position ?? undefined,
       archived: !!p.archived_at,
       lastSeenAt: mine?.last_seen_at ?? undefined,
       createdAt: p.created_at

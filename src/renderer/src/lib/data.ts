@@ -68,7 +68,7 @@ export async function loadWorkspaceRows() {
       .order('created_at'),
     supabase
       .from('project_members')
-      .select('project_id, profile_id, joined_at, pinned, last_seen_at'),
+      .select('project_id, profile_id, joined_at, pinned, pin_position, last_seen_at'),
     supabase
       .from('threads')
       .select('id, project_id, name, position, color, icon, intent, archived_at')
@@ -802,7 +802,7 @@ async function coverPath(projectId: string): Promise<string | null> {
   return data?.cover_path ?? null
 }
 
-// Your own pin and last visit; nobody else's.
+// Your own pin and last visit; nobody else's. A project you pin again goes to the end of your pinned ones.
 export async function setProjectPinned(
   projectId: string,
   meId: string,
@@ -810,10 +810,27 @@ export async function setProjectPinned(
 ): Promise<void> {
   const { error } = await supabase
     .from('project_members')
-    .update({ pinned })
+    .update(pinned ? { pinned, pin_position: null } : { pinned })
     .eq('project_id', projectId)
     .eq('profile_id', meId)
   fail(error)
+}
+
+// Your pinned projects' order in the sidebar: each project's place, from 0. Only your own rows.
+export async function setPinPositions(
+  meId: string,
+  places: { projectId: string; position: number }[]
+): Promise<void> {
+  const results = await Promise.all(
+    places.map(({ projectId, position }) =>
+      supabase
+        .from('project_members')
+        .update({ pin_position: position })
+        .eq('project_id', projectId)
+        .eq('profile_id', meId)
+    )
+  )
+  for (const r of results) fail(r.error)
 }
 
 export async function markProjectSeen(projectId: string, meId: string): Promise<void> {
