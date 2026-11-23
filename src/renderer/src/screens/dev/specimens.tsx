@@ -91,7 +91,7 @@ import { ProjectCover } from '@/components/app/project-cover'
 import { MARK_COLORS } from '@/components/app/project-icon'
 import { ProjectIconButton } from '@/components/app/project-icon-picker'
 import { MarkTile, ProjectLabel, ProjectMark } from '@/components/app/project-mark'
-import { StandingInstructions } from '@/components/app/standing-instructions'
+import { StandingInstructions, StandingLine } from '@/components/app/standing-instructions'
 import { StatusBadge } from '@/components/app/status-badge'
 import { BoardCard, BoardColumn, MiniStack, TaskBoard, assigneesOf } from '@/components/app/tasks'
 import { DecisionCard } from '@/app/card'
@@ -429,8 +429,22 @@ export function InputsSection() {
           <AccessField value={joins} onChange={setJoins} />
         </div>
       </Group>
-      <Group title="Copy a line" note="Settings › Connectors and the testing page">
-        <StandingInstructions className="max-w-xl" />
+      <Group
+        title="Copy a line"
+        note="The standing line people paste in their AI tool’s instructions"
+      >
+        <Row>
+          <Specimen name="StandingLine" note="Connect, Manage and Settings" className="w-96">
+            <StandingLine className="w-full" />
+          </Specimen>
+          <Specimen
+            name="StandingInstructions"
+            note="Settings › Connectors, once a tool is connected, and the testing page"
+            className="w-112"
+          >
+            <StandingInstructions className="w-full" />
+          </Specimen>
+        </Row>
       </Group>
     </>
   )

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, Copy } from 'lucide-react'
+import { Check, Copy, ExternalLink } from 'lucide-react'
 import { toast } from 'sonner'
 import { PersonAvatar } from '@/components/app/person'
-import { StandingInstructions } from '@/components/app/standing-instructions'
+import { StandingInstructions, StandingLine } from '@/components/app/standing-instructions'
 import { ToolLogo } from '@/components/app/tool-logo'
 import { Pair, ProviderTile } from '@/components/app/tool-pair'
 import { Button } from '@/components/ui/button'
@@ -53,7 +53,8 @@ import {
 } from '@/lib/data'
 import { formatDate } from '@/lib/format'
 import { platform } from '@/lib/platform'
-import { CONNECTOR_URL, PROVIDERS, type Provider } from '@/lib/tools'
+import { cn } from '@/lib/utils'
+import { CONNECTOR_URL, PROVIDERS, providerNamed, type Provider } from '@/lib/tools'
 import {
   ACCOUNT_EMAIL,
   ME,
@@ -232,8 +233,8 @@ type ToolRow = { key: string; name: string; provider?: Provider; tool?: Connecte
 
 // Connectors: the AI tools you connected to Whyspace. Connectors are yours, so they reach every
 // project you're in. A new account has nothing connected yet: the tools strung on one ribbon sit above
-// the list. The list ends with the connectors that are coming soon. Under it, the standing
-// instructions to paste into each tool.
+// the list. The list ends with the connectors that are coming soon. Under it, once a tool is
+// connected, the standing line to paste into its instructions.
 export function AiTools() {
   const [tools, setTools] = useState<ConnectedTool[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -251,7 +252,6 @@ export function AiTools() {
     setTools(found)
     setError(null)
     for (const t of fresh) toast(`${t.name} connected`)
-    if (fresh.length) setConnecting(null)
   }, [])
   // Reads the list again and keeps what's on the page when that doesn't work.
   const again = useCallback(() => {
@@ -275,6 +275,13 @@ export function AiTools() {
       document.removeEventListener('visibilitychange', back)
     }
   }, [again])
+  // While Connect is open, the tool connects in another window or on the phone, so the list is read
+  // every few seconds too. The dialog then stays open on its second step.
+  useEffect(() => {
+    if (!connecting) return
+    const every = window.setInterval(again, 4000)
+    return () => window.clearInterval(every)
+  }, [connecting, again])
 
   if (error)
     return <p className="text-sm text-muted-foreground">Your connectors didn’t load. {error}</p>
@@ -329,9 +336,10 @@ export function AiTools() {
         ))}
         <ComingSoon except={rows.map((r) => r.name)} />
       </ItemGroup>
-      <StandingInstructions className="pt-4" />
+      {tools.length > 0 && <StandingInstructions className="pt-4" />}
       <ConnectDialog
         provider={connecting}
+        connected={!!connecting && tools.some((t) => t.name === connecting.name)}
         signIn={signIn}
         onOpenChange={(o) => !o && setConnecting(null)}
       />
@@ -369,16 +377,20 @@ export function ComingSoon({ except = [] }: { except?: string[] }) {
   )
 }
 
-// Connect: add Whyspace in the tool as a custom connector, then allow it on Whyspace's allow page
-// (screens/allow-tool.tsx). The tool opens that page by itself. While Whyspace's sign-in for AI
-// tools is switched off, the tool can't get that far, so the dialog says so. It still shows the
-// way, because the app only knows what Supabase's own page told it a moment ago.
+// Connect, in two steps. 1: add Whyspace in the tool as a custom connector, then allow it on
+// Whyspace's allow page (screens/allow-tool.tsx), which the tool opens by itself. While Whyspace's
+// sign-in for AI tools is switched off, the tool can't get that far, so the dialog says so. It still
+// shows the way, because the app only knows what Supabase's own page told it a moment ago. 2: once
+// the tool is connected (`connected`), paste the standing line in its instructions, so it uses
+// Whyspace in every chat. Until then step 2 shows only its title.
 export function ConnectDialog({
   provider: p,
+  connected = false,
   signIn = 'unknown',
   onOpenChange
 }: {
   provider: Provider | null
+  connected?: boolean
   signIn?: ToolSignIn
   onOpenChange: (open: boolean) => void
 }) {
@@ -403,33 +415,59 @@ export function ConnectDialog({
             <DialogHeader className="items-center gap-5 pt-2 text-center sm:text-center">
               <Pair name={p.name} />
               <DialogTitle className="type-heading">Connect {p.name}</DialogTitle>
-              <DialogDescription>
-                Paste this address in {p.name} under {p.where}. {p.name} then asks you to sign in to
-                Whyspace and allow it.
+              <DialogDescription className="sr-only">
+                Add Whyspace in {p.name}, then paste a line in {p.name}’s settings.
               </DialogDescription>
             </DialogHeader>
-            <div className="flex items-center gap-1.5 rounded-lg border bg-muted/40 py-1 pr-1 pl-3">
-              <code className="min-w-0 flex-1 truncate font-mono text-xs select-all">
-                {CONNECTOR_URL}
-              </code>
-              <Button
-                size="icon"
-                variant="ghost"
-                className="size-7"
-                aria-label="Copy address"
-                onClick={copy}
-              >
-                {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-              </Button>
-            </div>
-            <Button className="w-full" onClick={() => platform.openExternal(p.page)}>
-              Continue in {p.name}
-            </Button>
-            {(signIn === 'off' || signIn === 'no-registration') && (
-              <FieldError className="text-center">
-                Connecting isn’t switched on for Whyspace yet, so {p.name} can’t finish.
-              </FieldError>
-            )}
+            <ol className="grid gap-5">
+              {connected ? (
+                <Step mark="done" title={`${p.name} is connected`} muted />
+              ) : (
+                <Step mark="1" title={`Paste this address in ${p.name} under ${p.where}`}>
+                  <div className="flex items-center gap-1.5 rounded-lg border bg-muted/40 py-1 pr-1 pl-3">
+                    <code className="min-w-0 flex-1 truncate font-mono text-xs select-all">
+                      {CONNECTOR_URL}
+                    </code>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="size-7"
+                      aria-label="Copy address"
+                      onClick={copy}
+                    >
+                      {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                    </Button>
+                  </div>
+                  <Button className="w-full" onClick={() => platform.openExternal(p.page)}>
+                    Continue in {p.name}
+                  </Button>
+                  {(signIn === 'off' || signIn === 'no-registration') && (
+                    <FieldError className="text-center">
+                      Connecting isn’t switched on for Whyspace yet, so {p.name} can’t finish.
+                    </FieldError>
+                  )}
+                </Step>
+              )}
+              {connected ? (
+                <Step mark="2" title={`Paste this in ${p.instructions}`}>
+                  <StandingLine />
+                  {p.projectsReplace && (
+                    <p className="text-sm text-muted-foreground">
+                      A {p.name} project with its own instructions needs it there too.
+                    </p>
+                  )}
+                  <Button
+                    className="w-full"
+                    onClick={() => platform.openExternal(p.instructionsPage)}
+                  >
+                    Open {p.name}’s settings
+                    <ExternalLink className="size-3.5" />
+                  </Button>
+                </Step>
+              ) : (
+                <Step mark="2" title={`Paste a line in ${p.name}’s settings`} muted />
+              )}
+            </ol>
           </>
         )}
       </DialogContent>
@@ -437,22 +475,61 @@ export function ConnectDialog({
   )
 }
 
-// Manage, once connected: whose account, since when, and Disconnect. Disconnecting ends the tool's
-// sign-in at once, so it has to be allowed again before it reads or logs anything.
+// A step of Connect: its number in a ring, or a check on Forest once it's done, then its title and
+// what it holds. A step that's done or still to come shows only its title, muted.
+function Step({
+  mark,
+  title,
+  muted = false,
+  children
+}: {
+  mark: string
+  title: string
+  muted?: boolean
+  children?: ReactNode
+}) {
+  const done = mark === 'done'
+  return (
+    <li className="flex gap-3">
+      <span
+        className={cn(
+          'flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-medium',
+          done && 'border-primary bg-primary text-primary-foreground',
+          muted && !done && 'text-muted-foreground'
+        )}
+      >
+        {done ? <Check className="size-3.5" aria-label="Done" /> : mark}
+      </span>
+      <div className="grid min-w-0 flex-1 gap-3 pt-0.5">
+        <p className={cn('text-sm', muted ? 'text-muted-foreground' : 'font-medium')}>{title}</p>
+        {children}
+      </div>
+    </li>
+  )
+}
+
+// Manage, once connected: whose account, since when, the standing line to paste in its
+// instructions, and Disconnect. Disconnecting ends the tool's sign-in at once, so it has to be
+// allowed again before it reads or logs anything. `revoke` is how it disconnects, for #/dev to
+// show the dialog without a real connection.
 export function ManageDialog({
   tool,
   onOpenChange,
-  onDisconnected
+  onDisconnected,
+  revoke = disconnectTool
 }: {
   tool: ConnectedTool | null
   onOpenChange: (open: boolean) => void
   onDisconnected: () => void
+  revoke?: (clientId: string) => Promise<void>
 }) {
   const [busy, setBusy] = useState(false)
+  // Where Claude or ChatGPT keeps its instructions. Another tool's way there isn't known.
+  const where = tool && providerNamed(tool.name)?.instructions
   const disconnect = async (connected: ConnectedTool) => {
     setBusy(true)
     try {
-      await disconnectTool(connected.client_id)
+      await revoke(connected.client_id)
       toast(`${connected.name} disconnected`)
       onDisconnected()
     } catch (e) {
@@ -476,6 +553,12 @@ export function ManageDialog({
               <Row label="Account">{ME.email}</Row>
               <Row label="Connected">{formatDate(tool.connected_at)}</Row>
             </dl>
+            <div className="grid gap-2">
+              <p className="text-sm font-medium">
+                {where ? `Paste this in ${where}` : 'Paste this in its instructions'}
+              </p>
+              <StandingLine />
+            </div>
             <DialogFooter>
               <Button variant="outline" disabled={busy} onClick={() => void disconnect(tool)}>
                 {busy ? 'Disconnecting…' : 'Disconnect'}

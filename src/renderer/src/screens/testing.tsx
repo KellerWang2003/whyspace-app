@@ -119,7 +119,7 @@ export default function Testing() {
                 </EmptyTitle>
                 <EmptyDescription>
                   Connect Claude or ChatGPT in{' '}
-                  <a href="#/settings/connectors">Settings › Connectors</a>, paste your standing
+                  <a href="#/settings/connectors">Settings › Connectors</a>, paste the line in its
                   instructions, then decide something in a chat.
                 </EmptyDescription>
               </EmptyHeader>

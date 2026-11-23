@@ -17,21 +17,40 @@ export const ALLOW_PATH = '/oauth/consent'
 
 // The tools Whyspace connects first, under the names the database gives them once it has checked
 // where they take people (private.tool_name in supabase/migrations). `page` is where each one adds
-// a connector, and `where` the way from there to pasting its address (Claude's and OpenAI's own
-// help pages, November 2026).
-export type Provider = { name: string; page: string; where: string }
+// a connector, and `where` the way from there to pasting its address. `instructionsPage` is where
+// it keeps the instructions it follows in every chat, and `instructions` the way there. In ChatGPT
+// a project with its own instructions follows those instead (`projectsReplace`), so the standing
+// line goes there too. (Claude's and OpenAI's own help pages, November 2026.)
+export type Provider = {
+  name: string
+  page: string
+  where: string
+  instructions: string
+  instructionsPage: string
+  projectsReplace: boolean
+}
 export const PROVIDERS: Provider[] = [
   {
     name: 'Claude',
     page: 'https://claude.ai/customize/connectors',
-    where: 'Customize › Connectors › Add custom connector'
+    where: 'Customize › Connectors › Add custom connector',
+    instructions: 'Settings › Your Claude › Instructions',
+    instructionsPage: 'https://claude.ai/settings',
+    projectsReplace: false
   },
   {
     name: 'ChatGPT',
     page: 'https://chatgpt.com/plugins',
-    where: 'Plugins › + › Add custom MCP server'
+    where: 'Plugins › + › Add custom MCP server',
+    instructions: 'Settings › Personalization › Custom instructions',
+    instructionsPage: 'https://chatgpt.com/#settings/Personalization',
+    projectsReplace: true
   }
 ]
+
+/** One of the first tools, by the name the database checked. */
+export const providerNamed = (name: string): Provider | undefined =>
+  PROVIDERS.find((p) => p.name === name)
 
 /** The request in the address, when the address is the allow page. `id` is null when the link
  *  carries none that could be one. */
