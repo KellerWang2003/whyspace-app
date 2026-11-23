@@ -176,7 +176,9 @@ export function ArtifactDrawerBody({
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         <SheetColumn className="flex flex-col gap-5 px-5 pt-1 pb-6">
-          <ArtifactPreview artifact={a} interactive className="h-(--artifact-drawer-preview-h)" />
+          <div data-artifact-drawer>
+            <ArtifactPreview artifact={a} interactive className="h-(--artifact-drawer-preview-h)" />
+          </div>
 
           <div className="flex items-start gap-4">
             <div className="flex min-w-0 flex-1 flex-col gap-1">

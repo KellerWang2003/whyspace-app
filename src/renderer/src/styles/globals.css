@@ -768,6 +768,9 @@ html[data-resizing] * {
 /* An artifact's picture on its card's tray (components/app/artifact-card.tsx): the drawing's own gray canvas takes the
    tray's gray, so a Figma file's frames or a doc's page sit right on the tray. */
 :root [data-artifact-tray] { --muted: var(--tray-fill); }
+/* In an artifact's drawer its preview takes the tray's corners, like the tray under it, and the picture and the logo sit
+   as far in as those corners need. */
+:root [data-artifact-drawer] { --artifact-preview-radius: var(--tray-radius); --artifact-inset: calc(var(--tray-radius) - var(--picture-radius)); }
 :root [data-rows] > li:first-child { border-top-left-radius: var(--tray-inner-radius); border-top-right-radius: var(--tray-inner-radius); }
 :root [data-rows] > li:last-child { border-bottom-left-radius: var(--tray-inner-radius); border-bottom-right-radius: var(--tray-inner-radius); }
 
