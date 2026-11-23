@@ -1,0 +1,79 @@
+// Whyspace's own AI, in one function. It is the only way to Claude: the key lives here as the
+// secret ANTHROPIC_API_KEY, and the one file that uses it is _shared/claude.ts. The app never has
+// the key, so it asks this function, signed in.
+//
+//   POST { job, ... }, Authorization: Bearer <the person's sign-in>
+//
+// Each job is a folder beside this file, with its prompt in it, and one line in JOBS:
+//
+//   ask    Ask your Duet. Answers a question from the decisions and docs the person can see.
+//          See ask/job.ts for what it takes and sends back.
+//
+// Everything a job reads and writes goes through the caller's own sign-in, so the database's access
+// rules decide what Claude is given. The function has no secret key for the database.
+//
+// An AI tool connected to Whyspace signs in with a token of its own, which names the tool. It is
+// turned away here, so a connected tool can't spend the key, unless the job says `tools`: such a
+// job is called by the connector itself and checks the tool in the database.
+//
+// When the owner has turned AI off, a job answers 403 { error, code: 'ai_off' }. When Claude can't
+// be reached it answers 502 { error, code: 'failed' }.
+//
+// Deployed with verify_jwt off: the function checks the sign-in itself.
+
+import { createClient } from 'npm:@supabase/supabase-js@2.119.0'
+import { AI_OFF, AiOff, ClaudeFailed } from '../_shared/claude.ts'
+import {
+  SOMETHING_WRONG,
+  claimsOf,
+  corsHeaders,
+  noSession,
+  publishableKey,
+  readBody,
+  reply
+} from '../_shared/http.ts'
+import { ask } from './ask/job.ts'
+import type { Job } from './job.ts'
+
+// One line for each job.
+const JOBS: Record<string, Job> = {
+  ask
+}
+
+const AI_FAILED = "Whyspace's AI couldn't be reached. Try again in a moment."
+
+export async function handle(req: Request): Promise<Response> {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
+  if (req.method !== 'POST') return reply(405, { error: 'Use POST.' })
+
+  const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '').trim()
+  if (!token) return reply(401, { error: 'Sign in first.' })
+  const db = createClient(Deno.env.get('SUPABASE_URL')!, publishableKey(), {
+    ...noSession,
+    global: { headers: { Authorization: `Bearer ${token}` } }
+  })
+  const { data: who } = await db.auth.getUser(token)
+  if (!who.user) return reply(401, { error: 'Sign in first.' })
+
+  const body = await readBody(req)
+  if (!body) return reply(400, { error: 'Send JSON.' })
+  const job =
+    typeof body.job === 'string' && Object.hasOwn(JOBS, body.job) ? JOBS[body.job] : undefined
+  if (!job) return reply(400, { error: 'Unknown job.' })
+
+  // The token is real, so what it says about itself can be read now.
+  const client = claimsOf(token).client_id
+  const clientId = typeof client === 'string' && client ? client : null
+  if (clientId && !job.tools) return reply(403, { error: 'Open Whyspace to do this.' })
+
+  try {
+    return await job.run({ req, body, token, db, userId: who.user.id, clientId })
+  } catch (e) {
+    if (e instanceof AiOff) return reply(403, { error: AI_OFF, code: 'ai_off' })
+    if (e instanceof ClaudeFailed) return reply(502, { error: AI_FAILED, code: 'failed' })
+    console.error(`duet: ${String(body.job)} failed`, e)
+    return reply(500, { error: SOMETHING_WRONG })
+  }
+}
+
+Deno.serve(handle)
