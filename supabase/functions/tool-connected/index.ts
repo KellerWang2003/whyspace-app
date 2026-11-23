@@ -51,8 +51,9 @@ export function connectedEmail(o: { to: string; tool: string; key: string }): Em
     art: 'tool-connected',
     title: `${It} is connected`,
     lines: ['It can now read your projects and decisions, and log new ones as you work.'],
-    button: { label: 'Open Connectors', url: appLink('/settings/connectors') },
+    // A notice, so no button: the footnote links to Connectors, just in case.
     footnote: "Wasn't you? Disconnect it in Connectors.",
+    link: { words: 'Connectors', label: 'Open Connectors', url: appLink('/settings/connectors') },
     why: `${It} was connected to the Whyspace account for ${o.to}.`,
     idempotencyKey: o.key
   }

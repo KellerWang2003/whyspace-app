@@ -1,6 +1,6 @@
 // The three emails about a workspace. Each says what happened in its title, adds a
-// line only when it says something new, has one button, and says in the footer why
-// it came. Replying goes to the person who did it.
+// line only when it says something new, has one button when there's something to do
+// (the two notices have none), and says in the footer why it came. Replying goes to the person who did it.
 
 import { appLink, type Email } from '../_shared/email.ts'
 
@@ -76,7 +76,9 @@ export function ownerEmail(o: {
     art: 'new-owner',
     title: `${o.workspace} is yours now`,
     lines: [`${o.by} handed it to you. You can rename it, manage people or delete it in Settings.`],
-    button: {
+    // A notice, so no button: "Settings" links there.
+    link: {
+      words: 'Settings',
       label: 'Open workspace settings',
       url: appLink('/settings/workspace', { w: o.workspaceId })
     },
@@ -105,7 +107,6 @@ export function deletedEmail(o: {
         ? 'You deleted it, with its projects, decisions and files.'
         : `${o.by} deleted it, with its projects, decisions and files.`
     ],
-    button: { label: 'Open Whyspace', url: appLink('/today') },
     why: `Sent to everyone who was in ${o.workspace}.${replies ? ` Replies go to ${o.by}.` : ''}`,
     replyTo: replies ? (o.byEmail ?? undefined) : undefined
   }

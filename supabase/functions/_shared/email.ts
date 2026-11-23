@@ -8,8 +8,8 @@
 // Every email has the same look: a gray box with one paper sheet in it, the
 // email's own painted spot art at the top left and the logo at the top right, a
 // title that says what happened, a line only when it adds something, one Forest
-// button, and a footer that says why it came. Left aligned. Nothing is tracked,
-// and every link opens the web app. The art and the logo are PNGs the web app
+// button when there's something to do (a notice has none), and a footer that says
+// why it came. Left aligned. Nothing is tracked, and every link opens the web app. The art and the logo are PNGs the web app
 // serves from src/renderer/public/email, flattened onto the paper.
 //
 // Secrets and settings (Edge Function secrets on Supabase):
@@ -48,7 +48,13 @@ export type Email = {
   lines: string[]
   /** Who is already there: up to four faces and a line about them. */
   people?: { names: string[]; line: string }
-  button: { label: string; url: string }
+  /** The one thing to do. A notice, like "Your password changed", has no button. */
+  button?: { label: string; url: string }
+  /**
+   * Some words in the line or the footnote that link somewhere, for a notice whose only action
+   * is a just-in-case one, like "reset it now". The plain-text email gives the label and the link.
+   */
+  link?: { words: string; label: string; url: string }
   /** A small gray line under the button, like how long an invite works. */
   footnote?: string
   /** The footer's first line: why this email came. */
@@ -121,7 +127,7 @@ function initial(name: string): string {
 export function renderEmail(
   email: Pick<
     Email,
-    'subject' | 'art' | 'title' | 'lines' | 'people' | 'button' | 'footnote' | 'why'
+    'subject' | 'art' | 'title' | 'lines' | 'people' | 'button' | 'link' | 'footnote' | 'why'
   >
 ): {
   html: string
@@ -129,12 +135,23 @@ export function renderEmail(
 } {
   const art = ART[email.art]
   const p = (style: string, words: string): string => `<p style="margin:0;${style}">${words}</p>`
+  // The link's words, the first time they show up, become a link in the same color as the words around them.
+  let linked = false
+  const withLink = (text: string): string => {
+    const words = escapeHtml(text)
+    if (!email.link || linked) return words
+    const at = words.indexOf(escapeHtml(email.link.words))
+    if (at < 0) return words
+    linked = true
+    const end = at + escapeHtml(email.link.words).length
+    return `${words.slice(0, at)}<a href="${escapeHtml(email.link.url)}" style="color:inherit;text-decoration:underline;">${words.slice(at, end)}</a>${words.slice(end)}`
+  }
 
   const lines = email.lines
     .map((line) =>
       p(
         `padding-top:10px;font-family:${SANS};font-size:16px;line-height:26px;color:${INK};`,
-        escapeHtml(line)
+        withLink(line)
       )
     )
     .join('')
@@ -151,12 +168,14 @@ export function renderEmail(
         )}<td style="padding-left:12px;font-family:${SANS};font-size:14px;line-height:20px;color:${GRAY};">${escapeHtml(email.people.line)}</td></tr></table>`
     : ''
 
-  const button = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:24px;"><tr><td style="border-radius:10px;background:${FOREST};"><a href="${escapeHtml(email.button.url)}" style="display:inline-block;padding:12px 22px;font-family:${SANS};font-size:15px;line-height:20px;font-weight:500;color:${PAPER};text-decoration:none;border-radius:10px;">${escapeHtml(email.button.label)}</a></td></tr></table>`
+  const button = email.button
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:24px;"><tr><td style="border-radius:10px;background:${FOREST};"><a href="${escapeHtml(email.button.url)}" style="display:inline-block;padding:12px 22px;font-family:${SANS};font-size:15px;line-height:20px;font-weight:500;color:${PAPER};text-decoration:none;border-radius:10px;">${escapeHtml(email.button.label)}</a></td></tr></table>`
+    : ''
 
   const footnote = email.footnote
     ? p(
-        `padding-top:12px;font-family:${SANS};font-size:13px;line-height:20px;color:${GRAY};`,
-        escapeHtml(email.footnote)
+        `padding-top:${email.button ? 12 : 16}px;font-family:${SANS};font-size:13px;line-height:20px;color:${GRAY};`,
+        withLink(email.footnote)
       )
     : ''
 
@@ -210,9 +229,9 @@ ${lines}${faces}${button}${footnote}
     email.title,
     ...(email.lines.length ? ['', ...email.lines] : []),
     ...(email.people?.names.length ? ['', email.people.line] : []),
-    '',
-    `${email.button.label}: ${email.button.url}`,
+    ...(email.button ? ['', `${email.button.label}: ${email.button.url}`] : []),
     ...(email.footnote ? ['', email.footnote] : []),
+    ...(email.link ? ['', `${email.link.label}: ${email.link.url}`] : []),
     '',
     '--',
     email.why,

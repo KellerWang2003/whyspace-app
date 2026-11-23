@@ -43,7 +43,12 @@ const templates: Record<string, Parameters<typeof renderEmail>[0]> = {
     art: 'email-changed',
     title: 'Your email changed',
     lines: ["You now sign in with {{ .Email }}. If that wasn't you, reset your password now."],
-    button: { label: 'Reset password', url: appLink('/reset-password') },
+    // A notice, so no button: the words link to a new password, just in case.
+    link: {
+      words: 'reset your password',
+      label: 'Reset your password',
+      url: appLink('/reset-password')
+    },
     why: 'Sent to your old address, {{ .OldEmail }}, so you know.'
   },
   // After a new password is saved.
@@ -52,7 +57,8 @@ const templates: Record<string, Parameters<typeof renderEmail>[0]> = {
     art: 'password-changed',
     title: 'Your password changed',
     lines: ["If that was you, you're all set. If not, reset it now so no one else can get in."],
-    button: { label: 'Reset password', url: appLink('/reset-password') },
+    // A notice, so no button: the words link to a new password, just in case.
+    link: { words: 'reset it now', label: 'Reset your password', url: appLink('/reset-password') },
     why: 'The password for {{ .Email }} changed.'
   }
 }
