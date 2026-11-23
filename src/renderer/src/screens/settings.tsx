@@ -193,7 +193,8 @@ export function WorkspaceAi() {
           <FieldLabel htmlFor="wg-ai" className="type-body">
             AI in this workspace
           </FieldLabel>
-          <FieldDescription>
+          {/* Two descriptions stack evenly here: shadcn pulls one up when another follows it. */}
+          <FieldDescription className="nth-last-2:mt-0">
             Your Duet answers questions from this workspace’s decisions and docs. Claude, made by
             Anthropic, writes the answers. Each person’s answers come only from what they can see,
             and Anthropic doesn’t train its models on any of it.
