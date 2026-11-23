@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import {
   Archive,
@@ -6,13 +6,20 @@ import {
   ArrowUp,
   Check,
   Kanban,
+  LayoutGrid,
   LayoutList,
   MessageCircle,
   MoreHorizontal,
+  Library,
+  MessageCircleCheck,
   PanelLeft,
+  PanelRight,
   Pencil,
   Plus,
+  Search as SearchIcon,
   Settings as SettingsIcon,
+  ListTodo,
+  Shapes,
   Spline,
   Trash2,
   UserPlus
@@ -73,16 +80,18 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { SidebarProvider } from '@/components/ui/sidebar'
 import { AccessField } from '@/components/app/access-field'
 import { Greeting, Jumpstarts, Messages as DuetMessages } from '@/components/app/ask-whyspace'
 import { CANT_ANSWER, SUGGESTIONS } from '@/components/app/conversation'
 import { CountBadge, NeedsDot } from '@/components/app/count-badge'
 import { PersonAvatar } from '@/components/app/person'
+import { ProjectCard } from '@/screens/projects'
 import { ProjectCover } from '@/components/app/project-cover'
 import { MARK_COLORS } from '@/components/app/project-icon'
 import { ProjectIconButton } from '@/components/app/project-icon-picker'
 import { MarkTile, ProjectLabel, ProjectMark } from '@/components/app/project-mark'
-import { StandingInstructions } from '@/components/app/standing-instructions'
+import { StandingInstructions, StandingLine } from '@/components/app/standing-instructions'
 import { StatusBadge } from '@/components/app/status-badge'
 import { BoardCard, BoardColumn, MiniStack, TaskBoard, assigneesOf } from '@/components/app/tasks'
 import { DecisionCard } from '@/app/card'
@@ -93,22 +102,33 @@ import {
 } from '@/components/decisions/decision-card'
 import { decisionsOf } from '@/app/card-model'
 import { CaughtForYou, CaughtList } from '@/app/caught'
-import { Message } from '@/app/chats'
-import { foldReplies, useChats } from '@/app/chats-model'
+import { ChatRow, Message } from '@/app/chats'
+import { foldReplies, useChats, type Chat, type ChatMsg } from '@/app/chats-model'
 import { ConfirmedCount, ThreadCount } from '@/app/confirmed'
 import { DuetFaceMaker } from '@/app/duet-avatar'
 import { DuetSettings, DuetSettingsPage, LEVELS, TeammatesAsk } from '@/app/duet-settings'
 import { EmptyStart } from '@/app/empty-start'
+import { ProjectStart } from '@/app/project-start'
 import { pigmentOf } from '@/app/hifi-model'
 import { Count } from '@/app/home'
 import { NeedsFocus, Skipped, Suggestions } from '@/app/needs-focus'
 import { useNeedsItems, useNeedsQueue } from '@/app/needs-model'
 import { ProjectSearch } from '@/app/project-search'
+import { LatestUpdatesCard, hasUpdates, updatesOf, type Updates } from '@/app/latest-updates'
+import { accentOf } from '@/app/artifact-parts'
+import { ArtifactPicture } from '@/components/app/artifact-picture'
+import { useAllTasks, useArtifacts } from '@/app/work'
 import { AddRow, CoverField, MemberRow } from '@/app/project-settings'
 import { Bubble, DuetNote } from '@/app/reply-dialog'
 import { TaskList } from '@/app/task-list'
 import { ThreadIcon, ThreadTag } from '@/app/thread-ui'
-import { intentOf, summaryOf, useThreads } from '@/app/threads'
+import { ContentBar, LibraryButton } from '@/app/content-bar'
+import { DuetBar } from '@/app/duet-page'
+import { DonePanel, DoubtFlag, DuetSaid } from '@/app/done-for-you'
+import { intentOf, summaryOf, useThreads, type Thread } from '@/app/threads'
+import { ProjectBar } from '@/app/project-header'
+import { PanelTabsHeader } from '@/components/app/panel-tabs-header'
+import { PanelToggle } from '@/components/app/panel-toggle'
 import { useNeedsRows, useTodayRows, useTodayStack } from '@/app/today-model'
 import { ViewPills } from '@/app/view-pills'
 import { sentence } from '@/lib/format'
@@ -414,8 +434,22 @@ export function InputsSection() {
           <AccessField value={joins} onChange={setJoins} />
         </div>
       </Group>
-      <Group title="Copy a line" note="Settings › Connectors and the testing page">
-        <StandingInstructions className="max-w-xl" />
+      <Group
+        title="Copy a line"
+        note="The standing line people paste in their AI tool’s instructions"
+      >
+        <Row>
+          <Specimen name="StandingLine" note="Connect, Manage and Settings" className="w-96">
+            <StandingLine className="w-full" />
+          </Specimen>
+          <Specimen
+            name="StandingInstructions"
+            note="Settings › Connectors, once a tool is connected, and the testing page"
+            className="w-112"
+          >
+            <StandingInstructions className="w-full" />
+          </Specimen>
+        </Row>
       </Group>
     </>
   )
@@ -503,7 +537,7 @@ export function ChoicesSection() {
 // and never saved, so trying them here leaves your real views alone.
 type NoFilters = Record<string, never>
 const VIEW_SEED: SavedView<NoFilters>[] = [
-  { id: 'all', name: 'All', filters: {}, sort: null, locked: true },
+  { id: 'all', name: 'All knots', filters: {}, sort: null, locked: true },
   { id: 'mine', name: 'My open knots', filters: {}, sort: null },
   { id: 'week', name: 'Due this week', filters: {}, sort: null }
 ]
@@ -558,10 +592,133 @@ function Tabbed({ project }: { project: Project }) {
       <Group title="Saved views" note="Deleting one says so in a toast, with Undo.">
         <ViewPills v={views} />
       </Group>
+      <Group
+        title="Panel header"
+        note="A side panel's tabs are its top row, extra buttons and the X beside them: Chat's Context, the Library"
+      >
+        <PanelHeaderSpecimen />
+      </Group>
+      <Group
+        title="Panel toggle"
+        note="Opens a panel docked at the page's right. While it's open, a sidebar icon closes it"
+      >
+        <PanelToggleSpecimen />
+      </Group>
     </>
   )
 }
 export const TabsSection = () => <WithPilot body={Tabbed} />
+
+// Chat's Context panel and the Library share this header. The Library adds search before the X.
+function PanelHeaderSpecimen() {
+  const [tab, setTab] = useState<'decisions' | 'artifacts'>('decisions')
+  const [searching, setSearching] = useState(false)
+  const tabs = [
+    { value: 'decisions' as const, label: 'Decisions' },
+    { value: 'artifacts' as const, label: 'Artifacts' }
+  ]
+  return (
+    <Row>
+      <Specimen name="Context">
+        <div className="w-sm rounded-xl border bg-background">
+          <PanelTabsHeader tabs={tabs} value={tab} onValue={setTab} onClose={() => {}} />
+        </div>
+      </Specimen>
+      <Specimen name="Library" note="Search opens a field in the row below">
+        <div className="w-sm rounded-xl border bg-background">
+          <PanelTabsHeader
+            tabs={tabs}
+            value={tab}
+            onValue={setTab}
+            onClose={() => {}}
+            closeLabel="Close Library"
+            actions={
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className={searching ? 'text-foreground' : 'text-muted-foreground'}
+                aria-label="Search the Library"
+                aria-pressed={searching}
+                onClick={() => setSearching(!searching)}
+              >
+                <SearchIcon />
+              </Button>
+            }
+          />
+          {searching && (
+            <div className="px-4 py-3">
+              <Input autoFocus placeholder="Search decisions" aria-label="Search decisions" />
+            </div>
+          )}
+        </div>
+      </Specimen>
+    </Row>
+  )
+}
+
+// The toggle for each panel, closed and open. Each one works, so the open state is one click away too.
+function PanelToggleSpecimen() {
+  const [open, setOpen] = useState<Record<string, boolean>>({ open: true })
+  const one = (key: string, icon: ReactNode, label: string, variant?: 'outline') => (
+    <PanelToggle
+      open={!!open[key]}
+      onOpenChange={(on) => setOpen((all) => ({ ...all, [key]: on }))}
+      icon={icon}
+      label={label}
+      variant={variant}
+    />
+  )
+  return (
+    <Row>
+      <Specimen name="Closed" note="The panel's name">
+        <div className="flex items-center gap-2">
+          {one('library', <Library />, 'Library')}
+          {one('decided', <MessageCircleCheck />, 'Decided for you')}
+          {one('context', <PanelRight />, 'Context', 'outline')}
+        </div>
+      </Specimen>
+      <Specimen name="Open" note="The panel says its name, so the button is an icon">
+        {one('open', <Library />, 'Library')}
+      </Specimen>
+    </Row>
+  )
+}
+
+// The project's bar in each state. Its tabs are links to the project's real pages. With the nav hidden in the desktop
+// app the bar starts after the window's buttons; the web app has none, so that state only shows in the desktop app.
+function ProjectBarSpecimens({ project, threads }: { project: Project; threads: Thread[] }) {
+  const open = threads[0]
+  // Enough threads to overflow the bar: copies of the pilot's, with a real one last and open so it scrolls into view.
+  const many = [
+    ...Array.from({ length: 3 }, (_, i) =>
+      threads.map((t) => ({ ...t, id: `${t.id}-copy-${i}`, name: `${t.name} ${i + 2}` }))
+    ).flat(),
+    ...threads
+  ]
+  const states: [string, ReactNode][] = [
+    ['All open', <ProjectBar key="all" project={project} />],
+    ['A thread open', open && <ProjectBar key="thread" project={project} thread={open} />],
+    [
+      'Many threads',
+      <ProjectBar
+        key="many"
+        project={project}
+        threads={many}
+        thread={threads[threads.length - 1]}
+      />
+    ],
+    ['No threads', <ProjectBar key="none" project={project} threads={[]} />]
+  ]
+  return (
+    <SidebarProvider className="min-h-0 flex-col gap-8">
+      {states.map(([name, body]) => (
+        <Specimen key={name} name={name}>
+          <div className="w-xl max-w-full rounded-xl border bg-background">{body}</div>
+        </Specimen>
+      ))}
+    </SidebarProvider>
+  )
+}
 
 /* ---------- Menus and dialogs ---------- */
 
@@ -662,6 +819,161 @@ function Overlays({ project }: { project: Project }) {
             </Tooltip>
           </Specimen>
         </Row>
+      </Group>
+      <Group
+        title="Main nav and page bar"
+        note="A row is a paper tile while open, a faint gray on hover. A project page's bar names where you are."
+      >
+        <Row>
+          <Specimen
+            name="Nav rows"
+            note="Open, hover, quiet. A project's threads are tabs on its page."
+          >
+            <div className="flex w-56 flex-col gap-0.5 rounded-xl bg-sidebar p-2 text-sm">
+              <span className="flex h-(--nav-row-h) items-center gap-2.5 rounded-lg bg-background px-2.5">
+                <ProjectMark project={project.id} look="tile" className="size-5" />
+                {project.name}
+              </span>
+              <span className="flex h-(--nav-row-h) items-center gap-2.5 rounded-lg bg-foreground/5 px-2.5">
+                <MessageCircle className="size-4 text-muted-foreground" />
+                Chats
+              </span>
+              <span className="flex h-(--nav-row-h) items-center gap-2.5 rounded-lg px-2.5">
+                <LayoutGrid className="size-4 text-muted-foreground" />
+                All projects
+              </span>
+            </div>
+          </Specimen>
+          <Specimen name="Pinned" note="Only pinned projects; a quiet line while none are">
+            <div className="flex gap-4">
+              {[true, false].map((any) => (
+                <div
+                  key={String(any)}
+                  className="flex w-56 flex-col gap-0.5 rounded-xl bg-sidebar p-2 text-sm"
+                >
+                  <span className="mb-1 flex h-7 items-center px-2.5 text-xs text-muted-foreground">
+                    Pinned
+                  </span>
+                  {any ? (
+                    <span className="flex h-(--nav-row-h) items-center gap-2.5 rounded-lg px-2.5">
+                      <ProjectMark project={project.id} look="tile" className="size-5" />
+                      {project.name}
+                    </span>
+                  ) : (
+                    <p className="px-2.5 py-1 text-sm text-muted-foreground">
+                      Pin a project to keep it here.
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </Specimen>
+          <Specimen
+            name="Pinned, focused and dragged"
+            note="Keyboard focus on the open project is a hairline inside its paper row; on any other row it looks like hover. Drag a row to reorder: it fades where it is held."
+          >
+            <div className="flex w-56 flex-col gap-0.5 rounded-xl bg-sidebar p-2 text-sm">
+              <span className="flex h-(--nav-row-h) items-center gap-2.5 rounded-lg bg-background px-2.5 inset-ring inset-ring-border">
+                <ProjectMark project={project.id} look="tile" className="size-5" />
+                {project.name}
+              </span>
+              <span className="flex h-(--nav-row-h) items-center gap-2.5 rounded-lg bg-foreground/5 px-2.5">
+                <ProjectMark project={project.id} look="tile" className="size-5" />
+                {project.name}
+              </span>
+              <span className="flex h-(--nav-row-h) items-center gap-2.5 rounded-lg px-2.5 opacity-40">
+                <ProjectMark project={project.id} look="tile" className="size-5" />
+                {project.name}
+              </span>
+            </div>
+          </Specimen>
+          <Specimen
+            name="Nav bottom"
+            note="Chats above you, with unread messages; no number at 0. The only row with a count."
+          >
+            <div className="flex gap-4">
+              {[4, 0].map((n) => (
+                <div key={n} className="flex w-56 flex-col rounded-xl bg-sidebar p-2 text-sm">
+                  <span className="flex h-(--nav-row-h) items-center gap-2.5 rounded-lg px-2.5">
+                    <MessageCircle className="size-4 text-muted-foreground" />
+                    <span className="flex-1">Chats</span>
+                    {n > 0 && <CountBadge n={n} />}
+                  </span>
+                  <div className="mx-2 mt-2 h-px bg-border" />
+                  <span className="mt-2 flex h-11 items-center gap-2.5 rounded-lg px-2">
+                    <PersonAvatar id={ME.id} className="size-6" />
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate">{ME.name || 'Account'}</span>
+                      <span className="truncate text-xs text-muted-foreground">Workspace</span>
+                    </span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          </Specimen>
+          <Specimen
+            name="Page bar"
+            note="Settings and the full lists: breadcrumb, hairline, Library"
+          >
+            <SidebarProvider className="min-h-0 w-xl">
+              <div className="w-full rounded-xl border bg-background">
+                <ContentBar
+                  crumbs={[
+                    {
+                      label: project.name,
+                      to: '/dev',
+                      icon: <ProjectMark project={project.id} look="tile" className="size-5" />
+                    },
+                    ...threads.slice(0, 1).map((t) => ({
+                      label: t.name,
+                      icon: <ThreadIcon thread={t} />
+                    }))
+                  ]}
+                  actions={<LibraryButton />}
+                />
+              </div>
+            </SidebarProvider>
+          </Specimen>
+          <Specimen
+            name="Duet bar"
+            note="The chat's name opens your chats, with search. Done for you docks at the right"
+          >
+            <SidebarProvider className="min-h-0 w-xl">
+              <div className="w-full rounded-xl border bg-background">
+                <DuetBar />
+              </div>
+            </SidebarProvider>
+          </Specimen>
+          <Specimen
+            name="Done for you"
+            note="Docked beside your Duet chats, like the Library. A tab per place it answers; the expand button fills the page, the trail icon opens Because"
+          >
+            <div className="flex h-96 overflow-hidden rounded-xl border bg-background">
+              <DonePanel />
+            </div>
+          </Specimen>
+          <Specimen
+            name="Your Duet said"
+            note="The answer on the painted strand of a Duet reply, with your Duet's face. Only doubt is flagged"
+          >
+            <div className="flex w-80 flex-col gap-3">
+              {(['sure', 'fairly', 'unsure'] as const).map((sure) => (
+                <span key={sure} className="flex items-center gap-2">
+                  <DuetSaid text="Blue, from Trevor’s brand decision." />
+                  <span className="ml-auto">
+                    <DoubtFlag x={{ sure }} />
+                  </span>
+                </span>
+              ))}
+            </div>
+          </Specimen>
+        </Row>
+      </Group>
+      <Group
+        title="Project bar"
+        note="Home and each thread: the project's name, then All and one tab per thread, + and Library"
+      >
+        <ProjectBarSpecimens project={project} threads={threads} />
       </Group>
       <Group title="Drawers" note="The button beside the X turns one into the other">
         <Row>
@@ -873,7 +1185,7 @@ export function PeopleSection() {
       </Group>
       <Group
         title="Duet"
-        note="Every Duet is a painted pebble, the same paint as the rail's project tiles. Hover one: it hops and grins."
+        note="Every Duet is a painted pebble, the same paint as the rail's project tiles. Only the main nav’s Duet hops and grins on hover."
       >
         <div className="flex flex-col gap-8">
           <Row className="items-end">
@@ -1011,6 +1323,13 @@ function Places({ project }: { project: Project }) {
           >
             <CoverField project={project} />
           </Specimen>
+          <Specimen
+            name="Project card"
+            note="All projects. Name and pin on one row, when it changed under it; hover shows Change cover on the art."
+            className="block w-full max-w-sm"
+          >
+            <ProjectCard project={project} />
+          </Specimen>
         </div>
       </Group>
       <Group
@@ -1058,6 +1377,57 @@ function Places({ project }: { project: Project }) {
 }
 export const PlacesSection = () => <WithPilot body={Places} />
 
+/* ---------- Latest updates ---------- */
+
+// The pilot project's week, at a fixed "now", so the times read the same every visit.
+function LatestUpdatesStates({ projectId }: { projectId: string }) {
+  const artifacts = useArtifacts(projectId)
+  const tasks = useAllTasks()
+  const [since] = useState(() => new Date(Date.now() - 7 * 86_400_000).toISOString())
+  const week = updatesOf(projectId, since, artifacts, tasks)
+  const states: [string, Updates][] = [
+    ['Everything', week],
+    ['No summary yet', { ...week, summary: undefined }],
+    ['Only changes', { ...week, summary: undefined, artifacts: [] }],
+    ['Nothing new', { ...week, summary: undefined, artifacts: [], changes: [] }]
+  ]
+  if (!week.artifacts.length && !week.changes.length) return <NoData />
+  return (
+    <div className="flex max-w-3xl flex-col gap-8 @container [&_figure]:items-stretch">
+      {states.map(([label, u]) => (
+        <Specimen key={label} name={label} className="block w-full">
+          <LatestUpdatesCard
+            projectId={projectId}
+            updates={u}
+            onDismiss={hasUpdates(u) ? () => toast('Dismissed') : undefined}
+          />
+        </Specimen>
+      ))}
+    </div>
+  )
+}
+
+function ArtifactPictures({ projectId }: { projectId: string }) {
+  const artifacts = useArtifacts(projectId)
+  const kinds = ['Prototype', 'Figma', 'Video', 'Doc', 'Sheet', 'Repo', 'AI output'] as const
+  const sample = artifacts.find((a) => a.part) ?? artifacts[0]
+  if (!sample) return <NoData />
+  return (
+    <div className="flex flex-wrap gap-3">
+      {kinds.map((kind) => (
+        <Specimen key={kind} name={kind}>
+          <div className="h-24 w-40 overflow-hidden rounded-xl bg-muted p-2.5">
+            <ArtifactPicture
+              artifact={{ ...sample, kind, content: undefined, where: 'whiskr-proto.vercel.app' }}
+              accent={accentOf(sample)}
+            />
+          </div>
+        </Specimen>
+      ))}
+    </div>
+  )
+}
+
 /* ---------- Rows ---------- */
 
 // When the sample invites below were made, and when they stop working.
@@ -1069,6 +1439,18 @@ function Rows({ project }: { project: Project }) {
   const teammate = Object.values(PEOPLE).find((p) => p.id !== ME.id)
   return (
     <>
+      <Group
+        title="Latest updates"
+        note="The top of a project's Home: what changed since your last visit. The X empties it until something changes again. With nothing new it says so."
+      >
+        <LatestUpdatesStates projectId={project.id} />
+      </Group>
+      <Group
+        title="Artifact pictures"
+        note="What each kind of artifact looks like, drawn in its thread's color. Pasted text shows itself."
+      >
+        <ArtifactPictures projectId={project.id} />
+      </Group>
       <Group title="While you were away" note="A project's home">
         <div className="mb-6 max-w-2xl @container">
           <CaughtForYou project={project} />
@@ -1328,6 +1710,103 @@ export function NeedsSection() {
 
 /* ---------- Messages ---------- */
 
+// Rows of the Chats list, made up from the people here. Each is as wide as the list.
+function ChatListSpecimen({ teammate }: { teammate: string }) {
+  const left = Object.values(PEOPLE).find((p) => p.left)?.id
+  const [now] = useState(() => Date.now())
+  const ago = (days: number, hours = 0) =>
+    new Date(now - days * 86400000 - hours * 3600000).toISOString()
+  const said = (who: string, text: string, at: string, more: Partial<ChatMsg> = {}): ChatMsg => ({
+    id: `${who}-${at}`,
+    who,
+    text,
+    at,
+    ...more
+  })
+  const chat = (kind: Chat['kind'], with_: string, msgs: ChatMsg[], name?: string): Chat => ({
+    id: 'specimen',
+    kind,
+    name: name ?? PEOPLE[with_]?.name ?? 'Someone',
+    members: [ME.id, with_],
+    links: [],
+    msgs,
+    at: msgs[msgs.length - 1]?.at ?? ago(0)
+  })
+  const rows: { name: string; note: string; chat: Chat; unread?: number; active?: boolean }[] = [
+    {
+      name: 'Read',
+      note: 'Their message, then when',
+      chat: chat('dm', teammate, [
+        said(teammate, 'Sounds good, I’ll update the brief tonight.', ago(0, 1))
+      ])
+    },
+    {
+      name: 'Unread',
+      note: 'Bold, with the count',
+      unread: 2,
+      chat: chat(
+        'group',
+        teammate,
+        [said(teammate, 'Can we move the launch post to Thursday?', ago(0, 3))],
+        'Marketing team'
+      )
+    },
+    {
+      name: 'Yours',
+      note: 'Starts with You',
+      chat: chat('dm', teammate, [said(ME.id, 'Pushed the new list, take a look.', ago(1))])
+    },
+    {
+      name: 'A Duet’s',
+      note: 'Starts with whose Duet',
+      chat: chat('dm', teammate, [
+        said(teammate, 'We went with the cream background.', ago(3), { duet: true })
+      ])
+    },
+    {
+      name: 'Only decisions',
+      note: 'Says so',
+      chat: chat(
+        'group',
+        teammate,
+        [said(teammate, '', ago(9), { cards: ['a', 'b'] })],
+        'Brand team'
+      )
+    },
+    {
+      name: 'Open',
+      note: 'The chat that’s showing',
+      active: true,
+      chat: chat('dm', teammate, [said(teammate, 'Thanks!', ago(0, 2))])
+    },
+    ...(left
+      ? [
+          {
+            name: 'Someone who left',
+            note: 'Gray, there to read',
+            chat: chat('dm', left, [said(left, 'See you Monday.', ago(12))])
+          }
+        ]
+      : []),
+    {
+      name: 'No messages yet',
+      note: 'Just the name',
+      chat: chat('group', teammate, [], 'New group')
+    }
+  ]
+  return (
+    <Row>
+      {rows.map((r) => (
+        <Specimen key={r.name} name={r.name} note={r.note}>
+          <ul className="flex w-(--list-column-w) flex-col">
+            <ChatRow chat={r.chat} unread={r.unread} active={r.active} />
+          </ul>
+        </Specimen>
+      ))}
+    </Row>
+  )
+}
+
 function Messages({ project }: { project: Project }) {
   const decision = DECISIONS.find(
     (d) => d.project === project.id && d.status === 'conf' && d.owner !== ME.id
@@ -1350,6 +1829,12 @@ function Messages({ project }: { project: Project }) {
   const title = decision.title.replace(/\.$/, '')
   return (
     <>
+      <Group
+        title="Chat list"
+        note="Each chat's latest message under its name, like Slack's DMs tab. Bold while something is new"
+      >
+        <ChatListSpecimen teammate={teammate.id} />
+      </Group>
       <Group title="Chats" note="A Duet’s answer folds under the question">
         {answered.length ? (
           <div className="flex max-w-2xl flex-col">
@@ -1560,16 +2045,47 @@ export const BoardSection = () => <WithPilot body={KnotBoard} />
 
 export function EmptySection() {
   return (
-    <Group title="No threads yet">
-      <Specimen name="EmptyStart" className="block w-full max-w-xl">
+    <Group title="A new project">
+      <Specimen name="EmptyStart" note="Home's knots" className="block w-full max-w-xl">
         <EmptyStart
-          icon={Spline}
-          title="Start with a thread"
+          icon={ListTodo}
+          title="Create your first knot"
           action={
-            <Button size="sm">
-              <Plus />
-              New thread
-            </Button>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button size="sm">
+                <Plus />
+                New knot
+              </Button>
+              <Button size="sm" variant="secondary">
+                <Spline />
+                New thread
+              </Button>
+            </div>
+          }
+        />
+      </Specimen>
+      <Specimen
+        name="ProjectStart"
+        note="Off Home for now; to be redesigned"
+        className="@container block w-full max-w-3xl"
+      >
+        <ProjectStart projectId="dev" name="Whiskr" onClose={() => undefined} />
+      </Specimen>
+      <Specimen name="EmptyStart" note="A project's artifacts" className="block w-full max-w-xl">
+        <EmptyStart
+          icon={Shapes}
+          title="Add your first artifact"
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button size="sm">
+                <Plus />
+                Add artifact
+              </Button>
+              <Button size="sm" variant="secondary">
+                <Spline />
+                New thread
+              </Button>
+            </div>
           }
         />
       </Specimen>

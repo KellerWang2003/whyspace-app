@@ -17,10 +17,10 @@ function createWindow(): void {
     show: false,
     autoHideMenuBar: true,
     // On a Mac the page draws its own top bar (TitleBar in components/app/title-bar.tsx), with the
-    // window's own close, minimize and zoom buttons set into it: centered on its --titlebar-h (40px) line,
+    // window's own close, minimize and zoom buttons set into it: centered on its --titlebar-h (48px) line,
     // 16px in. Windows and Linux keep their usual frame.
     ...(process.platform === 'darwin'
-      ? { titleBarStyle: 'hidden' as const, trafficLightPosition: { x: 16, y: 14 } }
+      ? { titleBarStyle: 'hidden' as const, trafficLightPosition: { x: 16, y: 18 } }
       : {}),
     ...(process.platform === 'linux' ? { icon } : {}),
     webPreferences: {

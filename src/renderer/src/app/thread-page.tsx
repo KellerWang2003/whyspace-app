@@ -1,9 +1,8 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { Archive } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { Illo } from '@/components/brand/illo/pieces'
 import { DECISIONS, reachOf, type Decision, type Project } from '@/lib/workspace'
@@ -13,11 +12,12 @@ import { cn } from '@/lib/utils'
 import { useTasks } from '@/lib/work'
 import { ThreadArtifacts, artifactMatches } from './artifact-views'
 import { DecisionList, DecisionsFooter, decisionMatches } from './decision-list'
-import { WorkingNow } from './people-cards'
-import { ConfirmedCount } from './confirmed'
+import { PageWithSide, SIDE_CARD, SideCard } from './project-side'
+import { ComingUp } from './coming-up'
+import { WhosOnWhatSection } from './people-cards'
 import { ProjectSearch } from './project-search'
 import { Count } from './home'
-import { TaskList, taskMatches } from './task-list'
+import { TaskList } from './task-list'
 import { ThreadIcon, ThreadIconButton, ThreadMenu } from './thread-ui'
 import { ThreadToolbarSlot } from './thread-toolbar'
 import { intentOf, threadOf, updateThread, useAnyThread, type Thread } from './threads'
@@ -26,9 +26,10 @@ import { NeedsFocus, Skipped } from './needs-focus'
 import { useNeedsItems, useNeedsQueue } from './needs-model'
 import { useTodayRows } from './today-model'
 
-// A thread's own page. Opens on Tasks; Decisions and Artifacts sit beside it.
-// Beside Tasks, a rail gives the thread's context: what the thread is for (its intent, one sentence,
-// editable, read by agents over MCP), what needs you here, who's working now, and changes from other threads.
+// A thread's own page (Keller, Nov 21, IA refresh), its tab in the project's bar (app/project-header.tsx): what it's
+// for (its intent, one sentence, editable, read by agents over MCP), what needs you here and its knots; in the side
+// column at the far right, as on Today, Events, Who's on what and changes from other threads. Its decisions and
+// artifacts sit in the Library; their full lists are still pages, under "See all".
 
 export type ThreadTab = 'tasks' | 'decisions' | 'artifacts'
 
@@ -71,155 +72,150 @@ export function ThreadPage({
   const tasks = allTasks.filter((t) => t.project === project.id && t.part === thread.part)
   const decisions = DECISIONS.filter((d) => d.project === project.id && d.part === thread.part)
   const mine = artifacts.filter((a) => a.part === thread.part)
-  const base = `/p/${project.id}/t/${thread.id}`
 
-  return (
-    <>
-      <div className="@container min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-6 sm:p-8">
-          {/* The icon's button pulls left so the icon itself lines up with the tabs and table below. */}
-          <header className="flex items-center gap-2.5">
-            <ThreadIconButton projectId={project.id} thread={thread} className="-mr-1 -ml-1.5" />
-            <h1 className="min-w-0 truncate type-title">{thread.name}</h1>
-            <ThreadMenu projectId={project.id} thread={thread} />
-            <ConfirmedCount decisions={decisions} className="text-sm" />
-            <div className="ml-auto">
-              <ProjectSearch
-                label={`Search ${thread.name}`}
-                value={search}
-                onChange={(q) => setFound({ id: threadId, q })}
-              />
-            </div>
-          </header>
-          {thread.archived && (
-            <div className="flex items-center gap-3 rounded-lg border border-dashed px-4 py-2.5 text-sm">
-              <Archive className="size-4 text-muted-foreground" />
-              <span className="flex-1">Archived</span>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  updateThread(project.id, thread.id, { archived: false })
-                  toast(`${thread.name} restored`)
-                }}
-              >
-                Restore
-              </Button>
-            </div>
-          )}
-          {/* The context rail sits with Knots, where the thread opens. Decisions and Artifacts take the full width. */}
-          <div
-            className={cn(
-              'grid items-start gap-10',
-              tab === 'tasks' && '@4xl:grid-cols-[minmax(0,1fr)_260px]'
-            )}
-          >
-            <div className="flex min-w-0 flex-col gap-6">
-              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b pb-1.5">
-                <Tabs
-                  value={tab}
-                  onValueChange={(v) => navigate(v === 'tasks' ? base : `${base}/${v}`)}
-                >
-                  <TabsList
-                    variant="line"
-                    className="-ml-2 [&>button]:focus-visible:border-transparent [&>button]:focus-visible:bg-muted [&>button]:focus-visible:ring-0 [&>button]:focus-visible:outline-none [&>button]:after:!bottom-[-11px]"
-                  >
-                    <TabsTrigger value="tasks">
-                      Knots
-                      <Count
-                        n={tasks.filter((t) => t.status !== 'done' && taskMatches(t, query)).length}
-                      />
-                    </TabsTrigger>
-                    <TabsTrigger value="decisions">
-                      Decisions
-                      <Count n={decisions.filter((d) => decisionMatches(d, query)).length} />
-                    </TabsTrigger>
-                    <TabsTrigger value="artifacts">
-                      Artifacts
-                      <Count n={mine.filter((a) => artifactMatches(a, query)).length} />
-                    </TabsTrigger>
-                  </TabsList>
-                </Tabs>
-                {/* The open tab's own controls (⋯, New knot, Add) land here. */}
-                <div ref={setToolbar} className="ml-auto flex items-center gap-2" />
+  const archivedNote = thread.archived && (
+    <div className="flex items-center gap-3 rounded-lg border border-dashed px-4 py-2.5 text-sm">
+      <Archive className="size-4 text-muted-foreground" />
+      <span className="flex-1">Archived</span>
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => {
+          updateThread(project.id, thread.id, { archived: false })
+          toast(`${thread.name} restored`)
+        }}
+      >
+        Restore
+      </Button>
+    </div>
+  )
+
+  // The full lists, one click from the Library's "See all".
+  if (tab !== 'tasks')
+    return (
+      <>
+        <div className="@container min-h-0 flex-1 overflow-y-auto">
+          <div className="flex w-full flex-col gap-6 p-6 sm:p-8">
+            <header className="flex items-center gap-3">
+              <h1 className="flex min-w-0 items-baseline gap-2 type-title">
+                {tab === 'decisions' ? 'Decisions' : 'Artifacts'}
+                <Count
+                  n={
+                    tab === 'decisions'
+                      ? decisions.filter((d) => decisionMatches(d, query)).length
+                      : mine.filter((a) => artifactMatches(a, query)).length
+                  }
+                />
+              </h1>
+              <div className="ml-auto">
+                <ProjectSearch
+                  label={`Search ${thread.name}`}
+                  value={search}
+                  onChange={(q) => setFound({ id: threadId, q })}
+                />
               </div>
-              <ThreadToolbarSlot.Provider value={toolbar}>
-                {tab === 'decisions' ? (
-                  <DecisionList
-                    key={thread.id}
-                    projectId={project.id}
-                    decisions={decisions}
-                    thread={thread}
-                    search={search}
-                  />
-                ) : tab === 'artifacts' ? (
-                  <ThreadArtifacts
-                    key={thread.id}
-                    projectId={project.id}
-                    thread={thread}
-                    selectedId={sub}
-                    search={search}
-                  />
-                ) : (
-                  <TaskList
-                    key={thread.id}
-                    projectId={project.id}
-                    tasks={tasks}
-                    thread={thread}
-                    search={search}
-                  />
-                )}
-              </ThreadToolbarSlot.Provider>
-            </div>
-            {tab === 'tasks' && <ThreadContext project={project} thread={thread} />}
+            </header>
+            {archivedNote}
+            {tab === 'decisions' ? (
+              <DecisionList
+                key={thread.id}
+                projectId={project.id}
+                decisions={decisions}
+                thread={thread}
+                search={search}
+              />
+            ) : (
+              <ThreadArtifacts
+                key={thread.id}
+                projectId={project.id}
+                thread={thread}
+                selectedId={sub}
+                search={search}
+              />
+            )}
           </div>
         </div>
-      </div>
-      {tab === 'decisions' && <DecisionsFooter />}
-    </>
-  )
-}
+        {tab === 'decisions' && <DecisionsFooter />}
+      </>
+    )
 
-function Block({
-  title,
-  icon,
-  count,
-  aside,
-  children
-}: {
-  title: string
-  icon?: ReactNode
-  count?: ReactNode
-  aside?: ReactNode
-  children: ReactNode
-}) {
   return (
-    <section className="flex flex-col gap-2">
-      <div className="flex items-center gap-2">
-        <h2 className="flex items-center gap-1.5 type-section">
-          {icon}
-          {title}
-          {count !== undefined && (
-            <span className="font-normal text-muted-foreground tabular-nums">{count}</span>
-          )}
-        </h2>
-        {aside && <div className="ml-auto">{aside}</div>}
+    <PageWithSide
+      side={
+        <>
+          <ComingUp project={project} limit={6} className={SIDE_CARD} />
+          <WhosOnWhatSection projects={[project.id]} part={thread.part} />
+          <FromOtherThreads project={project} thread={thread} />
+        </>
+      }
+    >
+      {/* The thread's name with its icon and ⋯ (rename, icon, archive), then what it's for (Keller, Nov 21: options
+          live with the title in the page, not on the bar's tab). The icon's button pulls left so the icon itself
+          lines up with the knots below. */}
+      <div className="flex flex-col gap-2">
+        <header className="flex items-center gap-2.5">
+          <ThreadIconButton projectId={project.id} thread={thread} className="-mr-1 -ml-1.5" />
+          <h1 className="min-w-0 truncate type-title">{thread.name}</h1>
+          <ThreadMenu projectId={project.id} thread={thread} />
+        </header>
+        <Intent projectId={project.id} thread={thread} />
       </div>
-      {children}
-    </section>
+      {archivedNote}
+      <ThreadNeeds project={project} thread={thread} />
+      <section aria-labelledby="knots" className="flex flex-col gap-3">
+        <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2">
+          <h2 id="knots" className="type-section">
+            Knots
+          </h2>
+          {/* The knots' own controls (filter, New knot) land here. */}
+          <div ref={setToolbar} className="flex flex-1 items-center gap-2" />
+        </div>
+        <ThreadToolbarSlot.Provider value={toolbar}>
+          <TaskList key={thread.id} projectId={project.id} tasks={tasks} thread={thread} />
+        </ThreadToolbarSlot.Provider>
+      </section>
+    </PageWithSide>
   )
 }
 
-function ThreadContext({ project, thread }: { project: Project; thread: Thread }) {
+// Today's Needs you, kept to the decisions in this thread: the same items and answers, one at a time. Its header
+// matches the Knots' below it.
+function ThreadNeeds({ project, thread }: { project: Project; thread: Thread }) {
   const { openDecision } = useStore()
-  const reachTasks = useTasks()
-  // Today's Needs you, kept to the decisions in this thread: the same items and answers, one at a time.
   const rows = useTodayRows().filter(
     (r) => r.kind === 'decide' && r.project === project.id && r.decision.part === thread.part
   )
   const queue = useNeedsQueue(useNeedsItems(rows))
+  if (!queue.current && !queue.skipped.length) return null
+  return (
+    <section aria-labelledby="needs" className="flex flex-col gap-3">
+      <div className="flex min-h-8 items-center gap-2">
+        <h2 id="needs" className="flex items-center gap-1.5 type-section">
+          Needs you
+          {queue.current && (
+            <span className="font-normal text-muted-foreground tabular-nums">
+              {queue.pos} of {queue.total}
+            </span>
+          )}
+        </h2>
+        <div className="ml-auto">
+          <Skipped queue={queue} compact />
+        </div>
+      </div>
+      <NeedsFocus
+        compact
+        queue={queue}
+        onOpen={({ row }) => row.kind === 'decide' && openDecision(row.decision.id)}
+      />
+    </section>
+  )
+}
 
-  // Decisions made in other threads that changed this thread's work and still need an update here.
+// Decisions made in other threads that changed this thread's work and still need an update here. Beside the knots.
+function FromOtherThreads({ project, thread }: { project: Project; thread: Thread }) {
+  const { openDecision } = useStore()
+  const reachTasks = useTasks()
+
   const upstream: { d: Decision; what: string }[] = []
   for (const d of DECISIONS) {
     if (d.project !== project.id || d.part === thread.part) continue
@@ -230,59 +226,31 @@ function ThreadContext({ project, thread }: { project: Project; thread: Thread }
       upstream.push({ d, what: [...new Set(hits.map((r) => r.artifact.name))].join(', ') })
   }
 
+  if (!upstream.length) return null
   return (
-    <aside
-      aria-label="About this thread"
-      className="grid content-start gap-8 @2xl:grid-cols-2 @4xl:grid-cols-1"
-    >
-      <IntentCard projectId={project.id} thread={thread} />
-
-      {(queue.current || queue.skipped.length > 0) && (
-        <Block
-          title="Needs you"
-          count={queue.current ? `${queue.pos} of ${queue.total}` : undefined}
-          aside={<Skipped queue={queue} compact />}
-        >
-          <NeedsFocus
-            compact
-            queue={queue}
-            onOpen={({ row }) => row.kind === 'decide' && openDecision(row.decision.id)}
-          />
-        </Block>
-      )}
-
-      <Block title="Working now">
-        <WorkingNow projects={[project.id]} part={thread.part} />
-      </Block>
-
-      {upstream.length > 0 && (
-        <Block title="From other threads" count={upstream.length}>
-          <ul className="space-y-2.5">
-            {upstream.map(({ d, what }) => (
-              <li key={d.id}>
-                <button
-                  onClick={() => openDecision(d.id)}
-                  className="flex w-full items-start gap-2 text-left"
-                >
-                  <ThreadIcon thread={threadOf(project.id, d.part)} className="mt-[3px]" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm leading-snug hover:underline">{d.title}</span>
-                    <span className="block truncate text-xs text-muted-foreground">
-                      Update {what}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </Block>
-      )}
-    </aside>
+    <SideCard title="From other threads" count={upstream.length}>
+      <ul className="space-y-2.5">
+        {upstream.map(({ d, what }) => (
+          <li key={d.id}>
+            <button
+              onClick={() => openDecision(d.id)}
+              className="flex w-full items-start gap-2 text-left"
+            >
+              <ThreadIcon thread={threadOf(project.id, d.part)} className="mt-[3px]" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm leading-snug hover:underline">{d.title}</span>
+                <span className="block truncate text-xs text-muted-foreground">Update {what}</span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </SideCard>
   )
 }
 
-// What the thread is for, in one sentence the team wrote. Click to change it.
-function IntentCard({ projectId, thread }: { projectId: string; thread: Thread }) {
+// What the thread is for, in one sentence the team wrote, under its name. Click to change it.
+function Intent({ projectId, thread }: { projectId: string; thread: Thread }) {
   const intent = intentOf(thread)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(intent ?? '')
@@ -295,7 +263,7 @@ function IntentCard({ projectId, thread }: { projectId: string; thread: Thread }
     setEditing(false)
   }
   return (
-    <Block title="Intent">
+    <>
       {editing ? (
         <Textarea
           autoFocus
@@ -315,7 +283,7 @@ function IntentCard({ projectId, thread }: { projectId: string; thread: Thread }
           }}
           aria-label="Intent"
           placeholder="What is this thread for?"
-          className="min-h-0 resize-none text-sm leading-relaxed"
+          className="min-h-0 max-w-2xl resize-none type-prose"
         />
       ) : (
         <button
@@ -326,13 +294,13 @@ function IntentCard({ projectId, thread }: { projectId: string; thread: Thread }
           }}
           title="Edit"
           className={cn(
-            'rounded-md text-left text-sm leading-relaxed hover:bg-muted/60',
-            !intent && 'text-muted-foreground'
+            'max-w-2xl self-start rounded-md text-left type-prose text-muted-foreground hover:bg-muted/60',
+            !intent && 'opacity-70'
           )}
         >
           {intent ?? 'What is this thread for?'}
         </button>
       )}
-    </Block>
+    </>
   )
 }

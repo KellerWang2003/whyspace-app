@@ -165,7 +165,14 @@ export function useSavedViews<F extends Filters>(
   const read = (kept: SavedView<F>[], open: string | undefined) => {
     const rows = place ? rowsAt(place) : []
     // Yours once you've saved any; the built-in ones until then.
-    const views = !place ? kept : rows.length ? rows.map((r) => toView(r, blank)) : builtIn
+    // The locked view saved under its old built-in name, "All", takes the page's name for it now (the Knots views
+    // call it "All knots", Keller, Nov 21). A name you gave it yourself stays.
+    const lockedName = builtIn.find((b) => b.locked)?.name
+    const saved = rows.map((r) => {
+      const v = toView(r, blank)
+      return v.locked && v.name === 'All' && lockedName ? { ...v, name: lockedName } : v
+    })
+    const views = !place ? kept : rows.length ? saved : builtIn
     return { rows, views, active: views.find((v) => v.id === open) ?? views[0] }
   }
   // What a view filters before anything in it is changed: a built-in view's own filters (found

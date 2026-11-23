@@ -3,6 +3,7 @@ import { ArrowLeft } from 'lucide-react'
 import { useRoute } from '@/lib/router'
 import { useDataVersion } from '@/lib/workspace'
 import { cn } from '@/lib/utils'
+import { ArtifactsSection } from './dev/artifacts'
 import { IllustrationsSection, LogoSection } from './dev/brand'
 import {
   ColorSection,
@@ -83,6 +84,7 @@ const PARTS: Part[] = [
   { id: 'rows', label: 'Rows', group: 'Components', render: () => <RowsSection /> },
   { id: 'decisions', label: 'Decisions', group: 'Components', render: () => <DecisionsSection /> },
   { id: 'card', label: 'Decision card', group: 'Components', render: () => <CardSection /> },
+  { id: 'artifacts', label: 'Artifacts', group: 'Components', render: () => <ArtifactsSection /> },
   { id: 'needs', label: 'Needs you', group: 'Components', render: () => <NeedsSection /> },
   { id: 'tools', label: 'AI tools', group: 'Components', render: () => <ToolsSection /> },
   { id: 'messages', label: 'Messages', group: 'Components', render: () => <MessagesSection /> },

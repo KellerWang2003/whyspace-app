@@ -31,6 +31,12 @@ export function sinceOf(projectId: string): string {
   return seen
 }
 export const sinceLabel = (projectId: string) => formatWhen(sinceOf(projectId))
+// The same moment, read without recording a visit: for cards that show a project's artifacts outside it (search, a
+// chat, Library), which mustn't count as opening the project.
+export const peekSinceOf = (projectId: string): string =>
+  since.get(projectId) ??
+  PROJECTS.find((p) => p.id === projectId)?.lastSeenAt ??
+  new Date(Date.now() - WEEK_MS).toISOString()
 
 // One of your decisions clashes with a teammate's confirmed one.
 export type CaughtClash = {

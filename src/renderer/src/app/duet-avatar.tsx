@@ -30,16 +30,18 @@ const ring = (cx: number, cy: number, r: number, n = 8): Pt[] =>
     cy + Math.sin((i / n) * Math.PI * 2) * r
   ])
 
-// It hops and grins when you hover it (or the button it sits in), and blinks on its own now and then (duet-motion.css).
+// With `hop` (only the main nav's Duet tab) it hops and grins when you hover it or its button. Every face blinks on its own now and then (duet-motion.css).
 export function DuetAvatar({
   owner,
   face,
   badge,
+  hop,
   className
 }: {
   owner: string
   face?: DuetFace
   badge?: boolean
+  hop?: boolean
   className?: string
 }) {
   const live = useDuetFace(owner)
@@ -53,6 +55,7 @@ export function DuetAvatar({
       role="img"
       aria-label={name}
       data-duet=""
+      data-duet-hop={hop ? '' : undefined}
       style={{ '--duet-delay': `${-(f.seed % 6)}s` } as CSSProperties}
       className={cn('relative inline-flex size-6 shrink-0', className)}
     >

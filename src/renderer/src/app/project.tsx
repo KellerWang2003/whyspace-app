@@ -1,11 +1,14 @@
 import { AppShell } from '@/components/app/app-shell'
 import { PROJECTS, useDataVersion } from '@/lib/workspace'
 import { useRoute } from '@/lib/router'
+import { ProjectFrame } from './content-bar'
 import { ProjectHome, type HomeTab } from './home'
 import { ProjectSettings } from './project-settings'
 import { NoAccess } from './rare-states'
 import { ThreadPage, type ThreadTab } from './thread-page'
 import { useAnyThread } from './threads'
+
+const PAGE_NAME = { tasks: 'Knots', decisions: 'Decisions', artifacts: 'Artifacts' } as const
 
 // A project's routes:
 //   /p/<id>/home | tasks | decisions(/<decision>) | artifacts(/<artifact>)   Home and its tabs
@@ -26,7 +29,9 @@ export function ProjectPage() {
           { label: 'Project settings' }
         ]}
       >
-        <ProjectSettings key={project.id} project={project} tab={a} />
+        <ProjectFrame project={project} crumb="Project settings" library={false}>
+          <ProjectSettings key={project.id} project={project} tab={a} />
+        </ProjectFrame>
       </AppShell>
     )
   }
@@ -37,13 +42,20 @@ export function ProjectPage() {
     const tab: ThreadTab = b === 'decisions' || b === 'artifacts' ? b : 'tasks'
     return (
       <AppShell crumbs={[home, { label: thread?.name ?? 'Thread' }]}>
-        <ThreadPage
-          key={`${project.id}/${a}`}
+        <ProjectFrame
           project={project}
-          threadId={a ?? ''}
-          tab={tab}
-          sub={c}
-        />
+          thread={thread}
+          crumb={tab === 'tasks' ? undefined : tab === 'decisions' ? 'Decisions' : 'Artifacts'}
+          library={tab === 'tasks'}
+        >
+          <ThreadPage
+            key={`${project.id}/${a}`}
+            project={project}
+            threadId={a ?? ''}
+            tab={tab}
+            sub={c}
+          />
+        </ProjectFrame>
       </AppShell>
     )
   }
@@ -65,7 +77,13 @@ export function ProjectPage() {
         }
       ]}
     >
-      <ProjectHome key={project.id} project={project} tab={tab} sub={a} />
+      <ProjectFrame
+        project={project}
+        crumb={tab === 'home' ? undefined : PAGE_NAME[tab]}
+        library={tab === 'home'}
+      >
+        <ProjectHome key={project.id} project={project} tab={tab} sub={a} />
+      </ProjectFrame>
     </AppShell>
   )
 }

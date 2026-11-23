@@ -8,6 +8,7 @@ import {
   THREAD_COLORS,
   change,
   getDataVersion,
+  previewRows,
   useDataVersion,
   type Thread
 } from '@/lib/workspace'
@@ -116,17 +117,20 @@ export function updateThread(
   id: string,
   patch: Partial<Pick<Thread, 'name' | 'color' | 'icon' | 'archived' | 'intent'>>
 ) {
-  return change(() =>
-    saveThread(id, {
-      ...(patch.name !== undefined && { name: patch.name.trim() || 'Untitled thread' }),
-      ...(patch.color !== undefined && { color: colorName(patch.color) }),
-      ...(patch.icon !== undefined && { icon: patch.icon }),
-      ...(patch.intent !== undefined && { intent: patch.intent?.trim() || null }),
-      ...(patch.archived !== undefined && {
-        archived_at: patch.archived ? new Date().toISOString() : null
-      })
+  const row = {
+    ...(patch.name !== undefined && { name: patch.name.trim() || 'Untitled thread' }),
+    ...(patch.color !== undefined && { color: colorName(patch.color) }),
+    ...(patch.icon !== undefined && { icon: patch.icon }),
+    ...(patch.intent !== undefined && { intent: patch.intent?.trim() || null }),
+    ...(patch.archived !== undefined && {
+      archived_at: patch.archived ? new Date().toISOString() : null
     })
-  )
+  }
+  // Shown at once; the save follows (Keller, Nov 21: optimistic UX).
+  return change(() => saveThread(id, row), undefined, {
+    preview: previewRows('threads', (ts) => ts.map((t) => (t.id === id ? { ...t, ...row } : t))),
+    failed: 'That change to the thread didn’t save. Try again.'
+  })
 }
 
 // Move a thread before another one (or to the end). Only the threads whose place changed are saved.
@@ -140,7 +144,19 @@ export function moveThread(projectId: string, id: string, before?: string) {
   const moved = rest.flatMap((t, position) =>
     t.position === position ? [] : [{ id: t.id, position }]
   )
-  return change(() => Promise.all(moved.map((m) => saveThread(m.id, { position: m.position }))))
+  const moves = new Map(moved.map((m) => [m.id, m.position]))
+  return change(
+    () => Promise.all(moved.map((m) => saveThread(m.id, { position: m.position }))),
+    undefined,
+    {
+      preview: previewRows('threads', (ts) =>
+        ts
+          .map((t) => (moves.has(t.id) ? { ...t, position: moves.get(t.id)! } : t))
+          .sort((a, b) => a.position - b.position)
+      ),
+      failed: 'The threads’ new order didn’t save. Try again.'
+    }
+  )
 }
 
 // The next color nobody in the project uses yet.
@@ -160,7 +176,13 @@ export function useHidden(projectId: string): string[] {
 }
 
 export function setShown(_projectId: string, id: string, shown: boolean) {
-  return change(() => setThreadHidden(id, !shown))
+  return change(() => setThreadHidden(id, !shown), undefined, {
+    preview: previewRows('hiddenThreads', (hs) => [
+      ...hs.filter((h) => h.thread_id !== id),
+      ...(shown ? [] : [{ thread_id: id }])
+    ]),
+    failed: 'That didn’t save. Try again.'
+  })
 }
 
 // The live threads you've chosen to see.

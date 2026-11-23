@@ -93,6 +93,31 @@
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: var(--color-leaf);
 
+  /* The main nav (app/main-nav.tsx, Keller, Nov 21): a row's height, and how far a thread sits in under its project. */
+  --nav-row-h: 32px;
+  --nav-thread-indent: 2.25rem;
+  /* A page's own top bar (app/content-bar.tsx): the breadcrumb and Library, with a hairline under it. As tall as the
+     desktop app's title bar, so the window's buttons, the bar's own and the breadcrumb share one line (Keller, Nov 21). */
+  --content-bar-h: calc(var(--titlebar-h) - 2 * var(--sheet-gap));
+  /* The column beside a project's knots (app/project-side.tsx), and the room an event's day and time take there. */
+  --side-column-w: 300px;
+  --event-when-w: 4.5rem;
+  /* Library, docked at the page's right (app/library.tsx). It takes room from the page and never covers it. */
+  --library-w: 380px;
+  /* A chat's Context panel, docked at its right (app/chats.tsx). */
+  --context-w: 360px;
+  /* Room between a side panel's tabs, and how far a scrolling row fades at its edge. */
+  --panel-tab-gap: 0.5rem;
+  --scroll-fade-w: 1.5rem;
+  /* The room the desktop app's window buttons and its own three buttons take while the nav is hidden. */
+  --titlebar-controls-w: 196px;
+  /* How the nav slides away and back (components/ui/sidebar.tsx). Everything that moves because of it (the sheet's
+     left gap, the top bars' room for the window's buttons, the Duet and Chats title dropping a row, the web app's
+     floating toggle) uses the same timing, so it all moves together (Keller, Nov 21). */
+  --sidebar-duration: 200ms;
+  --sidebar-ease: linear;
+  /* The Duet tab's and Chats' list, a column inside the page (app/list-column.tsx). */
+  --list-column-w: 16rem;
   /* The rail (components/app/rail-sidebar.tsx): its width, each tab's tile, and the space between tabs. */
   --rail-w: 52px;
   --rail-tile: 40px;
@@ -102,12 +127,18 @@
   /* Concentric corners (Keller, Nov 16). A corner that sits inside another corner takes the outer radius minus the
      space between them, so the gap stays the same width all the way round. It starts from the window: macOS draws a
      window that has a title bar with 16px corners (measured on the desktop app's window), and the gray layer
-     shows 8px of itself around the paper sheet, so the sheet's corners are 8px. The web app uses the same values,
+     shows 4px of itself around the paper sheet, so the sheet's corners are 12px (Keller, Nov 20: a tighter gap, like
+     ChatGPT's, so the corners inside the sheet can stay soft). The web app uses the same values,
      so both look alike. If the window's corners change (a new title bar), change --window-radius and the sheet
      follows. */
   --window-radius: 16px;
-  --sheet-gap: 8px;
+  --sheet-gap: 4px;
   --sheet-radius: calc(var(--window-radius) - var(--sheet-gap));
+  /* The panel beside the rail (a project, your Duet chats, Chats) sits inside the sheet, on a faint tint of the layer.
+     Hovering a rail tab while no panel is open floats that panel over the page, 4px inside the sheet. */
+  --panel-tint: color-mix(in oklab, var(--color-layer) 40%, var(--color-paper));
+  --rail-peek-gap: 4px;
+  --rail-peek-radius: calc(var(--sheet-radius) - var(--rail-peek-gap));
   /* Trays hold paper rows in the gray layer, 5px in from their edges (the Rows and Table trays, the decision map). */
   --tray-radius: 22px;
   --tray-pad: 5px;
@@ -120,12 +151,32 @@
      its 1px border and 14px padding. An artifact's picture sits 12px inside its card (rounded-xl). */
   --card-radius: 24px;
   --card-inner-radius: calc(var(--card-radius) - 1px - var(--spacing) * 3.5);
+  /* The edit button on a project card's cover in All projects: in from the card's corner, its corner concentric. */
+  --cover-edit-gap: 0.5rem;
+  --cover-edit-radius: calc(var(--radius-xl) - var(--cover-edit-gap));
   --picture-radius: calc(var(--radius) + 4px - var(--spacing) * 3);
   /* Every decision is a slip of paper with its top right corner folded down (components/decisions/decision-card.tsx,
      picked Nov 19), so it reads as a decision at a glance. Nothing else in the app has the fold. The flap's side on a
      decision's card, and on a decision mentioned in a sentence. */
   --decision-fold: 30px;
   --decision-fold-small: 19px;
+  /* An artifact's card (components/app/artifact-card.tsx, Keller, Nov 23): a paper card with a 1px border and its
+     preview 6px in, on the tray. The preview's corners are concentric with the card's. The picture inside keeps the
+     picture's corners, so it sits as far in as the two corners differ, and the source's logo sits on a paper badge
+     just as far in, with the same corners. A row's picture sits in the row's border and the same 6px. The tray is the
+     gray that Latest updates and a new project's start sit on. */
+  --artifact-card-pad: 6px;
+  --artifact-preview-h: 150px;
+  --artifact-preview-radius: calc(var(--card-radius) - 1px - var(--artifact-card-pad));
+  --artifact-inset: calc(var(--artifact-preview-radius) - var(--picture-radius));
+  --artifact-badge: 26px;
+  --artifact-row-radius: calc(var(--picture-radius) + 1px + var(--artifact-card-pad));
+  --tray-fill: color-mix(in oklab, var(--foreground) 4%, var(--background));
+  /* An artifact's drawer (components/app/artifact-drawer.tsx): its preview, and its top row, which lines up with the
+     drawer's corner buttons (the overlay switch and the X, ui/sheet.tsx) and keeps their room free. */
+  --artifact-drawer-preview-h: 180px;
+  --drawer-bar-h: calc(2 * var(--settings-close-inset) + 2rem);
+  --drawer-corner-w: calc(var(--settings-close-inset) + 4.5rem);
   /* Needs you on Today (app/needs-focus.tsx): every card in the stack is at least this tall, so nothing below it
      moves when the next one comes up. Long words are cut short to fit; a possible misalignment, the fullest card,
      needs about this much. The empty "You're all caught up" card is as tall. */
@@ -158,9 +209,22 @@
   --peek-h: var(--settings-h);
 
   /* The desktop app's own title bar on a Mac (components/app/title-bar.tsx): its height, and the room the
-     window's close, minimize and zoom buttons take at its left. src/main/index.ts places the buttons: change both. */
-  --titlebar-h: 40px;
+     window's close, minimize and zoom buttons take at its left. src/main/index.ts places the buttons: change both.
+     48px so a page's top bar (--content-bar-h), --sheet-gap below the window's top, centers on the same line. */
+  --titlebar-h: 48px;
   --titlebar-inset: 88px;
+  /* Search sits in the middle of the bar (the web app gets the same bar, with the logo at its left). */
+  --titlebar-search-w: min(420px, calc(100vw - 24rem));
+  /* Search opens in place: its field is the bar's row, centered on the title bar. */
+  --search-bar-h: 28px;
+  --search-bar-pad: 10px;
+  --search-drop-top: calc((var(--titlebar-h) - var(--search-bar-h)) / 2);
+  /* Open, the field grows taller and roomier; the panel's top edge stays on the bar's. */
+  --search-field-h: 44px;
+  --search-field-pad: 14px;
+  --search-drop-w: 680px;
+  --search-drop-radius: var(--menu-radius);
+  --search-list-h: min(60vh, 520px);
 
   /* The layer behind the paper sheet, and the ink count badges. */
   --hifi-layer: var(--color-layer);
@@ -191,6 +255,9 @@
   --radius-card: var(--card-radius);
   --radius-card-inner: var(--card-inner-radius);
   --radius-picture: var(--picture-radius);
+  --radius-artifact-preview: var(--artifact-preview-radius);
+  --radius-artifact-row: var(--artifact-row-radius);
+  --color-tray: var(--tray-fill);
   --radius-overlay: var(--overlay-radius);
   --radius-overlay-card: var(--overlay-card-radius);
   --radius-composer: var(--composer-radius);
@@ -443,6 +510,26 @@ html[data-resizing] * {
 :root [data-button][data-variant="outline"]:hover { background: color-mix(in oklab, var(--foreground) 9%, transparent); }
 :root [data-slot="sidebar-wrapper"] { background: var(--hifi-layer); }
 :root [data-slot="sidebar-container"] { border: 0; }
+/* The hidden nav's peek (app/nav-peek.ts): the whole nav slides in over the page as a card, inset by the sheet's gap
+   with the sheet's concentric corners and a hairline instead of a shadow. Clicking the button docks it: the card
+   grows flush into the docked nav while the page slides over to make room. Same timing as the nav. */
+:root [data-slot="sidebar-container"] {
+  transition-property: left, right, width, top, bottom, border-radius, outline-color;
+  transition-duration: var(--sidebar-duration);
+  transition-timing-function: var(--sidebar-ease);
+  outline: 1px solid transparent;
+  /* Sized by its top and bottom (inset-y-0), so growing out of the peek's insets has nothing to jump. */
+  height: auto;
+  overflow: hidden;
+}
+:root [data-slot="sidebar"][data-state="collapsed"] [data-slot="sidebar-container"][data-peek] {
+  left: var(--sheet-gap);
+  top: var(--sheet-gap);
+  bottom: var(--sheet-gap);
+  z-index: 15;
+  border-radius: var(--sheet-radius);
+  outline-color: var(--border);
+}
 :root nav[aria-label="Rail"] { border-right-color: transparent; box-shadow: none; }
 /* Lucide draws at 2px; high-fi thins every icon to 1.5px. */
 :root svg.lucide { stroke-width: 1.5px; }
@@ -453,54 +540,17 @@ html[data-resizing] * {
   border-color: var(--ring);
   box-shadow: 0 0 0 2px color-mix(in oklab, var(--ring) 14%, transparent);
 }
-/* The rail's open tab, high-fi: a sheet tab. The tile is cut from the paper sheet beside the rail and runs into it,
-   with curves where they meet. Fills only: no strokes, no shadows. Hover is a faint gray. */
+/* The rail's open tab: a paper tile in the rail (Keller, Nov 19). It stays in the rail, never running into the page.
+   Fills only: no strokes, no shadows. Hover is a faint gray, so it never reads as open. */
 :root nav[aria-label="Rail"] {
   border-right-width: 0;
   --rail-hover: color-mix(in oklab, var(--foreground) 5%, var(--sidebar));
   --rail-open: var(--background);
 }
 :root nav[aria-label="Rail"] button:hover:not([aria-current="page"]),
-:root nav[aria-label="Rail"] button[data-popup-open]:not([aria-current="page"]) { background: var(--rail-hover); }
-:root nav[aria-label="Rail"] [aria-current="page"] { background: transparent; }
-/* The sheet tab itself is one piece (RailSheetTab in app/rail-sidebar.tsx) that slides to the open tab. It runs
-   from the tile's left edge into the paper sheet, with curves above and below where it meets the sheet. */
-:root [data-rail-sheet] {
-  background: var(--rail-open);
-  border-radius: 12px 0 0 12px;
-}
-:root [data-rail-sheet][data-hand] { background: transparent; border-radius: 0; }
-/* Around a painted tile or the Duet, the whole tab is one path (rail-tab-shape.ts): the shape grown by an even ring
-   of paper, thicker for round shapes so it reads the same weight, then straight into the sheet with its curves. */
-:root [data-rail-sheet] > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: var(--rail-open); }
-:root [data-rail-sheet][data-hand]::before,
-:root [data-rail-sheet][data-hand]::after { content: none; }
-:root [data-rail-sheet]::before,
-:root [data-rail-sheet]::after {
-  content: "";
-  position: absolute;
-  right: 0;
-  width: 12px;
-  height: 12px;
-}
-:root [data-rail-sheet]::before {
-  top: -12px;
-  background: radial-gradient(circle 12px at 0 0, transparent 11.5px, var(--rail-open) 12px);
-}
-:root [data-rail-sheet]::after {
-  bottom: -12px;
-  background: radial-gradient(circle 12px at 0 100%, transparent 11.5px, var(--rail-open) 12px);
-}
-:root nav[aria-label="Rail"] [aria-current="page"]::before {
-  top: -12px;
-  background: radial-gradient(circle 12px at 0 0, transparent 11.5px, var(--rail-open) 12px);
-}
-:root nav[aria-label="Rail"] [aria-current="page"]::after {
-  bottom: -12px;
-  background: radial-gradient(circle 12px at 0 100%, transparent 11.5px, var(--rail-open) 12px);
-}
-/* Room for the curves above and below a project in the scrolling list. */
-:root nav[aria-label="Rail"] [data-rail-projects] { padding-block: 12px; margin-block: -12px; }
+:root nav[aria-label="Rail"] button[data-popup-open]:not([aria-current="page"]),
+:root nav[aria-label="Rail"] button[data-peeking]:not([aria-current="page"]) { background: var(--rail-hover); }
+:root nav[aria-label="Rail"] [aria-current="page"] { background: var(--rail-open); }
 /* Icons one step up to sit in the bigger tiles. */
 :root nav[aria-label="Rail"] [data-rail-icon] > svg.lucide { width: 20px; height: 20px; }
 /* Rail line weights (Keller, Nov 14): nav icons (and the date glyph) at exactly 1.5px. Icons on a painted project
@@ -509,37 +559,30 @@ html[data-resizing] * {
 :root [data-mark-look="tile"] svg.lucide { stroke-width: 1.125px; }
 :root [data-mark-look="tile"] svg.lucide :is(path, circle, rect, line, polyline, polygon, ellipse) { vector-effect: non-scaling-stroke; }
 :root nav[aria-label="Rail"] [data-rail-icon] > [data-date-glyph] { width: 21px; height: 21px; }
-/* Badges cut out of whatever is behind them. */
-:root nav[aria-label="Rail"] [data-rail-badge] { --tw-ring-color: var(--sidebar); }
-:root nav[aria-label="Rail"] button:hover [data-rail-badge] { --tw-ring-color: var(--rail-hover); }
-:root nav[aria-label="Rail"] [aria-current="page"] [data-rail-badge] { --tw-ring-color: var(--rail-open); }
-/* A project's hover card: paper with a faint ring, no shadow. */
-:root [data-rail-card] { border-color: transparent; box-shadow: 0 0 0 1px oklch(0 0 0 / 0.06); border-radius: 16px; padding: 14px 16px; }
-/* Inside the sheet, the project's panel is paper too. */
-:root [data-rail-panel] {
-  --sidebar: var(--background);
-  --sidebar-accent: var(--muted);
-  background: var(--background);
-}
-/* The panel's tabs: text sits further in from the rounded highlight. */
-:root [data-rail-panel] [data-sidebar="menu-sub-button"] { padding-left: 12px; }
-:root [data-rail-panel] [data-sidebar="menu-sub-button"]:not(.pr-7) { padding-right: 12px; }
-/* The paper sheet sits --sheet-gap in from the window, so its corners are concentric with the window's. A project's
-   panel joins it on the left with the same corners. */
+/* The rail's one tooltip look: paper with a faint ring, the same for every tab (Keller, Nov 19). */
+:root [data-rail-tip] { background: var(--background); color: var(--foreground); box-shadow: 0 0 0 1px var(--hifi-hairline); }
+/* The Duet tab's and Chats' list, on the paper inside the page: the open row a soft gray, hover a fainter one.
+   Text sits further in from the rounded highlight. */
+:root [data-list-column] { --sidebar-accent: var(--muted); --sidebar-accent-foreground: var(--foreground); }
+:root [data-list-column] :is([data-sidebar="menu-sub-button"], [data-sidebar="menu-button"]):not([data-active="true"]):hover { background: color-mix(in oklab, var(--foreground) 4%, transparent); }
+:root [data-list-column] [data-sidebar="menu-sub-button"] { padding-left: 10px; }
+:root [data-list-column] [data-sidebar="menu-sub-button"]:not(.pr-7) { padding-right: 10px; }
+/* The paper sheet sits --sheet-gap in from the window, so its corners are concentric with the window's. */
 @media (min-width: 768px) {
   :root [data-slot="sidebar-inset"] {
     margin: var(--sheet-gap) var(--sheet-gap) var(--sheet-gap) 0;
     border-radius: var(--sheet-radius);
   }
-  :root [data-rail-panel] {
-    margin: var(--sheet-gap) 0;
-    border-right: 1px solid oklch(0 0 0 / 0.05);
-    border-radius: var(--sheet-radius) 0 0 var(--sheet-radius);
+  /* With the nav hidden the sheet's left side meets the window too: the same gap there keeps all four corners
+     concentric with the window's. The Duet and Chats list inside clips to the sheet's corners. */
+  :root [data-slot="sidebar"][data-state="collapsed"] ~ [data-slot="sidebar-inset"] {
+    margin-left: var(--sheet-gap);
   }
-  :root [data-slot="sidebar-wrapper"]:has([data-rail-panel]) [data-slot="sidebar-inset"] {
-    border-top-left-radius: 0;
-    border-bottom-left-radius: 0;
-  }
+  :root [data-slot="sidebar-inset"] { transition: margin var(--sidebar-duration) var(--sidebar-ease); }
+}
+/* With reduced motion the nav and everything moving with it switch at once. */
+@media (prefers-reduced-motion: reduce) {
+  :root { --sidebar-duration: 0ms; }
 }
 
 /* Today's Needs you stack: how the next card arrives. Rise comes up from where it waited behind; fade just appears. */
@@ -583,8 +626,9 @@ html[data-resizing] * {
   font-size: 0.875rem;
 }
 
-/* High-fi padding: navigation rows are taller with more room at the sides; tiles in a list get more room inside. */
-:root :is([data-slot="sidebar-menu-sub-button"], [data-slot="sidebar-menu-button"]):not([data-size="lg"]) {
+/* High-fi padding: navigation rows are taller with more room at the sides; tiles in a list get more room inside.
+   A chat in the Chats list has two lines, its name and its latest message, so it takes its own height. */
+:root :is([data-slot="sidebar-menu-sub-button"], [data-slot="sidebar-menu-button"]):not([data-size="lg"], [data-chat-row]) {
   height: var(--hifi-row-height);
   padding-inline: var(--hifi-row-x);
 }
@@ -673,6 +717,14 @@ html[data-resizing] * {
 :root [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"]::after { display: block; background: var(--hifi-marker) center / 100% 100% no-repeat; height: 7px; left: 8px; right: 8px; opacity: 0; translate: 0 -5px; }
 :root [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"][data-active]::after { opacity: 1; }
 :root .border-b:has(> [data-slot="tabs"] > [data-slot="tabs-list"][data-variant="line"]) { border-bottom-color: transparent; padding-bottom: 0; }
+/* A side panel's tabs keep room between them, and scroll sideways when they don't all fit (app/panel-tabs-header.tsx). */
+:root [data-slot="tabs-list"][data-variant="line"][data-scroll] { gap: var(--panel-tab-gap); }
+/* A row that scrolls sideways hides its scrollbar and fades out at an edge with more beyond it (lib/use-scroll-fade.ts). */
+.scroll-fade { scrollbar-width: none; }
+.scroll-fade::-webkit-scrollbar { display: none; }
+.scroll-fade[data-fade-start] { mask-image: linear-gradient(to right, transparent, black var(--scroll-fade-w)); }
+.scroll-fade[data-fade-end] { mask-image: linear-gradient(to left, transparent, black var(--scroll-fade-w)); }
+.scroll-fade[data-fade-start][data-fade-end] { mask-image: linear-gradient(to right, transparent, black var(--scroll-fade-w), black calc(100% - var(--scroll-fade-w)), transparent); }
 
 /* Menus and dialogs: paper with a faint ring, like a project's hover card in the rail. No shadows. */
 :root :is([data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="context-menu-content"], [data-slot="context-menu-sub-content"], [data-slot="select-content"], [data-slot="popover-content"], [data-slot="hover-card-content"]) {
@@ -695,6 +747,33 @@ html[data-resizing] * {
 :root :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"]) { border: 0; box-shadow: none; border-radius: var(--dialog-radius); padding: 28px; gap: 20px; }
 /* Settings is one big dialog with its own room inside: the list of sections, and the open one. */
 :root [data-slot="dialog-content"][data-settings] { padding: 0; gap: 0; }
+/* Search drops down from the title bar's search field: the panel grows out of the bar (its top edge on the bar's),
+   and the icon and "Search" glide from where they sat in the bar to their place in the taller field. */
+:root [data-slot="dialog-content"][data-search-drop] {
+  --search-glide: 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  /* How far the field's contents sit from where the bar had them. */
+  --search-dx: calc((min(var(--search-drop-w), 100vw - 2rem) - var(--titlebar-search-w)) / 2 + var(--search-bar-pad) - var(--search-field-pad));
+  --search-dy: calc((var(--search-bar-h) - var(--search-field-h)) / 2);
+  top: var(--search-drop-top); translate: -50% 0; padding: 0; gap: 0; max-width: calc(100vw - 2rem);
+  width: var(--search-drop-w); border-radius: var(--search-drop-radius); box-shadow: 0 0 0 1px var(--hifi-hairline);
+  animation: none; clip-path: inset(0 round var(--search-drop-radius));
+  transition: clip-path var(--search-glide), opacity 120ms ease;
+}
+:root [data-slot="dialog-content"][data-search-drop] [data-slot="command-input-wrapper"] > * {
+  transition: translate var(--search-glide);
+}
+/* Clip, not hide: focusing the field while it still sits out at the bar's spot would scroll a hidden box sideways. */
+:root [data-slot="dialog-content"][data-search-drop],
+:root [data-slot="dialog-content"][data-search-drop] [data-slot="command"] { overflow: clip; }
+:root [data-slot="dialog-content"][data-search-drop="center"] { top: 12vh; transition: opacity 150ms ease; }
+:root [data-slot="dialog-content"][data-search-drop="center"]:is([data-starting-style], [data-ending-style]) { opacity: 0; }
+:root [data-slot="dialog-content"][data-search-drop="bar"]:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+  clip-path: inset(0 calc(50% - var(--titlebar-search-w) / 2) calc(100% - var(--search-bar-h)) round var(--hifi-button-radius));
+}
+:root [data-slot="dialog-content"][data-search-drop="bar"]:is([data-starting-style], [data-ending-style]) [data-slot="command-input-wrapper"] > * {
+  translate: var(--search-dx) var(--search-dy);
+}
 /* A narrower window shows less of the page around Settings. Narrower than a tablet, it nearly fills the window. */
 @media (max-width: 1023px) {
   :root { --settings-w: calc(100% - 4rem); --peek-w: min(960px, calc(100% - 4rem)); }
@@ -708,6 +787,12 @@ html[data-resizing] * {
 :root [data-rows] { background: var(--hifi-layer); border: 0; border-radius: var(--tray-radius); padding: var(--tray-pad); gap: 3px; }
 :root [data-rows] > * { border: 0; }
 :root [data-rows] > li { background: var(--background); border-radius: 7px; padding: 1rem 1.125rem; gap: 1rem; }
+/* An artifact's picture on its card's tray (components/app/artifact-card.tsx): the drawing's own gray canvas takes the
+   tray's gray, so a Figma file's frames or a doc's page sit right on the tray. */
+:root [data-artifact-tray] { --muted: var(--tray-fill); }
+/* In an artifact's drawer its preview takes the tray's corners, like the tray under it, and the picture and the logo sit
+   as far in as those corners need. */
+:root [data-artifact-drawer] { --artifact-preview-radius: var(--tray-radius); --artifact-inset: calc(var(--tray-radius) - var(--picture-radius)); }
 :root [data-rows] > li:first-child { border-top-left-radius: var(--tray-inner-radius); border-top-right-radius: var(--tray-inner-radius); }
 :root [data-rows] > li:last-child { border-bottom-left-radius: var(--tray-inner-radius); border-bottom-right-radius: var(--tray-inner-radius); }
 
@@ -738,18 +823,18 @@ html[data-resizing] * {
 :root [data-overlay] [data-rows] > li:last-child { border-bottom-left-radius: 16px; border-bottom-right-radius: 16px; }
 :root [data-overlay] [data-overlay-side] { background: var(--background); border: 0; border-radius: 16px; padding: 0.75rem 0.875rem; }
 
-/* The desktop app's title bar on a Mac (components/app/title-bar.tsx). The bar is the layer itself: the rail and
-   the sheet start under it, and the whole bar moves the window, except its buttons. */
+/* The desktop app's title bar on a Mac (components/app/title-bar.tsx), holding search. The bar is the layer itself:
+   the rail and the sheet start under it, and the whole bar moves the window, except its buttons. The web app has no
+   bar: its rail keeps the mark and search. */
 :root [data-title-bar] { -webkit-app-region: drag; app-region: drag; }
 :root [data-title-bar] :is(button, a, input) { -webkit-app-region: no-drag; app-region: no-drag; }
 /* Anything that can sit over the bar stays clickable: the debug tab when it's dragged to the top edge, and
    menus, popovers and dialogs that open up there. */
 :root :is([data-no-drag], [role="dialog"], [role="menu"], [role="listbox"], [data-slot$="-content"]) { -webkit-app-region: no-drag; app-region: no-drag; }
-:root[data-titlebar] [data-slot="sidebar-wrapper"] { padding-top: var(--titlebar-h); }
-:root[data-titlebar] [data-slot="sidebar-container"] { top: var(--titlebar-h); height: calc(100svh - var(--titlebar-h)); }
-/* The sheet and the project panel meet the bar, so the logo drops its 8px with them. */
-:root[data-titlebar] [data-rail-logo] { margin-top: 0; }
-@media (min-width: 768px) {
-  :root[data-titlebar] [data-slot="sidebar-inset"],
-  :root[data-titlebar] [data-rail-panel] { margin-top: 0; }
-}
+/* In the app the nav and the page both run the window's full height (Keller, Nov 21): the window buttons sit in the
+   nav's top strip, which moves the window, and so does a page's own top bar. The strip across the window is only
+   for the screens without the nav (signing in). */
+:root:has([data-slot="sidebar-wrapper"]) [data-title-bar-strip] { display: none; }
+/* The page's top moves the desktop app's window too (components/app/app-shell.tsx). Everything you can click on the
+   page stays clickable over it. */
+:root [data-slot="sidebar-inset"] :is(button, a, input, textarea, select, label, summary, [role="button"], [role="tab"], [role="checkbox"], [contenteditable="true"], [tabindex]:not([tabindex="-1"])) { -webkit-app-region: no-drag; app-region: no-drag; }

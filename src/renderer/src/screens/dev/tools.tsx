@@ -86,10 +86,22 @@ export function ToolsSection() {
   )
 }
 
-// Connect and Manage, as Settings › Connectors opens them. Connect also as it reads while
-// Whyspace's sign-in for AI tools is switched off. Manage needs a tool you connected.
+// A connection to show Manage with when you haven't connected a tool: Claude, connected today.
+const SAMPLE_TOOL: ConnectedTool = {
+  client_id: 'sample',
+  client_uri: 'https://claude.ai',
+  connected_at: new Date().toISOString(),
+  logo_uri: '',
+  name: 'Claude',
+  scopes: ''
+}
+
+// Connect and Manage, as Settings › Connectors opens them. Connect before the tool connects, as it
+// reads while Whyspace's sign-in for AI tools is switched off, and once the tool is connected, on its
+// second step. Manage shows a tool you connected, or a sample one that doesn't really disconnect.
 function Dialogs() {
   const [connecting, setConnecting] = useState<Provider | null>(null)
+  const [connected, setConnected] = useState(false)
   const [signIn, setSignIn] = useState<ToolSignIn>('on')
   const [tools, setTools] = useState<ConnectedTool[]>([])
   const [managing, setManaging] = useState<ConnectedTool | null>(null)
@@ -103,49 +115,50 @@ function Dialogs() {
       live = false
     }
   }, [])
-  const tool = tools[0]
+  const tool = tools[0] ?? SAMPLE_TOOL
+  const sample = tool === SAMPLE_TOOL
+  const open = (p: Provider, how: { signIn?: ToolSignIn; connected?: boolean } = {}) => {
+    setSignIn(how.signIn ?? 'on')
+    setConnected(how.connected ?? false)
+    setConnecting(p)
+  }
   return (
     <Group title="Connect and manage" note="Settings › Connectors">
       <Row>
         {PROVIDERS.map((p) => (
-          <Specimen key={p.name} name="ConnectDialog">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setSignIn('on')
-                setConnecting(p)
-              }}
-            >
+          <Specimen key={p.name} name="ConnectDialog" note="Before it connects">
+            <Button variant="outline" size="sm" onClick={() => open(p)}>
               Connect {p.name}
             </Button>
           </Specimen>
         ))}
         <Specimen name="ConnectDialog" note="Connecting isn’t switched on yet">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setSignIn('off')
-              setConnecting(PROVIDERS[0])
-            }}
-          >
+          <Button variant="outline" size="sm" onClick={() => open(PROVIDERS[0], { signIn: 'off' })}>
             Connect {PROVIDERS[0].name}
           </Button>
         </Specimen>
-        <Specimen name="ManageDialog" note={tool ? undefined : 'Needs a tool you connected.'}>
-          <Button variant="outline" size="sm" disabled={!tool} onClick={() => setManaging(tool)}>
-            Manage {tool?.name ?? 'a tool'}
+        {PROVIDERS.map((p) => (
+          <Specimen key={p.name} name="ConnectDialog" note="Connected: paste the line">
+            <Button variant="outline" size="sm" onClick={() => open(p, { connected: true })}>
+              Connect {p.name}
+            </Button>
+          </Specimen>
+        ))}
+        <Specimen name="ManageDialog" note={sample ? 'A sample connection' : undefined}>
+          <Button variant="outline" size="sm" onClick={() => setManaging(tool)}>
+            Manage {tool.name}
           </Button>
         </Specimen>
       </Row>
       <ConnectDialog
         provider={connecting}
+        connected={connected}
         signIn={signIn}
         onOpenChange={(o) => !o && setConnecting(null)}
       />
       <ManageDialog
         tool={managing}
+        revoke={sample ? async () => undefined : undefined}
         onOpenChange={(o) => !o && setManaging(null)}
         onDisconnected={() => {
           setTools((all) => all.filter((t) => t.client_id !== managing?.client_id))

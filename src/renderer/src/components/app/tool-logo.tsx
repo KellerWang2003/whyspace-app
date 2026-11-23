@@ -1,5 +1,6 @@
 // Brand marks for the AI tools a task can start in (paths from Simple Icons, CC0).
 import { Sparkles } from 'lucide-react'
+import { FigmaMark } from '@/components/app/source-logo'
 import { cn } from '@/lib/utils'
 
 const LOGOS: Record<string, { hex: string; path: string }> = {
@@ -40,6 +41,8 @@ const MORE: Record<string, { hex: string; path: string }> = {
 }
 
 export function ToolLogo({ tool, className }: { tool: string; className?: string }) {
+  // Figma's mark is its five colors, as on an artifact's card (components/app/source-logo.tsx).
+  if (tool === 'Figma') return <FigmaMark className={className} />
   const logo = LOGOS[tool] ?? MORE[tool]
   if (!logo) return <Sparkles className={cn('size-4 shrink-0 text-muted-foreground', className)} />
   return (

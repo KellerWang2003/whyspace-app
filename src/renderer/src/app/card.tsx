@@ -48,6 +48,51 @@ export function MarksRow({
   )
 }
 
+// One decision on a card: its mark, its title (opens it) with the why after it, the face of who stands behind it, and
+// Confirm on a guess that's yours to confirm. The card lists them, and so does an artifact's drawer.
+export function DecisionRow({
+  decision: d,
+  className
+}: {
+  decision: Decision
+  className?: string
+}) {
+  const { openDecision, confirmDecision } = useStore()
+  const statusOf = useStatusOf()
+  const status = statusOf(d)
+  const guess = status === 'inf' || status === 'open'
+  return (
+    <li className={cn('flex items-start gap-2.5 leading-5', className)}>
+      <StatusIcon status={status} className="mt-[3px] size-3.5 shrink-0" />
+      <span className="min-w-0 flex-1">
+        <button
+          type="button"
+          onClick={() => openDecision(d.id)}
+          className="text-left hover:underline"
+        >
+          {d.title}
+        </button>{' '}
+        <span className="text-muted-foreground">{tailOf(d, status)}</span>
+      </span>
+      {status !== 'open' && (
+        <PersonAvatar id={d.owner} agent={guess && !!d.tool} className="mt-0.5 size-5" />
+      )}
+      {status === 'inf' && canConfirm(d) && (
+        <Button
+          size="xs"
+          onClick={() => {
+            confirmDecision(d.id)
+            toast('Decision confirmed')
+          }}
+        >
+          <Check />
+          Confirm
+        </Button>
+      )}
+    </li>
+  )
+}
+
 // The whole card: one line per decision, the why after it, the face of who stands behind it.
 // A guess of yours can be confirmed here; it carries your face from then on.
 // High-fi (Keller's pick, Nov 11): a paper card with a faint ring, its header washed in the thread's pigment.
@@ -64,7 +109,6 @@ export function DecisionCard({
   className?: string
 }) {
   const hifi = true
-  const { openDecision, confirmDecision } = useStore()
   const statusOf = useStatusOf()
   const withdrawn = useWithdrawn()
   const decisions = all.filter((d) => !withdrawn(d))
@@ -79,40 +123,7 @@ export function DecisionCard({
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }
-  const rows = decisions.map((d) => {
-    const status = statusOf(d)
-    const guess = status === 'inf' || status === 'open'
-    return (
-      <li key={d.id} className="flex items-start gap-2.5 leading-5">
-        <StatusIcon status={status} className="mt-[3px] size-3.5 shrink-0" />
-        <span className="min-w-0 flex-1">
-          <button
-            type="button"
-            onClick={() => openDecision(d.id)}
-            className="text-left hover:underline"
-          >
-            {d.title}
-          </button>{' '}
-          <span className="text-muted-foreground">{tailOf(d, status)}</span>
-        </span>
-        {status !== 'open' && (
-          <PersonAvatar id={d.owner} agent={guess && !!d.tool} className="mt-0.5 size-5" />
-        )}
-        {status === 'inf' && canConfirm(d) && (
-          <Button
-            size="xs"
-            onClick={() => {
-              confirmDecision(d.id)
-              toast('Decision confirmed')
-            }}
-          >
-            <Check />
-            Confirm
-          </Button>
-        )}
-      </li>
-    )
-  })
+  const rows = decisions.map((d) => <DecisionRow key={d.id} decision={d} />)
   if (hifi) {
     const pigment = pigmentOf(threadOf(artifact.project, artifact.part))
     return (
@@ -178,42 +189,7 @@ export function DecisionCard({
       {m === 0 ? (
         <p className="text-sm text-muted-foreground">None yet</p>
       ) : (
-        <ul className="flex flex-col gap-2.5 text-sm">
-          {decisions.map((d) => {
-            const status = statusOf(d)
-            const guess = status === 'inf' || status === 'open'
-            return (
-              <li key={d.id} className="flex items-start gap-2.5 leading-5">
-                <StatusIcon status={status} className="mt-[3px] size-3.5 shrink-0" />
-                <span className="min-w-0 flex-1">
-                  <button
-                    type="button"
-                    onClick={() => openDecision(d.id)}
-                    className="text-left hover:underline"
-                  >
-                    {d.title}
-                  </button>{' '}
-                  <span className="text-muted-foreground">{tailOf(d, status)}</span>
-                </span>
-                {status !== 'open' && (
-                  <PersonAvatar id={d.owner} agent={guess && !!d.tool} className="mt-0.5 size-5" />
-                )}
-                {status === 'inf' && canConfirm(d) && (
-                  <Button
-                    size="xs"
-                    onClick={() => {
-                      confirmDecision(d.id)
-                      toast('Decision confirmed')
-                    }}
-                  >
-                    <Check />
-                    Confirm
-                  </Button>
-                )}
-              </li>
-            )
-          })}
-        </ul>
+        <ul className="flex flex-col gap-2.5 text-sm">{rows}</ul>
       )}
     </section>
   )

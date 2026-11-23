@@ -15,6 +15,7 @@ import {
   Link2,
   LogOut,
   Mail,
+  MessageCircleCheck,
   MoreHorizontal,
   PanelRight,
   Pencil,
@@ -53,7 +54,10 @@ import {
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem } from '@/components/ui/sidebar'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { ArtifactRow } from '@/components/app/artifact-card'
+import { DockedPanel } from '@/components/app/docked-panel'
+import { PanelTabsHeader } from '@/components/app/panel-tabs-header'
+import { PanelToggle } from '@/components/app/panel-toggle'
 import { Textarea } from '@/components/ui/textarea'
 import { AppShell } from '@/components/app/app-shell'
 import { CountBadge } from '@/components/app/count-badge'
@@ -62,11 +66,12 @@ import { RenameDialog } from '@/components/app/rename-dialog'
 import { DecisionCard as Slip, DecisionRow } from '@/components/decisions/decision-card'
 import { PIGMENT, handPath } from '@/components/brand/hand'
 import { Illo } from '@/components/brand/illo/pieces'
-import { clockLabel, dayLabel, daysAgo, sentence, toDay } from '@/lib/format'
+import { clockLabel, dayLabel, daysAgo, listWhen, sentence, toDay } from '@/lib/format'
 import { markOf } from '@/lib/marks'
 import { navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
+import { ListHeader, WithList } from './list-column'
 import { useStatusOf } from '@/lib/work'
 import {
   DECISIONS,
@@ -82,8 +87,11 @@ import {
   useDataVersion,
   type Decision
 } from '@/lib/workspace'
+import { whenOf } from './caught-model'
 import { duetOf } from './duet'
 import { DuetReply } from './duet-reply'
+import { RepliedForYou } from './done-for-you'
+import { useRepliedForYou } from './done-model'
 import { first } from './duet-state'
 import { ThreadChip } from './hifi-kit'
 import { threadOf } from './threads'
@@ -123,7 +131,7 @@ import {
   type Link
 } from './chats-model'
 
-// The Chats tab (see chats-model.ts): the list beside the rail, a chat, and the work it's about
+// The Chats tab (see chats-model.ts): the list in a column inside the page, a chat, and the work it's about
 // opening beside it. Your Duet has its own tab, so the list holds only people.
 
 const shortName = (project: string) => projectName(project).replace(/\s*\(.*\)$/, '')
@@ -145,7 +153,7 @@ const dayOf = (at: string) => toDay(new Date(at))
 const canChange = (m: ChatMsg, quoted?: ChatMsg, reply?: ChatMsg) =>
   m.who === ME.id && !m.duet && !m.sending && !m.ask && !quoted?.ask && !reply
 
-// The list, in the panel beside the rail: DMs and groups, latest first.
+// The list, the left column inside the page (app/list-column.tsx): DMs and groups, latest first.
 // A chat is bold, with a count, while something there waits on you or is new.
 export function ChatsPanel({ route }: { route: string[] }) {
   const s = useChatsState()
@@ -154,7 +162,7 @@ export function ChatsPanel({ route }: { route: string[] }) {
   const [making, setMaking] = useState(false)
   const openId = route[1]
   useEffect(() => {
-    if (openId) setLastChat(openId)
+    if (openId && openId !== REPLIED) setLastChat(openId)
   }, [openId])
   const sorted = chats
     .filter((c) => isListed(c, openId))
@@ -164,9 +172,8 @@ export function ChatsPanel({ route }: { route: string[] }) {
     { title: 'Direct messages', chats: sorted.filter((c) => c.kind === 'dm') }
   ].filter((x) => x.chats.length)
   return (
-    <div className="p-2">
-      <div className="mb-3 flex h-9 items-center gap-1 pr-1 pl-2">
-        <span className="min-w-0 flex-1 truncate text-sm font-medium">Chats</span>
+    <>
+      <ListHeader title="Chats">
         <button
           type="button"
           onClick={() => setMaking(true)}
@@ -175,71 +182,151 @@ export function ChatsPanel({ route }: { route: string[] }) {
         >
           <Plus className="size-4" />
         </button>
-      </div>
-      {!s.rows && s.status !== 'error' && (
-        <p className="px-2 text-sm text-muted-foreground" role="status">
-          Loading…
-        </p>
-      )}
-      <div className="flex flex-col gap-4">
-        {sections.map((x) => (
-          <section key={x.title} aria-label={x.title} className="flex flex-col gap-1">
-            <h2 className="px-2 type-label text-muted-foreground">{x.title}</h2>
-            <SidebarMenuSub className="mx-0 translate-x-0 border-l-0 px-0">
-              {x.chats.map((c) => (
-                <ChatRow
-                  key={c.id}
-                  id={c.id}
-                  active={openId === c.id}
-                  name={c.name}
-                  face={<ChatFace chat={c} />}
-                  unread={unread[c.id]}
-                  faded={!canWriteIn(c)}
-                />
-              ))}
-            </SidebarMenuSub>
-          </section>
-        ))}
+      </ListHeader>
+      <div className="min-h-0 flex-1 overflow-y-auto p-2">
+        {!s.rows && s.status !== 'error' && (
+          <p className="px-2 text-sm text-muted-foreground" role="status">
+            Loading…
+          </p>
+        )}
+        <div className="flex flex-col gap-4">
+          <SidebarMenuSub className="mx-0 translate-x-0 border-l-0 px-0">
+            <RepliedRow active={openId === REPLIED} />
+          </SidebarMenuSub>
+          {sections.map((x) => (
+            <section key={x.title} aria-label={x.title} className="flex flex-col gap-1">
+              <h2 className="px-2 type-label text-muted-foreground">{x.title}</h2>
+              <SidebarMenuSub className="mx-0 translate-x-0 border-l-0 px-0">
+                {x.chats.map((c) => (
+                  <ChatRow key={c.id} chat={c} active={openId === c.id} unread={unread[c.id]} />
+                ))}
+              </SidebarMenuSub>
+            </section>
+          ))}
+        </div>
       </div>
       <NewChatDialog open={making} onOpenChange={setMaking} />
-    </div>
+    </>
   )
 }
 
-// `faded`: a DM with someone who left, there to read.
-function ChatRow({
-  id,
-  active,
-  name,
-  face,
-  unread,
-  faded
-}: {
-  id: string
-  active: boolean
-  name: string
-  face: ReactNode
-  unread?: number
-  faded?: boolean
-}) {
+// Replied for you (Keller, Nov 23): at the top of the list, the page of every answer your Duet gave for you in a
+// chat here, with its latest answer under the name like a chat's latest message.
+const REPLIED = 'replied'
+function RepliedRow({ active }: { active: boolean }) {
+  const latest = useRepliedForYou()[0]
   return (
     <SidebarMenuSubItem>
       <SidebarMenuSubButton
         isActive={active}
-        className="h-8"
+        data-chat-row
+        className="h-auto gap-3 py-2"
         render={
-          <a href={`#/chats/${id}`}>
-            {face}
-            <span
-              className={cn(
-                'min-w-0 flex-1 truncate',
-                unread && 'font-semibold',
-                faded && 'text-muted-foreground'
-              )}
-            >
-              {name}
+          <a href={`#/chats/${REPLIED}`}>
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border bg-background text-muted-foreground">
+              <MessageCircleCheck className="size-4" />
             </span>
-            {unread ? <CountBadge n={unread} size="md" /> : null}
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="flex items-baseline gap-2">
+                <span className="min-w-0 flex-1 truncate">Replied for you</span>
+                {latest && (
+                  <span className="shrink-0 type-caption text-muted-foreground">
+                    {whenOf(latest)}
+                  </span>
+                )}
+              </span>
+              <span className="flex h-5 items-center">
+                <span className="min-w-0 flex-1 truncate type-caption text-muted-foreground">
+                  {latest
+                    ? `To ${first(latest.who)}: ${latest.answer}`
+                    : 'Your Duet’s answers for you'}
+                </span>
+              </span>
+            </span>
+          </a>
+        }
+      />
+    </SidebarMenuSubItem>
+  )
+}
+
+// The line under a chat's name: its latest message, and who said it when that isn't plain. Yours is "You", a Duet's
+// is named, and in a group a teammate's starts with their first name. A message that's only decisions says so.
+function previewOf(chat: Chat): string | undefined {
+  const m = chat.msgs[chat.msgs.length - 1]
+  if (!m) return undefined
+  const n = m.cards?.length ?? 0
+  const words =
+    m.text.replace(/\s+/g, ' ').trim() ||
+    (n === 1 ? 'Shared a decision.' : n > 1 ? `Shared ${n} decisions.` : '')
+  if (!words) return undefined
+  const by = m.duet
+    ? nameOf(m)
+    : m.who === ME.id
+      ? 'You'
+      : chat.kind === 'group'
+        ? first(m.who)
+        : undefined
+  return by ? `${by}: ${words}` : words
+}
+
+// One chat in the list (Keller, Nov 23, option A, like Slack's DMs tab): its face, its name and when it last moved,
+// then its latest message. Bold while something there is new or waits on you, with the count at the end of the
+// message. A DM with someone who left stays gray, there to read.
+export function ChatRow({
+  chat,
+  active = false,
+  unread
+}: {
+  chat: Chat
+  active?: boolean
+  unread?: number
+}) {
+  const last = chat.msgs[chat.msgs.length - 1]
+  const preview = previewOf(chat)
+  const faded = !canWriteIn(chat)
+  const count = unread ? <CountBadge n={unread} /> : null
+  return (
+    <SidebarMenuSubItem>
+      <SidebarMenuSubButton
+        isActive={active}
+        data-chat-row
+        className="h-auto gap-3 py-2"
+        render={
+          <a href={`#/chats/${chat.id}`}>
+            <ChatFace chat={chat} size="size-8" />
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="flex items-baseline gap-2">
+                <span
+                  className={cn(
+                    'min-w-0 flex-1 truncate',
+                    unread && 'font-semibold',
+                    faded && 'text-muted-foreground'
+                  )}
+                >
+                  {chat.name}
+                </span>
+                {last && (
+                  <span className="shrink-0 type-caption text-muted-foreground">
+                    {last.sending ? 'Just now' : listWhen(last.at)}
+                  </span>
+                )}
+              </span>
+              {preview && (
+                <span className="flex h-5 items-center gap-2">
+                  <span
+                    className={cn(
+                      'min-w-0 flex-1 truncate type-caption',
+                      unread && !faded ? 'text-foreground' : 'text-muted-foreground'
+                    )}
+                  >
+                    {preview}
+                  </span>
+                  {count}
+                </span>
+              )}
+            </span>
+            {!preview && count}
           </a>
         }
       />
@@ -255,14 +342,16 @@ function ChatFace({ chat, size = 'size-5' }: { chat: Chat; size?: string }) {
         className={cn(size, size === 'size-5' && 'text-[9px]')}
       />
     )
+  const big = size === 'size-8'
   return (
     <span
       className={cn(
-        'flex shrink-0 items-center justify-center rounded-md border bg-background text-muted-foreground',
+        'flex shrink-0 items-center justify-center border bg-background text-muted-foreground',
+        big ? 'rounded-lg' : 'rounded-md',
         size
       )}
     >
-      <Users className="size-3" />
+      <Users className={big ? 'size-4' : 'size-3'} />
     </span>
   )
 }
@@ -270,6 +359,18 @@ function ChatFace({ chat, size = 'size-5' }: { chat: Chat; size?: string }) {
 // The chat page. `item`: what's open beside the chat: "decisions", "artifacts", or a decision's id
 // to open it there.
 export function ChatsPage({ id, item }: { id?: string; item?: string }) {
+  if (id === REPLIED)
+    return (
+      <AppShell crumbs={[{ label: 'Chats' }, { label: 'Replied for you' }]}>
+        <WithList list={<ChatsPanel route={['chats', REPLIED]} />}>
+          <RepliedForYou />
+        </WithList>
+      </AppShell>
+    )
+  return <ChatPage id={id} item={item} />
+}
+
+function ChatPage({ id, item }: { id?: string; item?: string }) {
   const s = useChatsState()
   const chat = useChats().find((c) => c.id === id)
   // A link to a chat in another of your workspaces opens that workspace.
@@ -301,48 +402,50 @@ export function ChatsPage({ id, item }: { id?: string; item?: string }) {
   }, [last])
   return (
     <AppShell crumbs={[{ label: 'Chats' }, ...(chat ? [{ label: chat.name }] : [])]}>
-      {chat ? (
-        <ChatView key={chat.id} chat={chat} item={item} />
-      ) : (!s.rows && s.status !== 'error') || elsewhere ? (
-        <p className="p-6 text-sm text-muted-foreground sm:p-8" role="status">
-          Loading…
-        </p>
-      ) : (
-        <div className="p-6 sm:p-8">
-          <Empty className="border border-dashed py-16">
-            {s.status === 'error' ? (
-              <>
-                <EmptyHeader>
-                  <Illo name="went-wrong" className="mb-3 h-20" />
-                  <EmptyTitle>Your chats didn’t load.</EmptyTitle>
-                  {s.error && <EmptyDescription>{s.error}</EmptyDescription>}
-                </EmptyHeader>
-                <EmptyContent>
-                  <Button variant="outline" size="sm" onClick={() => void loadChats()}>
-                    Try again
-                  </Button>
-                </EmptyContent>
-              </>
-            ) : (
-              <>
-                <EmptyHeader>
-                  <Illo
-                    name={id ? 'went-wrong' : 'no-chats'}
-                    className={id ? 'mb-3 h-20' : 'mb-3 h-32'}
-                  />
-                  <EmptyTitle>{id ? 'This chat isn’t here anymore' : 'No chats yet'}</EmptyTitle>
-                </EmptyHeader>
-                <EmptyContent>
-                  <Button variant="outline" size="sm" onClick={() => setMaking(true)}>
-                    New chat
-                  </Button>
-                </EmptyContent>
-              </>
-            )}
-          </Empty>
-          <NewChatDialog open={making} onOpenChange={setMaking} />
-        </div>
-      )}
+      <WithList list={<ChatsPanel route={id ? ['chats', id] : ['chats']} />}>
+        {chat ? (
+          <ChatView key={chat.id} chat={chat} item={item} />
+        ) : (!s.rows && s.status !== 'error') || elsewhere ? (
+          <p className="p-6 text-sm text-muted-foreground sm:p-8" role="status">
+            Loading…
+          </p>
+        ) : (
+          <div className="p-6 sm:p-8">
+            <Empty className="border border-dashed py-16">
+              {s.status === 'error' ? (
+                <>
+                  <EmptyHeader>
+                    <Illo name="went-wrong" className="mb-3 h-20" />
+                    <EmptyTitle>Your chats didn’t load.</EmptyTitle>
+                    {s.error && <EmptyDescription>{s.error}</EmptyDescription>}
+                  </EmptyHeader>
+                  <EmptyContent>
+                    <Button variant="outline" size="sm" onClick={() => void loadChats()}>
+                      Try again
+                    </Button>
+                  </EmptyContent>
+                </>
+              ) : (
+                <>
+                  <EmptyHeader>
+                    <Illo
+                      name={id ? 'went-wrong' : 'no-chats'}
+                      className={id ? 'mb-3 h-20' : 'mb-3 h-32'}
+                    />
+                    <EmptyTitle>{id ? 'This chat isn’t here anymore' : 'No chats yet'}</EmptyTitle>
+                  </EmptyHeader>
+                  <EmptyContent>
+                    <Button variant="outline" size="sm" onClick={() => setMaking(true)}>
+                      New chat
+                    </Button>
+                  </EmptyContent>
+                </>
+              )}
+            </Empty>
+            <NewChatDialog open={making} onOpenChange={setMaking} />
+          </div>
+        )}
+      </WithList>
     </AppShell>
   )
 }
@@ -351,6 +454,10 @@ export function ChatsPage({ id, item }: { id?: string; item?: string }) {
 // or a decision id to open it there) or the artifacts ("artifacts"). People open in a card from
 // their face or name, not in the panel.
 type Side = { tab: 'decisions' | 'artifacts'; focus?: string }
+const SIDE_TABS: { value: Side['tab']; label: string }[] = [
+  { value: 'decisions', label: 'Decisions' },
+  { value: 'artifacts', label: 'Artifacts' }
+]
 function sideOf(item?: string): Side | undefined {
   if (!item) return undefined
   if (item === 'artifacts') return { tab: item }
@@ -595,19 +702,19 @@ function ChatHeader({ chat, open, onToggle }: { chat: Chat; open: boolean; onTog
   const who = (
     <button
       type="button"
-      className="-ml-1.5 flex min-w-0 items-center gap-3 rounded-lg py-1 pr-2 pl-1.5 text-left"
+      className="-ml-1.5 flex min-w-0 items-center gap-2 rounded-lg py-1 pr-2 pl-1.5 text-left"
     >
-      <ChatFace chat={chat} size="size-8" />
-      <span className="min-w-0">
-        <span className="block truncate text-sm leading-tight font-medium hover:underline">
-          {chat.name}
-        </span>
-        {sub && <span className="block truncate text-xs text-muted-foreground">{sub}</span>}
+      <ChatFace chat={chat} size="size-6" />
+      {/* One line, so the header is as tall as a page's top bar (--content-bar-h). */}
+      <span className="flex min-w-0 items-baseline gap-2">
+        <span className="shrink-0 truncate text-sm font-medium hover:underline">{chat.name}</span>
+        {sub && <span className="truncate text-xs text-muted-foreground">{sub}</span>}
       </span>
     </button>
   )
   return (
-    <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4 sm:px-6">
+    // The list beside it is the page's top bar, so this header never needs room for the window's buttons.
+    <header className="flex h-(--content-bar-h) shrink-0 items-center gap-2 border-b pr-1 pl-4 sm:pl-6">
       <div className="flex min-w-0 flex-1">
         {other ? (
           <PersonCard id={other} align="start">
@@ -629,7 +736,14 @@ function ChatHeader({ chat, open, onToggle }: { chat: Chat; open: boolean; onTog
           />
         </>
       )}
-      <PanelToggle open={open} onToggle={onToggle} />
+      {/* Opens the chat's context: the decisions and artifacts it touches. */}
+      <PanelToggle
+        open={open}
+        onOpenChange={onToggle}
+        icon={<PanelRight />}
+        label="Context"
+        variant="outline"
+      />
       {doing === 'rename' && (
         <RenameDialog
           title="Rename group"
@@ -785,22 +899,6 @@ function PeopleList({
         </li>
       ))}
     </ul>
-  )
-}
-
-// Opens the chat's context: the decisions and artifacts it touches.
-function PanelToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
-  return (
-    <Button
-      variant={open ? 'secondary' : 'outline'}
-      size="sm"
-      className="shrink-0"
-      aria-pressed={open}
-      onClick={onToggle}
-    >
-      <PanelRight />
-      Context
-    </Button>
   )
 }
 
@@ -1437,27 +1535,19 @@ function ChatSide({
   const loose = beside.filter((d) => !d.part && !said.includes(d.id))
   const artifacts = useArtifactsOf([...new Set(threads.map((t) => t.project))])
   return (
-    <aside
-      aria-label="Context"
-      className="absolute inset-0 z-10 flex min-h-0 flex-col bg-background lg:static lg:w-[360px] lg:shrink-0 lg:border-l"
+    <DockedPanel
+      id="chat-context"
+      label="Context"
+      widthVar="--context-w"
+      handleClassName="hidden lg:block"
+      className="absolute inset-0 z-10 min-h-0 border-l-0 bg-background lg:static lg:w-(--panel-w) lg:border-l"
     >
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b pr-2 pl-4">
-        <Tabs value={side.tab} onValueChange={(t) => onOpen(String(t))} className="min-w-0 flex-1">
-          <TabsList variant="line" className="-ml-2">
-            <TabsTrigger value="decisions">Decisions</TabsTrigger>
-            <TabsTrigger value="artifacts">Artifacts</TabsTrigger>
-          </TabsList>
-        </Tabs>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="text-muted-foreground"
-          aria-label="Close"
-          onClick={() => onOpen()}
-        >
-          <X />
-        </Button>
-      </header>
+      <PanelTabsHeader
+        tabs={SIDE_TABS}
+        value={side.tab}
+        onValue={(t) => onOpen(t)}
+        onClose={() => onOpen()}
+      />
       <div className="min-h-0 flex-1 overflow-y-auto">
         {side.tab === 'decisions' && (
           <div className="flex flex-col gap-5 p-2 pt-3">
@@ -1517,13 +1607,13 @@ function ChatSide({
                   <SideSection key={`${t.project}/${t.part}`} title={<ThreadTitle {...t} />}>
                     {list.map((a) => (
                       <li key={a.id}>
-                        <a
-                          href={`#/p/${t.project}/t/${thread.id}/artifacts/${a.id}`}
-                          className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted/60"
-                        >
-                          <span className="min-w-0 flex-1 truncate">{a.name}</span>
-                          <span className="shrink-0 text-xs text-muted-foreground">{a.source}</span>
-                        </a>
+                        <ArtifactRow
+                          artifact={a}
+                          reason
+                          onOpen={() =>
+                            navigate(`/p/${t.project}/t/${thread.id}/artifacts/${a.id}`)
+                          }
+                        />
                       </li>
                     ))}
                   </SideSection>
@@ -1536,7 +1626,7 @@ function ChatSide({
           </div>
         )}
       </div>
-    </aside>
+    </DockedPanel>
   )
 }
 

@@ -1,16 +1,15 @@
-import { ChevronRight, Pin, Plus, Sparkles } from 'lucide-react'
+import { ChevronRight, ImageUp, Pin, Plus, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { AppShell, PageHeader } from '@/components/app/app-shell'
-import { updateProject } from '@/lib/data'
 import {
   MY_PROJECTS,
   PROJECTS,
   WEEK_SUMMARY,
-  change,
   nextMilestone,
+  saveProject,
   useDataVersion,
   type Project
 } from '@/lib/workspace'
@@ -20,8 +19,10 @@ import { setPinned, usePinned } from '@/app/pins'
 import { cn } from '@/lib/utils'
 import { Illo } from '@/components/brand/illo/pieces'
 import { ProjectCover } from '@/components/app/project-cover'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useCoverPicker } from '@/app/cover-picker'
 
-function ProjectCard({ project }: { project: Project }) {
+export function ProjectCard({ project }: { project: Project }) {
   const ask = `#/p/${project.id}/home`
   const summary =
     WEEK_SUMMARY[project.id]?.match(/^.*?[.!?](\s|$)/)?.[0].trim() ?? 'No updates yet.'
@@ -29,22 +30,30 @@ function ProjectCard({ project }: { project: Project }) {
   const next = nextMilestone(project.id)
 
   return (
-    <Card className="min-w-0 gap-0 overflow-hidden py-0 shadow-none">
-      <a
-        href={ask}
-        aria-label={`Open ${project.name}`}
-        className="block overflow-hidden bg-muted focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
-      >
-        <ProjectCover id={project.id} name={project.name} />
-      </a>
+    <Card className="group/card min-w-0 gap-0 overflow-hidden py-0 shadow-none">
+      <div className="relative">
+        <a
+          href={ask}
+          aria-label={`Open ${project.name}`}
+          className="block overflow-hidden bg-muted focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
+        >
+          <ProjectCover id={project.id} name={project.name} />
+        </a>
+        <CoverButton project={project} />
+      </div>
       <div className="space-y-3 p-5">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="min-w-0 type-heading">
-            <a href={ask} className="block truncate hover:underline">
-              {project.name}
-            </a>
-          </h2>
-          <span className="shrink-0 text-xs text-muted-foreground">{project.updated}</span>
+        {/* Name and pin on one row; when it last changed under the name (Keller, Nov 21). */}
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="type-heading">
+              <a href={ask} className="block truncate hover:underline">
+                {project.name}
+              </a>
+            </h2>
+            {project.updated && (
+              <p className="mt-0.5 text-xs text-muted-foreground">Updated {project.updated}</p>
+            )}
+          </div>
           <PinButton id={project.id} name={project.name} />
         </div>
         <p className="flex gap-1.5 text-sm leading-relaxed text-muted-foreground">
@@ -69,7 +78,38 @@ function ProjectCard({ project }: { project: Project }) {
   )
 }
 
-// Pinned projects sit in the rail. Filled pin = pinned.
+// The edit button on a card's cover, on hover or keyboard focus: change the cover picture, as in Project settings.
+// It sits beside the cover's link, so it never opens the project.
+function CoverButton({ project }: { project: Project }) {
+  const { busy, pick, input } = useCoverPicker(project)
+  return (
+    <>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Change cover"
+              disabled={!!busy}
+              onClick={pick}
+              className={cn(
+                'absolute top-(--cover-edit-gap) right-(--cover-edit-gap) rounded-(--cover-edit-radius) border bg-background/90 text-foreground opacity-0 group-hover/card:opacity-100 hover:bg-background focus-visible:opacity-100',
+                busy && 'opacity-100'
+              )}
+            />
+          }
+        >
+          <ImageUp />
+        </TooltipTrigger>
+        <TooltipContent>{busy ? 'Uploading…' : 'Change cover'}</TooltipContent>
+      </Tooltip>
+      {input}
+    </>
+  )
+}
+
+// Pinned projects sit in the nav. Filled pin = pinned.
 function PinButton({ id, name }: { id: string; name: string }) {
   const pinned = usePinned(id)
   return (
@@ -77,8 +117,8 @@ function PinButton({ id, name }: { id: string; name: string }) {
       variant="ghost"
       size="icon-sm"
       aria-pressed={pinned}
-      aria-label={pinned ? `Unpin ${name} from the rail` : `Pin ${name} to the rail`}
-      title={pinned ? 'Unpin from rail' : 'Pin to rail'}
+      aria-label={pinned ? `Unpin ${name} from the sidebar` : `Pin ${name} to the sidebar`}
+      title={pinned ? 'Unpin from the sidebar' : 'Pin to the sidebar'}
       onClick={() => setPinned(id, !pinned)}
       className="-my-1 -mr-2 shrink-0"
     >
@@ -99,7 +139,8 @@ export function Projects() {
 
   return (
     <AppShell crumbs={[{ label: current?.name ?? '' }, { label: 'All projects' }]}>
-      <div className="flex flex-1 flex-col gap-6 p-6 sm:p-8">
+      {/* Its top clears the window's buttons with the nav shown or hidden, so nothing moves down when you hide it. */}
+      <div className="flex flex-1 flex-col gap-6 p-6 sm:px-8 sm:pt-12 sm:pb-8">
         <PageHeader
           title="All projects"
           actions={
@@ -156,7 +197,12 @@ function Archived({ projects }: { projects: Project[] }) {
                 size="sm"
                 variant="outline"
                 onClick={() =>
-                  void change(() => updateProject(p.id, { archived_at: null }), `${p.name} is back`)
+                  void saveProject(
+                    p.id,
+                    { archived_at: null },
+                    `${p.name} is back`,
+                    `Couldn’t bring ${p.name} back. Try again.`
+                  )
                 }
               >
                 Bring back

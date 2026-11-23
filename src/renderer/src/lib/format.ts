@@ -121,6 +121,15 @@ export function clockLabel(iso: string): string {
   return clockFormat.format(new Date(iso))
 }
 
+// "9:42 PM" today, then "Yesterday", "Sat" within the week, "Nov 18" before: when a chat in the list last moved.
+export function listWhen(iso: string, now: Date = new Date()): string {
+  const days = daysAgo(iso, now)
+  if (days <= 0) return clockLabel(iso)
+  if (days === 1) return 'Yesterday'
+  if (days < 7) return shortWeekdayFormat.format(new Date(iso))
+  return dayFormat.format(new Date(iso))
+}
+
 // Words as a sentence: "students stop reading" becomes "Students stop reading." For what someone
 // typed, and for a decision's title when a Duet says it.
 export function sentence(text: string): string {

@@ -1,24 +1,15 @@
-import { PanelLeftOpen } from 'lucide-react'
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  type CSSProperties,
-  type ReactNode
-} from 'react'
+import { createContext, useContext, useEffect, type CSSProperties, type ReactNode } from 'react'
 import { SidebarInset, SidebarProvider, SidebarTrigger, useSidebar } from '@/components/ui/sidebar'
 import { ResizeHandle } from '@/components/app/resize-handle'
 import { usePanelWidth } from '@/lib/use-panel-width'
-import { RailSidebar } from '@/app/rail-sidebar'
+import { MainNav } from '@/app/main-nav'
+import { peekTriggerProps } from '@/app/nav-peek'
 import { TitleBarControls } from '@/components/app/title-bar'
 import { platform } from '@/lib/platform'
-import { setPanelCollapsed, usePanelCollapsed } from '@/app/rail-state'
 import { useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
-import { MY_PROJECTS, useDataVersion } from '@/lib/workspace'
 import { LostConnection } from '@/app/rare-states'
+import { ErrorBoundary } from '@/components/app/error-boundary'
 import { cn } from '@/lib/utils'
 import { useIsMobile } from '@/hooks/use-mobile'
 
@@ -26,8 +17,6 @@ export type Crumb = { label: string; to?: string }
 
 // Pages that draw their own layout: the Components screen.
 const BARE = ['dev']
-// Pages with a list beside the rail, besides a project.
-const PANEL_PAGES = ['duet', 'chats']
 const Hosted = createContext(false)
 
 // One sidebar for every app page. Switching tabs swaps only the page beside it, so the rail stays
@@ -66,71 +55,55 @@ export function AppShell({
   return useContext(Hosted) ? page : <Shell>{page}</Shell>
 }
 
+// The main nav (app/main-nav.tsx) beside the page, both full height (Keller, Nov 21): there's no bar across the
+// window. Drag the nav's edge to resize it; ⌘S or the title bar's button hides it.
 function Shell({ children }: { children: ReactNode }) {
-  const [sidebarWidth, setSidebarWidth] = usePanelWidth('sidebar', 256)
-  const route = useRoute()
-  // Outside a project, the Duet tab and Chats (or with the project panel folded) the sidebar is just
-  // the rail; inside, the rail plus the project's panel, your Duet chats or the chat list.
-  const folded = usePanelCollapsed()
-  // A project you're not in (No access) has no panel: the rail shows one only for your projects.
-  useDataVersion()
-  const panel =
-    (route[0] === 'p' && MY_PROJECTS.some((p) => p.id === route[1])) ||
-    PANEL_PAGES.includes(route[0])
-  // Only a project panel folds; the other lists always show.
-  const railOnly = !panel || (folded && route[0] === 'p')
-  // Going to or from a page with the side panel swaps the panel and the page in the same frame: the
-  // sidebar's width slide stays off until a frame has been drawn at the new width. Folding the panel
-  // and ⌘B still slide.
-  const wrap = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const sliding = Array.from(
-      wrap.current?.querySelectorAll<HTMLElement>(
-        '[data-slot=sidebar-gap], [data-slot=sidebar-container]'
-      ) ?? []
-    )
-    const slide = (on: boolean) => {
-      for (const s of sliding) s.style.transition = on ? '' : 'none'
-    }
-    slide(false)
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => slide(true))
-    })
-    return () => {
-      cancelAnimationFrame(frame)
-      slide(true)
-    }
-  }, [panel])
+  const [navWidth, setNavWidth] = usePanelWidth('nav', NAV_W)
   return (
     <SidebarProvider
-      ref={wrap}
       className="h-svh overflow-hidden"
-      style={
-        { '--sidebar-width': railOnly ? 'var(--rail-w)' : `${sidebarWidth}px` } as CSSProperties
-      }
+      style={{ '--nav-w': `${navWidth}px`, '--sidebar-width': `${navWidth}px` } as CSSProperties}
     >
       <CloseSheetOnNavigate />
-      <TitleBarControls />
-      <RailSidebar />
-      {!railOnly && <SidebarResizer width={sidebarWidth} onWidth={setSidebarWidth} />}
+      <MainNav />
+      <SidebarResizer width={navWidth} onWidth={setNavWidth} />
       {children}
+      {/* Last on purpose: the desktop app works out which parts of the window drag from the page in order, and a
+          later strip that drags (the nav's top, the page's) would swallow these buttons' clicks. */}
+      <TitleBarControls />
     </SidebarProvider>
   )
 }
 
-// The paper sheet: no top bar. The sidebar toggle only shows once the sidebar is hidden (⌘B also toggles it).
+const NAV_W = 232
+
+// The paper sheet: no top bar. The sidebar toggle only shows once the sidebar is hidden (⌘S also toggles it).
 function Page({ children }: { children: ReactNode }) {
   // In a narrow window the sidebar is a sheet and its toggle floats top left: keep a strip for it.
   const narrow = useIsMobile()
+  const route = useRoute()
+  // Nothing here changes with the nav: a page's top is the same shown or hidden (Keller, Nov 21). Pages without a top
+  // bar start low enough to clear the window's buttons either way; only things across (bars, the sheet's gap) move.
   return (
     <SidebarInset className="relative min-h-0 min-w-0 overflow-hidden">
-      <UnfoldButton />
+      {/* In the desktop app the page's top moves the window, like the nav's top strip. It comes first, so
+          everything you can click in the page (after it) stays clickable (globals.css). */}
+      {platform.titleBar && (
+        <div data-title-bar aria-hidden className="absolute inset-x-0 top-0 h-(--titlebar-h)" />
+      )}
       <FloatingTrigger />
+      {/* The `page` container: a page lays itself out by the room it has here, not by the window
+          (app/project-side.tsx). */}
       <div
-        className={cn('relative flex min-h-0 flex-1 flex-col overflow-y-auto', narrow && 'pt-10')}
+        data-page-scroll
+        className={cn(
+          '@container/page relative flex min-h-0 flex-1 flex-col overflow-y-auto',
+          narrow && 'pt-10'
+        )}
       >
         <LostConnection />
-        {children}
+        {/* A page that breaks shows "Something went wrong" here, and the nav stays. */}
+        <ErrorBoundary resetKey={route.join('/')}>{children}</ErrorBoundary>
       </div>
     </SidebarInset>
   )
@@ -149,30 +122,20 @@ function CloseSheetOnNavigate() {
 
 function FloatingTrigger() {
   const { state, isMobile } = useSidebar()
-  if (!isMobile && state === 'expanded') return null
   // The desktop app's title bar has its own sidebar button.
   if (!isMobile && platform.titleBar) return null
-  return <SidebarTrigger className="absolute top-3 left-3 z-20" />
-}
-
-// A folded project panel comes back from the page's top left corner, where the panel was.
-// top-3 puts its center on the rail logo's line.
-// (Clicking the open project in the rail also brings it back.)
-function UnfoldButton() {
-  const route = useRoute()
-  const folded = usePanelCollapsed()
-  const { state, isMobile } = useSidebar()
-  if (route[0] !== 'p' || !folded || isMobile || state !== 'expanded') return null
-  // The desktop app's title bar has the button instead.
-  if (platform.titleBar) return null
+  const hidden = !isMobile && state === 'expanded'
+  // Centered on a page's top bar (--content-bar-h), which starts after it (app/title-bar-room.ts). It fades in and out
+  // with the nav's slide rather than popping.
   return (
-    <button
-      onClick={() => setPanelCollapsed(false)}
-      aria-label="Expand sidebar"
-      className="absolute top-3 left-2 z-20 flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
-    >
-      <PanelLeftOpen className="size-4" />
-    </button>
+    <SidebarTrigger
+      {...peekTriggerProps(!isMobile && state === 'collapsed')}
+      inert={hidden}
+      className={cn(
+        'absolute top-1.5 left-3 z-20 transition-opacity duration-(--sidebar-duration) ease-(--sidebar-ease)',
+        hidden && 'pointer-events-none opacity-0'
+      )}
+    />
   )
 }
 
@@ -186,8 +149,8 @@ function SidebarResizer({ width, onWidth }: { width: number; onWidth: (w: number
       getWidth={() => width}
       onWidth={onWidth}
       min={200}
-      max={420}
-      reset={256}
+      max={360}
+      reset={NAV_W}
       className="fixed right-auto left-[calc(var(--sidebar-width)-4px)] z-30 hidden md:block"
     />
   )

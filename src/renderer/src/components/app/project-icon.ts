@@ -25,8 +25,7 @@ import {
   type LucideIcon
 } from 'lucide-react'
 import { PIGMENT } from '@/components/brand/hand'
-import { updateProject } from '@/lib/data'
-import { PROJECTS, change, useDataVersion } from '@/lib/workspace'
+import { PROJECTS, saveProject, useDataVersion } from '@/lib/workspace'
 
 // Project icons (Nov 11): each project's icon is drawn in one pigment, with no tile (Plain; Wash and Painted are kept in MarkTile),
 // Anyone can change it from the mark in the project header. Every project has an icon: the letter option is gone (Keller, Nov 14: "so ugly").
@@ -125,4 +124,9 @@ export function useProjectIcon(id: string): ProjectIcon {
 }
 
 export const setProjectIcon = (id: string, next: ProjectIcon) =>
-  change(() => updateProject(id, { icon: next.icon ?? pickIcon(id), color: next.color }))
+  saveProject(
+    id,
+    { icon: next.icon ?? pickIcon(id), color: next.color },
+    undefined,
+    'The new icon didn’t save. Try again.'
+  )

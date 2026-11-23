@@ -33,16 +33,17 @@ import { navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { useStatusOf } from '@/lib/work'
-import { KIND_ICON } from '@/components/app/artifact-icon'
+import { ArtifactChip } from '@/components/app/artifact-card'
 import { fmtDay } from '@/components/app/calendar/events'
 import { ComingUp } from './coming-up'
 import { NeedsFocus, Skipped } from './needs-focus'
 import { ToolsPanel } from './needs-tools'
-import { WorkingByProject } from './people-cards'
+import { WhosOnWhatSection } from './people-cards'
+import { MAIN_COLUMN, SIDE_CARD, SideColumn } from './project-side'
 import { SureMark } from './sure-mark'
 import { useNeedsItems, useNeedsQueue, type NeedsItem } from './needs-model'
 import { InboxWhere } from './where'
-import { useAllTasks } from './work'
+import { itemOf, useAllTasks } from './work'
 import { useHandledLines, useTodayStack, type Line } from './today-model'
 import { closeToolsPanel, openToolsPanel, useToolNews } from './tools-model'
 import { Illo } from '@/components/brand/illo/pieces'
@@ -63,9 +64,6 @@ const KIND_LABEL: Record<InboxKind, string> = {
 const labelOf = (item: InboxItem) =>
   item.need === 'do' ? 'Do' : item.need === 'decide' ? 'Decide' : KIND_LABEL[item.kind]
 const isMine = (t: Task) => t.owner === ME.id || !!t.assignees?.includes(ME.id)
-// A side column card: the faintest gray on the paper. --side-bg lets avatar rings cut out against it.
-const SIDE_CARD =
-  'rounded-card bg-[color-mix(in_oklab,var(--foreground)_2%,var(--background))] p-5 [--side-bg:color-mix(in_oklab,var(--foreground)_2%,var(--background))]'
 
 export function Today() {
   useDataVersion()
@@ -132,9 +130,9 @@ export function Today() {
 
   return (
     <AppShell crumbs={[{ label: 'Today' }]}>
-      <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
-        <div className="min-w-0 flex-1 xl:overflow-y-auto">
-          <div className="relative mx-auto flex w-full max-w-4xl flex-col gap-12 p-6 sm:px-12 sm:pt-12 sm:pb-16">
+      <div className="flex min-h-0 flex-1 flex-col @5xl/page:flex-row">
+        <div className="min-w-0 flex-1 @5xl/page:overflow-y-auto">
+          <div className={cn('relative gap-12', MAIN_COLUMN)}>
             <header className="flex flex-col gap-1.5">
               <h1 className="type-title">Today</h1>
               <span className="text-sm text-muted-foreground">
@@ -193,17 +191,13 @@ export function Today() {
             )}
           </div>
         </div>
-        {/* The side column: what's coming up and who's working where. Two soft cards on the paper, no column fill. */}
+        {/* The side column: Events and Who's on what, two soft cards on the paper, no column fill. A project's Home and
+            threads use the same column. */}
         {!empty && (
-          <aside
-            aria-label="Around you"
-            className="flex shrink-0 flex-col gap-3 border-t p-6 sm:px-5 sm:py-12 xl:w-84 xl:overflow-y-auto xl:border-t-0"
-          >
+          <SideColumn>
             <ComingUp limit={4} className={SIDE_CARD} />
-            <Lane title="Working now" className={SIDE_CARD}>
-              <WorkingByProject projects={MY_PROJECTS.map((p) => p.id)} />
-            </Lane>
-          </aside>
+            <WhosOnWhatSection projects={MY_PROJECTS.map((p) => p.id)} />
+          </SideColumn>
         )}
       </div>
       <ItemPeek item={peeked} onClose={() => setPeekId(null)} onTask={setTaskId} />
@@ -457,20 +451,16 @@ function ItemPeek({
                   {item.relatedArtifacts.map((ref) => {
                     const artifact = ARTIFACTS.find((a) => a.id === ref.id)
                     if (!artifact) return null
-                    const Icon = KIND_ICON[artifact.kind]
                     return (
-                      <button
+                      <ArtifactChip
                         key={artifact.id}
-                        type="button"
-                        onClick={() => {
+                        artifact={itemOf(artifact)}
+                        className="max-w-64"
+                        onOpen={() => {
                           onClose()
                           navigate(`/p/${artifact.project}/artifacts/${artifact.id}`)
                         }}
-                        className="inline-flex max-w-full items-center gap-2 rounded-md border px-2.5 py-2 text-xs transition-colors hover:bg-muted"
-                      >
-                        <Icon className="size-3.5 shrink-0 text-muted-foreground" />
-                        <span className="max-w-56 truncate">{artifact.name}</span>
-                      </button>
+                      />
                     )
                   })}
                   {decision && !item.need && (

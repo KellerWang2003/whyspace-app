@@ -81,7 +81,7 @@ export default function Testing() {
 
   return (
     <AppShell crumbs={[{ label: WORKSPACE.name }, { label: 'Testing' }]}>
-      <div className="flex w-full max-w-4xl flex-1 flex-col gap-10 p-6 sm:p-8">
+      <div className="flex w-full max-w-4xl flex-1 flex-col gap-10 p-6 sm:px-8 sm:pt-12 sm:pb-8">
         <PageHeader
           title="Testing"
           description="Checks the connector and capture. Only in npm run dev."
@@ -119,7 +119,7 @@ export default function Testing() {
                 </EmptyTitle>
                 <EmptyDescription>
                   Connect Claude or ChatGPT in{' '}
-                  <a href="#/settings/connectors">Settings › Connectors</a>, paste your standing
+                  <a href="#/settings/connectors">Settings › Connectors</a>, paste the line in its
                   instructions, then decide something in a chat.
                 </EmptyDescription>
               </EmptyHeader>

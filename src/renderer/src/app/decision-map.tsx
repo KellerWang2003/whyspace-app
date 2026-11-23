@@ -686,7 +686,12 @@ export function DecisionMap({
     pos: settled(by, graph),
     view: null as View | null
   }))
-  if (layout.key !== key) setLayout({ key, pos: settled(by, graph), view: null })
+  // A new set of decisions (another view, a filter, a new grouping) gets a new layout. This draw has to use it too:
+  // the old layout has no place for decisions it didn't have, and drawing with it read their spot as undefined and
+  // blanked the app (Keller, Nov 21).
+  const fresh =
+    layout.key === key ? layout : { key, pos: settled(by, graph), view: null as View | null }
+  if (fresh !== layout) setLayout(fresh)
   const [size, setSize] = useState({ w: 0, h: 0 })
   const [hover, setHover] = useState<string | null>(null)
   const [panning, setPanning] = useState(false)
@@ -704,10 +709,10 @@ export function DecisionMap({
   } | null>(null)
   const swallowClick = useRef(false)
 
-  const pos = layout.pos
+  const pos = fresh.pos
   const areas = by !== 'none' ? areasOf(graph, pos) : []
   const names = new Map(areas.map((a) => [a.lead, a.name]))
-  const view = layout.view ?? (size.w ? fit(size, bounds(graph, pos, areas)) : { x: 0, y: 0, k: 1 })
+  const view = fresh.view ?? (size.w ? fit(size, bounds(graph, pos, areas)) : { x: 0, y: 0, k: 1 })
   const setView = (v: View) => setLayout((s) => ({ ...s, view: v }))
   const { x: vx, y: vy, k: vk } = view
 
@@ -770,9 +775,11 @@ export function DecisionMap({
     sim.alpha = 0.3
     sim.target = 0.3
     const run = { sim, raf: 0, id }
+    const at = key
     const loop = () => {
       tick(sim)
-      setLayout((s) => ({ ...s, pos: snapshot(graph, sim) }))
+      // Only into the layout it started in: once the decisions change, its spots belong to the old set.
+      setLayout((s) => (s.key === at ? { ...s, pos: snapshot(graph, sim) } : s))
       if (sim.target > 0 || sim.alpha > 0.004) run.raf = requestAnimationFrame(loop)
       else live.current = null
     }
@@ -807,7 +814,7 @@ export function DecisionMap({
     if (!g.moved) {
       g.moved = true
       // Hold the camera still while the net moves.
-      if (!layout.view) setView(view)
+      if (!fresh.view) setView(view)
       if (g.kind === 'pan') setPanning(true)
       else setDragging(g.id ?? null)
     }

@@ -15,6 +15,7 @@ import {
   errorText,
   loadWorkspaceRows,
   signedLinks,
+  updateProject,
   type ArtifactKindRow,
   type MyInvite,
   type WorkspaceRows
@@ -31,6 +32,7 @@ import {
   sinceLabel
 } from './format'
 import { OPENED } from './links'
+import { sourceOfRow } from './artifact-sources'
 import { supabase } from './supabase'
 import { dayNumber, dayOfDate } from './days'
 
@@ -148,6 +150,8 @@ export type Project = {
   color: string
   cover?: string
   pinned: boolean
+  // Your place for it among your pinned projects, from 0; none until you drag it (app/pins.ts).
+  pinPosition?: number
   archived: boolean
   lastSeenAt?: string
   createdAt: string
@@ -176,6 +180,8 @@ export type Task = {
   tool?: string
   isUpdate?: boolean
   createdBy?: string
+  // When it was tied, for Home's Latest updates. Empty while it's open.
+  tiedAt?: string
 }
 
 export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
@@ -247,8 +253,27 @@ export type Session = {
 }
 
 export type ArtifactKind = 'Prototype' | 'Figma' | 'Repo' | 'Doc' | 'AI output' | 'Sheet' | 'Video'
+// Where an artifact lives (lib/artifact-sources.ts reads it from its address or file). Whyspace: an upload or pasted
+// text, kept here; Markdown, Word and PDF are uploads (or links to such a file) by their type.
 export type ArtifactSource =
-  'Figma' | 'Google Drive' | 'GitHub' | 'Runway' | 'Claude' | 'Notion' | 'Link' | 'Whyspace'
+  | 'Figma'
+  | 'Google Docs'
+  | 'Google Sheets'
+  | 'Google Slides'
+  | 'Google Drive'
+  | 'GitHub'
+  | 'Notion'
+  | 'Miro'
+  | 'Canva'
+  | 'Loom'
+  | 'Vercel'
+  | 'Runway'
+  | 'Claude'
+  | 'Markdown'
+  | 'Word'
+  | 'PDF'
+  | 'Link'
+  | 'Whyspace'
 export type Artifact = {
   id: string
   project: string
@@ -263,6 +288,8 @@ export type Artifact = {
   version?: string
   // When it last changed, for sorting newest first.
   at?: string
+  // When it was added, so a card can say "Added" until it first changes.
+  added?: string
 }
 
 export type Activity = {
@@ -419,6 +446,8 @@ export let TIMELINE: Record<
 export let PART_SUMMARY: Record<string, string> = {}
 export let PROJECT_DECISION_SUMMARY: Record<string, string> = {}
 export let WEEK_SUMMARY: Record<string, string> = {}
+// When each project's WEEK_SUMMARY was written, so Home's Latest updates only shows it while it's newer than what you've seen.
+export let WEEK_SUMMARY_AT: Record<string, string> = {}
 export let SKIPPED: WorkspaceRows['skipped'] = []
 export let SAVED_VIEWS: SavedViewRow[] = []
 export let SETTINGS: MemberSettings | null = null
@@ -458,13 +487,25 @@ const bump = (): void => {
   listeners.forEach((l) => l())
 }
 
+// The names a row's source can say. Anything else reads as a link, and either way its address has the last word
+// (sourceOfRow), so older rows show their tool with nothing to migrate.
 const SOURCE_NAMES: ArtifactSource[] = [
   'Figma',
+  'Google Docs',
+  'Google Sheets',
+  'Google Slides',
   'Google Drive',
   'GitHub',
+  'Notion',
+  'Miro',
+  'Canva',
+  'Loom',
+  'Vercel',
   'Runway',
   'Claude',
-  'Notion',
+  'Markdown',
+  'Word',
+  'PDF',
   'Link',
   'Whyspace'
 ]
@@ -666,7 +707,7 @@ export async function loadWorkspace(): Promise<void> {
     photos,
     covers
   }
-  shape(last)
+  shape(withPreviews(last))
   LOADED = turn
   loaded = true
   bump()
@@ -676,9 +717,37 @@ export async function loadWorkspace(): Promise<void> {
 export function switchWorkspace(id: string): void {
   if (!last || id === WORKSPACE.id || !WORKSPACES.some((w) => w.id === id)) return
   chooseWorkspace(id)
-  shape(last)
+  shape(withPreviews(last))
   bump()
 }
+
+// ---- Changes shown before they're saved (Keller, Nov 21: optimistic UX) ----------------------
+//
+// A quick action (pin, rename, archive, an icon, a thread's place) shows at once: its preview edits the loaded rows
+// and the screens draw from them straight away. Then it saves and everything loads again. A preview stays on top of
+// every load until its own save is back, so a load that lands while another change is still saving never undoes
+// it. If the save fails, the preview comes off and the screens go back to what the database holds: the access
+// rules still decide, and a preview is only a preview.
+export type Preview = (rows: WorkspaceRows) => WorkspaceRows
+const previews = new Map<number, Preview>()
+let previewCount = 0
+const withPreviews = (loaded: Loaded): Loaded =>
+  previews.size
+    ? { ...loaded, rows: [...previews.values()].reduce((rows, p) => p(rows), loaded.rows) }
+    : loaded
+function reshape(): void {
+  if (!last) return
+  shape(withPreviews(last))
+  bump()
+}
+
+// A preview that edits one list of rows: `edit(rows.projects)` and so on.
+export const previewRows =
+  <K extends keyof WorkspaceRows>(
+    key: K,
+    edit: (rows: WorkspaceRows[K]) => WorkspaceRows[K]
+  ): Preview =>
+  (rows) => ({ ...rows, [key]: edit(rows[key]) })
 
 // Fills the lists for the workspace you're in.
 function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): void {
@@ -785,6 +854,7 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
       color: p.color,
       cover: p.cover_path ? covers[p.cover_path] : undefined,
       pinned: mine?.pinned ?? true,
+      pinPosition: mine?.pin_position ?? undefined,
       archived: !!p.archived_at,
       lastSeenAt: mine?.last_seen_at ?? undefined,
       createdAt: p.created_at
@@ -921,7 +991,8 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
       prompt: k.prompt ?? undefined,
       tool: k.tool ?? undefined,
       isUpdate: k.is_update,
-      createdBy: k.created_by
+      createdBy: k.created_by,
+      tiedAt: k.tied_at ?? undefined
     }
   })
 
@@ -941,15 +1012,23 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
       ? { heading: a.name, paragraphs: a.body.split(/\n{2,}/).filter(Boolean) }
       : undefined,
     version: a.version ?? undefined,
-    at: a.updated_at
+    at: a.updated_at,
+    added: a.created_at
   }))
   ARTIFACT_SOURCE = Object.fromEntries(
     rows.artifacts.map((a) => [
       a.id,
       {
-        source: SOURCE_NAMES.includes(a.source as ArtifactSource)
-          ? (a.source as ArtifactSource)
-          : 'Link',
+        source: sourceOfRow({
+          source: SOURCE_NAMES.includes(a.source as ArtifactSource)
+            ? (a.source as ArtifactSource)
+            : 'Link',
+          url: a.url,
+          location: a.location,
+          file: a.file_path,
+          name: a.name,
+          kind: KIND_OF[a.kind] ?? 'Doc'
+        }),
         where: a.location ?? '',
         url: a.url ?? undefined,
         file: a.file_path ?? undefined
@@ -1059,9 +1138,13 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
   PART_SUMMARY = {}
   PROJECT_DECISION_SUMMARY = {}
   WEEK_SUMMARY = {}
+  WEEK_SUMMARY_AT = {}
   for (const s of rows.summaries) {
     if (s.kind === 'week') {
-      if (!s.profile_id || s.profile_id === ME.id) WEEK_SUMMARY[s.project_id] = s.body
+      if (!s.profile_id || s.profile_id === ME.id) {
+        WEEK_SUMMARY[s.project_id] = s.body
+        WEEK_SUMMARY_AT[s.project_id] = s.written_at
+      }
     } else if (s.thread_id) PART_SUMMARY[s.thread_id] = s.body
     else PROJECT_DECISION_SUMMARY[s.project_id] = s.body
   }
@@ -1104,18 +1187,49 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
 
 // Saves a change, then reloads so every screen shows it. When it doesn't work, says why
 // and reloads anyway, so nothing shows a change that didn't happen.
-export async function change(work: () => Promise<unknown>, done?: string): Promise<boolean> {
+// `preview` shows the change before it's saved (above). `failed` is what the toast says if it doesn't save, in
+// plain words ("Couldn't pin Whiskr. Try again."); without it the toast says what went wrong.
+export async function change(
+  work: () => Promise<unknown>,
+  done?: string,
+  { preview, failed }: { preview?: Preview; failed?: string } = {}
+): Promise<boolean> {
+  const id = preview ? ++previewCount : 0
+  if (preview) {
+    previews.set(id, preview)
+    reshape()
+  }
   try {
     await work()
     await loadWorkspace()
+    if (id) {
+      previews.delete(id)
+      reshape()
+    }
     if (done) toast(done)
     return true
   } catch (e) {
-    toast.error(errorText(e))
+    if (id) {
+      previews.delete(id)
+      reshape()
+    }
+    toast.error(failed ?? errorText(e))
     await loadWorkspace().catch(() => undefined)
     return false
   }
 }
+
+// Saves a change to a project, shown at once.
+export const saveProject = (
+  id: string,
+  patch: Parameters<typeof updateProject>[1],
+  done?: string,
+  failed?: string
+): Promise<boolean> =>
+  change(() => updateProject(id, patch), done, {
+    preview: previewRows('projects', (ps) => ps.map((p) => (p.id === id ? { ...p, ...patch } : p))),
+    failed
+  })
 
 // Takes an invite sent to your email and opens its workspace. False when it didn't work: a toast
 // said why, and the invites loaded again.

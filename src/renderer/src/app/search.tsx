@@ -23,14 +23,15 @@ import { navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { useStatusOf, useWithdrawn } from '@/lib/work'
-import { KIND_ICON } from '@/components/app/artifact-icon'
+import { SourceLogo } from '@/components/app/source-logo'
 import { ThreadIcon, ThreadTag } from './thread-ui'
 import { threadsNow } from './threads'
 import { Illo } from '@/components/brand/illo/pieces'
 import { useAllTasks, useArtifactsOf } from './work'
 
-// ⌘K search: one big panel over every project. Tags under the field narrow it to one kind
-// of work, and Decisions adds state tags. Each tag shows how many matches it holds.
+// ⌘K search, over every project. Search sits at the top of the main nav (Keller, Nov 21), in both apps, and opens
+// this panel near the top of the window. Tags under the field narrow it to one kind of work, and
+// Decisions adds state tags. Each tag shows how many matches it holds.
 
 type Kind = 'decision' | 'task' | 'artifact' | 'thread' | 'project'
 type Tag = Kind | 'all'
@@ -147,14 +148,14 @@ export function SearchPanel() {
         ]
       }),
       ...artifacts.map((a) => {
-        const Icon = KIND_ICON[a.kind]
         return {
           key: `a-${a.id}`,
           kind: 'artifact' as const,
           title: a.name,
           projectId: a.project,
           part: a.part,
-          icon: <Icon className={icon} />,
+          // Where it lives, by its tool's logo, as on its card.
+          icon: <SourceLogo source={a.source} className="size-4" />,
           words: words(
             a.name,
             thread(a.project, a.part),
@@ -234,23 +235,24 @@ export function SearchPanel() {
       <Dialog open={searchOpen} onOpenChange={(open) => (open ? setSearchOpen(true) : close())}>
         <DialogContent
           showCloseButton={false}
-          className="top-[12vh] translate-y-0 gap-0 overflow-hidden p-0 data-closed:slide-out-to-top-2 data-open:slide-in-from-top-2 sm:max-w-3xl"
+          data-search-drop="center"
+          className="gap-0 overflow-hidden p-0"
         >
           <DialogTitle className="sr-only">Search</DialogTitle>
           <DialogDescription className="sr-only">Search every project</DialogDescription>
           <Command
             shouldFilter={false}
             loop
-            className="**:data-[slot=command-input-wrapper]:h-14 **:data-[slot=command-input-wrapper]:gap-3 **:data-[slot=command-input-wrapper]:border-b-0 **:data-[slot=command-input-wrapper]:px-5 [&_[data-slot=command-input-wrapper]_svg]:size-5"
+            className="**:data-[slot=command-input-wrapper]:h-(--search-field-h) **:data-[slot=command-input-wrapper]:gap-2 **:data-[slot=command-input-wrapper]:border-b-0 **:data-[slot=command-input-wrapper]:px-(--search-field-pad) [&_[data-slot=command-input-wrapper]_svg]:size-3.5 [&_[data-slot=command-input-wrapper]_svg]:text-muted-foreground [&_[data-slot=command-input-wrapper]_svg]:opacity-100"
           >
             <CommandInput
               value={query}
               onValueChange={setQuery}
               onKeyDown={onKeyDown}
               placeholder="Search"
-              className="h-14 text-base"
+              className="h-(--search-field-h) text-sm"
             />
-            <div className="flex flex-col gap-2 border-b px-5 pb-3">
+            <div className="flex flex-col gap-2 border-b px-(--search-field-pad) pt-1 pb-3">
               <div
                 role="radiogroup"
                 aria-label="Type"
@@ -289,10 +291,7 @@ export function SearchPanel() {
                 </div>
               )}
             </div>
-            <CommandList
-              key={`${tag}-${states.join()}`}
-              className="h-[min(60vh,560px)] max-h-none p-2"
-            >
+            <CommandList key={`${tag}-${states.join()}`} className="max-h-(--search-list-h) p-1.5">
               <CommandEmpty className="type-body flex flex-col items-center gap-3 py-16 text-center text-muted-foreground">
                 <Illo name="no-projects" className="h-14" />
                 Nothing matches
@@ -350,7 +349,7 @@ function Chip({
       // Keep focus in the field so typing carries on after a click.
       onMouseDown={(e) => e.preventDefault()}
       className={cn(
-        'type-body inline-flex h-8 items-center gap-1.5 rounded-full border px-3 transition-colors',
+        'type-caption inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 transition-colors',
         on
           ? solid
             ? 'border-foreground bg-foreground text-background'

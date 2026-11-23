@@ -1,5 +1,5 @@
 /* Duet face motion (Keller picked Hop + grin, Nov 11). On hover of the face, or the button or link it sits in, it hops
-   and grins; it also blinks on its own every few seconds, each face at its own moment (--duet-delay from its seed).
+   and grins, but only where the face opts in with data-duet-hop (the Duet tab in the main nav, Nov 23); it also blinks on its own every few seconds, each face at its own moment (--duet-delay from its seed).
    Layers inside the face (duet-avatar.tsx), each a whole element in the face's 64 box: .duet-all (everything),
    .duet-calm (usual face), .duet-eyes (inside it), .duet-joy (grin). Origins are that box's points as percentages:
    x 32 is 50%, y 58 is 90.625%, y 30 is 46.875%, y 36 is 56.25%. */
@@ -8,7 +8,7 @@
 [data-duet] .duet-joy { transform-origin: 50% 56.25%; opacity: 0; }
 [data-duet] :is(.duet-calm, .duet-joy) { transition: opacity 120ms ease; }
 
-:is(button, a, [role="button"], [role="radio"]):hover [data-duet], [data-duet]:hover {
+:is(button, a, [role="button"], [role="radio"]):hover [data-duet-hop], [data-duet-hop]:hover {
   .duet-all { animation: duet-hop 640ms cubic-bezier(.3, .7, .4, 1); }
   .duet-calm { opacity: 0; }
   .duet-joy { opacity: 1; animation: duet-pop 320ms cubic-bezier(.3, 1.6, .5, 1); }
