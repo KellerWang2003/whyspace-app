@@ -2,6 +2,8 @@ import { app, shell, BrowserWindow } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
+// The Mac icon: the tile on Apple's grid, with the margin every Dock icon has.
+import macIcon from '../../resources/icon-mac.png?asset'
 
 function createWindow(): void {
   // Create the browser window.
@@ -55,6 +57,11 @@ function createWindow(): void {
 app.whenReady().then(() => {
   // Set app user model id for windows
   electronApp.setAppUserModelId('com.electron')
+
+  // In dev the Dock shows the Electron.app in node_modules. scripts/brand-dev-electron.mjs renames it and
+  // swaps its icon; this also sets the icon while the app runs, in case that script hasn't run yet.
+  // The built app takes its icon from build/icon.icns.
+  if (is.dev && process.platform === 'darwin') app.dock?.setIcon(macIcon)
 
   // Default open or close DevTools by F12 in development
   // and ignore CommandOrControl + R in production.
