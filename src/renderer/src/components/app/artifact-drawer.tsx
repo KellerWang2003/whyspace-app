@@ -35,13 +35,12 @@ import { ToolLogo } from '@/components/app/tool-logo'
 import { hostingOf, placeOfLink, sourceOfLink, withScheme } from '@/lib/artifact-sources'
 import { updateArtifact } from '@/lib/data'
 import { useTasks, useWithdrawn } from '@/lib/work'
-import { ME, change } from '@/lib/workspace'
+import { ME, change, firstName } from '@/lib/workspace'
 import {
   captionOf,
   copyArtifactLink,
   lookedWords,
   onItOf,
-  onItWords,
   openInTool,
   openLabel,
   stateOf,
@@ -242,28 +241,33 @@ export function ArtifactDrawerBody({
   )
 }
 
-// Who is in it right now, from the activity rows: their face, and the tool and how long at the right. Who's on what
-// gets its own redesign, so this stays one line.
+// Who is in it right now, from the activity rows: one line each, with their face, and the tool and how long at the
+// right (Keller, Nov 23, Who's on what: the side column shows the same faces on the artifact).
 function OnItNow({ artifact }: { artifact: Item }) {
   const on = onItOf(artifact)
-  const first = on[0]
-  const { names, rest } = onItWords([...new Set(on.map((x) => x.who))])
+  const people = [...new Set(on.map((x) => x.who))].map((who) => on.find((x) => x.who === who)!)
   return (
     <>
-      <div className="flex items-center gap-2.5 px-4 py-3 text-sm">
-        <PersonAvatar
-          id={first.who}
-          className="size-6 shrink-0 ring-2 ring-foreground ring-offset-1 ring-offset-tray"
-        />
-        <span className="min-w-0 flex-1 truncate">
-          <span className="font-medium">{names}</span>
-          {rest} now
-        </span>
-        <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-          {first.tool && <ToolLogo tool={first.tool} className="size-3.5" />}
-          {[first.tool, first.since].filter(Boolean).join(' · ')}
-        </span>
-      </div>
+      <ul className="flex flex-col px-4">
+        {people.map((x) => (
+          <li
+            key={x.who}
+            className="flex items-center gap-2.5 border-b py-3 text-sm last:border-b-0"
+          >
+            <PersonAvatar
+              id={x.who}
+              className="size-6 shrink-0 ring-2 ring-foreground ring-offset-1 ring-offset-tray"
+            />
+            <span className="min-w-0 flex-1 truncate font-medium">
+              {x.who === ME.id ? 'You' : firstName(x.who)}
+            </span>
+            <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+              {x.tool && <ToolLogo tool={x.tool} className="size-3.5" />}
+              {[x.tool, x.since].filter(Boolean).join(' · ')}
+            </span>
+          </li>
+        ))}
+      </ul>
       <div className="mx-4 h-px bg-border" />
     </>
   )

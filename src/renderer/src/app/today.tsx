@@ -39,8 +39,8 @@ import { fmtDay } from '@/components/app/calendar/events'
 import { ComingUp } from './coming-up'
 import { NeedsFocus, Skipped } from './needs-focus'
 import { ToolsPanel } from './needs-tools'
-import { WorkingByProject } from './people-cards'
-import { MAIN_COLUMN, SIDE_CARD, SideCard, SideColumn } from './project-side'
+import { WhosOnWhatSection } from './people-cards'
+import { MAIN_COLUMN, SIDE_CARD, SideColumn } from './project-side'
 import { SureMark } from './sure-mark'
 import { useNeedsItems, useNeedsQueue, type NeedsItem } from './needs-model'
 import { InboxWhere } from './where'
@@ -197,9 +197,7 @@ export function Today() {
         {!empty && (
           <SideColumn>
             <ComingUp limit={4} className={SIDE_CARD} />
-            <SideCard title="Who’s on what">
-              <WorkingByProject projects={MY_PROJECTS.map((p) => p.id)} />
-            </SideCard>
+            <WhosOnWhatSection projects={MY_PROJECTS.map((p) => p.id)} />
           </SideColumn>
         )}
       </div>

@@ -12,6 +12,7 @@ import {
   accentOf,
   captionOf,
   copyArtifactLink,
+  lastChangeOf,
   onItWords,
   openInTool,
   openLabel,
@@ -32,6 +33,61 @@ import type { Item } from '@/app/work'
 export function useArtifactStatus(a: Item, status?: ArtifactStatus): ArtifactStatus {
   const tasks = useTasks()
   return status ?? statusOfArtifact(a, tasks, peekSinceOf(a.project))
+}
+
+// A card's two parts (Keller, Nov 23, Who's on what): who is in it now, as faces on its picture, and the status line
+// under its name, which then says what else is true (changed since you looked, needs an update, or when it changed).
+function useTileStatus(a: Item, given?: ArtifactStatus) {
+  const tasks = useTasks()
+  const since = peekSinceOf(a.project)
+  const status = given ?? statusOfArtifact(a, tasks, since)
+  if (status.kind !== 'on') return { on: undefined, line: status }
+  const line: ArtifactStatus = given
+    ? { kind: 'quiet', text: lastChangeOf(a) }
+    : statusOfArtifact(a, tasks, since, new Date(), false)
+  return { on: status, line }
+}
+
+// Who is in an artifact now: their faces, each with the live ring, and the tool they're working in only when it isn't
+// where the artifact lives (Claude Code on a GitHub repo, not Figma on a Figma file). `ring` is the color around
+// them, so the faces stay apart on any surface.
+export function ArtifactFaces({
+  who,
+  tool,
+  source,
+  max = 3,
+  ring = 'ring-offset-paper',
+  className
+}: {
+  who: string[]
+  tool?: string
+  source: ArtifactSource
+  max?: number
+  ring?: string
+  className?: string
+}) {
+  const shown = who.slice(0, max)
+  return (
+    <span className={cn('flex shrink-0 items-center gap-1.5', className)}>
+      <span className="flex items-center -space-x-1">
+        {shown.map((id) => (
+          <PersonAvatar
+            key={id}
+            id={id}
+            className={cn('size-5 shrink-0 ring-[1.5px] ring-foreground ring-offset-[1.5px]', ring)}
+          />
+        ))}
+      </span>
+      {who.length > max && (
+        <span className="text-xs text-muted-foreground tabular-nums">+{who.length - max}</span>
+      )}
+      {tool && tool !== source && (
+        <span title={tool} className="flex">
+          <ToolLogo tool={tool} className="size-3.5" />
+        </span>
+      )}
+    </span>
+  )
 }
 
 // The source's logo on its paper badge, as in a picture's corner.
@@ -190,7 +246,7 @@ export function ArtifactTile({
   draggable?: boolean
   className?: string
 }) {
-  const status = useArtifactStatus(a, given)
+  const { on, line } = useTileStatus(a, given)
   const open = openLabel(a)
   return (
     <div
@@ -211,6 +267,18 @@ export function ArtifactTile({
         className="absolute inset-0 rounded-card outline-none focus-visible:ring-2 focus-visible:ring-ring"
       />
       <ArtifactPreview artifact={a} className="pointer-events-none h-(--artifact-preview-h)">
+        {/* Who's in it now sits in the corner opposite the logo, and gives way to the buttons on hover. */}
+        {on && (
+          <span
+            title={`${onItWords(on.who).names}${onItWords(on.who).rest}`}
+            className={cn(
+              'absolute top-(--artifact-inset) right-(--artifact-inset) flex h-(--artifact-badge) items-center rounded-full bg-paper px-[3px] transition-opacity group-hover/tile:opacity-0 group-focus-within/tile:opacity-0',
+              on.tool && on.tool !== a.source && 'pr-2'
+            )}
+          >
+            <ArtifactFaces who={on.who} tool={on.tool} source={a.source} />
+          </span>
+        )}
         <div className="absolute top-(--artifact-inset) right-(--artifact-inset) flex gap-1 opacity-0 transition-opacity group-hover/tile:opacity-100 group-focus-within/tile:opacity-100">
           <CornerButton label="Copy link" onClick={() => copyArtifactLink(a)}>
             <Link2 />
@@ -225,7 +293,7 @@ export function ArtifactTile({
       <div className="pointer-events-none flex min-w-0 flex-col px-2 pt-2.5 pb-1.5">
         <span className="truncate text-sm font-medium">{a.name}</span>
         <span className="truncate text-xs text-muted-foreground">{captionOf(a)}</span>
-        <ArtifactStatusLine status={status} spread className="mt-2 h-5" />
+        <ArtifactStatusLine status={line} spread className="mt-2 h-5" />
       </div>
     </div>
   )

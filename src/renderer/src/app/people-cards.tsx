@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import { ArtifactChip } from '@/components/app/artifact-card'
+import { ArtifactChip, ArtifactFaces, ArtifactThumb } from '@/components/app/artifact-card'
+import { onItWords } from '@/app/artifact-model'
+import { SourceLogo } from '@/components/app/source-logo'
 import { PersonAvatar } from '@/components/app/person'
 import { ProjectMark } from '@/components/app/project-mark'
 import { AI_TOOLS, ToolLogo } from '@/components/app/tool-logo'
@@ -208,12 +210,14 @@ function Doing({
   )
 }
 
-// Who's on what in brief, for the side column: grouped by project, each person with their thread and what they're
-// doing, at most `cap` people per project before "Show all". With one project (its Home) the project's header goes;
-// with a `part` too (a thread page) only that thread's people show, and the thread on each row goes as well.
+// Who's on what, for the side column (Keller, Nov 23): the work first, with faces on it. One paper card per artifact
+// someone is in right now, on the same gray tray artifacts sit on, with its picture, name and logo, then the faces of
+// everyone in it, the tool they're in when it isn't where the artifact lives, and how long. Clicking a card opens the
+// artifact's drawer. People who aren't in an artifact come last, in one card, with the thread of their knots. Grouped by
+// project when there are several (Today); with a `part` (a thread page) only that thread, and no thread on the rows.
 const shortName = (id: string) =>
   (PROJECTS.find((p) => p.id === id)?.name ?? id).replace(/\s*\(.*\)$/, '')
-export function WorkingByProject({
+export function WhosOnWhat({
   projects,
   part,
   cap = 4
@@ -223,98 +227,168 @@ export function WorkingByProject({
   cap?: number
 }) {
   const allTasks = useAllTasks()
+  const artifacts = useArtifactsOf(projects)
   const [expanded, setExpanded] = useState<string[]>([])
   const live = ACTIVITY.filter(
-    (a) => a.state === 'active' && projects.includes(a.project) && (!part || a.part === part)
+    (a) =>
+      a.state === 'active' &&
+      projects.includes(a.project) &&
+      (!part || a.part === part) &&
+      stillHere(a.who)
   )
   const tasks = allTasks.filter(
     (t) =>
       t.status !== 'done' && projects.includes(idOfProject(t.project)) && (!part || t.part === part)
   )
-  const people = [
-    ...new Set([
-      ...live.map((a) => a.who),
-      ...tasks.flatMap((t) => [t.owner, ...(t.assignees ?? [])])
-    ])
-  ].filter(stillHere)
-  const isLive = (id: string) => live.some((a) => a.who === id)
-  people.sort((a, b) => Number(isLive(b)) - Number(isLive(a)))
-  // Where someone is in a project: their live work there, or else the thread of their open tasks there.
-  const spotIn = (id: string, project: string) => {
-    const a = live.find((x) => x.who === id && x.project === project)
-    if (a) return { part: a.part, doing: a.aiDoing ?? a.doing }
-    const open = tasks.filter((t) => isTheirs(t, id) && idOfProject(t.project) === project)
-    return open.length ? { part: open[0].part, doing: undefined, open: open.length } : undefined
-  }
+
   const groups = projects
-    .map((project) => ({ project, who: people.filter((id) => spotIn(id, project)) }))
-    .filter((g) => g.who.length)
+    .map((project) => {
+      const here = live.filter((a) => a.project === project)
+      // The artifacts someone is in, busiest first.
+      const inWork = [...new Set(here.map((a) => a.artifact).filter(Boolean) as string[])]
+        .map((id) => ({
+          artifact: artifacts.find((x) => x.id === id),
+          on: here.filter((a) => a.artifact === id)
+        }))
+        .filter((w): w is { artifact: Item; on: Activity[] } => !!w.artifact)
+        .sort((x, y) => y.on.length - x.on.length)
+      const inArtifact = new Set(inWork.flatMap((w) => w.on.map((a) => a.who)))
+      // Everyone else working here: live in a thread without an artifact, or with open knots.
+      const open = tasks.filter((t) => idOfProject(t.project) === project)
+      const others = [
+        ...new Set([
+          ...here.map((a) => a.who),
+          ...open.flatMap((t) => [t.owner, ...(t.assignees ?? [])])
+        ])
+      ]
+        .filter((id) => stillHere(id) && !inArtifact.has(id))
+        .map((id) => {
+          const mine = open.filter((t) => isTheirs(t, id))
+          const now = here.find((a) => a.who === id)
+          return { id, live: !!now, part: now?.part ?? mine[0]?.part, open: mine.length }
+        })
+        .filter((o) => o.part)
+        .sort((x, y) => Number(y.live) - Number(x.live) || y.open - x.open)
+      return { project, inWork, others }
+    })
+    .filter((g) => g.inWork.length || g.others.length)
 
   if (!groups.length)
-    return <p className="text-sm text-muted-foreground">No one is working on anything yet.</p>
+    return <p className="px-1 text-sm text-muted-foreground">No one is working on anything yet.</p>
   return (
-    <div className="flex flex-col gap-5">
-      {groups.map(({ project, who }) => {
+    <div className="flex flex-col gap-4">
+      {groups.map(({ project, inWork, others }) => {
         const all = expanded.includes(project)
+        const more = inWork.length > cap || others.length > cap
+        const openArtifact = (a: Item) =>
+          navigate(
+            part
+              ? `/p/${project}/t/${threadOf(project, part).id}/artifacts/${a.id}`
+              : `/p/${project}/artifacts/${a.id}`
+          )
         return (
-          <div key={project} className="flex flex-col gap-1">
+          <div key={project} className="flex flex-col gap-2">
             {projects.length > 1 && (
-              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <p className="flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
                 <ProjectMark project={project} className="size-3.5" />
                 <span className="text-foreground">{shortName(project)}</span>
-                <span className="ml-auto tabular-nums">{who.length} working</span>
               </p>
             )}
-            <ul className="-mx-2 flex flex-col">
-              {(all ? who : who.slice(0, cap)).map((id) => {
-                const spot = spotIn(id, project)!
+            <div className="flex flex-col gap-1 rounded-tray bg-tray p-(--tray-pad)">
+              {(all ? inWork : inWork.slice(0, cap)).map(({ artifact: a, on }) => {
+                const who = [...new Set(on.map((x) => x.who))]
                 return (
-                  <li key={id} className="flex items-start gap-2.5 px-2 py-1.5 text-sm">
-                    <PersonAvatar
-                      id={id}
-                      className={cn(
-                        'mt-0.5 size-6 shrink-0',
-                        isLive(id) &&
-                          'ring-2 ring-foreground ring-offset-2 ring-offset-[var(--side-bg,var(--card))]'
-                      )}
-                    />
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-2">
-                        <span className="shrink-0 font-medium">{firstName(id)}</span>
+                  <button
+                    key={a.id}
+                    type="button"
+                    onClick={() => openArtifact(a)}
+                    className="flex flex-col gap-2.5 rounded-tray-inner bg-paper p-3 text-left outline-none transition-colors hover:bg-paper/70 focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <span className="flex min-w-0 items-center gap-3">
+                      <ArtifactThumb artifact={a} />
+                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          <span className="truncate text-sm font-medium">{a.name}</span>
+                          <SourceLogo source={a.source} className="size-3.5" />
+                        </span>
                         {!part && (
                           <ThreadChip
                             projectId={project}
-                            part={spot.part}
-                            className="ml-auto text-xs text-muted-foreground [&_svg]:size-3.5"
+                            part={a.part}
+                            className="text-xs text-muted-foreground [&_svg]:size-3.5"
                           />
                         )}
                       </span>
-                      <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                        {spot.doing ? (
-                          <span className="shimmer-text">{spot.doing}</span>
-                        ) : (
-                          `${spot.open} open knot${spot.open === 1 ? '' : 's'}`
-                        )}
+                    </span>
+                    <span className="flex min-w-0 items-center gap-2 text-xs">
+                      <ArtifactFaces who={who} tool={on[0].tool} source={a.source} />
+                      <span className="min-w-0 flex-1 truncate text-muted-foreground">
+                        {onItWords(who).names}
+                      </span>
+                      <span className="shrink-0 text-muted-foreground tabular-nums">
+                        {on[0].since}
                       </span>
                     </span>
-                  </li>
+                  </button>
                 )
               })}
-            </ul>
-            {who.length > cap && (
+              {others.length > 0 && (
+                <div className="flex flex-col gap-1 rounded-tray-inner bg-paper p-3">
+                  <p className="pb-1 text-xs text-muted-foreground">On knots</p>
+                  {(all ? others : others.slice(0, cap)).map((o) => (
+                    <div key={o.id} className="flex min-w-0 items-center gap-2.5 py-1 text-sm">
+                      <PersonAvatar
+                        id={o.id}
+                        className={cn(
+                          'size-5 shrink-0',
+                          o.live &&
+                            'ring-[1.5px] ring-foreground ring-offset-[1.5px] ring-offset-paper'
+                        )}
+                      />
+                      <span className="shrink-0">{firstName(o.id)}</span>
+                      <span className="ml-auto flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                        {!part && (
+                          <ThreadChip
+                            projectId={project}
+                            part={o.part!}
+                            className="min-w-0 [&_svg]:size-3.5"
+                          />
+                        )}
+                        {o.open > 0 && (
+                          <span className="shrink-0 tabular-nums">
+                            {part ? `${o.open} open knot${o.open === 1 ? '' : 's'}` : `· ${o.open}`}
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            {more && (
               <button
                 type="button"
                 onClick={() =>
                   setExpanded((e) => (all ? e.filter((x) => x !== project) : [...e, project]))
                 }
-                className="self-start text-xs text-muted-foreground hover:text-foreground"
+                className="self-start px-1 text-xs text-muted-foreground hover:text-foreground"
               >
-                {all ? 'Show less' : `Show all ${who.length}`}
+                {all ? 'Show less' : 'Show all'}
               </button>
             )}
           </div>
         )
       })}
     </div>
+  )
+}
+
+// The side column's section: its title, then who's on what.
+export function WhosOnWhatSection(props: { projects: string[]; part?: string }) {
+  return (
+    <section aria-label="Who’s on what" className="flex flex-col gap-2">
+      <h2 className="flex h-8 items-center px-1 type-section">Who’s on what</h2>
+      <WhosOnWhat {...props} />
+    </section>
   )
 }

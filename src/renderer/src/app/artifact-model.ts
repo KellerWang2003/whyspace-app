@@ -107,9 +107,11 @@ export function statusOfArtifact(
   a: Item,
   tasks: Task[],
   since: string,
-  now = new Date()
+  now = new Date(),
+  // Without it, who is on it is left out: a card shows them as faces on its picture instead.
+  presence = true
 ): ArtifactStatus {
-  const on = onItOf(a)
+  const on = presence ? onItOf(a) : []
   if (on.length)
     return {
       kind: 'on',

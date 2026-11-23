@@ -14,7 +14,7 @@ import { ThreadArtifacts, artifactMatches } from './artifact-views'
 import { DecisionList, DecisionsFooter, decisionMatches } from './decision-list'
 import { PageWithSide, SIDE_CARD, SideCard } from './project-side'
 import { ComingUp } from './coming-up'
-import { WorkingByProject } from './people-cards'
+import { WhosOnWhatSection } from './people-cards'
 import { ProjectSearch } from './project-search'
 import { Count } from './home'
 import { TaskList } from './task-list'
@@ -144,9 +144,7 @@ export function ThreadPage({
       side={
         <>
           <ComingUp project={project} limit={6} className={SIDE_CARD} />
-          <SideCard title="Who’s on what">
-            <WorkingByProject projects={[project.id]} part={thread.part} />
-          </SideCard>
+          <WhosOnWhatSection projects={[project.id]} part={thread.part} />
           <FromOtherThreads project={project} thread={thread} />
         </>
       }

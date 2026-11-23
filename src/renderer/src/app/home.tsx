@@ -6,10 +6,10 @@ import { DECISIONS, type Project } from '@/lib/workspace'
 import { HomeArtifacts, artifactMatches } from './artifact-views'
 import { DecisionList, DecisionsFooter, decisionMatches } from './decision-list'
 import { ProjectMenu } from './main-nav'
-import { PageWithSide, SIDE_CARD, SideCard } from './project-side'
+import { PageWithSide, SIDE_CARD } from './project-side'
 import { ComingUp } from './coming-up'
 import { LatestUpdates } from './latest-updates'
-import { WorkingByProject } from './people-cards'
+import { WhosOnWhatSection } from './people-cards'
 import { ProjectSearch } from './project-search'
 import { TaskList, taskMatches } from './task-list'
 import { ThreadToolbarSlot } from './thread-toolbar'
@@ -45,9 +45,7 @@ export function ProjectHome({
         side={
           <>
             <ComingUp project={project} limit={6} className={SIDE_CARD} />
-            <SideCard title="Who’s on what">
-              <WorkingByProject projects={[project.id]} />
-            </SideCard>
+            <WhosOnWhatSection projects={[project.id]} />
           </>
         }
       >
