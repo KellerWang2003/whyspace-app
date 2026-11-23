@@ -48,6 +48,8 @@ const DebugTab = import.meta.env.DEV ? lazy(() => import('@/components/app/debug
 // An AI tool sent this browser to the allow page (screens/allow-tool.tsx). Read once: the address
 // doesn't change while the page is open.
 const allowing = allowRequest()
+// Signed out, sign-in comes first and says why. Which tool is asking takes a sign-in to find out.
+const ALLOW_NOTE = 'Sign in to finish connecting your AI tool.'
 
 // Every page has a link you can paste (lib/router.ts). Today is the page after signing in.
 // Settings has a link too, but opens over the page instead (SettingsDialog, below).
@@ -207,7 +209,14 @@ function SessionGate(): React.JSX.Element {
   if (door === 'sign-up') return <SignUp email={email} onSignIn={go('sign-in')} />
   if (door === 'link' && link)
     return <Join key={link.code} code={link.code} onSignIn={go('sign-in')} onForgot={go('reset')} />
-  return <SignIn email={email} note={note} onSignUp={go('sign-up')} onForgot={go('reset')} />
+  return (
+    <SignIn
+      email={email}
+      note={note ?? (allowing ? ALLOW_NOTE : undefined)}
+      onSignUp={go('sign-up')}
+      onForgot={go('reset')}
+    />
+  )
 }
 
 // How long the app trusts what it loaded before coming back to the window reloads it.
