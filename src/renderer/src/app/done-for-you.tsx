@@ -25,6 +25,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { ArtifactTile } from '@/components/app/artifact-card'
 import { DockedPanel } from '@/components/app/docked-panel'
+import { CountBadge, NeedsDot } from '@/components/app/count-badge'
 import { PanelExpandButton } from '@/components/app/panel-expand'
 import { PanelTabsHeader } from '@/components/app/panel-tabs-header'
 import { PanelToggle } from '@/components/app/panel-toggle'
@@ -56,6 +57,7 @@ import {
   type Done,
   type Touch
 } from './done-model'
+import { useMarkSeen, useNewCount } from './duet-seen'
 import { pigmentOf } from './hifi-model'
 import { Strand } from './duet-reply'
 import { threadOf } from './threads'
@@ -83,12 +85,14 @@ const EMPTY: Record<DoneTab, string> = {
 // The button at the right of the Duet page's top bar.
 export function DoneButton() {
   const { open } = useDone()
+  const n = useNewCount('done', useDoneForYou())
   return (
     <PanelToggle
       open={open}
       onOpenChange={(open) => setDone({ open })}
       icon={<MessageCircleCheck />}
       label="Done for you"
+      badge={n > 0 && <CountBadge n={n} suffix="new" className="-mr-1" />}
     />
   )
 }
@@ -109,6 +113,7 @@ function useOpenDone() {
 export function DonePanel() {
   const { tab } = useDone()
   const items = useDoneForYou()
+  const fresh = useMarkSeen('done', items)
   const shown = ofTab(items, tab)
   const days = [
     { title: 'Today', list: shown.filter((x) => x.day === 'today') },
@@ -132,7 +137,7 @@ export function DonePanel() {
               <h3 className="pt-6 pb-2 type-caption text-muted-foreground">{d.title}</h3>
               <ul className="flex flex-col gap-1">
                 {d.list.map((x) => (
-                  <DoneRow key={x.id} x={x} />
+                  <DoneRow key={x.id} x={x} fresh={fresh(x)} />
                 ))}
               </ul>
             </section>
@@ -199,6 +204,11 @@ export function DuetSaid({
   )
 }
 
+// New since you last looked (app/duet-seen.ts): the painted dot of the app's counts, until you leave.
+function NewDot() {
+  return <NeedsDot className="size-2.5 shrink-0 self-center" label="New" />
+}
+
 // Only doubt shows: nothing when sure.
 // `onTray`: on a gray tray, where the tag turns white to stand out.
 export function DoubtFlag({ x, onTray = false }: { x: Pick<Done, 'sure'>; onTray?: boolean }) {
@@ -244,7 +254,7 @@ function TrailButton({ x }: { x: Done }) {
 
 // One row: the question and when on top, the answer under it with the doubt flag at the far right; the trail icon
 // sits at the top right, over the row's own button.
-function DoneRow({ x }: { x: Done }) {
+function DoneRow({ x, fresh }: { x: Done; fresh: boolean }) {
   const open = useOpenDone()
   return (
     <li className="relative flex flex-col">
@@ -257,6 +267,7 @@ function DoneRow({ x }: { x: Done }) {
         <span className="flex min-w-0 flex-1 flex-col gap-2">
           <span className="flex items-baseline gap-3 pr-7">
             <span className="min-w-0 flex-1 truncate text-sm">{x.question}</span>
+            {fresh && <NewDot />}
             <span className="shrink-0 type-caption text-muted-foreground">{whenOf(x)}</span>
           </span>
           <span className="flex min-w-0 items-center gap-3">
@@ -281,6 +292,7 @@ function DoneRow({ x }: { x: Done }) {
 export function DoneFull() {
   const { tab } = useDone()
   const items = useDoneForYou()
+  const fresh = useMarkSeen('done', items)
   const shown = ofTab(items, tab)
   return (
     <div className="flex min-w-0 flex-1 flex-col">
@@ -333,7 +345,7 @@ export function DoneFull() {
               })}
             </TabsList>
           </Tabs>
-          {shown.length ? <DoneFeed items={shown} /> : <DoneEmpty tab={tab} />}
+          {shown.length ? <DoneFeed items={shown} fresh={fresh} /> : <DoneEmpty tab={tab} />}
         </div>
       </div>
       <BecauseSheet items={items} />
@@ -349,7 +361,7 @@ const byDay = (items: Done[]) =>
   ].filter((d) => d.list.length)
 // The full view (Keller, Nov 23: not a table, the answers get the room): one roomy column by day, like reading the
 // conversations back. Who asked and when sit small above the question; doubt stays flush right.
-function DoneFeed({ items }: { items: Done[] }) {
+function DoneFeed({ items, fresh }: { items: Done[]; fresh: (x: Done) => boolean }) {
   const open = useOpenDone()
   return (
     <div className="flex max-w-3xl flex-col">
@@ -367,8 +379,9 @@ function DoneFeed({ items }: { items: Done[] }) {
                   <DoneLead x={x} className="size-8" />
                   <span className="flex min-w-0 flex-1 flex-col gap-2.5">
                     <span className="flex flex-col gap-0.5 pr-8">
-                      <span className="type-caption text-muted-foreground">
+                      <span className="flex items-center gap-2 type-caption text-muted-foreground">
                         {askerOf(x)} · {whenOf(x)}
+                        {fresh(x) && <NewDot />}
                       </span>
                       <span className="text-base">{x.question}</span>
                     </span>
@@ -409,6 +422,7 @@ const askerOf = (x: Done) =>
 
 export function RepliedForYou() {
   const items = useRepliedForYou()
+  const fresh = useMarkSeen('replied', items)
   const all = useDoneForYou()
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -422,7 +436,7 @@ export function RepliedForYou() {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-6 sm:p-10">
           <h1 className="type-title">Replied for you</h1>
-          {items.length ? <DoneFeed items={items} /> : <DoneEmpty tab="chats" />}
+          {items.length ? <DoneFeed items={items} fresh={fresh} /> : <DoneEmpty tab="chats" />}
         </div>
       </div>
       <BecauseSheet items={all} />

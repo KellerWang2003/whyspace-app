@@ -125,6 +125,7 @@ import { ThreadIcon, ThreadTag } from '@/app/thread-ui'
 import { ContentBar, LibraryButton } from '@/app/content-bar'
 import { DuetBar } from '@/app/duet-page'
 import { DonePanel, DoubtFlag, DuetSaid } from '@/app/done-for-you'
+import { RepliedCard } from '@/app/chats'
 import { intentOf, summaryOf, useThreads, type Thread } from '@/app/threads'
 import { ProjectBar } from '@/app/project-header'
 import { PanelTabsHeader } from '@/components/app/panel-tabs-header'
@@ -673,9 +674,18 @@ function PanelToggleSpecimen() {
       <Specimen name="Closed" note="The panel's name">
         <div className="flex items-center gap-2">
           {one('library', <Library />, 'Library')}
-          {one('decided', <MessageCircleCheck />, 'Decided for you')}
+          {one('done', <MessageCircleCheck />, 'Done for you')}
           {one('context', <PanelRight />, 'Context', 'outline')}
         </div>
+      </Specimen>
+      <Specimen name="Something new" note="Closed, with what's new since you last looked">
+        <PanelToggle
+          open={false}
+          onOpenChange={() => {}}
+          icon={<MessageCircleCheck />}
+          label="Done for you"
+          badge={<CountBadge n={3} suffix="new" className="-mr-1" />}
+        />
       </Specimen>
       <Specimen name="Open" note="The panel says its name, so the button is an icon">
         {one('open', <Library />, 'Library')}
@@ -950,6 +960,14 @@ function Overlays({ project }: { project: Project }) {
           >
             <div className="flex h-96 overflow-hidden rounded-xl border bg-background">
               <DonePanel />
+            </div>
+          </Specimen>
+          <Specimen
+            name="Your Duet in Chats"
+            note="At the top of the Chats list: how many times your Duet replied for you, who it answered, its latest answer, and what's new"
+          >
+            <div className="w-64 rounded-xl border bg-background p-2">
+              <RepliedCard active={false} />
             </div>
           </Specimen>
           <Specimen
