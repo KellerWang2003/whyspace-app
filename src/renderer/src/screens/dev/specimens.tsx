@@ -935,7 +935,7 @@ function Overlays({ project }: { project: Project }) {
           </Specimen>
           <Specimen
             name="Your Duet said"
-            note="The answer on a soft slip, with your Duet's face. Only doubt is flagged"
+            note="The answer on the painted strand of a Duet reply, with your Duet's face. Only doubt is flagged"
           >
             <div className="flex w-80 flex-col gap-3">
               {(['sure', 'fairly', 'unsure'] as const).map((sure) => (

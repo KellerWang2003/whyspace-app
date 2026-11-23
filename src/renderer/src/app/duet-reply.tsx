@@ -141,9 +141,19 @@ export function DuetReply({
   )
 }
 
-function Strand({ color, children }: { color: string; children: React.ReactNode }) {
+// The painted strand a Duet's words hang on, in the color of the thread its decision lives in (gray with none). Done
+// for you draws its answers on it too, so a Duet answer looks the same everywhere.
+export function Strand({
+  color,
+  className,
+  children
+}: {
+  color: string
+  className?: string
+  children: React.ReactNode
+}) {
   return (
-    <div className="relative w-full pl-3">
+    <div className={cn('relative w-full pl-3', className)}>
       <svg
         viewBox="0 0 4 100"
         preserveAspectRatio="none"

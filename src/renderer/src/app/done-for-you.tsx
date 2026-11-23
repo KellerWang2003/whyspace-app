@@ -57,19 +57,19 @@ import {
   type Touch
 } from './done-model'
 import { pigmentOf } from './hifi-model'
+import { Strand } from './duet-reply'
 import { ThreadIcon } from './thread-ui'
 import { threadOf } from './threads'
 import { useArtifacts } from './work'
 
 // Done for you (Keller, Nov 23): everything your Duet did for you, docked at the right of your Duet chats like the
 // Library, with a tab for each place it answers (chats, artifacts, decisions, AI tools). Each row is the question
-// and, under it, your Duet's answer on a soft slip with its face, like its reply in a chat; a chat's row leads with
-// the face of whoever asked. Only doubt is flagged, at the far right: nothing when sure, "Fairly sure", "Not sure".
+// and, under it, your Duet's answer on the painted strand of its replies in a chat, with its face; a chat's row leads
+// with the face of whoever asked. Only doubt is flagged, at the far right: nothing when sure, "Fairly sure", "Not sure".
 // The row opens where it happened; the trail icon opens Because, everything behind the answer in one drawer. The
-// expand button lets it fill the page as a table.
+// expand button lets it fill the page, one roomy column by day.
 
 const TABS: { value: DoneTab; label: string }[] = [{ value: 'all', label: 'All' }, ...TOUCHES]
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const shortName = (project: string) => projectName(project).replace(/\s*\(.*\)$/, '')
 const ofTab = (items: Done[], tab: DoneTab) =>
   tab === 'all' ? items : items.filter((x) => x.touch === tab)
@@ -179,13 +179,25 @@ export function DoneLead({ x, className }: { x: Done; className?: string }) {
   )
 }
 
-// Your Duet's answer, on the soft slip with its face (Keller, Nov 23, option F).
-export function DuetSaid({ text, wrap = false }: { text: string; wrap?: boolean }) {
+// Your Duet's answer on the painted strand of its replies in Chats (app/duet-reply.tsx), in the color of the thread
+// its decision lives in, with its face (Keller, Nov 23: match the chat's Duet reply).
+export function DuetSaid({
+  text,
+  decision,
+  wrap = false
+}: {
+  text: string
+  decision?: Decision
+  wrap?: boolean
+}) {
+  const thread = decision?.part ? threadOf(decision.project, decision.part) : undefined
   return (
-    <span className="inline-flex max-w-full min-w-0 items-start gap-2 rounded-lg bg-muted px-2.5 py-1.5 text-sm">
-      <PersonAvatar id={ME.id} agent className="mt-0.5 size-4" />
-      <span className={cn('min-w-0', wrap ? 'line-clamp-2' : 'truncate')}>{text}</span>
-    </span>
+    <Strand color={thread ? pigmentOf(thread) : 'var(--border)'} className="w-auto min-w-0">
+      <span className="flex min-w-0 items-start gap-2 py-0.5 text-sm">
+        <PersonAvatar id={ME.id} agent className="mt-0.5 size-4" />
+        <span className={cn('min-w-0', wrap ? 'line-clamp-3' : 'truncate')}>{text}</span>
+      </span>
+    </Strand>
   )
 }
 
@@ -250,7 +262,7 @@ function DoneRow({ x }: { x: Done }) {
             <span className="shrink-0 type-caption text-muted-foreground">{whenOf(x)}</span>
           </span>
           <span className="flex min-w-0 items-center gap-3">
-            <DuetSaid text={x.answer} />
+            <DuetSaid text={x.answer} decision={x.decision} />
             <span className="ml-auto flex shrink-0 items-center">
               <DoubtFlag x={x} />
             </span>
@@ -363,7 +375,7 @@ function DoneFeed({ items }: { items: Done[] }) {
                       <span className="text-base">{x.question}</span>
                     </span>
                     <span className="flex items-start gap-3">
-                      <DuetSaid text={x.answer} wrap />
+                      <DuetSaid text={x.answer} decision={x.decision} wrap />
                       <span className="ml-auto flex shrink-0 items-center pt-1.5">
                         <DoubtFlag x={x} />
                       </span>
@@ -382,66 +394,6 @@ function DoneFeed({ items }: { items: Done[] }) {
   )
 }
 
-// The table in the full views (Done for you expanded, and Chats' Replied for you): who asked what, what your Duet
-// said, where, when, and any doubt at the far right.
-function DoneTable({ items, label = 'Done for you' }: { items: Done[]; label?: string }) {
-  const open = useOpenDone()
-  return (
-    <div role="table" aria-label={label} className="flex flex-col text-sm">
-      <div
-        role="row"
-        className="flex items-center gap-6 border-b pr-8 pb-2 type-caption text-muted-foreground"
-      >
-        <span role="columnheader" className="min-w-0 flex-1">
-          Asked
-        </span>
-        <span role="columnheader" className="min-w-0 flex-1">
-          Your Duet said
-        </span>
-        <span role="columnheader" className="w-44 shrink-0">
-          Where
-        </span>
-        <span role="columnheader" className="w-24 shrink-0">
-          When
-        </span>
-        <span role="columnheader" className="w-24 shrink-0" aria-label="How sure" />
-      </div>
-      {items.map((x) => (
-        <div key={x.id} role="row" className="relative border-b">
-          <button
-            type="button"
-            onClick={() => open(x)}
-            className="flex w-full items-start gap-6 py-3 pr-8 text-left outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <span role="cell" className="flex min-w-0 flex-1 items-start gap-2.5">
-              <DoneLead x={x} />
-              <span className="min-w-0">
-                <span className="block type-caption text-muted-foreground">{askerOf(x)}</span>
-                <span className="block">{x.question}</span>
-              </span>
-            </span>
-            <span role="cell" className="min-w-0 flex-1 pt-4">
-              <DuetSaid text={x.answer} wrap />
-            </span>
-            <span role="cell" className="w-44 shrink-0 truncate pt-5 text-muted-foreground">
-              {cap(x.where.replace(/^In /, ''))}
-            </span>
-            <span role="cell" className="w-24 shrink-0 pt-5 text-muted-foreground">
-              {whenOf(x)}
-            </span>
-            <span role="cell" className="flex w-24 shrink-0 justify-end pt-5">
-              <DoubtFlag x={x} />
-            </span>
-          </button>
-          <span className="absolute top-7 right-0">
-            <TrailButton x={x} />
-          </span>
-        </div>
-      ))}
-    </div>
-  )
-}
-
 const askerOf = (x: Done) =>
   x.touch === 'chats'
     ? (PEOPLE[x.who]?.name ?? 'Someone')
@@ -453,9 +405,9 @@ const askerOf = (x: Done) =>
 
 // ---- Replied for you: your Duet's answers in your chats here ----------------------------------------------------
 
-// Chats' Replied for you (Keller, Nov 23): every answer your Duet gave for you in a chat in Whyspace, as a table like
-// Done for you's full view. A row opens the chat at that answer; the trail icon opens Because. Only chats here:
-// answers in Slack stay in Done for you.
+// Chats' Replied for you (Keller, Nov 23): every answer your Duet gave for you in a chat in Whyspace, laid out like
+// Done for you's full view, one roomy column by day. A row opens the chat at that answer; the trail icon opens
+// Because. Only chats here: answers in Slack stay in Done for you.
 
 export function RepliedForYou() {
   const items = useRepliedForYou()
@@ -472,11 +424,7 @@ export function RepliedForYou() {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-6 sm:p-10">
           <h1 className="type-title">Replied for you</h1>
-          {items.length ? (
-            <DoneTable items={items} label="Replied for you" />
-          ) : (
-            <DoneEmpty tab="chats" />
-          )}
+          {items.length ? <DoneFeed items={items} /> : <DoneEmpty tab="chats" />}
         </div>
       </div>
       <BecauseSheet items={all} />
