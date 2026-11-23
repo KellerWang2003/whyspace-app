@@ -1,18 +1,29 @@
-import { useState } from 'react'
-import { ArrowUp } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ArrowRight, ArrowUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { FieldError } from '@/components/ui/field'
+import { ArtifactChip } from '@/components/app/artifact-card'
+import { ArtifactDrawer } from '@/components/app/artifact-drawer'
 import { DecisionRow } from '@/components/decisions/decision-card'
 import { ThinkingLoop } from '@/components/brand/ribbons'
 import { CaughtList } from '@/app/caught'
+import { SURE_LABEL } from '@/app/duet'
 import type { DuetMsg } from '@/app/duet-state'
-import { ASK_LABEL } from '@/lib/ask'
+import { SureMark } from '@/app/sure-mark'
+import { itemOf } from '@/app/work'
+import { ASK_LABEL, filterDecisions } from '@/lib/ask'
+import { navigate } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
-import { DECISIONS, ME, useDataVersion } from '@/lib/workspace'
+import { useWithdrawn } from '@/lib/work'
+import { ARTIFACTS, DECISIONS, ME, useDataVersion } from '@/lib/workspace'
 import type { Jumpstart } from './conversation'
 
 // The parts of a conversation with your Duet: the messages, the hello of a new chat with a few ways
 // in, and the box you type in. The Duet tab puts them together (app/duet-page.tsx).
+
+// How close to a box's limit its count starts to show.
+const COUNT_FROM = 200
 
 // A small time-aware hello.
 function greeting(name: string, hour = new Date().getHours()) {
@@ -23,55 +34,128 @@ function greeting(name: string, hour = new Date().getHours()) {
   return `Still up, ${name}?`
 }
 
-// Yours sit on the right in a bubble; your Duet's are plain text, with the decisions it cites under
-// them. A citation opens the decision over the page you're on. A decision that was withdrawn since
-// has left every list, and leaves here too.
+// Yours sit on the right in a bubble; your Duet's are plain text. Under an answer: how sure your
+// Duet was, then what it cites. A decision opens over the page you're on, and so does a doc, in
+// its drawer. A doc kept in Whyspace says which version your Duet read, and the newest one when it
+// has changed since. A decision that was withdrawn since has left every list, and leaves here too,
+// like a doc that was removed.
+// While an answer is on its way it says "Thinking", or the doc it's reading, then its words show
+// as they're written.
 export function Messages({ msgs }: { msgs: DuetMsg[] }) {
   const { openDecision } = useStore()
+  const withdrawn = useWithdrawn()
   useDataVersion()
-  return msgs.map((msg) => (
-    <div key={msg.id} className={cn('space-y-1.5', msg.who === 'me' && 'flex justify-end')}>
-      {msg.thinking && !msg.text ? (
-        <span role="status" className="flex items-center gap-2 text-sm">
-          <ThinkingLoop className="h-6 w-11" />
-          <span className="font-medium">Your Duet</span>
-          <span className="text-muted-foreground">Thinking</span>
-        </span>
-      ) : (
-        <div
-          className={cn(
-            'text-sm whitespace-pre-line',
-            msg.who === 'me' && 'max-w-[80%] rounded-2xl bg-muted px-3 py-1.5'
-          )}
-        >
-          {msg.text}
-        </div>
-      )}
-      {(() => {
-        const refs = (msg.refs ?? []).flatMap((id) => DECISIONS.filter((x) => x.id === id))
-        return (
-          refs.length > 0 && (
-            <div className="flex flex-col divide-y overflow-hidden rounded-xl border bg-paper">
-              {refs.map((d) => (
-                <DecisionRow
-                  key={d.id}
-                  decision={d}
-                  stacked
-                  onOpen={() => openDecision(d.id)}
-                  className="rounded-none px-3 py-2"
-                />
-              ))}
-            </div>
-          )
+  const [docId, setDocId] = useState<string | null>(null)
+  const open = ARTIFACTS.find((a) => a.id === docId)
+  return (
+    <>
+      {msgs.map((msg, i) => {
+        const decisions = (msg.refs ?? []).flatMap((id) =>
+          DECISIONS.filter((x) => x.id === id && !withdrawn(x))
         )
-      })()}
-      {msg.caught && (
-        <div className="pt-1.5">
-          <CaughtList projectId={msg.caught.project} compact />
-        </div>
-      )}
-    </div>
-  ))
+        const docs = (msg.docs ?? []).flatMap(({ id, version }) => {
+          const a = ARTIFACTS.find((x) => x.id === id)
+          return a ? [{ doc: itemOf(a), version }] : []
+        })
+        // Several decisions of one project also open together, on that project's Decisions tab.
+        const project = decisions[0]?.project
+        const together =
+          msg.who === 'ai' && decisions.length > 1 && decisions.every((d) => d.project === project)
+        // The question this answers, to name the filter by.
+        const question = msgs
+          .slice(0, i)
+          .reverse()
+          .find((m) => m.who === 'me')?.text
+        return (
+          <div key={msg.id} className={cn('space-y-1.5', msg.who === 'me' && 'flex justify-end')}>
+            {msg.thinking && !msg.text ? (
+              <span role="status" className="flex items-center gap-2 text-sm">
+                <ThinkingLoop className="h-6 w-11 shrink-0" />
+                <span className="shrink-0 font-medium">Your Duet</span>
+                <span className="min-w-0 truncate text-muted-foreground">
+                  {msg.reading ? `Reading ${msg.reading}` : 'Thinking'}
+                </span>
+              </span>
+            ) : (
+              <div
+                className={cn(
+                  'text-sm whitespace-pre-line',
+                  msg.who === 'me' && 'max-w-[80%] rounded-2xl bg-muted px-3 py-1.5'
+                )}
+              >
+                {msg.text}
+              </div>
+            )}
+            {msg.sure && (
+              <span className="flex items-center gap-2 pt-0.5 text-xs text-muted-foreground">
+                <SureMark sure={msg.sure} />
+                <span className={cn(msg.sure === 'unsure' && 'font-medium text-foreground')}>
+                  {SURE_LABEL[msg.sure]}
+                </span>
+              </span>
+            )}
+            {decisions.length > 0 && (
+              <div className="flex flex-col divide-y overflow-hidden rounded-xl border bg-paper">
+                {decisions.map((d) => (
+                  <DecisionRow
+                    key={d.id}
+                    decision={d}
+                    stacked
+                    onOpen={() => openDecision(d.id)}
+                    className="rounded-none px-3 py-2"
+                  />
+                ))}
+              </div>
+            )}
+            {docs.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {docs.map(({ doc, version }) => {
+                  const newest = doc.versions?.[0]?.number
+                  return (
+                    <ArtifactChip
+                      key={doc.id}
+                      artifact={doc}
+                      note={
+                        version
+                          ? newest && newest > version
+                            ? `v${version} · now v${newest}`
+                            : `v${version}`
+                          : undefined
+                      }
+                      onOpen={() => setDocId(doc.id)}
+                    />
+                  )
+                })}
+              </div>
+            )}
+            {together && (
+              <Button
+                variant="ghost"
+                size="xs"
+                className="-ml-2 text-muted-foreground"
+                onClick={() => {
+                  filterDecisions(
+                    decisions.map((d) => d.id),
+                    question ?? ''
+                  )
+                  navigate(`/p/${project}/decisions`)
+                }}
+              >
+                See these in Decisions
+                <ArrowRight />
+              </Button>
+            )}
+            {msg.caught && (
+              <div className="pt-1.5">
+                <CaughtList projectId={msg.caught.project} compact />
+              </div>
+            )}
+          </div>
+        )
+      })}
+      <ArtifactDrawer artifact={open && itemOf(open)} onClose={() => setDocId(null)} />
+    </>
+  )
 }
 
 // Empty conversation: a small hello, then a few ways in.
@@ -109,21 +193,48 @@ export function Jumpstarts({
 
 // A text box that sends on Enter. What you typed leaves the box at once; if it didn't save, the
 // words come back. `busy`: your Duet is still answering, so the next message waits.
+// `max`: the most characters it sends. Near it a count shows; past it Send waits and `tooLong`
+// says why. `given`: words to put in the box, like a question asked from a decision that got no
+// answer; `onGiven` once they're in.
 export function Composer({
   placeholder,
   onSend,
   busy,
+  max,
+  tooLong,
+  given,
+  onGiven,
+  onDraft,
   className
 }: {
   placeholder: string
   onSend: (q: string) => Promise<boolean>
   busy?: boolean
+  max?: number
+  tooLong?: string
+  given?: string
+  onGiven?: () => void
+  // Told what's typed and not sent yet, and '' when the box goes away.
+  onDraft?: (words: string) => void
   className?: string
 }) {
   const [text, setText] = useState('')
+  // Words given to the box go in once, unless you've typed something since.
+  const [taken, setTaken] = useState<string>()
+  if (given !== taken) {
+    setTaken(given)
+    if (given && !text) setText(given)
+  }
+  useEffect(() => {
+    if (given) onGiven?.()
+  }, [given, onGiven])
+  useEffect(() => onDraft?.(text), [text, onDraft])
+  useEffect(() => () => onDraft?.(''), [onDraft])
+  const length = text.trim().length
+  const over = max !== undefined && length > max
   const submit = () => {
     const words = text.trim()
-    if (!words || busy) return
+    if (!words || busy || over) return
     setText('')
     void onSend(words).then((ok) => {
       if (!ok) setText((now) => now || words)
@@ -143,6 +254,7 @@ export function Composer({
       <textarea
         rows={2}
         aria-label={ASK_LABEL}
+        aria-invalid={over || undefined}
         value={text}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
@@ -154,12 +266,23 @@ export function Composer({
         placeholder={placeholder}
         className="block max-h-40 min-h-12 w-full resize-none bg-transparent px-1.5 py-1 text-sm leading-relaxed outline-none placeholder:text-muted-foreground/70"
       />
-      <div className="mt-1 flex items-center justify-end gap-1">
+      <div className="mt-1 flex items-center justify-end gap-2">
+        {over && tooLong && <FieldError className="mr-auto px-1.5 text-xs">{tooLong}</FieldError>}
+        {max !== undefined && length > max - COUNT_FROM && (
+          <span
+            className={cn(
+              'shrink-0 text-xs whitespace-nowrap tabular-nums',
+              over ? 'text-destructive' : 'text-muted-foreground'
+            )}
+          >
+            {length.toLocaleString('en-US')} / {max.toLocaleString('en-US')}
+          </span>
+        )}
         <Button
           type="submit"
           size="icon"
           className="size-7 shrink-0 rounded-lg shadow-none"
-          disabled={!text.trim() || busy}
+          disabled={!text.trim() || busy || over}
           aria-label="Send message"
         >
           <ArrowUp className="size-4" />

@@ -40,6 +40,7 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
+import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/components/ui/table'
 import { SortableHead } from '@/components/app/sortable-table'
 import { PersonAvatar } from '@/components/app/person'
@@ -53,7 +54,8 @@ import {
   makeMember,
   removeMember,
   renameWorkspace,
-  sendInvites
+  sendInvites,
+  setWorkspaceAi
 } from '@/lib/data'
 import { formatDate } from '@/lib/format'
 import { navigate } from '@/lib/router'
@@ -69,6 +71,7 @@ import {
   firstName,
   leavingOnPurpose,
   loadWorkspace,
+  previewRows,
   projectName,
   useDataVersion,
   type Invite,
@@ -77,11 +80,11 @@ import {
 import { useSort } from '@/lib/use-sort'
 import { useStore } from '@/lib/store'
 
-// Workspace settings: its name, and everyone in it. It works like a Figma team. Members are in
-// every project and invite people by email. Someone invited to one project has limited access:
-// they see only the projects they were added to and the people in them. One member owns the
-// workspace: the owner renames it, deletes it, removes people from it, changes who is a member
-// and can hand it to someone else.
+// Workspace settings: its name, its AI switch, and everyone in it. It works like a Figma team.
+// Members are in every project and invite people by email. Someone invited to one project has
+// limited access: they see only the projects they were added to and the people in them. One
+// member owns the workspace: the owner renames it, deletes it, removes people from it, changes
+// who is a member, turns its AI on or off and can hand it to someone else.
 
 const isOwner = () => !!ME.id && WORKSPACE.ownerId === ME.id
 const first = (name: string) => name.split(' ')[0]
@@ -156,6 +159,7 @@ export function General() {
           )}
         </Field>
       </FieldGroup>
+      <WorkspaceAi />
       {owner ? (
         <HandOverAndLeave open={asking === 'leave'} onClose={done} />
       ) : (
@@ -163,6 +167,52 @@ export function General() {
       )}
       <DeleteWorkspace open={asking === 'delete'} onClose={done} />
     </FieldSet>
+  )
+}
+
+// Whyspace's AI for the whole workspace: one switch, the owner's. It says who writes the answers
+// (Claude, made by Anthropic) and what from, so nobody has to guess what AI means here. It's on
+// by default. Flipping it shows at once and saves; if saving fails it flips back with a toast.
+// Everyone else reads whether it's on, and who can change it.
+export function WorkspaceAi() {
+  useDataVersion()
+  const owner = isOwner()
+  const { id, aiOn } = WORKSPACE
+  const theirs = firstName(WORKSPACE.ownerId)
+  const flip = (on: boolean) =>
+    void change(() => setWorkspaceAi(id, on), undefined, {
+      preview: previewRows('workspaces', (all) =>
+        all.map((w) => (w.id === id ? { ...w, ai_on: on } : w))
+      ),
+      failed: `Couldn’t turn AI ${on ? 'on' : 'off'}. Try again.`
+    })
+  return (
+    <FieldGroup className="gap-0 border-y border-(--hifi-hairline)">
+      <Field orientation="horizontal" className="items-start py-4">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <FieldLabel htmlFor="wg-ai" className="type-body">
+            AI in this workspace
+          </FieldLabel>
+          <FieldDescription>
+            Your Duet answers questions from this workspace’s decisions and docs. Claude, made by
+            Anthropic, writes the answers. Each person’s answers come only from what they can see,
+            and Anthropic doesn’t train its models on any of it.
+          </FieldDescription>
+          {!owner && (
+            <FieldDescription>
+              Only the owner{theirs && `, ${theirs},`} can turn it {aiOn ? 'off' : 'on'}.
+            </FieldDescription>
+          )}
+        </div>
+        <Switch
+          id="wg-ai"
+          className="mt-0.5"
+          checked={aiOn}
+          disabled={!owner}
+          onCheckedChange={flip}
+        />
+      </Field>
+    </FieldGroup>
   )
 }
 

@@ -89,6 +89,75 @@ export type Database = {
           },
         ]
       }
+      ai_usage: {
+        Row: {
+          cache_read_tokens: number
+          cache_write_tokens: number
+          cost_usd: number
+          created_at: string
+          id: string
+          input_tokens: number
+          job: string
+          model: string
+          outcome: string
+          output_tokens: number
+          profile_id: string | null
+          prompt_version: string
+          requests: number
+          run_id: string
+          workspace_id: string | null
+        }
+        Insert: {
+          cache_read_tokens?: number
+          cache_write_tokens?: number
+          cost_usd?: number
+          created_at?: string
+          id?: string
+          input_tokens?: number
+          job: string
+          model: string
+          outcome?: string
+          output_tokens?: number
+          profile_id?: string | null
+          prompt_version: string
+          requests?: number
+          run_id?: string
+          workspace_id?: string | null
+        }
+        Update: {
+          cache_read_tokens?: number
+          cache_write_tokens?: number
+          cost_usd?: number
+          created_at?: string
+          id?: string
+          input_tokens?: number
+          job?: string
+          model?: string
+          outcome?: string
+          output_tokens?: number
+          profile_id?: string | null
+          prompt_version?: string
+          requests?: number
+          run_id?: string
+          workspace_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_usage_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ai_usage_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       artifact_versions: {
         Row: {
           artifact_id: string
@@ -1106,6 +1175,7 @@ export type Database = {
           id: string
           message_id: string
           position: number
+          version: number | null
         }
         Insert: {
           artifact_id?: string | null
@@ -1113,6 +1183,7 @@ export type Database = {
           id?: string
           message_id: string
           position?: number
+          version?: number | null
         }
         Update: {
           artifact_id?: string | null
@@ -1120,6 +1191,7 @@ export type Database = {
           id?: string
           message_id?: string
           position?: number
+          version?: number | null
         }
         Relationships: [
           {
@@ -1154,6 +1226,8 @@ export type Database = {
           created_at: string
           id: string
           role: Database["public"]["Enums"]["duet_role"]
+          sure: Database["public"]["Enums"]["duet_sure"] | null
+          usage_id: string | null
         }
         Insert: {
           body: string
@@ -1163,6 +1237,8 @@ export type Database = {
           created_at?: string
           id?: string
           role: Database["public"]["Enums"]["duet_role"]
+          sure?: Database["public"]["Enums"]["duet_sure"] | null
+          usage_id?: string | null
         }
         Update: {
           body?: string
@@ -1172,6 +1248,8 @@ export type Database = {
           created_at?: string
           id?: string
           role?: Database["public"]["Enums"]["duet_role"]
+          sure?: Database["public"]["Enums"]["duet_sure"] | null
+          usage_id?: string | null
         }
         Relationships: [
           {
@@ -1186,6 +1264,13 @@ export type Database = {
             columns: ["chat_id"]
             isOneToOne: false
             referencedRelation: "duet_chats"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "duet_messages_usage_id_fkey"
+            columns: ["usage_id"]
+            isOneToOne: false
+            referencedRelation: "ai_usage"
             referencedColumns: ["id"]
           },
         ]
@@ -2323,18 +2408,21 @@ export type Database = {
       }
       workspaces: {
         Row: {
+          ai_on: boolean
           created_at: string
           id: string
           name: string
           owner_id: string | null
         }
         Insert: {
+          ai_on?: boolean
           created_at?: string
           id?: string
           name: string
           owner_id?: string | null
         }
         Update: {
+          ai_on?: boolean
           created_at?: string
           id?: string
           name?: string
@@ -2404,6 +2492,21 @@ export type Database = {
           invite_id: string
         }[]
       }
+      duet_doc: { Args: { p_artifact_id: string }; Returns: Json }
+      duet_record: { Args: { p_workspace_id: string }; Returns: Json }
+      duet_save_answer: {
+        Args: {
+          p_answer: string
+          p_asked_at?: string
+          p_chat_id: string
+          p_question: string
+          p_refs?: Json
+          p_sure?: Database["public"]["Enums"]["duet_sure"]
+          p_usage_id?: string
+          p_workspace_id: string
+        }
+        Returns: Json
+      }
       invite_preview: {
         Args: { p_code: string }
         Returns: {
@@ -2428,6 +2531,23 @@ export type Database = {
           p_workspace_id: string
         }
         Returns: undefined
+      }
+      log_ai_usage: {
+        Args: {
+          p_cache_read_tokens?: number
+          p_cache_write_tokens?: number
+          p_cost_usd?: number
+          p_input_tokens?: number
+          p_job: string
+          p_model: string
+          p_outcome?: string
+          p_output_tokens?: number
+          p_prompt_version: string
+          p_requests?: number
+          p_run_id?: string
+          p_workspace_id: string
+        }
+        Returns: string
       }
       make_member: {
         Args: { p_profile_id: string; p_workspace_id: string }

@@ -56,9 +56,16 @@ export type Person = {
 // A workspace you're in. It works like a Figma team: its members are in every project, and
 // someone invited to one project has limited access, so they see only the projects they were
 // added to and the people in them, and can't invite people or start projects. Its one owner, a
-// member, also renames it, deletes it, removes people from it, changes who is a member and can
-// hand it to someone else. `limited` is your own access.
-export type Workspace = { id: string; name: string; ownerId: string; limited: boolean }
+// member, also renames it, deletes it, removes people from it, changes who is a member, turns its
+// AI on or off (`aiOn`) and can hand it to someone else. `limited` is your own access.
+export type Workspace = {
+  id: string
+  name: string
+  ownerId: string
+  limited: boolean
+  // Whyspace's AI answers in this workspace. The owner turns it off in Settings › General.
+  aiOn: boolean
+}
 // An invite that was emailed and hasn't been used yet.
 export type Invite = {
   id: string
@@ -417,7 +424,7 @@ export const SETTINGS_TABS = [
 
 // ---- The data -------------------------------------------------------------------
 
-const NO_WORKSPACE: Workspace = { id: '', name: '', ownerId: '', limited: false }
+const NO_WORKSPACE: Workspace = { id: '', name: '', ownerId: '', limited: false, aiOn: true }
 // Every workspace you're in, in the order you joined them, and the one the app is showing.
 // With no workspace yet (a new account, or after leaving your only one) WORKSPACE.id is empty.
 export let WORKSPACES: Workspace[] = []
@@ -786,7 +793,8 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
       id: w.id,
       name: w.name,
       ownerId: w.owner_id ?? '',
-      limited: joined.get(w.id)?.limited ?? false
+      limited: joined.get(w.id)?.limited ?? false,
+      aiOn: w.ai_on
     }))
     .sort((a, b) =>
       (joined.get(a.id)?.joined_at ?? '').localeCompare(joined.get(b.id)?.joined_at ?? '')

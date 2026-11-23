@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Check,
   ChevronDown,
@@ -43,11 +43,12 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { AppShell } from '@/components/app/app-shell'
 import { Composer, Greeting, Jumpstarts, Messages } from '@/components/app/ask-whyspace'
-import { CANT_ANSWER, useAsked, useConversation } from '@/components/app/conversation'
+import { useAsked, useConversation } from '@/components/app/conversation'
 import { RenameDialog } from '@/components/app/rename-dialog'
 import { Illo } from '@/components/brand/illo/pieces'
+import { MAX_QUESTION } from '@/lib/data'
 import { navigate, useRoute } from '@/lib/router'
-import { ME, switchWorkspace } from '@/lib/workspace'
+import { ME, WORKSPACE, firstName, switchWorkspace } from '@/lib/workspace'
 import { ContentBar } from './content-bar'
 import { DuetFaceMaker } from './duet-avatar'
 import { PIGMENT_HEX, useDuetFace } from './duet-face'
@@ -56,14 +57,17 @@ import { setDone, useDone } from './decided-state'
 import {
   deleteDuetChat,
   duetChatElsewhere,
+  keepDraft,
   lastDuetChat,
   loadDuetChats,
   refreshDuetChats,
   renameDuetChat,
   setLastDuetChat,
+  takeGivenBack,
   titleOf,
   useDuetChats,
   useDuetChatsState,
+  useGivenBack,
   type DuetChat as Chat
 } from './duet-state'
 
@@ -73,6 +77,8 @@ import {
 // bar's right. #/duet is a new chat and #/duet/<id> one you've had. #/duet/decided, once a page of its own, opens the
 // panel. Questions your Duet couldn't answer wait in Today, the one place for what needs you, so #/duet/waiting goes
 // there.
+// Your Duet answers from the decisions and docs you can see, and Claude writes the answer: the line under the box
+// says so. When the owner turned AI off for the workspace, the box gives way to a line that says that instead.
 const PAGES = ['decided', 'waiting']
 
 export function DuetPage({ view }: { view?: string }) {
@@ -218,21 +224,29 @@ function DuetChat({ id }: { id?: string }) {
   const convo = useConversation(id)
   // Every new chat opens on your Duet, wearing its face color.
   const face = useDuetFace(ME.id)
+  // A question asked from a decision that got no answer comes back to the box, to ask again. So does
+  // what you typed in a new chat while its first answer was on its way.
+  const given = useGivenBack(id)
+  const onDraft = useCallback((words: string) => keepDraft(id, words), [id])
   const scrollRef = useRef<HTMLDivElement>(null)
   const count = convo.msgs.length
-  // After a question it couldn't answer, the two things it can show are a tap away.
+  // A chat opens on its newest message, then follows each new one, the answer as its words
+  // arrive, and what it cites once it's whole.
   const lastSaid = convo.msgs[count - 1]
-  const stuck = lastSaid?.who === 'ai' && lastSaid.text === CANT_ANSWER
-  // A chat opens on its newest message, then follows each new one, and the answer that takes the
-  // place of "Thinking".
   const opened = useRef(false)
   const answered = !lastSaid?.thinking
+  const written = lastSaid?.thinking ? lastSaid.text.length : 0
+  const reading = lastSaid?.reading
   useEffect(() => {
     const el = scrollRef.current
     if (!el || !count) return
-    el.scrollTo({ top: el.scrollHeight, behavior: opened.current ? 'smooth' : 'auto' })
+    // Words that arrive a few at a time follow at once; a smooth scroll would never catch up.
+    el.scrollTo({
+      top: el.scrollHeight,
+      behavior: opened.current && !written ? 'smooth' : 'auto'
+    })
     opened.current = true
-  }, [count, answered])
+  }, [count, answered, written, reading])
 
   if (id && !chat) {
     if ((!s.rows && s.status !== 'error') || elsewhere)
@@ -278,13 +292,6 @@ function DuetChat({ id }: { id?: string }) {
           {convo.hasMsgs ? (
             <div className="space-y-5" aria-live="polite">
               <Messages msgs={convo.msgs} />
-              {stuck && (
-                <Jumpstarts
-                  jumpstarts={convo.suggestions}
-                  onSend={(q) => void convo.send(q)}
-                  className="-mx-2.5 -mt-3"
-                />
-              )}
             </div>
           ) : (
             <>
@@ -303,13 +310,54 @@ function DuetChat({ id }: { id?: string }) {
           )}
         </div>
       </div>
-      <div className="mx-auto w-full max-w-3xl px-6 pb-6 sm:px-8">
-        <Composer
-          placeholder={convo.hasMsgs ? 'Reply…' : 'How can I help?'}
-          onSend={convo.send}
-          busy={convo.busy}
-        />
+      <div className="mx-auto w-full max-w-3xl px-6 pb-4 sm:px-8">
+        {WORKSPACE.aiOn ? (
+          <>
+            <Composer
+              placeholder={convo.hasMsgs ? 'Reply…' : 'How can I help?'}
+              onSend={convo.send}
+              busy={convo.busy}
+              max={MAX_QUESTION}
+              tooLong={TOO_LONG}
+              given={given}
+              onGiven={takeGivenBack}
+              onDraft={onDraft}
+            />
+            <p className="pt-2 text-center text-xs text-muted-foreground">{WRITTEN_BY}</p>
+          </>
+        ) : (
+          <AiOff />
+        )}
       </div>
+    </div>
+  )
+}
+
+const TOO_LONG = `A question holds up to ${MAX_QUESTION.toLocaleString('en-US')} characters.`
+// Who writes the answers and what from, under the box (the AI plan: people are told).
+export const WRITTEN_BY =
+  'Your Duet’s answers are written by Claude, from the decisions and docs you can see.'
+
+// The owner turned AI off for the workspace, so your Duet can't answer. The box gives way to a line
+// that says so and who can turn it on; the owner gets the way there. The two starting points
+// above still work: the app answers those itself.
+export function AiOff() {
+  const owner = !!ME.id && WORKSPACE.ownerId === ME.id
+  const theirs = firstName(WORKSPACE.ownerId)
+  return (
+    <div
+      role="status"
+      className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-dashed px-4 py-3 text-sm text-muted-foreground"
+    >
+      <p className="min-w-0 flex-1 basis-64">
+        AI is off for {WORKSPACE.name}, so your Duet can’t answer questions.
+        {!owner && ` ${theirs || 'The owner'} can turn it on in Settings.`}
+      </p>
+      {owner && (
+        <Button variant="outline" size="sm" onClick={() => navigate('/settings/workspace')}>
+          Turn on in Settings
+        </Button>
+      )}
     </div>
   )
 }
