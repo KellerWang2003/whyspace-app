@@ -243,11 +243,12 @@ export function ChatRow({
     <SidebarMenuSubItem>
       <SidebarMenuSubButton
         isActive={active}
-        className="h-auto gap-2.5 py-1.5"
+        data-chat-row
+        className="h-auto gap-3 py-2"
         render={
           <a href={`#/chats/${chat.id}`}>
             <ChatFace chat={chat} size="size-8" />
-            <span className="flex min-w-0 flex-1 flex-col">
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="flex items-baseline gap-2">
                 <span
                   className={cn(
