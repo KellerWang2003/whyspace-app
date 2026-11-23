@@ -102,7 +102,7 @@ export function SignIn({
   onForgot
 }: {
   email?: string
-  // Why you landed here, when a link from an email didn't work.
+  // Why you landed here: a link from an email that didn't work, or an AI tool you're connecting.
   note?: string
   onSignUp: (email: string) => void
   onForgot: (email: string) => void

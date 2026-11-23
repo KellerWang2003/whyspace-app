@@ -1859,8 +1859,11 @@ export async function signIn(email: string, password: string): Promise<void> {
   if (error) throw error
 }
 
+// Signs out of this app or browser only. Supabase's own default ends every session the account
+// has, and each AI tool you connected holds one of them, so Claude and ChatGPT would have to
+// connect again. Disconnecting a tool is Settings › Connectors (disconnectTool).
 export async function signOut(): Promise<void> {
-  const { error } = await supabase.auth.signOut()
+  const { error } = await supabase.auth.signOut({ scope: 'local' })
   fail(error)
 }
 
