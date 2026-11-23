@@ -123,6 +123,7 @@ function world(o: {
   return { parts, calls, asked, times, runs, later }
 }
 const savedCalls = (calls: Call[]): Call[] => calls.filter((c) => c.fn === 'clash_judged')
+const isUuid = (v: unknown): boolean => typeof v === 'string' && /^[0-9a-f-]{36}$/.test(v)
 
 test("a decision the caller can't check is refused in the database's own words", async () => {
   const { parts, asked } = world({ reads: {} })
@@ -347,6 +348,31 @@ test('a check that runs out of time is saved as failed, and Claude is not asked 
   assert.equal(saved.args.p_against_id, null)
 })
 
+test('a read that is cut off when its time is up says so, and one that fails sooner does not', async () => {
+  const dry = dryOf(
+    {
+      workspace_id: WORKSPACE,
+      decision: { title: 'Use teal for the end card' },
+      standing: [{ title: 'Change the brand color from red to blue' }]
+    },
+    isUuid
+  )!
+  // Claude failed 20 seconds after it was asked, which is all the time the read had.
+  const cut = world({ reads: {}, down: true, left: [CHECK_MS, CHECK_MS - READ_MS] })
+  assert.equal((await dryRun(dry, cut.parts)).reason, 'it ran out of time')
+  // Claude failed after 3 seconds: that isn't the clock.
+  const soon = world({ reads: {}, down: true, left: [CHECK_MS, CHECK_MS - 3_000] })
+  assert.equal((await dryRun(dry, soon.parts)).reason, 'Claude could not be asked')
+  // Either way a real check is saved as failed.
+  const real = world({
+    reads: { teal: reading() },
+    down: true,
+    left: [CHECK_MS, CHECK_MS - READ_MS]
+  })
+  assert.deepEqual(await check('teal', real.parts), { check: 'failed' })
+  assert.equal(savedCalls(real.calls)[0].args.p_outcome, 'failed')
+})
+
 test('when AI is switched off mid-check, nothing is saved', async () => {
   const { parts, calls } = world({ reads: { teal: reading() }, off: true })
   assert.deepEqual(await check('teal', parts), { check: 'off' })
@@ -444,8 +470,6 @@ test("an AI tool's check reads no other decision again", async () => {
 })
 
 // A dry run -----------------------------------------------------------------------------------
-
-const isUuid = (v: unknown): boolean => typeof v === 'string' && /^[0-9a-f-]{36}$/.test(v)
 
 test('a dry run needs a workspace, a decision and the confirmed ones to read', () => {
   const body = {

@@ -109,7 +109,12 @@ export const READ_MS = 20_000
 // With less than this left, a read isn't started.
 const LEAST_MS = 2_000
 
-class OutOfTime extends Error {}
+class OutOfTime extends Error {
+  constructor() {
+    super('The check ran out of time.')
+    this.name = 'OutOfTime'
+  }
+}
 
 /** How long the next read may take, with `left` of the request's time to go. */
 export function readTime(left: number): number {
@@ -117,10 +122,18 @@ export function readTime(left: number): number {
   return Math.min(READ_MS, left)
 }
 
+// Hands each read its time. A read that fails once that time is used up was cut off there.
 const inTime =
   (ask: TimedAsk, left: () => number): Ask =>
-  async (q) =>
-    ask(q, readTime(left()))
+  async (q) => {
+    const before = left()
+    const ms = readTime(before)
+    try {
+      return await ask(q, ms)
+    } catch (e) {
+      throw before - left() >= ms - 100 ? new OutOfTime() : e
+    }
+  }
 
 // Why Claude gave no answer, for the log and the testing page.
 const whyNot = (e: unknown): string =>
