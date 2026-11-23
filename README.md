@@ -52,19 +52,32 @@ Claude and ChatGPT connect to Whyspace through the connector in `connector/`, wh
 - What the tool logs as you chat shows on Today under "From your AI tools", one card a chat. A decision reads "Decided by" you until you confirm it there.
 - A connected tool lists projects, finds and gets decisions, and logs decisions. It can't confirm or delete. Its token reaches the database's `connector_*` functions and nothing else.
 
+## Whyspace's AI
+
+Your Duet answers questions with Claude, made by Anthropic, from the decisions and docs you can see.
+
+- Ask on the Duet page, or with "Ask Duet" on a decision. An answer says how sure your Duet is and shows the decisions and docs it used.
+- Every question goes through one Edge Function, `duet`, which is the only way to Claude. Claude's key is the `ANTHROPIC_API_KEY` secret on Supabase (Edge Functions › Secrets). It never goes in the app, this repo, Vercel or `.env.local`.
+- The function reads and writes as the person asking, so the access rules decide what Claude is given. An AI tool's token is turned away.
+- The owner turns AI off for the whole workspace in Settings › General. It's on by default.
+- Every call to Claude is logged in `ai_usage` with its model, its prompt's version, its tokens and its cost. Only the workspace's owner can read it.
+- The testing page (`#/test` in `npm run dev`) has 25 test questions, each with the sources a right answer cites and how sure it should be. Run them again when a prompt or a model changes.
+
 ## Database
 
 Everything for Supabase lives in `supabase/`:
 
-- `migrations/`: the tables, the access rules, invites and file storage, in the order they were applied. The ones named `app_*` add what every screen needs: project and thread looks, pins and settings, artifacts, meetings, milestones, knot and decision details, the AI chats decisions came from, chats, Duet, Today's notices and summaries, saved views, photo, cover and upload stores, word search and connected AI tools. The ones named `connector_*` add the connector's own functions and close everything else to an AI tool's token. `live_chat` turns on Realtime for chat messages and chats, so what's said arrives the moment it's saved; Realtime checks each new or changed row against the access rules, so only a chat's people hear it.
+- `migrations/`: the tables, the access rules, invites and file storage, in the order they were applied. The ones named `app_*` add what every screen needs: project and thread looks, pins and settings, artifacts, meetings, milestones, knot and decision details, the AI chats decisions came from, chats, Duet, Today's notices and summaries, saved views, photo, cover and upload stores, word search and connected AI tools. The ones named `connector_*` add the connector's own functions and close everything else to an AI tool's token. `live_chat` turns on Realtime for chat messages and chats, so what's said arrives the moment it's saved; Realtime checks each new or changed row against the access rules, so only a chat's people hear it. `duet_ai_foundation` and `ask_your_duet` add the owner's AI switch, the usage log, and what your Duet reads and saves.
 - `functions/join/`: the Edge Function that checks and accepts the code in an invite email, and makes the account for someone new. It holds the secret key, and it runs on Supabase's servers, not in the app.
 - `functions/workspace/`: the Edge Function that sends invites, hands a workspace to a new owner and deletes one, with the emails that go with each. It holds the secret key too, and sends through Resend with the `RESEND_API_KEY` secret.
 - `functions/tool-connected/`: the Edge Function that emails you the first time a tool you connected talks to Whyspace. It holds no secret key: it checks the tool's token through the database, the way the connector does, so it is deployed with JWT verification off. It sends through Resend with the `RESEND_API_KEY` secret.
-- `functions/_shared/`: what the Edge Functions share to send email and answer requests.
+- `functions/duet/`: the Edge Function that is Whyspace's own AI. A job is a folder in it with its prompt, and `ask` is Ask your Duet. It holds Claude's key as the `ANTHROPIC_API_KEY` secret and no secret key for the database: it checks the sign-in itself and works as the person asking, so it is deployed with JWT verification off.
+- `functions/_shared/`: what the Edge Functions share to send email, answer requests and call Claude. `claude.ts` is the only file that calls Claude.
 - `seed.sql`: Litterbox Labs, with the Whiskr and Recall projects. Part 1 is four weeks of decisions and knots. Part 2 fills every other screen with mock data. Running it again skips what's already in.
 - `tests/access_rules_check.sql` and `tests/access_rules_check_app.sql`: check the access rules as different people. Paste each into the SQL editor, the first one first. They undo everything they change.
 - `tests/access_rules_check_connector.sql`: checks what an AI tool's token can and can't reach, the same way.
 - `tests/workspaces_check.sql`: checks workspaces the same way: who gets in with an invite, what a member and someone with limited access each see, and what only the owner can do.
+- `tests/duet_ai_check.sql`: checks Whyspace's AI the same way: who flips the AI switch and reads the usage log, what a Duet reads for the owner, someone with limited access and an outsider, what an answer saves, and that an AI tool's token reaches none of it.
 
 The access rules: people see and add things in the projects they're in, nobody outside a project sees anything in it, and only the person who logged a decision can edit or delete it. A member of a workspace is in every one of its projects. Someone with limited access is only in the projects they were invited to. Your settings, your AI chats, your Duet and your notices are yours alone, and chats belong to the people in them. You chat with anyone you can see in a workspace, whatever projects they're in: everyone in it for a member, and with limited access the members, the people in your projects and the people in your chats. The why can come later: a decision can be logged or confirmed without it.
 

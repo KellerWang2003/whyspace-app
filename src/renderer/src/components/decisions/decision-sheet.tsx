@@ -29,6 +29,7 @@ import {
   MY_PROJECTS,
   PEOPLE,
   PROJECTS,
+  WORKSPACE,
   canConfirm,
   change,
   confirmedByOther,
@@ -210,8 +211,9 @@ function DecisionBody({
   // someone who left. Yours shows as soon as you confirm.
   const confirmer =
     confirmedByOther(d) ?? (confirmed[d.id] && d.owner !== ME.id ? ME.id : undefined)
-  // "Ask Duet" opens the Duet tab with the question, as long as something listens for it.
-  const canAsk = useCanAsk()
+  // "Ask Duet" opens the Duet tab and asks why, about this decision, as long as something listens
+  // for it. Your Duet's AI answers, so with AI off for the workspace the button isn't there.
+  const canAsk = useCanAsk() && WORKSPACE.aiOn
   const project = PROJECTS.find((p) => p.id === d.project)
   const replies = [...(d.replies ?? []), ...(added[d.id] ?? [])]
   const who = d.status === 'open' ? PEOPLE[d.owner]?.name : (d.by ?? PEOPLE[d.owner]?.name)
@@ -490,7 +492,8 @@ function DecisionBody({
                 askWhyspace(
                   `Why ${d.title.charAt(0).toLowerCase()}${d.title.slice(1)}?`,
                   undefined,
-                  true
+                  true,
+                  { decision: d.id }
                 )
               }}
             >
