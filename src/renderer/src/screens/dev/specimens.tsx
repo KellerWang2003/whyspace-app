@@ -82,8 +82,13 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { AccessField } from '@/components/app/access-field'
-import { Greeting, Jumpstarts, Messages as DuetMessages } from '@/components/app/ask-whyspace'
-import { CANT_ANSWER, SUGGESTIONS } from '@/components/app/conversation'
+import {
+  Composer,
+  Greeting,
+  Jumpstarts,
+  Messages as DuetMessages
+} from '@/components/app/ask-whyspace'
+import { SUGGESTIONS } from '@/components/app/conversation'
 import { CountBadge, NeedsDot } from '@/components/app/count-badge'
 import { PersonAvatar } from '@/components/app/person'
 import { ProjectCard } from '@/screens/projects'
@@ -123,7 +128,7 @@ import { Bubble, DuetNote } from '@/app/reply-dialog'
 import { TaskList } from '@/app/task-list'
 import { ThreadIcon, ThreadTag } from '@/app/thread-ui'
 import { ContentBar, LibraryButton } from '@/app/content-bar'
-import { DuetBar } from '@/app/duet-page'
+import { AiOff, DuetBar, WRITTEN_BY } from '@/app/duet-page'
 import { DonePanel, DoubtFlag, DuetSaid } from '@/app/done-for-you'
 import { RepliedCard } from '@/app/chats'
 import { intentOf, summaryOf, useThreads, type Thread } from '@/app/threads'
@@ -138,7 +143,7 @@ import { useSavedViews, type SavedView } from '@/lib/saved-views'
 import { useStore } from '@/lib/store'
 import { useTasks } from '@/lib/work'
 import { ComingSoon, Notifications, PhotoField } from '@/screens/account'
-import { InviteRow, LimitDialog, RoleSelect } from '@/screens/settings'
+import { InviteRow, LimitDialog, RoleSelect, WorkspaceAi } from '@/screens/settings'
 import { CreateWorkspaceSoon, InviteItem } from '@/screens/welcome'
 import {
   ARTIFACTS,
@@ -513,6 +518,14 @@ export function ChoicesSection() {
       <Group title="Switch list" note="Settings › Notifications. Flipping one saves it.">
         <div className="max-w-2xl">
           <Notifications />
+        </div>
+      </Group>
+      <Group
+        title="Switch with its words"
+        note="Settings › General: AI for the workspace. Only the owner flips it; everyone else reads it."
+      >
+        <div className="max-w-xl">
+          <WorkspaceAi />
         </div>
       </Group>
       <Group title="Toggle group">
@@ -1843,6 +1856,9 @@ function Messages({ project }: { project: Project }) {
   // A message of yours: its ⋯ edits it in place, here without saving.
   const [editing, setEditing] = useState(false)
   const [words, setWords] = useState('The posters go up on Thursday.')
+  // What an answer of your Duet's cites: a few of the project's decisions, and a doc kept in Whyspace.
+  const cited = DECISIONS.filter((d) => d.project === project.id && d.status === 'conf').slice(0, 2)
+  const doc = ARTIFACTS.find((a) => a.project === project.id && a.versions?.length)
   if (!decision || !teammate) return <NoData />
   const title = decision.title.replace(/\.$/, '')
   return (
@@ -1896,6 +1912,13 @@ function Messages({ project }: { project: Project }) {
           <Specimen name="Greeting">
             <Greeting />
           </Specimen>
+          <Specimen
+            name="Starting points"
+            note="Under the greeting of a new chat. The app answers these two itself, so they work with AI off."
+            className="block w-full"
+          >
+            <Jumpstarts jumpstarts={SUGGESTIONS} onSend={() => {}} className="w-full" />
+          </Specimen>
           <div className="flex w-full flex-col gap-5">
             <DuetMessages
               msgs={[
@@ -1916,15 +1939,138 @@ function Messages({ project }: { project: Project }) {
               ]}
             />
           </div>
-          <Specimen name="Can’t answer yet" note="Until its AI" className="block w-full">
+          <Specimen
+            name="An answer"
+            note="How sure it was, then the decisions and docs it cites. Several decisions of one project also open in Decisions."
+            className="block w-full"
+          >
+            <div className="flex w-full flex-col gap-5">
+              <DuetMessages
+                msgs={[
+                  {
+                    id: 'q',
+                    who: 'me',
+                    text: `What did we decide in ${project.name}?`,
+                    at: decision.at
+                  },
+                  {
+                    id: 'a',
+                    who: 'ai',
+                    text: `${cited.map((d) => sentence(d.title)).join(' ')} That’s what the record says so far.`,
+                    refs: cited.map((d) => d.id),
+                    docs: doc ? [{ id: doc.id, version: 1 }] : undefined,
+                    sure: 'fairly',
+                    at: decision.at
+                  }
+                ]}
+              />
+            </div>
+          </Specimen>
+          <Specimen
+            name="On its way"
+            note="Reading a doc, then the words as they’re written"
+            className="block w-full"
+          >
+            <div className="flex w-full flex-col gap-5">
+              <DuetMessages
+                msgs={[
+                  {
+                    id: 'reading',
+                    who: 'ai',
+                    text: '',
+                    thinking: true,
+                    reading: doc?.name ?? 'Cat research',
+                    at: decision.at
+                  },
+                  {
+                    id: 'writing',
+                    who: 'ai',
+                    text: `${sentence(decision.title)} ${first(decision.owner)} decided it`,
+                    thinking: true,
+                    at: decision.at
+                  }
+                ]}
+              />
+            </div>
+          </Specimen>
+          <Specimen
+            name="Nothing covers it"
+            note="No mark and no sources: there was nothing to be sure of"
+            className="block w-full"
+          >
             <div className="flex w-full flex-col gap-5">
               <DuetMessages
                 msgs={[
                   { id: 'next', who: 'me', text: 'What should we decide next?', at: decision.at },
-                  { id: 'cant', who: 'ai', text: CANT_ANSWER, at: decision.at }
+                  {
+                    id: 'none',
+                    who: 'ai',
+                    text: 'No decision or doc covers that yet. It’s yours to decide.',
+                    at: decision.at
+                  },
+                  {
+                    id: 'unsure-q',
+                    who: 'me',
+                    text: 'Does that hold for the posters too?',
+                    at: decision.at
+                  },
+                  {
+                    id: 'unsure',
+                    who: 'ai',
+                    text: `Probably. ${sentence(decision.title)} Nothing says it covers the posters, so check with ${first(decision.owner)}.`,
+                    refs: [decision.id],
+                    sure: 'unsure',
+                    at: decision.at
+                  }
                 ]}
               />
-              <Jumpstarts jumpstarts={SUGGESTIONS} onSend={() => {}} className="-mx-2.5 -mt-3" />
+            </div>
+          </Specimen>
+          <Specimen
+            name="The box"
+            note="Empty, then with the line that says who writes the answers"
+            className="block w-full"
+          >
+            <div className="flex w-full flex-col">
+              <Composer placeholder="How can I help?" onSend={async () => true} max={2000} />
+              <p className="pt-2 text-center text-xs text-muted-foreground">{WRITTEN_BY}</p>
+            </div>
+          </Specimen>
+          <Specimen
+            name="The box, near its limit"
+            note="A count shows for the last 200 characters"
+            className="block w-full"
+          >
+            <Composer
+              className="w-full"
+              placeholder="How can I help?"
+              onSend={async () => true}
+              max={2000}
+              tooLong="A question holds up to 2,000 characters."
+              given={'Why did we pick this? '.repeat(88).trim()}
+            />
+          </Specimen>
+          <Specimen
+            name="The box, past its limit"
+            note="Send waits, and a line says why"
+            className="block w-full"
+          >
+            <Composer
+              className="w-full"
+              placeholder="How can I help?"
+              onSend={async () => true}
+              max={2000}
+              tooLong="A question holds up to 2,000 characters."
+              given={'Why did we pick this? '.repeat(93).trim()}
+            />
+          </Specimen>
+          <Specimen
+            name="AI is off"
+            note="The owner turned it off in Settings › General: the box gives way to this line"
+            className="block w-full"
+          >
+            <div className="w-full">
+              <AiOff />
             </div>
           </Specimen>
         </div>

@@ -45,11 +45,12 @@ const HISTORY = 12
 // A message holds up to 8,000 characters in the database.
 const MAX_ANSWER = 8000
 
-export const COULDNT_ANSWER = "I couldn't answer that. Try again in a moment."
+// What the Duet says by itself, in the app's own type: these are read in the chat.
+export const COULDNT_ANSWER = 'I couldn’t answer that. Try again in a moment.'
 // When Claude's safety filters decline a question.
-const DECLINED = "I can't help with that one."
+const DECLINED = 'I can’t help with that one.'
 // When Claude wrote the last line and nothing above it.
-const NOTHING_COVERS = "I don't have a decision or a doc that covers that."
+const NOTHING_COVERS = 'I don’t have a decision or a doc that covers that.'
 
 type Sure = 'sure' | 'fairly' | 'unsure'
 

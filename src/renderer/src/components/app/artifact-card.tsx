@@ -29,7 +29,7 @@ import type { Item } from '@/app/work'
 // - ArtifactTile, for Home, a thread and Library: the picture on the tray with the logo in its corner, the name,
 //   where it lives, and one status line. On hover: copy its link, open it in its tool. Clicking opens its drawer.
 // - ArtifactRow, the same facts in one line for lists; in a narrow column the status goes under the name.
-// - ArtifactChip, the logo and the name, for a mention inside a sentence.
+// - ArtifactChip, the logo and the name, for a mention inside a sentence or under an answer of your Duet's.
 
 // The status line, worked out for this artifact unless a page passes one in (the Components page shows every state).
 export function useArtifactStatus(a: Item, status?: ArtifactStatus): ArtifactStatus {
@@ -400,10 +400,13 @@ export function ArtifactRow({
 export function ArtifactChip({
   artifact: a,
   onOpen,
+  note,
   className
 }: {
   artifact: Item
   onOpen: () => void
+  // A few quiet words after the name, like the version an answer read ("v2").
+  note?: string
   className?: string
 }) {
   return (
@@ -418,6 +421,7 @@ export function ArtifactChip({
     >
       <SourceLogos sources={logosOf(a)} className="size-3.5" />
       <span className="truncate">{a.name}</span>
+      {note && <span className="shrink-0 text-xs text-muted-foreground">{note}</span>}
     </button>
   )
 }

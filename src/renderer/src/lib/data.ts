@@ -1,7 +1,7 @@
 // Everything the screens read and write. The database's access rules decide
 // what comes back, so these queries never filter by "is this person allowed".
 import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js'
-import { sentence } from './format'
+import { sentence, toDay } from './format'
 import { platform } from './platform'
 import { WEB_APP_URL } from './router'
 import { projectUrl, supabase } from './supabase'
@@ -48,7 +48,7 @@ export function errorText(e: unknown): string {
 // Duet load beside it (loadChatRows, loadDuetRows).
 export async function loadWorkspaceRows() {
   const q = await Promise.all([
-    supabase.from('workspaces').select('id, name, owner_id'),
+    supabase.from('workspaces').select('id, name, owner_id, ai_on'),
     supabase
       .from('workspace_members')
       .select('workspace_id, profile_id, joined_at, left_at, limited'),
@@ -1420,8 +1420,9 @@ export async function deleteChatMessage(id: string): Promise<void> {
 
 // ---- Duet ---------------------------------------------------------------------
 
-// Your chats with your Duet in every workspace you're in, latest first, and what each answer
-// cites. Only you see them. The Duet tab shows the ones of the workspace that's showing.
+// Your chats with your Duet in every workspace you're in, latest first, with how sure each answer
+// was and what it cites. Only you see them. The Duet tab shows the ones of the workspace that's
+// showing.
 export async function loadDuetRows() {
   const q = await Promise.all([
     supabase
@@ -1430,11 +1431,11 @@ export async function loadDuetRows() {
       .order('updated_at', { ascending: false }),
     supabase
       .from('duet_messages')
-      .select('id, chat_id, role, body, caught, caught_project_id, created_at')
+      .select('id, chat_id, role, body, caught, caught_project_id, sure, created_at')
       .order('created_at'),
     supabase
       .from('duet_message_refs')
-      .select('id, message_id, decision_id, artifact_id, position')
+      .select('id, message_id, decision_id, artifact_id, version, position')
       .order('position')
   ])
   for (const r of q) fail(r.error)
@@ -1497,6 +1498,146 @@ export async function addDuetMessage(input: NewDuetMessage): Promise<string> {
     .eq('id', input.chatId)
   fail(touched)
   return data!.id
+}
+
+// ---- Asking your Duet -----------------------------------------------------------
+
+// A question holds this many characters. The duet function holds the same number.
+export const MAX_QUESTION = 2000
+
+// What an answer cites: a decision, or a doc with the version your Duet read.
+export type DuetRef = { decision_id: string } | { artifact_id: string; version?: number }
+
+// What your Duet is doing while it answers: its next words, or the doc it opened to read. What it
+// wrote before opening a doc isn't the answer, so those words go.
+export type DuetNews = { type: 'text'; text: string } | { type: 'reading'; doc: string | null }
+
+// Your Duet's whole answer. `stop` says how it ended: at its end, cut off for length, or declined.
+// A dry run saves nothing, so it has no chat, and says what it used and quoted instead.
+export type DuetAnswered = {
+  text: string
+  sure: Enums['duet_sure'] | null
+  refs: DuetRef[]
+  stop: 'end' | 'cut' | 'refused'
+  chatId?: string
+  usage?: {
+    model: string
+    input: number
+    cacheWrite: number
+    cacheRead: number
+    output: number
+    requests: number
+    costUsd: number
+  }
+  quotes?: { source: string; title: string; quote: string }[]
+}
+
+export type DuetQuestion = {
+  workspaceId: string
+  question: string
+  // The chat it's asked in. Without one, a new chat starts.
+  chatId?: string
+  // Where it was asked from: a decision's window, or a project.
+  about?: { decision?: string; project?: string }
+  // Answer without saving the question or the answer: the testing page's runs.
+  dry?: boolean
+}
+
+// What your Duet says when it couldn't answer, in its own voice.
+export const COULDNT_ANSWER = 'I couldn’t answer that. Try again in a moment.'
+// Why your Duet didn't answer, as errorCode() reads it. ai_off: the owner turned AI off for the
+// workspace. dropped: the answer broke off on its way here, and may still have been saved.
+const unanswered = (message: string, code?: string): Error =>
+  Object.assign(new Error(message), code ? { code } : {})
+
+// How long an answer may take to start arriving, and how long it may take in all.
+const ANSWER_STARTS_MS = 30_000
+const ANSWER_ENDS_MS = 130_000
+
+// Asks your Duet a question. The duet Edge Function holds the key to Claude; it reads the
+// decisions and docs you can see, as you, and answers from them. `hear` gets the answer's words
+// as they're written. The question and its answer are saved together once the answer is whole, so
+// when this fails nothing was saved.
+export async function askDuetQuestion(
+  input: DuetQuestion,
+  hear: (news: DuetNews) => void = () => undefined
+): Promise<DuetAnswered> {
+  const { data, error } = await supabase.functions.invoke('duet', {
+    body: {
+      job: 'ask',
+      workspace_id: input.workspaceId,
+      question: input.question,
+      ...(input.chatId && { chat_id: input.chatId }),
+      ...(input.about?.decision && { about: { decision_id: input.about.decision } }),
+      ...(!input.about?.decision &&
+        input.about?.project && { about: { project_id: input.about.project } }),
+      // Your own date, so "today" means your today.
+      today: toDay(new Date()),
+      ...(input.dry && { dry: true })
+    },
+    timeout: ANSWER_STARTS_MS
+  })
+  if (error instanceof FunctionsHttpError) {
+    const reply = await error.context.json().catch(() => null)
+    throw unanswered(
+      typeof reply?.error === 'string' ? reply.error : COULDNT_ANSWER,
+      typeof reply?.code === 'string' ? reply.code : undefined
+    )
+  }
+  if (error instanceof FunctionsFetchError) throw new Error(CANT_REACH)
+  if (error || !(data instanceof Response) || !data.body) throw unanswered(COULDNT_ANSWER)
+
+  // The answer arrives one event at a time: "data: {…}", then an empty line.
+  const reader = data.body.getReader()
+  const tooLong = window.setTimeout(
+    () => void reader.cancel().catch(() => undefined),
+    ANSWER_ENDS_MS
+  )
+  const decoder = new TextDecoder()
+  let held = ''
+  let answered: DuetAnswered | undefined
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      held += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n')
+      for (let cut = held.indexOf('\n\n'); cut >= 0; cut = held.indexOf('\n\n')) {
+        const event = held.slice(0, cut)
+        held = held.slice(cut + 2)
+        for (const line of event.split('\n')) {
+          if (!line.startsWith('data:')) continue
+          const said = JSON.parse(line.slice(5)) as Record<string, unknown>
+          if (said.type === 'text' && typeof said.text === 'string')
+            hear({ type: 'text', text: said.text })
+          else if (said.type === 'reading')
+            hear({ type: 'reading', doc: typeof said.doc === 'string' ? said.doc : null })
+          else if (said.type === 'error')
+            throw unanswered(
+              typeof said.error === 'string' ? said.error : COULDNT_ANSWER,
+              typeof said.code === 'string' ? said.code : 'failed'
+            )
+          else if (said.type === 'done')
+            answered = {
+              text: String(said.text ?? ''),
+              sure: (said.sure as DuetAnswered['sure']) ?? null,
+              refs: Array.isArray(said.refs) ? (said.refs as DuetRef[]) : [],
+              stop: (said.stop as DuetAnswered['stop']) ?? 'end',
+              chatId: typeof said.chat_id === 'string' ? said.chat_id : undefined,
+              usage: said.usage as DuetAnswered['usage'],
+              quotes: said.quotes as DuetAnswered['quotes']
+            }
+        }
+      }
+    }
+  } catch (e) {
+    // Its own refusal says why. Anything else is the connection breaking off mid-answer.
+    if (errorCode(e)) throw e
+    throw unanswered(COULDNT_ANSWER, 'dropped')
+  } finally {
+    window.clearTimeout(tooLong)
+  }
+  if (!answered) throw unanswered(COULDNT_ANSWER, 'dropped')
+  return answered
 }
 
 // Names a chat with your Duet, in place of its first question.
@@ -1802,6 +1943,18 @@ export async function renameWorkspace(id: string, name: string): Promise<void> {
     .select('id')
   fail(error)
   if (!data?.length) throw new Error('Only the owner can rename the workspace.')
+}
+
+// Only the owner turns AI on or off for the workspace. For anyone else the database changes
+// nothing.
+export async function setWorkspaceAi(id: string, on: boolean): Promise<void> {
+  const { data, error } = await supabase
+    .from('workspaces')
+    .update({ ai_on: on })
+    .eq('id', id)
+    .select('id')
+  fail(error)
+  if (!data?.length) throw new Error('Only the owner can turn AI on or off.')
 }
 
 // Leave a workspace and all its projects. What you decided stays. The owner hands it over first.

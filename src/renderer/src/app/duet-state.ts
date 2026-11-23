@@ -2,11 +2,14 @@ import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import {
   addDuetMessage,
+  askDuetQuestion,
   deleteDuetChat as deleteDuetChatRow,
+  errorCode,
   errorText,
   loadDuetRows,
   renameDuetChat as saveDuetChatTitle,
   startDuetChat,
+  type DuetQuestion,
   type DuetRows
 } from '@/lib/data'
 import { navigate } from '@/lib/router'
@@ -18,6 +21,7 @@ import {
   WORKSPACES,
   decisionById,
   inProjectNow,
+  loadWorkspace,
   projectName,
   useDataVersion
 } from '@/lib/workspace'
@@ -108,8 +112,10 @@ export function useReply(): string | null {
 
 // Your chats with your Duet, listed in the Duet tab. They are saved (lib/data.ts) and only you see
 // them. A chat is about one workspace, and the tab lists the chats of the workspace that's showing.
-// Until the Duet's AI is built the app writes the Duet's side too
-// (components/app/conversation.ts), so asking saves your question and the answer to it.
+// Your Duet answers a question from the decisions and docs you can see: Claude writes the answer,
+// behind the duet Edge Function, and the function saves your question with it. Two things the app
+// answers itself, from what it already shows (components/app/conversation.ts): what happened while
+// you were away, and which decisions need you.
 // A chat can be renamed and deleted. Deleting waits a few seconds, so Undo can take it back.
 
 export type DuetMsg = {
@@ -119,14 +125,23 @@ export type DuetMsg = {
   at: string
   // The decisions an answer cites.
   refs?: string[]
+  // The docs it cites, each with the version your Duet read when Whyspace keeps the doc.
+  docs?: { id: string; version?: number }[]
+  // How sure your Duet was of the answer. None when nothing covered the question.
+  sure?: Sure
   // The answer shows While you were away, for one project or all of them.
   caught?: { project?: string }
-  // Your Duet's answer, still on its way.
+  // Your Duet's answer, still on its way. Its words show as they're written.
   thinking?: boolean
+  // The doc your Duet opened to read before it answers.
+  reading?: string
 }
 
-// What your Duet says back.
+// What the app says back by itself, without your Duet's AI.
 export type DuetAnswer = Pick<DuetMsg, 'text' | 'refs' | 'caught'>
+
+// Where a question was asked from: a decision's window, or a project.
+export type AskedFrom = NonNullable<DuetQuestion['about']>
 
 // One chat. The list names it by your first message in it; a chat Open in Duet started is named
 // after that card.
@@ -225,6 +240,12 @@ function shape(s: DuetChatsState, workspace: string): DuetChat[] {
         text: m.body,
         at: m.created_at,
         refs: refsOf.get(m.id)?.flatMap((r) => (r.decision_id ? [r.decision_id] : [])),
+        docs: refsOf
+          .get(m.id)
+          ?.flatMap((r) =>
+            r.artifact_id ? [{ id: r.artifact_id, version: r.version ?? undefined }] : []
+          ),
+        sure: m.sure ?? undefined,
         caught: m.caught ? { project: m.caught_project_id ?? undefined } : undefined
       }))
       const sending = s.sending[c.id] ?? []
@@ -287,20 +308,55 @@ const sendingWithout = (key: string, ids: string[]) => {
   return rest.length ? { ...chats.sending, [key]: rest } : withoutKey(chats.sending, key)
 }
 
+// Words handed to a chat's box, which takes them once. A question asked from somewhere else (Ask
+// Duet on a decision) that got no answer goes back to the box of the chat it was asked in, so
+// asking again is one tap.
+let givenBack: { key: string; words: string } | null = null
+const giveBack = (key: string, words: string) => {
+  givenBack = { key, words }
+  chatListeners.forEach((l) => l())
+}
+export const takeGivenBack = () => {
+  if (!givenBack) return
+  givenBack = null
+  chatListeners.forEach((l) => l())
+}
+export const useGivenBack = (chatId?: string): string | undefined =>
+  useSyncExternalStore(subscribeChats, () =>
+    givenBack?.key === (chatId ?? NEW) ? givenBack.words : undefined
+  )
+
+// What's typed in a chat's box and not sent yet. A new chat moves to a page of its own once its
+// first answer is saved, and what you typed while you waited goes there with it.
+let draft: { key: string; words: string } | null = null
+export const keepDraft = (chatId: string | undefined, words: string) => {
+  const key = chatId ?? NEW
+  if (words) draft = { key, words }
+  else if (draft?.key === key) draft = null
+}
+
 let seq = 0
 // One at a time, in the order asked.
 let line: Promise<unknown> = Promise.resolve()
 
-// You ask your Duet. Your message shows at once with your Duet thinking, then both save: your
-// question and `answer`. `chatId`: the chat it's said in; none starts a new chat, on #/duet, in
-// the workspace that was showing when you asked.
-// `show`: open that chat first (Ask Duet on a decision).
+// How often the words of an answer on its way are drawn again.
+const DRAW_MS = 40
+// After an answer broke off on its way here: how long to wait before each look for it. Your Duet
+// keeps writing after the page lets go, so the answer is often saved a few seconds later.
+const LOOK_AGAIN_MS = [1500, 4000, 8000]
+
+// You ask your Duet. Your message shows at once with your Duet thinking, then its answer arrives
+// as it's written. `chatId`: the chat it's said in; none starts a new chat, on #/duet, in the
+// workspace that was showing when you asked.
+// `local`: what the app says back by itself. Without it your Duet answers, and the question and
+// the answer are saved together, so a question with no answer is never left in a chat.
+// `show`: open that chat first (Ask Duet on a decision). `about`: where it was asked from.
 // Resolves to whether your question saved, so a box can give the words back when it didn't.
 export function askDuet(
   chatId: string | undefined,
   question: string,
-  answer: DuetAnswer,
-  show?: boolean
+  local?: DuetAnswer,
+  { show, about }: { show?: boolean; about?: AskedFrom } = {}
 ): Promise<boolean> {
   const words = question.trim()
   if (!words) return Promise.resolve(false)
@@ -309,31 +365,87 @@ export function askDuet(
     const key = chatId ?? NEW
     if (show) navigate(chatId ? `/duet/${chatId}` : '/duet')
     const at = new Date().toISOString()
+    // What was already said, so a question that saves after all is told apart from an older one.
+    const before = new Set(chats.rows?.messages.map((m) => m.id))
     const mine: DuetMsg = { id: `asking-${++seq}`, who: 'me', text: words, at }
     const wait: DuetMsg = { id: `thinking-${seq}`, who: 'ai', text: '', at, thinking: true }
     setChats({ sending: { ...chats.sending, [key]: [...(chats.sending[key] ?? []), mine, wait] } })
+    // The answer on its way: its words so far, or the doc your Duet is reading.
+    const redraw = (change: (m: DuetMsg) => DuetMsg) =>
+      setChats({
+        sending: {
+          ...chats.sending,
+          [key]: (chats.sending[key] ?? []).map((m) => (m.id === wait.id ? change(m) : m))
+        }
+      })
     let id = chatId
     let said = false
     try {
-      id ??= await startDuetChat(workspace)
-      await addDuetMessage({ chatId: id, role: 'member', body: words })
-      said = true
-      await addDuetMessage({
-        chatId: id,
-        role: 'duet',
-        body: answer.text,
-        caught: !!answer.caught,
-        caughtProjectId: answer.caught?.project,
-        decisions: answer.refs
-      })
+      if (local) {
+        id ??= await startDuetChat(workspace)
+        await addDuetMessage({ chatId: id, role: 'member', body: words })
+        said = true
+        await addDuetMessage({
+          chatId: id,
+          role: 'duet',
+          body: local.text,
+          caught: !!local.caught,
+          caughtProjectId: local.caught?.project,
+          decisions: local.refs
+        })
+      } else {
+        let fresh = ''
+        let drawing = 0
+        const draw = () => {
+          drawing = 0
+          const more = fresh
+          fresh = ''
+          if (more) redraw((m) => ({ ...m, text: m.text + more, reading: undefined }))
+        }
+        try {
+          const answer = await askDuetQuestion(
+            { workspaceId: workspace, question: words, chatId, about },
+            (news) => {
+              if (news.type === 'text') {
+                fresh += news.text
+                drawing ||= window.setTimeout(draw, DRAW_MS)
+                return
+              }
+              // What it wrote before opening a doc isn't the answer.
+              window.clearTimeout(drawing)
+              drawing = 0
+              fresh = ''
+              redraw((m) => ({ ...m, text: '', reading: news.doc ?? 'a doc' }))
+            }
+          )
+          window.clearTimeout(drawing)
+          redraw((m) => ({ ...m, text: answer.text, reading: undefined }))
+          id = answer.chatId ?? id
+          said = true
+        } catch (e) {
+          window.clearTimeout(drawing)
+          if (errorCode(e) !== 'dropped') throw e
+          // It broke off on its way here. It may still be saved, so look before saying it failed.
+          // Half an answer says nothing, so your Duet is back to thinking meanwhile.
+          redraw((m) => ({ ...m, text: '', reading: undefined }))
+          id = await savedAnyway(workspace, chatId, words, before)
+          if (!id) throw e
+          said = true
+        }
+      }
     } catch (e) {
       toast.error(errorText(e))
+      // The owner turned AI off since this loaded: the page shows that now.
+      if (errorCode(e) === 'ai_off') void loadWorkspace().catch(() => undefined)
+      // Asked from somewhere else, so no box holds the words: the chat's box gets them.
+      else if (show && !said) giveBack(key, words)
     }
     const done = () => ({ sending: sendingWithout(key, [mine.id, wait.id]) })
     // A new chat that saved gets its own link. It takes this page's place while you're still on it,
     // so Back leaves the Duet, and what you asked stays in view until that page shows.
     if (!chatId && said && id && hashNow() === '#/duet') {
       await loadChats()
+      if (draft?.key === NEW) giveBack(id, draft.words)
       window.addEventListener('hashchange', () => setChats(done()), { once: true })
       window.location.replace(`#/duet/${id}`)
     } else await loadChats(done)
@@ -341,6 +453,30 @@ export function askDuet(
   })
   line = run.catch(() => undefined)
   return run
+}
+
+// The chat a question was saved in after all, when its answer broke off on the way here. `before`
+// is what was said before it was asked.
+async function savedAnyway(
+  workspace: string,
+  chatId: string | undefined,
+  words: string,
+  before: Set<string>
+): Promise<string | undefined> {
+  for (const wait of LOOK_AGAIN_MS) {
+    await new Promise((later) => window.setTimeout(later, wait))
+    await loadChats()
+    const mine = new Set(
+      (chats.rows?.chats ?? [])
+        .filter((c) => (chatId ? c.id === chatId : c.workspace_id === workspace))
+        .map((c) => c.id)
+    )
+    const found = chats.rows?.messages.find(
+      (m) => m.role === 'member' && mine.has(m.chat_id) && m.body === words && !before.has(m.id)
+    )
+    if (found) return found.chat_id
+  }
+  return undefined
 }
 
 // Open in Duet, on While you were away: a chat that opens on the same list, for one project or all
