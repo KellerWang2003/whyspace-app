@@ -112,6 +112,11 @@ export interface ClaudeRequest {
   effort?: Effort
   /** Groups the calls of one piece of work in the usage log. */
   run?: string
+  /**
+   * How long this call may take, in milliseconds, tools and retries included. 65 seconds unless the
+   * job gives it less: a job that calls more than once shares the time one request can count on.
+   */
+  deadlineMs?: number
   /** Each piece of the answer as it arrives. */
   onText?(delta: string): void
   /** Claude is about to use a tool. What it wrote before that isn't part of the answer. */
@@ -239,8 +244,15 @@ const MAX_TOKENS = 1500
 // How many times Claude may use tools in one answer. Past it, a tool says so and Claude answers
 // from what it has.
 const TOOL_ROUNDS = 4
-// One call may take this long, tools and retries included. Supabase stops a function at 150 seconds.
-const DEADLINE_MS = 110_000
+// One call may take this long, tools and retries included. Supabase stops the worker that runs a
+// function 150 seconds after it started (on the free plan), and gives it new requests for the
+// first half of that. So 75 seconds is what a request can count on: a call ends before then, with
+// time left to log it and to save what it wrote. A job that calls more than once gives each call
+// its share with `deadlineMs`.
+const DEADLINE_MS = 65_000
+// How long Claude may take to start answering one request. The SDK tries once more after that,
+// and both tries fit in the call's time.
+const STARTS_MS = 30_000
 // A request the writer's safety filters decline is tried once more on the model before it,
 // server-side. The reader has no such fallback.
 const FALLBACK_BETA = 'server-side-fallback-2026-07-01'
@@ -254,7 +266,7 @@ function client(): Anthropic {
     console.error('claude: the secret ANTHROPIC_API_KEY is not set, so nothing can be asked.')
     throw new ClaudeFailed('The Claude key is not set.')
   }
-  anthropic ??= new Anthropic({ apiKey, maxRetries: 1, timeout: 60_000 })
+  anthropic ??= new Anthropic({ apiKey, maxRetries: 1, timeout: STARTS_MS })
   return anthropic
 }
 
@@ -329,9 +341,18 @@ export async function claude<T = unknown>(
       run: request.run ?? null
     })
 
+  // A job may give the call less time, never more.
+  const limit = Math.min(
+    typeof request.deadlineMs === 'number' && Number.isFinite(request.deadlineMs)
+      ? request.deadlineMs
+      : DEADLINE_MS,
+    DEADLINE_MS
+  )
   const deadline = new AbortController()
-  const timer = setTimeout(() => deadline.abort(), DEADLINE_MS)
+  const timer = setTimeout(() => deadline.abort(), Math.max(limit, 0))
   try {
+    // With no time left the call fails before it asks, and is logged like any other failure.
+    if (limit <= 0) throw new ClaudeFailed('No time was left for this call.')
     for (let round = 0; ; round++) {
       const ask = (withFallback: boolean): Promise<Anthropic.Beta.BetaMessage> => {
         const stream = client().beta.messages.stream(
