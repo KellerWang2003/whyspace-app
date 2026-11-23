@@ -1553,4 +1553,8 @@ update public.workspaces
 set owner_id = (select id from public.profiles where name = 'Keller' or name ilike 'keller %' order by created_at limit 1)
 where name = 'Litterbox Labs' and owner_id is null;
 
+-- Part 4: each decision was logged when it was decided (as it would be from Whyspace or an AI tool at the time),
+-- not when the seed ran, so Home's Latest updates shows the week's decisions, not every decision ever made.
+update public.decisions set created_at = decided_at where created_at > decided_at;
+
 select keller_invite_code from seed_output;

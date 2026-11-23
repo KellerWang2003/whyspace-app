@@ -66,6 +66,7 @@ import { cn } from '@/lib/utils'
 import { DecisionCard, MarksRow } from './card'
 import { decisionsOf } from './card-model'
 import { ThreadTag } from './thread-ui'
+import { pigmentOf } from './hifi-model'
 import { threadOf, type Thread } from './threads'
 import type { Item } from './work'
 
@@ -174,6 +175,10 @@ export function saveNewArtifact(projectId: string, a: NewItem) {
   )
 }
 
+// The color an artifact's picture is drawn in: its thread's, or the theme's gray when it has no thread.
+export const accentOf = (a: Pick<Item, 'project' | 'part'>) =>
+  a.part ? pigmentOf(threadOf(a.project, a.part)) : undefined
+
 export function Tile({
   artifact: a,
   needsUpdate,
@@ -192,7 +197,7 @@ export function Tile({
       className="flex w-52 shrink-0 flex-col overflow-hidden rounded-xl bg-muted text-left transition-colors hover:bg-muted/70"
     >
       <div className="pointer-events-none h-24 overflow-hidden p-3">
-        <ArtifactPicture artifact={a} />
+        <ArtifactPicture artifact={a} accent={accentOf(a)} />
       </div>
       <div className="space-y-1 px-3 py-2">
         <div className="flex items-center gap-1.5">
@@ -262,7 +267,7 @@ export function ArtifactSheet({
       </SheetHeader>
       <div className="space-y-6 p-4">
         <div className="h-48 overflow-hidden rounded-xl bg-muted p-3">
-          <ArtifactPicture artifact={a} />
+          <ArtifactPicture artifact={a} accent={accentOf(a)} />
         </div>
         <div className="flex items-center gap-2">
           {(a.url || a.file) && (

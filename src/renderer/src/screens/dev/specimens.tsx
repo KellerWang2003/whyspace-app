@@ -109,6 +109,10 @@ import { Count } from '@/app/home'
 import { NeedsFocus, Skipped, Suggestions } from '@/app/needs-focus'
 import { useNeedsItems, useNeedsQueue } from '@/app/needs-model'
 import { ProjectSearch } from '@/app/project-search'
+import { LatestUpdatesCard, updatesOf, type Updates } from '@/app/latest-updates'
+import { accentOf } from '@/app/artifact-parts'
+import { ArtifactPicture } from '@/components/app/artifact-picture'
+import { useAllTasks, useArtifacts } from '@/app/work'
 import { AddRow, CoverField, MemberRow } from '@/app/project-settings'
 import { Bubble, DuetNote } from '@/app/reply-dialog'
 import { TaskList } from '@/app/task-list'
@@ -1336,6 +1340,56 @@ function Places({ project }: { project: Project }) {
 }
 export const PlacesSection = () => <WithPilot body={Places} />
 
+/* ---------- Latest updates ---------- */
+
+// The pilot project's week, at a fixed "now", so the times read the same every visit.
+function LatestUpdatesStates({ projectId }: { projectId: string }) {
+  const artifacts = useArtifacts(projectId)
+  const tasks = useAllTasks()
+  const [since] = useState(() => new Date(Date.now() - 7 * 86_400_000).toISOString())
+  const week = updatesOf(projectId, since, artifacts, tasks)
+  const states: [string, Updates][] = [
+    ['Everything', week],
+    ['No summary yet', { ...week, summary: undefined }],
+    ['Only changes', { ...week, summary: undefined, artifacts: [] }]
+  ]
+  if (!week.artifacts.length && !week.changes.length) return <NoData />
+  return (
+    <div className="flex max-w-3xl flex-col gap-8 @container [&_figure]:items-stretch">
+      {states.map(([label, u]) => (
+        <Specimen key={label} name={label} className="block w-full">
+          <LatestUpdatesCard
+            projectId={projectId}
+            updates={u}
+            onDismiss={() => toast('Dismissed')}
+          />
+        </Specimen>
+      ))}
+    </div>
+  )
+}
+
+function ArtifactPictures({ projectId }: { projectId: string }) {
+  const artifacts = useArtifacts(projectId)
+  const kinds = ['Prototype', 'Figma', 'Video', 'Doc', 'Sheet', 'Repo', 'AI output'] as const
+  const sample = artifacts.find((a) => a.part) ?? artifacts[0]
+  if (!sample) return <NoData />
+  return (
+    <div className="flex flex-wrap gap-3">
+      {kinds.map((kind) => (
+        <Specimen key={kind} name={kind}>
+          <div className="h-24 w-40 overflow-hidden rounded-xl bg-muted p-2.5">
+            <ArtifactPicture
+              artifact={{ ...sample, kind, content: undefined, where: 'whiskr-proto.vercel.app' }}
+              accent={accentOf(sample)}
+            />
+          </div>
+        </Specimen>
+      ))}
+    </div>
+  )
+}
+
 /* ---------- Rows ---------- */
 
 // When the sample invites below were made, and when they stop working.
@@ -1347,6 +1401,18 @@ function Rows({ project }: { project: Project }) {
   const teammate = Object.values(PEOPLE).find((p) => p.id !== ME.id)
   return (
     <>
+      <Group
+        title="Latest updates"
+        note="The top of a project's Home: what changed since your last visit. The X hides it until something changes again. With nothing new it isn't there."
+      >
+        <LatestUpdatesStates projectId={project.id} />
+      </Group>
+      <Group
+        title="Artifact pictures"
+        note="What each kind of artifact looks like, drawn in its thread's color. Pasted text shows itself."
+      >
+        <ArtifactPictures projectId={project.id} />
+      </Group>
       <Group title="While you were away" note="A project's home">
         <div className="mb-6 max-w-2xl @container">
           <CaughtForYou project={project} />

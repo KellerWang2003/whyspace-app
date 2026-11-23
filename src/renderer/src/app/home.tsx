@@ -9,6 +9,7 @@ import { useLibrary } from './library-state'
 import { ProjectMenu } from './main-nav'
 import { PageWithSide, SIDE_CARD, SideCard } from './project-side'
 import { ComingUp } from './coming-up'
+import { LatestUpdates } from './latest-updates'
 import { WorkingByProject } from './people-cards'
 import { ProjectSearch } from './project-search'
 import { ProjectStart, useStartClosed } from './project-start'
@@ -16,7 +17,7 @@ import { TaskList, taskMatches } from './task-list'
 import { ThreadToolbarSlot } from './thread-toolbar'
 import { useAllTasks, useArtifacts } from './work'
 
-// Home: the project's landing page (Keller, Nov 21, IA refresh), its bar's All tab (app/project-header.tsx): its knots, and Events and Who's on what in the side column at the far right, as on Today. Threads live in the main nav, decisions and artifacts in the Library. The full
+// Home: the project's landing page (Keller, Nov 21, IA refresh), its bar's All tab (app/project-header.tsx): what changed since your last visit (Latest updates), its knots, and Events and Who's on what in the side column at the far right, as on Today. Threads live in the main nav, decisions and artifacts in the Library. The full
 // lists (Knots, Decisions, Artifacts) are still pages, reached from the Library's "See all".
 
 export type HomeTab = 'home' | 'tasks' | 'decisions' | 'artifacts'
@@ -78,6 +79,8 @@ export function ProjectHome({
             }
           />
         </header>
+        {/* What changed since you were last here, first (Keller, Nov 23). */}
+        <LatestUpdates project={project} />
         <section aria-labelledby="knots" className="flex flex-col gap-3">
           <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2">
             <h2 id="knots" className="type-section">

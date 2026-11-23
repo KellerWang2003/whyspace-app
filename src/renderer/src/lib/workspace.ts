@@ -179,6 +179,8 @@ export type Task = {
   tool?: string
   isUpdate?: boolean
   createdBy?: string
+  // When it was tied, for Home's Latest updates. Empty while it's open.
+  tiedAt?: string
 }
 
 export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
@@ -422,6 +424,8 @@ export let TIMELINE: Record<
 export let PART_SUMMARY: Record<string, string> = {}
 export let PROJECT_DECISION_SUMMARY: Record<string, string> = {}
 export let WEEK_SUMMARY: Record<string, string> = {}
+// When each project's WEEK_SUMMARY was written, so Home's Latest updates only shows it while it's newer than what you've seen.
+export let WEEK_SUMMARY_AT: Record<string, string> = {}
 export let SKIPPED: WorkspaceRows['skipped'] = []
 export let SAVED_VIEWS: SavedViewRow[] = []
 export let SETTINGS: MemberSettings | null = null
@@ -953,7 +957,8 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
       prompt: k.prompt ?? undefined,
       tool: k.tool ?? undefined,
       isUpdate: k.is_update,
-      createdBy: k.created_by
+      createdBy: k.created_by,
+      tiedAt: k.tied_at ?? undefined
     }
   })
 
@@ -1091,9 +1096,13 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
   PART_SUMMARY = {}
   PROJECT_DECISION_SUMMARY = {}
   WEEK_SUMMARY = {}
+  WEEK_SUMMARY_AT = {}
   for (const s of rows.summaries) {
     if (s.kind === 'week') {
-      if (!s.profile_id || s.profile_id === ME.id) WEEK_SUMMARY[s.project_id] = s.body
+      if (!s.profile_id || s.profile_id === ME.id) {
+        WEEK_SUMMARY[s.project_id] = s.body
+        WEEK_SUMMARY_AT[s.project_id] = s.written_at
+      }
     } else if (s.thread_id) PART_SUMMARY[s.thread_id] = s.body
     else PROJECT_DECISION_SUMMARY[s.project_id] = s.body
   }
