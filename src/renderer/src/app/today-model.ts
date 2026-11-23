@@ -1,4 +1,5 @@
 import {
+  CLASHES,
   DECISIONS,
   INBOX,
   ME,
@@ -30,12 +31,13 @@ import { useToConfirm, type ToolSession } from './tools-model'
 
 export type Row =
   // waiting: teammates' questions this guess of yours answers. Confirming it answers them too, so they wait here instead of in rows of their own.
+  // clash: a decision of yours that goes against a confirmed one. clashed: a teammate's decision that goes against one of yours (`decision` is theirs).
   | {
       kind: 'decide'
       id: string
       project: string
       decision: Decision
-      ask: 'confirm' | 'review' | 'answer' | 'clash'
+      ask: 'confirm' | 'review' | 'answer' | 'clash' | 'clashed'
       item?: InboxItem
       waiting?: DuetLine[]
     }
@@ -81,7 +83,7 @@ const waitedOn = (r: Row) => r.kind === 'asked' || (r.kind === 'decide' && !!r.w
 // Everything that needs you, in order. Today's stack holds the first few (useTodayStack); the
 // overlay shows the ones in the thread it saves to.
 export function useNeedsRows(): Row[] {
-  const { confirmed, inboxState, current, clashes } = useStore()
+  const { confirmed, inboxState, current, clashes, closedClashes } = useStore()
   const { asked } = useDuetActivity()
   const tasks = useAllTasks()
   const statusOf = useStatusOf()
@@ -94,18 +96,30 @@ export function useNeedsRows(): Row[] {
     for (const n of needsYou(p.id, tasks, confirmed)) {
       if (n.kind === 'decide') {
         // A decision from precedent stands on a confirmed one; it waits on nobody. Nor does a settled clash,
-        // or one you turned into a knot ("Create a knot"): it waits in that knot until it's tied.
+        // one you just closed, or one you turned into a knot ("Create a knot"): it waits in that knot until it's tied.
         if (statusOf(n.decision) === 'prec' || clashes[n.decision.id]) continue
+        if (n.decision.clashId && closedClashes[n.decision.clashId]) continue
+        // A knot the decision had before the clash was found isn't that knot.
+        const found = CLASHES.find((c) => c.id === n.decision.clashId)?.at
         if (
           n.ask === 'clash' &&
           tasks.some(
-            (t) => t.decision === n.decision.id && t.createdBy === ME.id && t.status !== 'done'
+            (t) =>
+              t.decision === n.decision.id &&
+              t.createdBy === ME.id &&
+              t.status !== 'done' &&
+              !!found &&
+              !!t.createdAt &&
+              Date.parse(t.createdAt) >= Date.parse(found)
           )
         )
           continue
         const item = items.find((i) => i.need === 'decide' && i.decision === n.decision.id)
+        // A decision whose notice you've finished is done with, unless a clash was found since.
         if (
           !item &&
+          n.ask !== 'clash' &&
+          n.ask !== 'clashed' &&
           INBOX.some((i) => i.need === 'decide' && i.decision === n.decision.id && isDone(i))
         )
           continue
@@ -209,7 +223,9 @@ export function useTodayStack(): Row[] {
   }
   // Clashes come first in the order, so the card goes after the first row that isn't one of
   // those or waited on.
-  const at = rows.findIndex((r) => !waitedOn(r) && !(r.kind === 'decide' && r.ask === 'clash'))
+  const at = rows.findIndex(
+    (r) => !waitedOn(r) && !(r.kind === 'decide' && (r.ask === 'clash' || r.ask === 'clashed'))
+  )
   return at < 0 ? [...rows, tools] : [...rows.slice(0, at), tools, ...rows.slice(at)]
 }
 
@@ -280,10 +296,13 @@ export function useHandledLines(): Line[] {
         when: 'Just now',
         at: JUST_NOW(),
         who: ME.id,
+        // When both are yours, taking "theirs" keeps the earlier one.
         text:
-          c.choice === 'theirs'
-            ? `You took ${first(other.owner)}’s decision: ${lower(other.title)}`
-            : `You kept ${lower(d.title)}`,
+          c.choice !== 'theirs'
+            ? `You kept ${lower(d.title)}`
+            : other.owner === ME.id
+              ? `You kept ${lower(other.title)}`
+              : `You took ${first(other.owner)}’s decision: ${lower(other.title)}`,
         decision: c.choice === 'theirs' ? other.id : d.id
       })
   }

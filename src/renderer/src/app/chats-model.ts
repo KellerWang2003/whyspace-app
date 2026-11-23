@@ -14,6 +14,7 @@ import {
   sendChatMessage,
   setChatThread,
   startChat,
+  talkAboutClash,
   type ChatNews,
   type ChatRows
 } from '@/lib/data'
@@ -661,30 +662,28 @@ export async function replyTo(l: Pick<DuetLine, 'id'>) {
   else openReply(l.id)
 }
 
-// Talk a clash of yours over with the other owner: your DM with them, where your Duet brings you both
-// in with the two decisions. Until the Duet runs on its own, the app writes that opening for it.
-export async function talkOver(mine: Decision, theirs: Decision) {
-  const clash = CLASHES.find((c) => c.open && c.decision === mine.id)
-  if (state.status !== 'ready') await load()
-  const opened = clash && chatsOf(state).find((c) => c.msgs.some((m) => m.clash === clash.id))?.id
-  if (opened) return openChatFor(opened, clash.id)
-  const id = await makeChat([theirs.owner])
-  if (!id) return
-  if (clash) {
-    try {
-      await sendChatMessage({
-        chatId: id,
-        body: `${first(mine.owner)}’s decision clashes with ${first(theirs.owner)}’s, so I brought you both in.`,
-        byDuet: true,
-        clashId: clash.id,
-        cards: [mine.id, theirs.id]
-      })
-      await load()
-    } catch (e) {
-      toast.error(errorText(e))
-    }
+// Talk a clash over with the other person it's with: your DM with them, where your Duet brings you
+// both in with the two decisions. The database writes that opening, once, whoever asks first.
+// `clashing` is the decision that clashes and `confirmed` the one it goes against. From the person
+// whose decision clashes it's "Ask them why", which also records a clash their AI tool was still
+// asking them about. From the other person it's "Talk with them".
+export async function talkOver(clashing: Decision, confirmed: Decision) {
+  const clash =
+    CLASHES.find((c) => c.open && c.id === clashing.clashId) ??
+    CLASHES.find((c) => c.open && c.decision === clashing.id && c.clashesWith === confirmed.id)
+  if (!clash) {
+    const id = await makeChat([clashing.owner === ME.id ? confirmed.owner : clashing.owner])
+    if (id) openChatFor(id)
+    return
   }
-  openChatFor(id, clash?.id)
+  try {
+    const id = await talkAboutClash(clash.id)
+    // The chat with its opening, and the clash, which no longer waits in Needs you.
+    await Promise.all([load(), loadWorkspace().catch(() => undefined)])
+    openChatFor(id, clash.id)
+  } catch (e) {
+    toast.error(errorText(e))
+  }
 }
 
 // Links a chat to a thread it talks about, or takes the link away. It shows at once and saves.

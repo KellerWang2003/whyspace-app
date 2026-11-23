@@ -180,6 +180,7 @@ export type Task = {
   tool?: string
   isUpdate?: boolean
   createdBy?: string
+  createdAt?: string
   // When it was tied, for Home's Latest updates. Empty while it's open.
   tiedAt?: string
 }
@@ -339,13 +340,26 @@ export type Thread = {
 export type Clash = {
   id: string
   project: string
+  // The decision that clashes, and the confirmed one it goes against.
   decision: string
   clashesWith: string
+  // Why the two clash, in one sentence.
   note: string
   open: boolean
   answer?: 'took_theirs' | 'kept_mine' | 'settled_together'
+  // The reason its person gave for keeping theirs.
+  answerNote?: string
   // When it was raised.
   at: string
+  // Whyspace's check found it. Otherwise a member raised it by hand.
+  byWhyspace: boolean
+  // An AI tool is still asking its person what to do. Only that person sees a held clash.
+  held: boolean
+  // Its person asked the other why.
+  asked: boolean
+  // You've seen its card, and you're done with it ("Got it", or you talked it over).
+  seen: boolean
+  done: boolean
 }
 
 // What a person's Duet did for them. answered: told a teammate, from a decision. precedent: applied an
@@ -664,6 +678,7 @@ function rowsIn(all: WorkspaceRows, workspaceId: string, meId: string | undefine
     deciders: all.deciders.filter((x) => isDecision(x.decision_id)),
     reach: all.reach.filter((x) => isDecision(x.decision_id)),
     clashes: all.clashes.filter((c) => inProject(c.project_id)),
+    clashViews: all.clashViews,
     knots,
     knotAssignees: all.knotAssignees.filter((x) => isKnot(x.knot_id)),
     knotComments: all.knotComments.filter((x) => isKnot(x.knot_id)),
@@ -965,6 +980,7 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
   })
   const withdrawn = new Set(rows.decisions.filter((d) => d.withdrawn_at).map((d) => d.id))
   DECISIONS = ALL_DECISIONS.filter((d) => !withdrawn.has(d.id))
+  const viewOf = new Map(rows.clashViews.map((v) => [v.clash_id, v]))
   CLASHES = rows.clashes.map((c) => ({
     id: c.id,
     project: c.project_id,
@@ -973,7 +989,13 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
     note: c.note,
     open: c.state === 'open',
     answer: c.answer ?? undefined,
-    at: c.created_at
+    answerNote: c.answer_note ?? undefined,
+    at: c.created_at,
+    byWhyspace: c.by_whyspace,
+    held: c.held,
+    asked: !!c.asked_at,
+    seen: viewOf.has(c.id),
+    done: !!viewOf.get(c.id)?.done_at
   }))
   LINKS = rows.links.map((l) => [l.follows_id, l.decision_id])
 
@@ -1013,6 +1035,7 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
       tool: k.tool ?? undefined,
       isUpdate: k.is_update,
       createdBy: k.created_by,
+      createdAt: k.created_at,
       tiedAt: k.tied_at ?? undefined
     }
   })
@@ -1334,14 +1357,15 @@ export const nextMilestone = (projectId: string) => TIMELINE[projectId]?.find((m
 // Everything in a project that waits on you, in two kinds. One rule, used by Today, the
 // rail badges and the project's Home:
 // - decide: guesses of yours to confirm, decisions you were asked to review, your open
-//   questions, and your clashes
+//   questions, your clashes (clash), and a teammate's decision that clashes with one of yours
+//   (clashed: `decision` is theirs)
 // - do: your open knots, including the update knots Whyspace adds when a decision changes your work
 export type NeedsYou =
   | {
       kind: 'decide'
       id: string
       decision: Decision
-      ask: 'confirm' | 'review' | 'answer' | 'clash'
+      ask: 'confirm' | 'review' | 'answer' | 'clash' | 'clashed'
     }
   | { kind: 'do'; id: string; task: Task }
 
@@ -1355,9 +1379,17 @@ export function needsYou(
   const asked = INBOX.filter((i) => i.project === projectId && i.need === 'decide' && !i.done).map(
     (i) => i.decision
   )
-  // A clash you kept, with your reason, has your answer. It stays a clash until one side changes, but
-  // it doesn't wait on you anymore.
-  const kept = new Set(CLASHES.filter((c) => c.open && c.answer).map((c) => c.decision))
+  // A clash shows once to each of its two people. Yours stops waiting on you once you kept yours
+  // with your reason, asked the other person why, or said you're done with it. A teammate's
+  // decision that goes against one of yours waits until you've talked it over or said "Got it".
+  // Either way it stays a clash until one side changes.
+  const open = new Map(CLASHES.filter((c) => c.open).map((c) => [c.id, c]))
+  const clashWaits = (d: Decision): boolean => {
+    const c = d.clashId ? open.get(d.clashId) : undefined
+    if (!c) return false
+    if (d.owner === ME.id) return !c.answer && !c.asked && !c.done
+    return !c.done && decisionById(c.clashesWith)?.owner === ME.id
+  }
   const decide = DECISIONS.filter(
     (d) =>
       d.project === projectId &&
@@ -1368,7 +1400,7 @@ export function needsYou(
           d.status !== 'inf' &&
           d.status !== 'flag' &&
           asked.includes(d.id)) ||
-        (d.status === 'flag' && d.owner === ME.id && !kept.has(d.id)))
+        (d.status === 'flag' && clashWaits(d)))
   )
   const mine = tasks
     .filter(
@@ -1385,7 +1417,9 @@ export function needsYou(
       decision,
       ask:
         decision.status === 'flag'
-          ? ('clash' as const)
+          ? decision.owner === ME.id
+            ? ('clash' as const)
+            : ('clashed' as const)
           : decision.status === 'open'
             ? ('answer' as const)
             : decision.status === 'inf' && decision.owner === ME.id

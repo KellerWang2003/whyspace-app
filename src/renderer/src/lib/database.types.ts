@@ -494,15 +494,140 @@ export type Database = {
           },
         ]
       }
+      clash_checks: {
+        Row: {
+          against_id: string | null
+          against_words: string | null
+          asked_by: string | null
+          created_at: string
+          decision_id: string
+          id: string
+          listed: number
+          ms: number | null
+          note: string | null
+          outcome: string
+          project_id: string
+          read: number
+          standing: number
+          tool: string | null
+          words: string
+        }
+        Insert: {
+          against_id?: string | null
+          against_words?: string | null
+          asked_by?: string | null
+          created_at?: string
+          decision_id: string
+          id?: string
+          listed?: number
+          ms?: number | null
+          note?: string | null
+          outcome: string
+          project_id: string
+          read?: number
+          standing?: number
+          tool?: string | null
+          words: string
+        }
+        Update: {
+          against_id?: string | null
+          against_words?: string | null
+          asked_by?: string | null
+          created_at?: string
+          decision_id?: string
+          id?: string
+          listed?: number
+          ms?: number | null
+          note?: string | null
+          outcome?: string
+          project_id?: string
+          read?: number
+          standing?: number
+          tool?: string | null
+          words?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "clash_checks_against_id_fkey"
+            columns: ["against_id"]
+            isOneToOne: false
+            referencedRelation: "decisions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "clash_checks_asked_by_fkey"
+            columns: ["asked_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "clash_checks_decision_id_fkey"
+            columns: ["decision_id"]
+            isOneToOne: false
+            referencedRelation: "decisions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "clash_checks_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      clash_views: {
+        Row: {
+          clash_id: string
+          done_at: string | null
+          profile_id: string
+          seen_at: string
+        }
+        Insert: {
+          clash_id: string
+          done_at?: string | null
+          profile_id?: string
+          seen_at?: string
+        }
+        Update: {
+          clash_id?: string
+          done_at?: string | null
+          profile_id?: string
+          seen_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "clash_views_clash_id_fkey"
+            columns: ["clash_id"]
+            isOneToOne: false
+            referencedRelation: "clashes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "clash_views_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       clashes: {
         Row: {
           answer: Database["public"]["Enums"]["clash_answer"] | null
           answer_note: string | null
           answered_at: string | null
           answered_by: string | null
+          asked_at: string | null
+          by_whyspace: boolean
+          check_id: string | null
           clashes_with_id: string
           created_at: string
           decision_id: string
+          dismissed_at: string | null
+          dismissed_by: string | null
+          held: boolean
           id: string
           note: string
           project_id: string
@@ -516,9 +641,15 @@ export type Database = {
           answer_note?: string | null
           answered_at?: string | null
           answered_by?: string | null
+          asked_at?: string | null
+          by_whyspace?: boolean
+          check_id?: string | null
           clashes_with_id: string
           created_at?: string
           decision_id: string
+          dismissed_at?: string | null
+          dismissed_by?: string | null
+          held?: boolean
           id?: string
           note: string
           project_id: string
@@ -532,9 +663,15 @@ export type Database = {
           answer_note?: string | null
           answered_at?: string | null
           answered_by?: string | null
+          asked_at?: string | null
+          by_whyspace?: boolean
+          check_id?: string | null
           clashes_with_id?: string
           created_at?: string
           decision_id?: string
+          dismissed_at?: string | null
+          dismissed_by?: string | null
+          held?: boolean
           id?: string
           note?: string
           project_id?: string
@@ -552,11 +689,25 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "clashes_check_id_fkey"
+            columns: ["check_id"]
+            isOneToOne: false
+            referencedRelation: "clash_checks"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "clashes_decision_fkey"
             columns: ["decision_id", "project_id"]
             isOneToOne: false
             referencedRelation: "decisions"
             referencedColumns: ["id", "project_id"]
+          },
+          {
+            foreignKeyName: "clashes_dismissed_by_fkey"
+            columns: ["dismissed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
           },
           {
             foreignKeyName: "clashes_project_id_fkey"
@@ -700,6 +851,45 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "decisions"
             referencedColumns: ["id", "project_id"]
+          },
+        ]
+      }
+      decision_meanings: {
+        Row: {
+          decision_id: string
+          made_at: string
+          meaning: string
+          project_id: string
+          words: string
+        }
+        Insert: {
+          decision_id: string
+          made_at?: string
+          meaning: string
+          project_id: string
+          words: string
+        }
+        Update: {
+          decision_id?: string
+          made_at?: string
+          meaning?: string
+          project_id?: string
+          words?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "decision_meanings_decision_id_fkey"
+            columns: ["decision_id"]
+            isOneToOne: true
+            referencedRelation: "decisions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "decision_meanings_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -2383,6 +2573,73 @@ export type Database = {
         Returns: undefined
       }
       cancel_invite: { Args: { p_invite_id: string }; Returns: undefined }
+      clash_judged: {
+        Args: {
+          p_against_id?: string
+          p_check_id: string
+          p_decision_id: string
+          p_listed?: number
+          p_ms?: number
+          p_note?: string
+          p_outcome: string
+          p_read?: number
+          p_standing?: number
+          p_words: string
+        }
+        Returns: Json
+      }
+      clash_meanings: { Args: { p_rows: Json }; Returns: number }
+      clash_read: {
+        Args: { p_decision_id: string; p_everything?: boolean; p_meaning?: string }
+        Returns: Json
+      }
+      connector_answer_clash: {
+        Args: {
+          p_answer: string
+          p_decision_id: string
+          p_reason?: string
+          p_title?: string
+          p_why?: string
+        }
+        Returns: Json
+      }
+      connector_clash_judged: {
+        Args: {
+          p_against_id?: string
+          p_check_id: string
+          p_decision_id: string
+          p_listed?: number
+          p_ms?: number
+          p_note?: string
+          p_outcome: string
+          p_read?: number
+          p_standing?: number
+          p_words: string
+        }
+        Returns: Json
+      }
+      connector_clash_meanings: { Args: { p_rows: Json }; Returns: number }
+      connector_clash_read: {
+        Args: { p_decision_id: string; p_everything?: boolean; p_meaning?: string }
+        Returns: Json
+      }
+      connector_log_ai_usage: {
+        Args: {
+          p_cache_read_tokens: number
+          p_cache_write_tokens: number
+          p_cost_usd: number
+          p_input_tokens: number
+          p_job: string
+          p_model: string
+          p_outcome: string
+          p_output_tokens: number
+          p_prompt_version: string
+          p_requests: number
+          p_run_id: string
+          p_workspace_id: string
+        }
+        Returns: string
+      }
       create_project: {
         Args: {
           p_brief?: string
@@ -2404,6 +2661,7 @@ export type Database = {
           invite_id: string
         }[]
       }
+      dismiss_clash: { Args: { p_clash_id: string }; Returns: undefined }
       invite_preview: {
         Args: { p_code: string }
         Returns: {
@@ -2475,6 +2733,7 @@ export type Database = {
           title: string
         }[]
       }
+      see_clash: { Args: { p_clash_id: string; p_done?: boolean }; Returns: undefined }
       start_chat: {
         Args: {
           p_name?: string
@@ -2484,6 +2743,7 @@ export type Database = {
         }
         Returns: string
       }
+      talk_about_clash: { Args: { p_clash_id: string }; Returns: string }
       transfer_workspace: {
         Args: { p_profile_id: string; p_workspace_id: string }
         Returns: undefined

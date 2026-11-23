@@ -1,6 +1,6 @@
-// The connector's tools: list projects; find, get and log decisions; and find, get, save and update
-// docs. There is no tool that confirms or deletes, and the database turns an AI tool away from
-// everything else too.
+// The connector's tools: list projects; find, get and log decisions; answer a clash Whyspace found;
+// and find, get, save and update docs. There is no tool that confirms or deletes, and the database
+// turns an AI tool away from everything else too.
 import type { AuthInfo, CallToolResult } from '@modelcontextprotocol/server'
 import { createMcpHandler } from 'mcp-handler'
 import { z } from 'zod'
@@ -10,11 +10,13 @@ import {
   INSTRUCTIONS,
   PROBLEMS,
   TOOLS,
+  answerSteps,
   docSteps,
   nextSteps,
+  type Answered,
   type ArtifactSaid
 } from './words.js'
-import { Refusal, call, forget } from './whyspace.js'
+import { Refusal, call, checkClash, forget, type ClashFound } from './whyspace.js'
 
 // An id Whyspace handed out. The database has the last word on whether it is a real one.
 const id = z.guid(PROBLEMS.id)
@@ -32,6 +34,31 @@ const linkIn =
   })
 const withLink = linkIn('decisions')
 const withDocLink = linkIn('artifacts')
+
+// A clash as the tool reads it: how the two clash, the confirmed decision with its link, and
+// whether the person still has to answer.
+const clashFor = (
+  projectId: string,
+  found: ClashFound
+): {
+  why: string
+  with: Decision & { url: string }
+  same_person: boolean
+  waiting: boolean
+} => ({
+  why: found.why,
+  with: withLink({
+    id: found.with.id,
+    project_id: projectId,
+    title: found.with.title,
+    ...(found.with.why && { why: found.with.why }),
+    ...(found.with.thread && { thread: found.with.thread }),
+    ...(found.with.by && { decided_by: found.with.by }),
+    ...(found.with.on && { confirmed_on: found.with.on })
+  }),
+  same_person: found.same_person,
+  waiting: found.held
+})
 
 const DOC_CHANGES = {
   readOnlyHint: false,
@@ -154,12 +181,6 @@ export const mcp = createMcpHandler(
             .nullish()
             .describe(FIELDS.log.chat_title),
           decision_id: id.nullish().describe(FIELDS.log.decision_id),
-          clashes_with: id.nullish().describe(FIELDS.log.clashes_with),
-          clash_note: z
-            .string()
-            .max(500, PROBLEMS.clashNote)
-            .nullish()
-            .describe(FIELDS.log.clash_note),
           builds_on: z.array(id).max(5, PROBLEMS.buildsOn).nullish().describe(FIELDS.log.builds_on)
         }),
         annotations: {
@@ -171,6 +192,7 @@ export const mcp = createMcpHandler(
       },
       (args, ctx) =>
         run(ctx.http?.authInfo, async (token) => {
+          const startedAt = Date.now()
           if (!args.project_id && !args.decision_id)
             throw new Refusal('refused', PROBLEMS.noProject)
           const logged = await call<{
@@ -178,7 +200,6 @@ export const mcp = createMcpHandler(
             decision: Decision
             chat_id: string
             needs_why: boolean
-            related_confirmed: Decision[]
           }>(token, 'connector_log_decision', {
             p_project_id: args.project_id ?? null,
             p_title: args.title,
@@ -188,23 +209,87 @@ export const mcp = createMcpHandler(
             p_chat_id: args.chat_id ?? null,
             p_chat_title: args.chat_title ?? null,
             p_decision_id: args.decision_id ?? null,
-            p_clashes_with: args.clashes_with ?? null,
-            p_clash_note: args.clash_note ?? null,
+            // Whyspace judges clashes now, so a tool no longer logs one itself.
+            p_clashes_with: null,
+            p_clash_note: null,
             p_builds_on: args.builds_on?.length ? args.builds_on : null
           })
-          // The related confirmed decisions and what to do about them go back every time. That
-          // part is the connector's job, never something the tool has to remember to ask for.
+          // Whyspace checks the decision while it's logged, and its answer goes back with what
+          // to do about it. That part is the connector's job, never something the tool has to
+          // remember to ask for.
+          const found = await checkClash(token, logged.decision.id, startedAt)
+          const clash = found ? clashFor(logged.decision.project_id, found) : undefined
           return {
             saved: logged.saved,
             decision: withLink(logged.decision),
             chat_id: logged.chat_id,
             needs_why: logged.needs_why,
-            related_confirmed: logged.related_confirmed.map(withLink),
-            next: nextSteps({
-              saved: logged.saved,
-              needs_why: logged.needs_why,
-              related: logged.related_confirmed.length,
-              clash: logged.decision.mark === 'Clash'
+            ...(clash && { clash }),
+            next: nextSteps({ saved: logged.saved, needs_why: logged.needs_why, clash })
+          }
+        })
+    )
+
+    server.registerTool(
+      'answer_clash',
+      {
+        ...TOOLS.answer_clash,
+        inputSchema: z.object({
+          decision_id: id.describe(FIELDS.answer.decision_id),
+          answer: z
+            .enum(['use_theirs', 'use_mine', 'ask_why', 'not_a_clash'], PROBLEMS.answer)
+            .describe(FIELDS.answer.answer),
+          reason: z.string().max(500, PROBLEMS.reason).nullish().describe(FIELDS.answer.reason),
+          new_title: z
+            .string()
+            .max(200, PROBLEMS.title)
+            .nullish()
+            .describe(FIELDS.answer.new_title),
+          new_why: z.string().max(2000, PROBLEMS.why).nullish().describe(FIELDS.answer.new_why)
+        }),
+        annotations: {
+          readOnlyHint: false,
+          // A dropped decision can be brought back in Whyspace, so nothing is lost.
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: false
+        }
+      },
+      (args, ctx) =>
+        run(ctx.http?.authInfo, async (token) => {
+          const startedAt = Date.now()
+          const theirs = args.answer === 'use_theirs'
+          const answered = await call<{
+            did: Answered
+            decision: Decision
+            with: Decision
+            same_person: boolean
+            chat_id?: string
+          }>(token, 'connector_answer_clash', {
+            p_decision_id: args.decision_id,
+            p_answer: args.answer,
+            p_reason: args.answer === 'use_mine' ? (args.reason ?? null) : null,
+            p_title: theirs ? (args.new_title ?? null) : null,
+            p_why: theirs ? (args.new_why ?? null) : null
+          })
+          // A reworded decision is a new one to check: it may go against something else.
+          const found =
+            answered.did === 'changed'
+              ? await checkClash(token, answered.decision.id, startedAt)
+              : null
+          const clash = found ? clashFor(answered.decision.project_id, found) : undefined
+          const teammate = answered.same_person ? undefined : answered.with.decided_by
+          return {
+            did: answered.did,
+            decision: withLink(answered.decision),
+            with: withLink(answered.with),
+            ...(answered.chat_id && { chat_url: `${APP_URL}/#/chats/${answered.chat_id}` }),
+            ...(clash && { clash }),
+            next: answerSteps({
+              did: answered.did,
+              teammate: typeof teammate === 'string' ? teammate.split(' ')[0] : undefined,
+              needs_why: !answered.decision.why,
+              clash
             })
           }
         })

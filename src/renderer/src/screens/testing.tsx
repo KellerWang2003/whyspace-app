@@ -42,10 +42,13 @@ import {
   useDataVersion,
   type Decision
 } from '@/lib/workspace'
+import { ClashPairs } from './test-clashes'
 
 // The testing page (#/test), only in `npm run dev`. It checks the connector and capture, the way the
 // Components screen checks components. It reads through lib/data.ts like every screen, so the access
 // rules apply and nothing is mocked.
+// Each AI feature adds a section of its own, in a file of its own: the clash check's test pairs
+// are in test-clashes.tsx.
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 const IN_WHYSPACE = 'Logged in Whyspace'
@@ -97,6 +100,7 @@ export default function Testing() {
         <section className="max-w-2xl">
           <StandingInstructions />
         </section>
+        <ClashPairs />
         <section className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="type-heading">Decisions logged</h2>
