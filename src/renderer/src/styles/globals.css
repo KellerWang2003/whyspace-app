@@ -155,6 +155,23 @@
   --cover-edit-gap: 0.5rem;
   --cover-edit-radius: calc(var(--radius-xl) - var(--cover-edit-gap));
   --picture-radius: calc(var(--radius) + 4px - var(--spacing) * 3);
+  /* An artifact's card (components/app/artifact-card.tsx, Keller, Nov 23): a paper card with a 1px border and its
+     preview 6px in, on the tray. The preview's corners are concentric with the card's. The picture inside keeps the
+     picture's corners, so it sits as far in as the two corners differ, and the source's logo sits on a paper badge
+     just as far in, with the same corners. A row's picture sits in the row's border and the same 6px. The tray is the
+     gray that Latest updates and a new project's start sit on. */
+  --artifact-card-pad: 6px;
+  --artifact-preview-h: 150px;
+  --artifact-preview-radius: calc(var(--card-radius) - 1px - var(--artifact-card-pad));
+  --artifact-inset: calc(var(--artifact-preview-radius) - var(--picture-radius));
+  --artifact-badge: 26px;
+  --artifact-row-radius: calc(var(--picture-radius) + 1px + var(--artifact-card-pad));
+  --tray-fill: color-mix(in oklab, var(--foreground) 4%, var(--background));
+  /* An artifact's drawer (components/app/artifact-drawer.tsx): its preview, and its top row, which lines up with the
+     drawer's corner buttons (the overlay switch and the X, ui/sheet.tsx) and keeps their room free. */
+  --artifact-drawer-preview-h: 180px;
+  --drawer-bar-h: calc(2 * var(--settings-close-inset) + 2rem);
+  --drawer-corner-w: calc(var(--settings-close-inset) + 4.5rem);
   /* Needs you on Today (app/needs-focus.tsx): every card in the stack is at least this tall, so nothing below it
      moves when the next one comes up. Long words are cut short to fit; a possible misalignment, the fullest card,
      needs about this much. The empty "You're all caught up" card is as tall. */
@@ -233,6 +250,9 @@
   --radius-card: var(--card-radius);
   --radius-card-inner: var(--card-inner-radius);
   --radius-picture: var(--picture-radius);
+  --radius-artifact-preview: var(--artifact-preview-radius);
+  --radius-artifact-row: var(--artifact-row-radius);
+  --color-tray: var(--tray-fill);
   --radius-overlay: var(--overlay-radius);
   --radius-overlay-card: var(--overlay-card-radius);
   --radius-composer: var(--composer-radius);

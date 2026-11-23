@@ -65,11 +65,14 @@ export function removeArtifact(a: Item) {
 export const moveArtifact = (id: string, threadId: string, done?: string) =>
   change(() => saveMove(id, threadId || null), done)
 
+// An artifact with where it lives.
+export const itemOf = (a: Artifact): Item => ({
+  ...a,
+  ...(ARTIFACT_SOURCE[a.id] ?? { source: 'Link' as const, where: '' })
+})
+
 const artifactsOf = (projectId: string, gone: ReadonlySet<string>): Item[] =>
-  ARTIFACTS.filter((a) => a.project === projectId && !gone.has(a.id)).map((a) => ({
-    ...a,
-    ...(ARTIFACT_SOURCE[a.id] ?? { source: 'Link' as const, where: '' })
-  }))
+  ARTIFACTS.filter((a) => a.project === projectId && !gone.has(a.id)).map(itemOf)
 
 // A project's artifacts as links.
 export function useArtifacts(projectId: string): Item[] {

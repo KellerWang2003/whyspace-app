@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ChevronLeft, ChevronRight, CircleCheck, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Sheet, SheetColumn, SheetContent } from '@/components/ui/sheet'
 import { PersonAvatar } from '@/components/app/person'
 import { StatusIcon } from '@/components/app/status-badge'
 import { TaskSheet } from '@/components/app/tasks'
@@ -20,8 +19,10 @@ import {
   type Project,
   type Task
 } from '@/lib/workspace'
+import { ArtifactBadge } from '@/components/app/artifact-card'
+import { ArtifactDrawer } from '@/components/app/artifact-drawer'
 import { ArtifactPicture } from '@/components/app/artifact-picture'
-import { ArtifactSheet, accentOf } from './artifact-parts'
+import { accentOf } from './artifact-parts'
 import { useArtifactActions } from './artifact-views'
 import { sinceOf } from './caught-model'
 import { pigmentOf } from './hifi-model'
@@ -272,21 +273,13 @@ export function LatestUpdatesCard({
         onClose={() => setTaskId(null)}
         onChange={(patch) => openTask && patchTask(openTask.id, patch)}
       />
-      <Sheet open={!!openArtifact} onOpenChange={(o) => !o && setArtifactId(null)}>
-        <SheetContent remember="artifact" className="w-full gap-0 overflow-y-auto sm:max-w-md">
-          {openArtifact && (
-            <SheetColumn>
-              <ArtifactSheet
-                artifact={openArtifact}
-                tasks={tasks}
-                threads={threads}
-                onMove={(p) => move(openArtifact.id, p)}
-                onRemove={() => remove(openArtifact, () => setArtifactId(null))}
-              />
-            </SheetColumn>
-          )}
-        </SheetContent>
-      </Sheet>
+      <ArtifactDrawer
+        artifact={openArtifact}
+        onClose={() => setArtifactId(null)}
+        threads={threads}
+        onMove={(p) => openArtifact && move(openArtifact.id, p)}
+        onRemove={() => openArtifact && remove(openArtifact, () => setArtifactId(null))}
+      />
     </section>
   )
 }
@@ -341,8 +334,9 @@ function ArtifactRow({
               onClick={() => onOpen(a.id)}
               className="flex w-40 shrink-0 flex-col overflow-hidden rounded-xl bg-muted text-left outline-none transition-colors hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <div className="pointer-events-none h-20 overflow-hidden p-2.5 pb-0">
+              <div className="pointer-events-none relative h-20 overflow-hidden p-2.5 pb-0">
                 <ArtifactPicture artifact={a} accent={accentOf(a)} />
+                <ArtifactBadge source={a.source} className="absolute top-2.5 left-2.5" />
               </div>
               <div className="flex items-center gap-2 px-3 py-2 text-xs">
                 {a.part && (

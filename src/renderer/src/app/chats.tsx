@@ -54,6 +54,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem } from '@/components/ui/sidebar'
+import { ArtifactRow } from '@/components/app/artifact-card'
 import { DockedPanel } from '@/components/app/docked-panel'
 import { PanelTabsHeader } from '@/components/app/panel-tabs-header'
 import { PanelToggle } from '@/components/app/panel-toggle'
@@ -1621,13 +1622,13 @@ function ChatSide({
                   <SideSection key={`${t.project}/${t.part}`} title={<ThreadTitle {...t} />}>
                     {list.map((a) => (
                       <li key={a.id}>
-                        <a
-                          href={`#/p/${t.project}/t/${thread.id}/artifacts/${a.id}`}
-                          className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted/60"
-                        >
-                          <span className="min-w-0 flex-1 truncate">{a.name}</span>
-                          <span className="shrink-0 text-xs text-muted-foreground">{a.source}</span>
-                        </a>
+                        <ArtifactRow
+                          artifact={a}
+                          reason
+                          onOpen={() =>
+                            navigate(`/p/${t.project}/t/${thread.id}/artifacts/${a.id}`)
+                          }
+                        />
                       </li>
                     ))}
                   </SideSection>

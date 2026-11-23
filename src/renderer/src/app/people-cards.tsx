@@ -1,6 +1,5 @@
 import { useState } from 'react'
-import { ArrowUpRight } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { ArtifactChip } from '@/components/app/artifact-card'
 import { PersonAvatar } from '@/components/app/person'
 import { ProjectMark } from '@/components/app/project-mark'
 import { AI_TOOLS, ToolLogo } from '@/components/app/tool-logo'
@@ -155,8 +154,8 @@ function PersonCard({
   )
 }
 
-// What they're doing now: the tool, the work shimmering while it runs, where it is, and the way into it.
-// Its corners are concentric with the card's (rounded-card-inner).
+// What they're doing now: the tool, the work shimmering while it runs, where it is, and the artifact they're in, as its
+// chip, which opens it. Its corners are concentric with the card's (rounded-card-inner).
 function Doing({
   activity: a,
   artifact,
@@ -177,7 +176,7 @@ function Doing({
         : `/p/${a.project}/artifacts/${artifact.id}`
     )
   return (
-    <div className="flex items-start gap-2 rounded-card-inner bg-muted py-2 pr-1.5 pl-3">
+    <div className="flex items-start gap-2 rounded-card-inner bg-muted px-3 py-2">
       <div className="min-w-0 flex-1">
         <p className="text-xs leading-snug">
           <span className="shimmer-text">{a.aiDoing ?? a.doing}</span>
@@ -201,19 +200,10 @@ function Doing({
             </span>
           )}
         </p>
+        {artifact && (
+          <ArtifactChip artifact={artifact} onOpen={open} className="mt-2 h-6 px-2 text-xs" />
+        )}
       </div>
-      {artifact && (
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className="shrink-0 text-muted-foreground"
-          onClick={open}
-          aria-label={`Open ${artifact.name}`}
-          title={`Open ${artifact.name}`}
-        >
-          <ArrowUpRight />
-        </Button>
-      )}
     </div>
   )
 }

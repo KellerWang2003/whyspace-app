@@ -47,7 +47,8 @@ import { useStore } from '@/lib/store'
 import { useReach, useStatusOf } from '@/lib/work'
 import { cn } from '@/lib/utils'
 import { ThreadTag } from '@/app/thread-ui'
-import { KIND_ICON } from '@/components/app/artifact-icon'
+import { ArtifactRow } from '@/components/app/artifact-card'
+import { itemOf } from '@/app/work'
 
 // The one detailed view of a decision. Every touch point opens it: Today, Home, an artifact,
 // the Decisions table and Duet's citations.
@@ -434,20 +435,18 @@ function DecisionBody({
 
       {reach.length > 0 && (
         <Block title="Artifacts">
-          <Row>
+          <div className="flex flex-col gap-2">
             {[...reach]
               .sort((a, b) => Number(b.needsUpdate) - Number(a.needsUpdate))
-              .map(({ artifact: a, needsUpdate }) => (
-                <Tile
+              .map(({ artifact: a }) => (
+                <ArtifactRow
                   key={a.id}
-                  icon={KIND_ICON[a.kind]}
-                  label={a.name}
-                  sub={needsUpdate ? 'Needs update' : PEOPLE[a.owner]?.name}
-                  strong={needsUpdate}
-                  onClick={() => onLeave(`/p/${d.project}/artifacts/${a.id}`)}
+                  artifact={itemOf(a)}
+                  framed
+                  onOpen={() => onLeave(`/p/${d.project}/artifacts/${a.id}`)}
                 />
               ))}
-          </Row>
+          </div>
         </Block>
       )}
 

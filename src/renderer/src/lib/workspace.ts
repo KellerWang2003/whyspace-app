@@ -32,6 +32,7 @@ import {
   sinceLabel
 } from './format'
 import { OPENED } from './links'
+import { sourceOfRow } from './artifact-sources'
 import { supabase } from './supabase'
 import { dayNumber, dayOfDate } from './days'
 
@@ -252,8 +253,27 @@ export type Session = {
 }
 
 export type ArtifactKind = 'Prototype' | 'Figma' | 'Repo' | 'Doc' | 'AI output' | 'Sheet' | 'Video'
+// Where an artifact lives (lib/artifact-sources.ts reads it from its address or file). Whyspace: an upload or pasted
+// text, kept here; Markdown, Word and PDF are uploads (or links to such a file) by their type.
 export type ArtifactSource =
-  'Figma' | 'Google Drive' | 'GitHub' | 'Runway' | 'Claude' | 'Notion' | 'Link' | 'Whyspace'
+  | 'Figma'
+  | 'Google Docs'
+  | 'Google Sheets'
+  | 'Google Slides'
+  | 'Google Drive'
+  | 'GitHub'
+  | 'Notion'
+  | 'Miro'
+  | 'Canva'
+  | 'Loom'
+  | 'Vercel'
+  | 'Runway'
+  | 'Claude'
+  | 'Markdown'
+  | 'Word'
+  | 'PDF'
+  | 'Link'
+  | 'Whyspace'
 export type Artifact = {
   id: string
   project: string
@@ -268,6 +288,8 @@ export type Artifact = {
   version?: string
   // When it last changed, for sorting newest first.
   at?: string
+  // When it was added, so a card can say "Added" until it first changes.
+  added?: string
 }
 
 export type Activity = {
@@ -465,13 +487,25 @@ const bump = (): void => {
   listeners.forEach((l) => l())
 }
 
+// The names a row's source can say. Anything else reads as a link, and either way its address has the last word
+// (sourceOfRow), so older rows show their tool with nothing to migrate.
 const SOURCE_NAMES: ArtifactSource[] = [
   'Figma',
+  'Google Docs',
+  'Google Sheets',
+  'Google Slides',
   'Google Drive',
   'GitHub',
+  'Notion',
+  'Miro',
+  'Canva',
+  'Loom',
+  'Vercel',
   'Runway',
   'Claude',
-  'Notion',
+  'Markdown',
+  'Word',
+  'PDF',
   'Link',
   'Whyspace'
 ]
@@ -978,15 +1012,23 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
       ? { heading: a.name, paragraphs: a.body.split(/\n{2,}/).filter(Boolean) }
       : undefined,
     version: a.version ?? undefined,
-    at: a.updated_at
+    at: a.updated_at,
+    added: a.created_at
   }))
   ARTIFACT_SOURCE = Object.fromEntries(
     rows.artifacts.map((a) => [
       a.id,
       {
-        source: SOURCE_NAMES.includes(a.source as ArtifactSource)
-          ? (a.source as ArtifactSource)
-          : 'Link',
+        source: sourceOfRow({
+          source: SOURCE_NAMES.includes(a.source as ArtifactSource)
+            ? (a.source as ArtifactSource)
+            : 'Link',
+          url: a.url,
+          location: a.location,
+          file: a.file_path,
+          name: a.name,
+          kind: KIND_OF[a.kind] ?? 'Doc'
+        }),
         where: a.location ?? '',
         url: a.url ?? undefined,
         file: a.file_path ?? undefined

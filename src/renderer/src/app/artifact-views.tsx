@@ -1,12 +1,13 @@
 import { useRef, useState, type DragEvent } from 'react'
 import { ChevronLeft, ChevronRight, Plus, Shapes, Spline } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Sheet, SheetColumn, SheetContent } from '@/components/ui/sheet'
-import { PEOPLE, type Task } from '@/lib/workspace'
+import { ArtifactTile } from '@/components/app/artifact-card'
+import { ArtifactDrawer } from '@/components/app/artifact-drawer'
+import { PEOPLE } from '@/lib/workspace'
 import { navigate } from '@/lib/router'
 import { useTasks } from '@/lib/work'
 import { cn } from '@/lib/utils'
-import { AddArtifactDialog, ArtifactSheet, Tile, saveNewArtifact, stateOf } from './artifact-parts'
+import { AddArtifactDialog, saveNewArtifact, stateOf } from './artifact-parts'
 import { EmptyStart } from './empty-start'
 import { Illo } from '@/components/brand/illo/pieces'
 import { NewThreadDialog, ThreadIcon } from './thread-ui'
@@ -15,7 +16,8 @@ import { moveArtifact, removeArtifact, useArtifacts, type Item } from './work'
 import { ThreadToolbar } from './thread-toolbar'
 
 // Artifacts. Home: a shelf per thread, in sidebar order. A thread page: its own
-// artifacts in a wrapping grid. Both open the same artifact sheet, and both take drops.
+// artifacts in a wrapping grid. Both show the same card (components/app/artifact-card.tsx), open the
+// same drawer (components/app/artifact-drawer.tsx), and take drops.
 
 export function useArtifactActions(projectId: string) {
   const move = (id: string, part: string) =>
@@ -55,10 +57,9 @@ function AddTile({ onClick, className }: { onClick: () => void; className?: stri
     <button
       onClick={onClick}
       className={cn(
-        'flex shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-dashed text-xs text-muted-foreground hover:border-foreground/40 hover:text-foreground',
+        'flex min-h-(--artifact-preview-h) shrink-0 flex-col items-center justify-center gap-1 rounded-card border border-dashed text-xs text-muted-foreground hover:border-foreground/40 hover:text-foreground',
         className
       )}
-      style={{ minHeight: 172 }}
     >
       <Plus className="size-4" />
       Add
@@ -75,7 +76,6 @@ export function HomeArtifacts({
   selectedId?: string
   search?: string
 }) {
-  const tasks = useTasks()
   const threads = useThreads(projectId)
   const archived = useArchived(projectId)
   const all = useArtifacts(projectId)
@@ -134,7 +134,6 @@ export function HomeArtifacts({
             projectId={projectId}
             thread={t}
             items={all.filter((a) => a.part === t.part && artifactMatches(a, query))}
-            tasks={tasks}
             canAdd={!query && !t.archived && (!!t.part || !threads.length)}
             onOpen={(a) => navigate(`/p/${projectId}/artifacts/${a.id}`)}
             onAdd={() => setAdding({ thread: t.part })}
@@ -144,26 +143,13 @@ export function HomeArtifacts({
       {!empty && !visible.length && (
         <p className="py-12 text-center text-sm text-muted-foreground">No matches.</p>
       )}
-      <Sheet
-        open={!!selected}
-        onOpenChange={(o) => {
-          if (!o) close()
-        }}
-      >
-        <SheetContent remember="artifact" className="w-full gap-0 overflow-y-auto sm:max-w-md">
-          {selected && (
-            <SheetColumn>
-              <ArtifactSheet
-                artifact={selected}
-                tasks={tasks}
-                threads={threads}
-                onMove={(p) => move(selected.id, p)}
-                onRemove={() => remove(selected, close)}
-              />
-            </SheetColumn>
-          )}
-        </SheetContent>
-      </Sheet>
+      <ArtifactDrawer
+        artifact={selected}
+        onClose={close}
+        threads={threads}
+        onMove={(p) => selected && move(selected.id, p)}
+        onRemove={() => selected && remove(selected, close)}
+      />
       <AddArtifactDialog
         projectId={projectId}
         open={!!adding}
@@ -181,7 +167,6 @@ function Shelf({
   projectId,
   thread,
   items,
-  tasks,
   canAdd,
   onOpen,
   onAdd,
@@ -190,7 +175,6 @@ function Shelf({
   projectId: string
   thread: Thread
   items: Item[]
-  tasks: Task[]
   canAdd: boolean
   onOpen: (a: Item) => void
   onAdd: () => void
@@ -240,14 +224,9 @@ function Shelf({
           className="flex gap-3 overflow-x-auto scroll-smooth pt-2 pb-2 [scrollbar-width:none]"
         >
           {items.map((a) => (
-            <Tile
-              key={a.id}
-              artifact={a}
-              needsUpdate={stateOf(a, tasks).pending.length > 0}
-              onOpen={() => onOpen(a)}
-            />
+            <ArtifactTile key={a.id} artifact={a} draggable onOpen={() => onOpen(a)} />
           ))}
-          {canAdd && <AddTile onClick={onAdd} className="w-52" />}
+          {canAdd && <AddTile onClick={onAdd} className="w-56" />}
         </div>
         {items.length > 3 && (
           <>
@@ -319,7 +298,7 @@ export function ThreadArtifacts({
       </ThreadToolbar>
       <div
         className={cn(
-          'grid grid-cols-[repeat(auto-fill,13rem)] gap-3 rounded-xl transition-colors',
+          'grid grid-cols-[repeat(auto-fill,14rem)] gap-3 rounded-xl transition-colors',
           over && 'bg-muted/60'
         )}
         onDragOver={(e) => {
@@ -333,38 +312,25 @@ export function ThreadArtifacts({
         }}
       >
         {items.map((a) => (
-          <Tile
+          <ArtifactTile
             key={a.id}
             artifact={a}
-            needsUpdate={pending(a)}
+            draggable
             onOpen={() => navigate(`${base}/${a.id}`)}
           />
         ))}
-        {!query && <AddTile onClick={() => setAdding(true)} className="w-52" />}
+        {!query && <AddTile onClick={() => setAdding(true)} className="w-56" />}
       </div>
       {query && !items.length && (
         <p className="py-12 text-center text-sm text-muted-foreground">No matches.</p>
       )}
-      <Sheet
-        open={!!selected}
-        onOpenChange={(o) => {
-          if (!o) close()
-        }}
-      >
-        <SheetContent remember="artifact" className="w-full gap-0 overflow-y-auto sm:max-w-md">
-          {selected && (
-            <SheetColumn>
-              <ArtifactSheet
-                artifact={selected}
-                tasks={tasks}
-                threads={threads}
-                onMove={(p) => move(selected.id, p)}
-                onRemove={() => remove(selected, close)}
-              />
-            </SheetColumn>
-          )}
-        </SheetContent>
-      </Sheet>
+      <ArtifactDrawer
+        artifact={selected}
+        onClose={close}
+        threads={threads}
+        onMove={(p) => selected && move(selected.id, p)}
+        onRemove={() => selected && remove(selected, close)}
+      />
       <AddArtifactDialog
         projectId={projectId}
         open={adding}

@@ -1,0 +1,213 @@
+import { toast } from 'sonner'
+import { errorText, fileLink } from '@/lib/data'
+import { daysAgo, formatDate } from '@/lib/format'
+import { hostingOf } from '@/lib/artifact-sources'
+import { platform } from '@/lib/platform'
+import { linkTo } from '@/lib/router'
+import {
+  ACTIVITY,
+  DECISIONS,
+  ME,
+  firstName,
+  reachOf,
+  stillHere,
+  type Activity,
+  type Artifact,
+  type Decision,
+  type Task
+} from '@/lib/workspace'
+import { pigmentOf } from './hifi-model'
+import { threadOf } from './threads'
+import type { Item } from './work'
+
+// What an artifact's card says (components/app/artifact-card.tsx) and its drawer (components/app/artifact-drawer.tsx):
+// where it lives, its one status line, and what changed since you looked. No components here, so it imports anywhere.
+
+const hostOf = (url: string) => url.replace(/^https?:\/\//, '').split('/')[0]
+
+// The color an artifact's picture is drawn in: its thread's, or the theme's gray when it has no thread.
+export const accentOf = (a: Pick<Item, 'project' | 'part'>) =>
+  a.part ? pigmentOf(threadOf(a.project, a.part)) : undefined
+
+// The decisions an artifact follows, the knots that still need to update it, and who is in it now.
+export function stateOf(a: Artifact, tasks: Task[]) {
+  const follows = DECISIONS.filter(
+    (d) =>
+      reachOf(d.id, tasks).some((r) => r.artifact.id === a.id) ||
+      d.evidence?.some((e) => e.artifact === a.id)
+  )
+  const tasksDue = [
+    ...new Set(
+      DECISIONS.flatMap((d) =>
+        reachOf(d.id, tasks)
+          .filter((r) => r.artifact.id === a.id && r.needsUpdate)
+          .map((r) => r.task!)
+      )
+    )
+  ]
+  const pending = tasksDue.map((task) => ({
+    task,
+    decision: DECISIONS.find((d) => d.id === task.decision) ?? follows[0]
+  }))
+  const working = ACTIVITY.find((x) => x.artifact === a.id && x.state === 'active')
+  return { follows, pending, working }
+}
+
+// "Figma · Whiskr / App", "GitHub · ai-studio/recall", "Uploaded · notes.pdf", or a link's site.
+export function captionOf(a: Item): string {
+  if (hostingOf(a) === 'hosted') return a.where || (a.file ? 'Uploaded' : 'Saved as text')
+  const host = a.url ? hostOf(a.url) : ''
+  if (a.source === 'Link' || a.source === 'Vercel' || a.source === 'Loom') return a.where || host
+  const where = a.where && a.where.toLowerCase() !== host.toLowerCase() ? a.where : ''
+  return where ? `${a.source} · ${where}` : a.source
+}
+
+// Who is in it right now, through which tool, and for how long: from the activity rows.
+export const onItOf = (a: Pick<Artifact, 'id'>): Activity[] =>
+  ACTIVITY.filter((x) => x.artifact === a.id && x.state === 'active' && stillHere(x.who))
+
+// The card's one status line, by what matters most: someone is on it now, it changed since you looked, it needs an
+// update, or when it last changed and by whom (Keller, Nov 23).
+export type ArtifactStatus =
+  | { kind: 'on'; who: string[]; tool?: string; for?: string }
+  | { kind: 'changed'; text: string }
+  | { kind: 'update'; reason?: string }
+  | { kind: 'quiet'; text: string }
+
+// "today", "yesterday", "Nov 18": when, inside a status line.
+function dayWord(iso: string, now: Date) {
+  const days = daysAgo(iso, now)
+  if (days <= 0) return 'today'
+  if (days === 1) return 'yesterday'
+  return formatDate(iso)
+}
+// "today", "yesterday", "on Thursday", "on Nov 12": when, inside a sentence.
+const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'long' })
+function onDay(iso: string, now: Date) {
+  const days = daysAgo(iso, now)
+  if (days <= 0) return 'today'
+  if (days === 1) return 'yesterday'
+  if (days < 7) return `on ${weekday.format(new Date(iso))}`
+  return `on ${formatDate(iso)}`
+}
+
+// Never changed since it was added: its two times are the same to the minute.
+const neverChanged = (a: Item) => !a.at || !a.added || a.at.slice(0, 16) <= a.added.slice(0, 16)
+const nameOf = (id: string) => (id === ME.id ? 'you' : firstName(id) || 'someone')
+
+// "Edited Nov 18 by Trevor", "Added today by Christine", "Pushed yesterday by Jordan".
+export function lastChangeOf(a: Item, now = new Date()): string {
+  const at = a.at ?? a.added
+  if (!at) return a.owner ? `Added by ${nameOf(a.owner)}` : ''
+  const verb = neverChanged(a) ? 'Added' : a.source === 'GitHub' ? 'Pushed' : 'Edited'
+  return `${verb} ${dayWord(at, now)}${a.owner ? ` by ${nameOf(a.owner)}` : ''}`
+}
+
+export function statusOfArtifact(
+  a: Item,
+  tasks: Task[],
+  since: string,
+  now = new Date()
+): ArtifactStatus {
+  const on = onItOf(a)
+  if (on.length)
+    return {
+      kind: 'on',
+      who: [...new Set(on.map((x) => x.who))],
+      tool: on[0].tool,
+      for: on[0].since
+    }
+  // Your own changes aren't news to you.
+  if (a.at && a.at > since && a.owner !== ME.id)
+    return { kind: 'changed', text: lastChangeOf(a, now) }
+  const { pending } = stateOf(a, tasks)
+  if (pending.length) return { kind: 'update', reason: pending[0].decision?.title }
+  return { kind: 'quiet', text: lastChangeOf(a, now) }
+}
+
+// "Kelly is on it", "You're on it", "Kelly and Trevor are on it".
+export function onItWords(who: string[]): { names: string; rest: string } {
+  const names = who.map((id) => (id === ME.id ? 'You' : firstName(id) || 'Someone'))
+  if (names.length === 1)
+    return { names: names[0], rest: names[0] === 'You' ? '’re on it' : ' is on it' }
+  return {
+    names: `${names[0]} and ${names.length === 2 ? names[1] : `${names.length - 1} more`}`,
+    rest: ' are on it'
+  }
+}
+
+// The tray's label in the drawer: "Since you looked on Thursday".
+export function lookedWords(since: string, now = new Date()): string {
+  const days = daysAgo(since, now)
+  if (days <= 0) return 'Since you looked earlier today'
+  return `Since you looked ${onDay(since, now)}`
+}
+
+const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine']
+
+// What changed since you looked, in one or two plain sentences. Whyspace writes it from what changed (who changed it,
+// what it's on now, decisions behind it logged or confirmed since) until the Duet's AI can say more.
+export function summaryOf(
+  a: Item,
+  follows: Decision[],
+  since: string,
+  now = new Date()
+): string | undefined {
+  // Like the status line, what you did yourself isn't news to you.
+  const lines: string[] = []
+  if (a.at && a.at > since && a.owner !== ME.id) {
+    const what = neverChanged(a)
+      ? 'added it'
+      : a.source === 'GitHub'
+        ? 'pushed new commits'
+        : 'edited it'
+    lines.push(
+      `${firstName(a.owner) || 'Someone'} ${what} ${onDay(a.at, now)}${a.version ? `, and it’s on ${a.version} now` : ''}.`
+    )
+  }
+  const news = follows
+    .flatMap((d) => {
+      const confirmer = d.confirmedBy ?? d.owner
+      if (d.confirmedAt && d.confirmedAt > since && confirmer !== ME.id)
+        return [{ d, at: d.confirmedAt, by: confirmer, verb: 'confirmed' }]
+      if (d.loggedAt > since && d.owner !== ME.id)
+        return [{ d, at: d.loggedAt, by: d.owner, verb: 'logged' }]
+      return []
+    })
+    .sort((x, y) => y.at.localeCompare(x.at))
+  if (news.length === 1) {
+    const { d, by, verb } = news[0]
+    lines.push(`${firstName(by) || 'Someone'} ${verb} “${d.title}”, a decision behind it.`)
+  } else if (news.length > 1) {
+    lines.push(
+      `${COUNT[news.length] ?? news.length} decisions behind it were logged or confirmed since, the latest “${news[0].d.title}”.`
+    )
+  }
+  return lines.length ? lines.join(' ') : undefined
+}
+
+// "Open in Figma", "Open in GitHub", or "Open" for a file kept here or a plain site. Nothing for pasted text: the
+// drawer already shows it.
+export function openLabel(a: Item): string | undefined {
+  if (a.file) return 'Open'
+  if (!a.url) return undefined
+  if (['Link', 'Vercel', 'PDF', 'Markdown', 'Word', 'Whyspace'].includes(a.source)) return 'Open'
+  return `Open in ${a.source}`
+}
+
+export function openInTool(a: Item) {
+  if (a.file) platform.openExternalSoon(fileLink(a.file)).catch((e) => toast.error(errorText(e)))
+  else if (a.url) platform.openExternal(a.url)
+  else toast('No link yet')
+}
+
+// Copies the artifact's link: it opens the web app on the artifact's drawer, for anyone in the project. Where the
+// browser won't copy, the toast shows the link to copy by hand.
+export function copyArtifactLink(a: Pick<Item, 'id' | 'project'>) {
+  const link = linkTo(`/p/${a.project}/artifacts/${a.id}`)
+  const copied = navigator.clipboard?.writeText(link) ?? Promise.reject(new Error('No clipboard'))
+  copied.then(
+    () => toast('Link copied'),
+    () => toast.error('Copying didn’t work. Copy the link from here.', { description: link })
+  )
+}

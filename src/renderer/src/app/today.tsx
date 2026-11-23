@@ -34,7 +34,7 @@ import { navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { useStatusOf } from '@/lib/work'
-import { KIND_ICON } from '@/components/app/artifact-icon'
+import { ArtifactChip } from '@/components/app/artifact-card'
 import { fmtDay } from '@/components/app/calendar/events'
 import { ComingUp } from './coming-up'
 import { NeedsFocus, Skipped } from './needs-focus'
@@ -44,7 +44,7 @@ import { MAIN_COLUMN, SIDE_CARD, SideCard, SideColumn } from './project-side'
 import { SureMark } from './sure-mark'
 import { useNeedsItems, useNeedsQueue, type NeedsItem } from './needs-model'
 import { InboxWhere } from './where'
-import { useAllTasks } from './work'
+import { itemOf, useAllTasks } from './work'
 import { useHandledLines, useTodayStack, type Line } from './today-model'
 import { closeToolsPanel, openToolsPanel, useToolNews } from './tools-model'
 import { Illo } from '@/components/brand/illo/pieces'
@@ -469,20 +469,16 @@ function ItemPeek({
                   {item.relatedArtifacts.map((ref) => {
                     const artifact = ARTIFACTS.find((a) => a.id === ref.id)
                     if (!artifact) return null
-                    const Icon = KIND_ICON[artifact.kind]
                     return (
-                      <button
+                      <ArtifactChip
                         key={artifact.id}
-                        type="button"
-                        onClick={() => {
+                        artifact={itemOf(artifact)}
+                        className="max-w-64"
+                        onOpen={() => {
                           onClose()
                           navigate(`/p/${artifact.project}/artifacts/${artifact.id}`)
                         }}
-                        className="inline-flex max-w-full items-center gap-2 rounded-md border px-2.5 py-2 text-xs transition-colors hover:bg-muted"
-                      >
-                        <Icon className="size-3.5 shrink-0 text-muted-foreground" />
-                        <span className="max-w-56 truncate">{artifact.name}</span>
-                      </button>
+                      />
                     )
                   })}
                   {decision && !item.need && (

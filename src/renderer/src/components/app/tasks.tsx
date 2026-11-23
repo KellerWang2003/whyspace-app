@@ -14,7 +14,6 @@ import {
   Copy,
   CircleDotDashed,
   Circle,
-  FileText,
   Kanban,
   LayoutList,
   Plus,
@@ -72,6 +71,7 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { PersonAvatar } from '@/components/app/person'
 import { AI_TOOLS, ToolLogo } from '@/components/app/tool-logo'
+import { SourceLogo } from '@/components/app/source-logo'
 import { StatusIcon } from '@/components/app/status-badge'
 import {
   ARTIFACTS,
@@ -90,7 +90,7 @@ import {
 import { navigate } from '@/lib/router'
 import { todayNumber } from '@/lib/days'
 import { AddTaskDialog } from '@/app/new-task'
-import { dueDay } from '@/app/work'
+import { dueDay, itemOf } from '@/app/work'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { ResizeHandle } from '@/components/app/resize-handle'
@@ -1164,7 +1164,7 @@ function Related({ task: t, onClose }: { task: Task; onClose: () => void }) {
     })),
     ...r.artifacts.map((a) => ({
       key: a.id,
-      icon: <FileText className={icon} />,
+      icon: <SourceLogo source={itemOf(a).source} className="size-4" />,
       label: a.name,
       kind: 'Artifact',
       onClick: () => go(`/p/${pid}/artifacts/${a.id}`)

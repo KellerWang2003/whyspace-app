@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { ArrowRight, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Sheet, SheetColumn, SheetContent } from '@/components/ui/sheet'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { ArtifactRow, ArtifactTile } from '@/components/app/artifact-card'
+import { ArtifactDrawer } from '@/components/app/artifact-drawer'
 import { DockedPanel } from '@/components/app/docked-panel'
 import { PanelExpandButton } from '@/components/app/panel-expand'
 import { ProjectMark } from '@/components/app/project-mark'
@@ -12,10 +13,8 @@ import { StatusIcon } from '@/components/app/status-badge'
 import { stateLabel } from '@/lib/marks'
 import { navigate } from '@/lib/router'
 import { useStore } from '@/lib/store'
-import { useTasks } from '@/lib/work'
 import { cn } from '@/lib/utils'
 import { DECISIONS, PEOPLE, type Project } from '@/lib/workspace'
-import { SOURCE_ICON, ArtifactSheet, Tile, stateOf } from './artifact-parts'
 import { artifactMatches, useArtifactActions } from './artifact-views'
 import { decisionMatches } from './decision-list'
 import { pigmentOf } from './hifi-model'
@@ -60,32 +59,18 @@ function LibraryArtifactSheet({
   id: string | null
   onClose: () => void
 }) {
-  const tasks = useTasks()
   const threads = useThreads(project.id)
   const all = useArtifacts(project.id)
   const { move, remove } = useArtifactActions(project.id)
   const selected = all.find((a) => a.id === id)
   return (
-    <Sheet
-      open={!!selected}
-      onOpenChange={(o) => {
-        if (!o) onClose()
-      }}
-    >
-      <SheetContent remember="artifact" className="w-full gap-0 overflow-y-auto sm:max-w-md">
-        {selected && (
-          <SheetColumn>
-            <ArtifactSheet
-              artifact={selected}
-              tasks={tasks}
-              threads={threads}
-              onMove={(p) => move(selected.id, p)}
-              onRemove={() => remove(selected, onClose)}
-            />
-          </SheetColumn>
-        )}
-      </SheetContent>
-    </Sheet>
+    <ArtifactDrawer
+      artifact={selected}
+      onClose={onClose}
+      threads={threads}
+      onMove={(p) => selected && move(selected.id, p)}
+      onRemove={() => selected && remove(selected, onClose)}
+    />
   )
 }
 
@@ -182,28 +167,16 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
           )
         ) : artifacts.length ? (
           <ul className="flex flex-col gap-0.5">
-            {artifacts.map((a) => {
-              const Icon = SOURCE_ICON[a.source]
-              return (
-                <li key={a.id}>
-                  <button
-                    type="button"
-                    onClick={() => setOpenArtifact(a.id)}
-                    className="flex w-full items-start gap-3 rounded-card-inner px-3 py-2.5 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                    <span className="flex min-w-0 flex-1 flex-col gap-1">
-                      <span className="truncate text-sm">{a.name}</span>
-                      <Meta
-                        thread={!thread && a.part ? threadOf(project.id, a.part) : undefined}
-                        who={PEOPLE[a.owner]?.name}
-                        when={a.updated}
-                      />
-                    </span>
-                  </button>
-                </li>
-              )
-            })}
+            {artifacts.map((a) => (
+              <li key={a.id}>
+                <ArtifactRow
+                  artifact={a}
+                  reason
+                  onOpen={() => setOpenArtifact(a.id)}
+                  className="px-3 py-2"
+                />
+              </li>
+            ))}
           </ul>
         ) : (
           <p className="px-3 py-2 text-sm text-muted-foreground">
@@ -256,7 +229,6 @@ function Meta({ thread, who, when }: { thread?: Thread; who?: string; when?: str
 export function LibraryFull({ project, thread }: { project: Project; thread?: Thread }) {
   const { tab } = useLibrary()
   const { openDecision } = useStore()
-  const tasks = useTasks()
   const [found, setFound] = useState('')
   const [openArtifact, setOpenArtifact] = useState<string | null>(null)
   const query = found.trim().toLowerCase()
@@ -414,12 +386,7 @@ export function LibraryFull({ project, thread }: { project: Project; thread?: Th
           ) : artifacts.length ? (
             <div className="flex flex-wrap gap-3">
               {artifacts.map((a) => (
-                <Tile
-                  key={a.id}
-                  artifact={a}
-                  needsUpdate={stateOf(a, tasks).pending.length > 0}
-                  onOpen={() => setOpenArtifact(a.id)}
-                />
+                <ArtifactTile key={a.id} artifact={a} onOpen={() => setOpenArtifact(a.id)} />
               ))}
             </div>
           ) : (

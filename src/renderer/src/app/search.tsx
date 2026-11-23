@@ -23,7 +23,7 @@ import { navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { useStatusOf, useWithdrawn } from '@/lib/work'
-import { KIND_ICON } from '@/components/app/artifact-icon'
+import { SourceLogo } from '@/components/app/source-logo'
 import { ThreadIcon, ThreadTag } from './thread-ui'
 import { threadsNow } from './threads'
 import { Illo } from '@/components/brand/illo/pieces'
@@ -148,14 +148,14 @@ export function SearchPanel() {
         ]
       }),
       ...artifacts.map((a) => {
-        const Icon = KIND_ICON[a.kind]
         return {
           key: `a-${a.id}`,
           kind: 'artifact' as const,
           title: a.name,
           projectId: a.project,
           part: a.part,
-          icon: <Icon className={icon} />,
+          // Where it lives, by its tool's logo, as on its card.
+          icon: <SourceLogo source={a.source} className="size-4" />,
           words: words(
             a.name,
             thread(a.project, a.part),

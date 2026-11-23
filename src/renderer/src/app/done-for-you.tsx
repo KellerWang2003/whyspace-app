@@ -23,13 +23,14 @@ import {
   SheetTitle
 } from '@/components/ui/sheet'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { ArtifactPicture } from '@/components/app/artifact-picture'
+import { ArtifactTile } from '@/components/app/artifact-card'
 import { DockedPanel } from '@/components/app/docked-panel'
 import { PanelExpandButton } from '@/components/app/panel-expand'
 import { PanelTabsHeader } from '@/components/app/panel-tabs-header'
 import { PanelToggle } from '@/components/app/panel-toggle'
 import { PersonAvatar } from '@/components/app/person'
 import { MarkIcon, StatusIcon } from '@/components/app/status-badge'
+import { SourceLogo } from '@/components/app/source-logo'
 import { ToolLogo } from '@/components/app/tool-logo'
 import { Illo } from '@/components/brand/illo/pieces'
 import { clockLabel, dayLabel } from '@/lib/format'
@@ -40,7 +41,6 @@ import { cn } from '@/lib/utils'
 import { useStatusOf, useTasks } from '@/lib/work'
 import { ME, PEOPLE, projectName, type Decision, type Evidence } from '@/lib/workspace'
 import { decisionsOf } from './card-model'
-import { accentOf, SOURCE_ICON } from './artifact-parts'
 import { chatFor, useChats } from './chats-model'
 import { whenOf } from './caught-model'
 import { ContentBar } from './content-bar'
@@ -654,10 +654,7 @@ function Because({ x, inline = false }: { x: Done; inline?: boolean }) {
               {carried.map((a, i) => (
                 <Step
                   key={a.id}
-                  icon={(() => {
-                    const Icon = SOURCE_ICON[a.source]
-                    return <Icon />
-                  })()}
+                  icon={<SourceLogo source={a.source} />}
                   label="Went into"
                   last={i === carried.length - 1}
                 >
@@ -703,7 +700,7 @@ function Footer({ inline, children }: { inline: boolean; children: ReactNode }) 
   return <SheetFooter className="flex-row justify-end gap-2 border-t">{children}</SheetFooter>
 }
 
-// An artifact as it looks, with its name and where it lives.
+// An artifact as it looks: its card, which opens its drawer.
 function ArtifactPeek({
   a,
   onOpen
@@ -711,27 +708,15 @@ function ArtifactPeek({
   a: ReturnType<typeof useArtifacts>[number]
   onOpen: () => void
 }) {
-  const Icon = SOURCE_ICON[a.source]
   return (
-    <button
-      type="button"
-      onClick={() => {
+    <ArtifactTile
+      artifact={a}
+      className="w-full max-w-64"
+      onOpen={() => {
         onOpen()
         navigate(`/p/${a.project}/artifacts/${a.id}`)
       }}
-      className="flex flex-col overflow-hidden rounded-card-inner bg-muted text-left outline-none hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <span className="pointer-events-none block h-28 overflow-hidden p-3">
-        <ArtifactPicture artifact={a} accent={accentOf(a)} />
-      </span>
-      <span className="flex flex-col gap-0.5 px-3 py-2.5">
-        <span className="truncate text-sm">{a.name}</span>
-        <span className="flex items-center gap-1.5 type-caption text-muted-foreground">
-          <Icon className="size-3 shrink-0" />
-          <span className="truncate">{a.source === 'Whyspace' ? 'Stored here' : a.source}</span>
-        </span>
-      </span>
-    </button>
+    />
   )
 }
 
