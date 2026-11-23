@@ -95,11 +95,14 @@ export async function loadWorkspaceRows() {
     supabase.from('decision_links').select('decision_id, follows_id'),
     supabase.from('decision_deciders').select('decision_id, profile_id'),
     supabase.from('decision_artifacts').select('decision_id, artifact_id, knot_id'),
+    // A clash an AI tool is still asking its person about only loads for that person.
     supabase
       .from('clashes')
       .select(
-        'id, project_id, decision_id, clashes_with_id, note, state, raised_by, answer, answer_note, answered_by, answered_at, created_at'
+        'id, project_id, decision_id, clashes_with_id, note, state, raised_by, by_whyspace, held, asked_at, dismissed_by, dismissed_at, answer, answer_note, answered_by, answered_at, created_at'
       ),
+    // The clashes you've seen, and the ones you're done with.
+    supabase.from('clash_views').select('clash_id, seen_at, done_at'),
     supabase
       .from('knots')
       .select(
@@ -188,6 +191,7 @@ export async function loadWorkspaceRows() {
     deciders,
     reach,
     clashes,
+    clashViews,
     knots,
     knotAssignees,
     knotComments,
@@ -227,6 +231,7 @@ export async function loadWorkspaceRows() {
     deciders: deciders.data ?? [],
     reach: reach.data ?? [],
     clashes: clashes.data ?? [],
+    clashViews: clashViews.data ?? [],
     knots: knots.data ?? [],
     knotAssignees: knotAssignees.data ?? [],
     knotComments: knotComments.data ?? [],
@@ -320,6 +325,13 @@ async function dropPicture(store: PictureStore, path: string | null | undefined)
 
 // ---- Decisions ----------------------------------------------------------------
 
+// Whyspace checks a decision for clashes each time it's made, confirmed or reworded. The saves
+// below say which one; lib/clash-check.ts listens and runs the check in the background.
+let decisionSaved: (id: string) => void = () => undefined
+export const onDecisionSaved = (listener: (id: string) => void): void => {
+  decisionSaved = listener
+}
+
 export type NewDecision = {
   projectId: string
   threadId: string | null
@@ -378,6 +390,8 @@ export async function logDecision(input: NewDecision): Promise<string> {
     })
     fail(sourced)
   }
+  // An open question isn't a decision yet. It's checked once it's decided.
+  if (input.state !== 'open') decisionSaved(id)
   return id
 }
 
@@ -396,6 +410,7 @@ export async function confirmDecision(id: string, why?: string): Promise<void> {
   fail(error)
   // The access rules leave a decision you can't confirm as it was, without an error.
   if (!data?.length) throw new Error(CANT_CONFIRM)
+  decisionSaved(id)
   await tellAskers(id)
 }
 
@@ -408,6 +423,7 @@ export async function decideQuestion(id: string, answer: string): Promise<void> 
     .select('id')
   fail(error)
   if (!data?.length) throw new Error(CANT_CONFIRM)
+  decisionSaved(id)
   await tellAskers(id)
 }
 
@@ -493,6 +509,7 @@ export async function confirmDecisions(
     const why = whys[id]?.trim()
     if (why) await updateDecision(id, { why })
   }
+  for (const d of data) decisionSaved(d.id)
   const asked = await supabase
     .from('duet_actions')
     .select('decision_id')
@@ -518,6 +535,8 @@ export async function updateDecision(
   const { data, error } = await supabase.from('decisions').update(patch).eq('id', id).select('id')
   fail(error)
   if (!data?.length) throw new Error('You can’t change this decision.')
+  // New words can clash, or clear a clash. Moving it to another thread changes neither.
+  if (patch.title !== undefined || patch.why !== undefined) decisionSaved(id)
 }
 
 // Takes a decision of yours out of every list, like a guess an AI tool logged that wasn't one.
@@ -533,6 +552,7 @@ export async function withdrawDecision(id: string): Promise<void> {
 export async function restoreDecision(id: string): Promise<void> {
   const { error } = await supabase.from('decisions').update({ withdrawn_at: null }).eq('id', id)
   fail(error)
+  decisionSaved(id)
 }
 
 export async function addDecisionReply(decisionId: string, body: string): Promise<void> {
@@ -554,6 +574,94 @@ export async function answerClash(
     ...(note ? { p_note: note } : {})
   })
   fail(error)
+}
+
+// "Not a clash": either of the two people closes it for both. Whyspace counts it as a wrong
+// alarm, and doesn't raise the pair again unless one of the two decisions changes.
+export async function dismissClash(clashId: string): Promise<void> {
+  const { error } = await supabase.rpc('dismiss_clash', { p_clash_id: clashId })
+  fail(error)
+}
+
+// You've seen a clash's card, so the overlay doesn't show it again. With `done`, you're done
+// with the card ("Got it") and it leaves Needs you.
+export async function seeClash(clashId: string, done = false): Promise<void> {
+  const { error } = await supabase.rpc('see_clash', { p_clash_id: clashId, p_done: done })
+  fail(error)
+}
+
+// "Ask them why" and "Talk with them": your DM with the other person, where your Duet brings
+// you both in with the two decisions. Returns the chat.
+export async function talkAboutClash(clashId: string): Promise<string> {
+  const { data, error } = await supabase.rpc('talk_about_clash', { p_clash_id: clashId })
+  fail(error)
+  return data!
+}
+
+// What Whyspace's clash check says about one decision (supabase/functions/duet/clash).
+// clear: it goes against nothing. off: the workspace's owner switched AI off. failed: it
+// couldn't finish, and the next save tries again.
+export type ClashCheck =
+  | { check: 'clear' | 'off' | 'failed' }
+  | {
+      check: 'clash'
+      // True the first time Whyspace finds it.
+      fresh: boolean
+      clash: {
+        id: string
+        why: string
+        with: { id: string; title: string; by?: string }
+        same_person: boolean
+      }
+    }
+
+// Asks Whyspace to check a decision against every confirmed one in its project. It never
+// throws: a check that can't run blocks nothing.
+export async function checkClash(decisionId: string): Promise<ClashCheck> {
+  try {
+    return await callFunction<ClashCheck>('duet', { job: 'clash', decision_id: decisionId })
+  } catch {
+    return { check: 'failed' }
+  }
+}
+
+// One made-up pair, read by the same two reads and saved nowhere (the testing page).
+export type DryClash =
+  // The workspace's owner switched AI off.
+  | { check: 'off' }
+  | {
+      check: 'clear' | 'clash' | 'failed'
+      // The number of the confirmed decision it goes against, counted from 1.
+      with?: number
+      why?: string
+      // The ones the first read passed on.
+      listed: number[]
+      reason?: string
+    }
+export async function dryClash(input: {
+  workspaceId: string
+  // `replaces`: the confirmed decision it replaces on purpose, which is left out of `standing`.
+  decision: {
+    title: string
+    why?: string
+    thread?: string
+    replaces?: { title: string; why?: string }
+  }
+  standing: { title: string; why?: string; thread?: string }[]
+}): Promise<DryClash> {
+  try {
+    return await callFunction<DryClash>('duet', {
+      job: 'clash',
+      dry: true,
+      workspace_id: input.workspaceId,
+      decision: input.decision,
+      standing: input.standing
+    })
+  } catch (e) {
+    // The function itself isn't on this Supabase project.
+    if (isGone(e)) throw new Error('The duet function isn’t deployed here yet.', { cause: e })
+    throw e
+  }
 }
 
 // ---- Knots --------------------------------------------------------------------
@@ -1794,10 +1902,11 @@ const isGone = (e: unknown): boolean => e instanceof Refused && e.status === 404
 export const isTheirAnswer = (e: unknown): boolean =>
   e instanceof Refused && (e.status === 400 || e.status === 401)
 
-// The Edge Functions hold what the app must never have: the secret key (join) and the key that
-// sends email (workspace). The app asks them, and when they refuse they answer with a sentence.
+// The Edge Functions hold what the app must never have: the secret key (join), the key that
+// sends email (workspace) and the key to Claude (duet). The app asks them, and when they refuse
+// they answer with a sentence.
 async function callFunction<T>(
-  name: 'join' | 'workspace',
+  name: 'join' | 'workspace' | 'duet',
   body: Record<string, unknown>
 ): Promise<T> {
   const { data, error } = await supabase.functions.invoke(name, { body })

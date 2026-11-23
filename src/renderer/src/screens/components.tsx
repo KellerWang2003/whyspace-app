@@ -4,6 +4,7 @@ import { useRoute } from '@/lib/router'
 import { useDataVersion } from '@/lib/workspace'
 import { cn } from '@/lib/utils'
 import { ArtifactsSection } from './dev/artifacts'
+import { ClashesSection } from './dev/clashes'
 import { IllustrationsSection, LogoSection } from './dev/brand'
 import {
   ColorSection,
@@ -87,6 +88,7 @@ const PARTS: Part[] = [
   { id: 'artifacts', label: 'Artifacts', group: 'Components', render: () => <ArtifactsSection /> },
   { id: 'needs', label: 'Needs you', group: 'Components', render: () => <NeedsSection /> },
   { id: 'tools', label: 'AI tools', group: 'Components', render: () => <ToolsSection /> },
+  { id: 'clashes', label: 'Clashes', group: 'Components', render: () => <ClashesSection /> },
   { id: 'messages', label: 'Messages', group: 'Components', render: () => <MessagesSection /> },
   { id: 'overlay', label: 'Overlay', group: 'Components', render: () => <OverlaySection /> },
   { id: 'table', label: 'Knot table', group: 'Components', render: () => <TableSection /> },

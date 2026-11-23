@@ -170,9 +170,10 @@ export function General() {
   )
 }
 
-// Whyspace's AI for the whole workspace: one switch, the owner's. It says who writes the answers
-// (Claude, made by Anthropic) and what from, so nobody has to guess what AI means here. It's on
-// by default. Flipping it shows at once and saves; if saving fails it flips back with a toast.
+// Whyspace's AI for the whole workspace: one switch, the owner's. It says what the AI does (answers
+// questions, checks new decisions for clashes), who does it (Claude, made by Anthropic) and what
+// from, so nobody has to guess what AI means here. It's on by default. Flipping it shows at once
+// and saves; if saving fails it flips back with a toast.
 // Everyone else reads whether it's on, and who can change it.
 export function WorkspaceAi() {
   useDataVersion()
@@ -195,9 +196,10 @@ export function WorkspaceAi() {
           </FieldLabel>
           {/* Two descriptions stack evenly here: shadcn pulls one up when another follows it. */}
           <FieldDescription className="nth-last-2:mt-0">
-            Your Duet answers questions from this workspace’s decisions and docs. Claude, made by
-            Anthropic, writes the answers. Each person’s answers come only from what they can see,
-            and Anthropic doesn’t train its models on any of it.
+            Your Duet answers questions from this workspace’s decisions and docs, and checks new
+            decisions against the ones your team confirmed. Claude, made by Anthropic, does both.
+            Each person’s answers come only from what they can see, and Anthropic doesn’t train its
+            models on any of it.
           </FieldDescription>
           {!owner && (
             <FieldDescription>

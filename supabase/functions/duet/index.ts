@@ -8,6 +8,8 @@
 //
 //   ask    Ask your Duet. Answers a question from the decisions and docs the person can see.
 //          See ask/job.ts for what it takes and sends back.
+//   clash  The clash check. Reads one decision against every confirmed decision in its project
+//          and says whether it goes against one. See clash/index.ts.
 //
 // Everything a job reads and writes goes through the caller's own sign-in, so the database's access
 // rules decide what Claude is given. The function has no secret key for the database.
@@ -33,11 +35,13 @@ import {
   reply
 } from '../_shared/http.ts'
 import { ask } from './ask/job.ts'
+import { clash } from './clash/index.ts'
 import type { Job } from './job.ts'
 
 // One line for each job.
 const JOBS: Record<string, Job> = {
-  ask
+  ask,
+  clash
 }
 
 const AI_FAILED = "Whyspace's AI couldn't be reached. Try again in a moment."
