@@ -1166,7 +1166,7 @@ export function PeopleSection() {
       </Group>
       <Group
         title="Duet"
-        note="Every Duet is a painted pebble, the same paint as the rail's project tiles. Hover one: it hops and grins."
+        note="Every Duet is a painted pebble, the same paint as the rail's project tiles. Only the main nav’s Duet hops and grins on hover."
       >
         <div className="flex flex-col gap-8">
           <Row className="items-end">

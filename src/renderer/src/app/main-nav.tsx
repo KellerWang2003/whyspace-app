@@ -115,7 +115,7 @@ export function MainNav() {
               onClick={() => navigate('/today')}
             />
             <NavRow
-              icon={<DuetAvatar owner={ME.id} className="size-5" />}
+              icon={<DuetAvatar owner={ME.id} hop className="size-5" />}
               label="Duet"
               active={duet}
               onClick={() => navigate(lastDuetChat() ? `/duet/${lastDuetChat()}` : '/duet')}
