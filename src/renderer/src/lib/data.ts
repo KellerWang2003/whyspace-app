@@ -1442,9 +1442,10 @@ export const COULDNT_ANSWER = 'I couldn’t answer that. Try again in a moment.'
 const unanswered = (message: string, code?: string): Error =>
   Object.assign(new Error(message), code ? { code } : {})
 
-// How long an answer may take to start arriving, and how long it may take in all.
+// How long an answer may take to start arriving, and how long it may take in all. The function
+// ends an answer itself after about 70 seconds, so one still open past this has broken off.
 const ANSWER_STARTS_MS = 30_000
-const ANSWER_ENDS_MS = 130_000
+const ANSWER_ENDS_MS = 90_000
 
 // Asks your Duet a question. The duet Edge Function holds the key to Claude; it reads the
 // decisions and docs you can see, as you, and answers from them. `hear` gets the answer's words
