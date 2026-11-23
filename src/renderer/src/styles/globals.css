@@ -155,6 +155,11 @@
   --cover-edit-gap: 0.5rem;
   --cover-edit-radius: calc(var(--radius-xl) - var(--cover-edit-gap));
   --picture-radius: calc(var(--radius) + 4px - var(--spacing) * 3);
+  /* Every decision is a slip of paper with its top right corner folded down (components/decisions/decision-card.tsx,
+     picked Nov 19), so it reads as a decision at a glance. Nothing else in the app has the fold. The flap's side on a
+     decision's card, and on a decision mentioned in a sentence. */
+  --decision-fold: 30px;
+  --decision-fold-small: 19px;
   /* An artifact's card (components/app/artifact-card.tsx, Keller, Nov 23): a paper card with a 1px border and its
      preview 6px in, on the tray. The preview's corners are concentric with the card's. The picture inside keeps the
      picture's corners, so it sits as far in as the two corners differ, and the source's logo sits on a paper badge
@@ -175,7 +180,7 @@
   /* Needs you on Today (app/needs-focus.tsx): every card in the stack is at least this tall, so nothing below it
      moves when the next one comes up. Long words are cut short to fit; a possible misalignment, the fullest card,
      needs about this much. The empty "You're all caught up" card is as tall. */
-  --needs-card-h: 25rem;
+  --needs-card-h: 28rem;
   /* Today's From your AI tools panel (app/needs-tools.tsx): as wide as a decision's side panel. It can be dragged
      wider or narrower. */
   --side-panel-w: 560px;
@@ -337,6 +342,23 @@
   --text-code: 0.6875rem;
   --text-code--line-height: 1rem;
 }
+/* A decision's folded corner: cuts the top right corner off its slip, as far in as the flap that covers it
+   (the flap's side over the square root of 2). */
+@utility decision-fold {
+  mask-image: linear-gradient(
+    225deg,
+    transparent calc(var(--decision-fold) * 0.7071),
+    black calc(var(--decision-fold) * 0.7071 + 0.5px)
+  );
+}
+@utility decision-fold-small {
+  mask-image: linear-gradient(
+    225deg,
+    transparent calc(var(--decision-fold-small) * 0.7071),
+    black calc(var(--decision-fold-small) * 0.7071 + 0.5px)
+  );
+}
+
 @utility type-display {
   font-family: var(--font-serif);
   font-size: var(--text-display);

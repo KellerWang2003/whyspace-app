@@ -29,17 +29,17 @@ import { PanelExpandButton } from '@/components/app/panel-expand'
 import { PanelTabsHeader } from '@/components/app/panel-tabs-header'
 import { PanelToggle } from '@/components/app/panel-toggle'
 import { PersonAvatar } from '@/components/app/person'
+import { DecisionCard } from '@/components/decisions/decision-card'
 import { MarkIcon, StatusIcon } from '@/components/app/status-badge'
 import { SourceLogo } from '@/components/app/source-logo'
 import { ToolLogo } from '@/components/app/tool-logo'
 import { Illo } from '@/components/brand/illo/pieces'
 import { clockLabel, dayLabel } from '@/lib/format'
-import { stateLabel } from '@/lib/marks'
 import { navigate } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { useStatusOf, useTasks } from '@/lib/work'
-import { ME, PEOPLE, projectName, type Decision, type Evidence } from '@/lib/workspace'
+import { ME, PEOPLE, type Decision, type Evidence } from '@/lib/workspace'
 import { decisionsOf } from './card-model'
 import { chatFor, useChats } from './chats-model'
 import { whenOf } from './caught-model'
@@ -58,7 +58,6 @@ import {
 } from './done-model'
 import { pigmentOf } from './hifi-model'
 import { Strand } from './duet-reply'
-import { ThreadIcon } from './thread-ui'
 import { threadOf } from './threads'
 import { useArtifacts } from './work'
 
@@ -70,7 +69,6 @@ import { useArtifacts } from './work'
 // expand button lets it fill the page, one roomy column by day.
 
 const TABS: { value: DoneTab; label: string }[] = [{ value: 'all', label: 'All' }, ...TOUCHES]
-const shortName = (project: string) => projectName(project).replace(/\s*\(.*\)$/, '')
 const ofTab = (items: Done[], tab: DoneTab) =>
   tab === 'all' ? items : items.filter((x) => x.touch === tab)
 
@@ -527,7 +525,6 @@ function Because({ x, inline = false }: { x: Done; inline?: boolean }) {
         .slice(0, 2)
     : []
   const talks = d ? talkedAbout(d, chats) : []
-  const thread = d?.part ? threadOf(d.project, d.part) : undefined
   const close = () => setDone({ because: undefined })
   const status = d ? statusOf(d) : undefined
   const asker = x.touch === 'chats' ? (PEOPLE[x.who]?.name ?? 'Someone') : undefined
@@ -619,37 +616,14 @@ function Because({ x, inline = false }: { x: Done; inline?: boolean }) {
                 label={`Decided${d.when ? ` · ${d.when}` : ''}`}
                 last={!carried.length}
               >
-                <button
-                  type="button"
-                  onClick={() => {
+                <DecisionCard
+                  decision={d}
+                  status={status}
+                  onOpen={() => {
                     close()
                     openDecision(d.id)
                   }}
-                  className="flex flex-col gap-1.5 rounded-card-inner bg-background p-3.5 text-left ring-1 ring-foreground/5 outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <span className="flex min-w-0 items-center gap-1.5 type-caption text-muted-foreground">
-                    <span className="shrink-0">{shortName(d.project)}</span>
-                    {thread && (
-                      <>
-                        <span aria-hidden>›</span>
-                        <ThreadIcon
-                          thread={thread}
-                          className="size-3"
-                          style={{ color: pigmentOf(thread) }}
-                        />
-                        <span className="truncate">{thread.name}</span>
-                      </>
-                    )}
-                  </span>
-                  <span className="type-heading">{d.title}</span>
-                  {d.why && <span className="text-sm text-muted-foreground">{d.why}</span>}
-                  {status && (
-                    <span className="flex items-center gap-1.5 type-caption text-muted-foreground">
-                      <StatusIcon status={status} className="size-3" />
-                      {stateLabel(status)} · {d.by ?? PEOPLE[d.owner]?.name ?? 'Someone'}
-                    </span>
-                  )}
-                </button>
+                />
               </Step>
               {carried.map((a, i) => (
                 <Step

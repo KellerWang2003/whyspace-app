@@ -95,6 +95,11 @@ import { StandingInstructions, StandingLine } from '@/components/app/standing-in
 import { StatusBadge } from '@/components/app/status-badge'
 import { BoardCard, BoardColumn, MiniStack, TaskBoard, assigneesOf } from '@/components/app/tasks'
 import { DecisionCard } from '@/app/card'
+import {
+  DecisionCard as DecisionSlip,
+  DecisionMention,
+  DecisionRow
+} from '@/components/decisions/decision-card'
 import { decisionsOf } from '@/app/card-model'
 import { CaughtForYou, CaughtList } from '@/app/caught'
 import { ChatRow, Message } from '@/app/chats'
@@ -1548,6 +1553,76 @@ function Rows({ project }: { project: Project }) {
   )
 }
 export const RowsSection = () => <WithPilot body={Rows} />
+
+/* ---------- Decisions ---------- */
+
+// Every decision's one look (picked Nov 19): the folded slip as a card, as a mention in a sentence,
+// and a plain row in a list. One of the pilot project's decisions shows every state.
+function Decisions({ project }: { project: Project }) {
+  const all = DECISIONS.filter((d) => d.project === project.id)
+  const d = all.find((x) => x.owner === ME.id && x.why && x.part) ?? all[0]
+  if (!d) return <NoData />
+  const someone = all.find((x) => x.owner !== ME.id && x.why) ?? d
+  return (
+    <>
+      <Group title="Card" note="Where it lives and when, the decision and why, its mark and who">
+        <div className="grid max-w-3xl gap-4 sm:grid-cols-[repeat(2,minmax(0,1fr))]">
+          {STATES.map((s) => (
+            <Specimen key={s} name={s} className="w-full">
+              <DecisionSlip decision={d} status={s} className="w-full" />
+            </Specimen>
+          ))}
+          <Specimen name="Yours to confirm" className="w-full">
+            <DecisionSlip
+              className="w-full"
+              decision={d}
+              status="inf"
+              action={<Button size="xs">Confirm and tell {first(someone.owner)}</Button>}
+              note={`${first(someone.owner)} is waiting for it.`}
+            />
+          </Specimen>
+          <Specimen name="Waiting for someone" className="w-full">
+            <DecisionSlip
+              className="w-full"
+              decision={someone}
+              status="inf"
+              note={`Waiting for ${first(someone.owner)}`}
+            />
+          </Specimen>
+        </div>
+      </Group>
+      <Group title="Small" note="Inside another card, like Needs you">
+        <div className="grid max-w-3xl gap-4 sm:grid-cols-[repeat(2,minmax(0,1fr))]">
+          <DecisionSlip decision={d} status="flag" size="sm" clamp />
+          <DecisionSlip decision={someone} size="sm" clamp />
+        </div>
+      </Group>
+      <Group title="Mention" note="Named in a sentence, like Clashes with">
+        <div className="flex flex-col items-start gap-2">
+          <DecisionMention decision={someone} onOpen={() => toast('Opens the decision')} />
+          <DecisionMention decision={d} status="flag" />
+        </div>
+      </Group>
+      <Group title="Row" note="Plain in a list, no fold">
+        <div className="flex max-w-3xl flex-col divide-y overflow-hidden rounded-xl border bg-paper">
+          {all.slice(0, 4).map((x) => (
+            <DecisionRow key={x.id} decision={x} onOpen={() => toast('Opens the decision')} />
+          ))}
+        </div>
+      </Group>
+      <Group title="Row, stacked" note="A narrow list, like Context beside a chat">
+        <ul className="flex max-w-sm flex-col">
+          {all.slice(0, 4).map((x, i) => (
+            <li key={x.id}>
+              <DecisionRow decision={x} stacked selected={i === 1} onOpen={() => {}} />
+            </li>
+          ))}
+        </ul>
+      </Group>
+    </>
+  )
+}
+export const DecisionsSection = () => <WithPilot body={Decisions} />
 
 /* ---------- Decision card ---------- */
 

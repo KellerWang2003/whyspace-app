@@ -12,7 +12,8 @@ import {
   stillHere,
   threadById,
   type Decision,
-  type InboxItem
+  type InboxItem,
+  type Status
 } from '@/lib/workspace'
 import { addKnot, confirmDecision as saveConfirm, logDecision, updateDecision } from '@/lib/data'
 import { sentence, toDay } from '@/lib/format'
@@ -26,7 +27,15 @@ import { TOOLS_PREVIEW, openToolsPanel, type ToolSession } from './tools-model'
 // sides (yours and the other person's, or what you said and who is waiting), and the answers.
 // Every answer finishes the item.
 
-export type Side = { label: string; text: string; note?: string }
+// A side that is a decision shows as the decision's folded slip (components/decisions/decision-card.tsx),
+// with where it lives, its mark and who decided it, in place of the label and words.
+export type Side = {
+  label: string
+  text: string
+  note?: string
+  decision?: Decision
+  status?: Status
+}
 // What the answer does, for its icon: finish it, talk it over, write your own, say no, copy, open,
 // make a knot, open the panel beside the page.
 export type AnswerIcon = 'done' | 'talk' | 'write' | 'no' | 'copy' | 'open' | 'task' | 'panel'
@@ -55,7 +64,9 @@ export const CARD_KIND_LABEL: Record<CardKind, string> = {
 }
 export const kindOfRow = (r: Row): CardKind =>
   r.kind === 'decide'
-    ? ({ clash: 'misalign', confirm: 'open', answer: 'question', review: 'review' } as const)[r.ask]
+    ? ({ clash: 'misalign', confirm: 'confirm', answer: 'question', review: 'review' } as const)[
+        r.ask
+      ]
     : r.kind === 'do'
       ? 'task'
       : r.kind === 'tools'
@@ -223,12 +234,15 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
               {
                 label: ['Yours', saidAt(d)].filter(Boolean).join(' · '),
                 text: d.title,
-                note: d.why
+                note: d.why,
+                decision: d,
+                status: 'flag'
               },
               {
                 label: `${name}’s · confirmed${other.when ? ` ${dayOf(other.when)}` : ''}`,
                 text: other.title,
-                note: other.why
+                note: other.why,
+                decision: other
               }
             ],
             answers: [
@@ -277,7 +291,7 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
         const waiting = r.waiting ?? []
         const who = names(waiting.map((l) => l.who))
         const asked = waiting[0]
-        const yes = who ? `Yes, tell ${who}` : 'Yes'
+        const yes = who ? `Confirm and tell ${who}` : 'Confirm'
         const told = who ? `Confirmed and told ${who}` : 'Decision confirmed'
         return [
           {
@@ -290,12 +304,15 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
               what: d.tool ? 'saved this guess from' : 'saved this guess',
               tool: d.tool
             },
-            title: `${d.title}?`,
+            title: who
+              ? `Your guess answers ${who} once you confirm it.`
+              : 'Is this what you decided?',
             sides: [
               {
                 label: ['You said', saidAt(d)].filter(Boolean).join(' · '),
                 text: d.snippet ? quoted(d.snippet) : d.title,
-                note: d.why ?? 'No reason yet.'
+                note: d.why ?? 'No reason yet.',
+                decision: d
               },
               ...(asked
                 ? [
@@ -337,11 +354,12 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
         const asked: Side = { label: `${from} · ${ago(item.time)}`, text: item.body }
         const touched: Side =
           d.owner === ME.id
-            ? { label: 'Your decision it touches', text: d.title }
+            ? { label: 'Your decision it touches', text: d.title, decision: d }
             : {
                 label: `${first(d.owner)}’s ${d.status === 'inf' ? 'guess' : 'decision'}`,
                 text: d.title,
-                note: d.why
+                note: d.why,
+                decision: d
               }
         // Picking an option saves it as your decision, in the thread of the decision it touches.
         const answers: Answer[] = item.options?.length
@@ -410,7 +428,9 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
             face: d.owner,
             source: { face: d.owner, who: first(d.owner), what: 'made a decision you rely on' },
             title: d.title,
-            sides: [{ label: `${first(d.owner)}’s decision`, text: d.title, note: d.why }],
+            sides: [
+              { label: `${first(d.owner)}’s decision`, text: d.title, note: d.why, decision: d }
+            ],
             answers: [
               {
                 label: 'Open the decision',
@@ -499,7 +519,8 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
                   {
                     label: `${first(theirs.owner)}’s decision`,
                     text: theirs.title,
-                    note: theirs.why
+                    note: theirs.why,
+                    decision: theirs
                   }
                 ]
               : [])

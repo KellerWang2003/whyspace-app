@@ -20,6 +20,7 @@ import {
   BoardSection,
   ButtonsSection,
   CardSection,
+  DecisionsSection,
   ChoicesSection,
   EmptySection,
   InputsSection,
@@ -81,6 +82,7 @@ const PARTS: Part[] = [
     render: () => <PlacesSection />
   },
   { id: 'rows', label: 'Rows', group: 'Components', render: () => <RowsSection /> },
+  { id: 'decisions', label: 'Decisions', group: 'Components', render: () => <DecisionsSection /> },
   { id: 'card', label: 'Decision card', group: 'Components', render: () => <CardSection /> },
   { id: 'artifacts', label: 'Artifacts', group: 'Components', render: () => <ArtifactsSection /> },
   { id: 'needs', label: 'Needs you', group: 'Components', render: () => <NeedsSection /> },

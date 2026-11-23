@@ -12,6 +12,7 @@ import {
   SheetTitle
 } from '@/components/ui/sheet'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { DecisionCard } from '@/components/decisions/decision-card'
 import { StatusIcon } from '@/components/app/status-badge'
 import { ToolLogo } from '@/components/app/tool-logo'
 import { Illo } from '@/components/brand/illo/pieces'
@@ -240,7 +241,6 @@ export function ToolsList({
               <ToolDecision
                 key={d.id}
                 decision={d}
-                place={!shared}
                 why={whys[d.id] ?? ''}
                 onWhy={(why) => onWhy?.(d.id, why)}
               />
@@ -252,25 +252,21 @@ export function ToolsList({
   )
 }
 
-// One decision in the panel: its mark and word, its words (which open it), and its why, or a "Why?"
-// to fill in when the tool logged none. `place` names its project and thread, when its session's
-// decisions aren't all in one.
+// One decision in the panel, as its folded slip: its words (which open it), its why, or a "Why?" to
+// fill in when the tool logged none, then its mark and word, like every decision.
 function ToolDecision({
   decision: d,
-  place,
   why,
   onWhy
 }: {
   decision: Decision
-  place: boolean
   why: string
   onWhy: (why: string) => void
 }) {
   const { confirmDecision, unconfirmDecision, openDecision } = useStore()
-  const status = useStatusOf()(d)
   return (
     <form
-      className="flex min-w-0 items-start gap-4 rounded-2xl bg-muted px-4 py-3.5"
+      className="min-w-0"
       onSubmit={(e) => {
         e.preventDefault()
         confirmDecision(d.id, why.trim() ? sentence(why) : undefined)
@@ -279,46 +275,31 @@ function ToolDecision({
         })
       }}
     >
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-          <StatusIcon status={status} className="size-3.5 shrink-0" />
-          <span className="shrink-0">{stateLabel(status)}</span>
-          {place && (
-            <>
-              <span aria-hidden>·</span>
-              <span className="min-w-0 truncate">
-                <Where project={d.project} part={d.part || undefined} />
-              </span>
-            </>
-          )}
-        </p>
-        <button
-          type="button"
-          onClick={() => openDecision(d.id)}
-          className="self-start text-left text-sm font-medium hover:underline"
-        >
-          {d.title}
-        </button>
-        {d.why ? (
-          <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">{d.why}</p>
-        ) : (
+      <DecisionCard
+        decision={d}
+        size="sm"
+        onOpen={() => openDecision(d.id)}
+        action={
+          <>
+            <RemoveButton decision={d} />
+            <Button type="submit" size="xs">
+              <Check />
+              Confirm
+            </Button>
+          </>
+        }
+      >
+        {!d.why && (
           <Input
             value={why}
             onChange={(e) => onWhy(e.target.value)}
             placeholder="Why?"
             aria-label={`Why: ${d.title}`}
             maxLength={1999}
-            className="mt-1 h-7 bg-card text-xs md:text-xs"
+            className="mt-2 h-7 text-xs md:text-xs"
           />
         )}
-      </div>
-      <div className="flex shrink-0 items-center gap-1">
-        <RemoveButton decision={d} />
-        <Button type="submit" size="xs" variant="outline" className="bg-card">
-          <Check />
-          Confirm
-        </Button>
-      </div>
+      </DecisionCard>
     </form>
   )
 }

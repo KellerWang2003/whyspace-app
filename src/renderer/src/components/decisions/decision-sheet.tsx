@@ -4,10 +4,8 @@ import {
   BookOpen,
   CalendarDays,
   Check,
-  CircleDot,
   FileText,
   FlaskConical,
-  History,
   MessageSquare,
   Play,
   Sparkles,
@@ -24,6 +22,7 @@ import {
 } from '@/components/ui/sheet'
 import { PersonAvatar } from '@/components/app/person'
 import { StatusBadge } from '@/components/app/status-badge'
+import { DecisionMention } from '@/components/decisions/decision-card'
 import {
   LINKS,
   ME,
@@ -173,6 +172,10 @@ function Tile({
 // Cards sit side by side and wrap, so nothing hides off to the side.
 const Row = ({ children }: { children: ReactNode }) => (
   <div className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-2">{children}</div>
+)
+// Decisions it names (what it clashes with, replaced or follows): each its own folded slip, one a line.
+const Mentions = ({ children }: { children: ReactNode }) => (
+  <div className="flex flex-col items-start gap-2">{children}</div>
 )
 
 function DecisionBody({
@@ -349,14 +352,12 @@ function DecisionBody({
 
       {clashWith && (
         <Block title="Clashes with">
-          <Row>
-            <Tile
-              icon={CircleDot}
-              label={clashWith.title}
-              sub={`${clashWith.by ?? PEOPLE[clashWith.owner]?.name}${clashWith.when ? ` · ${clashWith.when}` : ''}`}
-              onClick={() => onLeave(`/p/${clashWith.project}/decisions/${clashWith.id}`)}
+          <Mentions>
+            <DecisionMention
+              decision={clashWith}
+              onOpen={() => onLeave(`/p/${clashWith.project}/decisions/${clashWith.id}`)}
             />
-          </Row>
+          </Mentions>
           {clashWith.why && (
             <p className="text-sm leading-relaxed text-muted-foreground">
               {PEOPLE[clashWith.owner]?.name.split(' ')[0]}: {clashWith.why}
@@ -411,25 +412,21 @@ function DecisionBody({
 
       {(replaced || precedents.length > 0) && (
         <Block title={replaced ? 'Replaced' : 'Precedent'}>
-          <Row>
+          <Mentions>
             {replaced && (
-              <Tile
-                icon={History}
-                label={replaced.title}
-                sub={`${replaced.by ?? PEOPLE[replaced.owner]?.name}${replaced.when ? ` · ${replaced.when}` : ''}`}
-                onClick={() => onLeave(`/p/${d.project}/decisions/${replaced.id}`)}
+              <DecisionMention
+                decision={replaced}
+                onOpen={() => onLeave(`/p/${d.project}/decisions/${replaced.id}`)}
               />
             )}
             {precedents.map((p) => (
-              <Tile
+              <DecisionMention
                 key={p.id}
-                icon={CircleDot}
-                label={p.title}
-                sub={`${p.by ?? PEOPLE[p.owner]?.name}${p.when ? ` · ${p.when}` : ''}`}
-                onClick={() => onLeave(`/p/${d.project}/decisions/${p.id}`)}
+                decision={p}
+                onOpen={() => onLeave(`/p/${d.project}/decisions/${p.id}`)}
               />
             ))}
-          </Row>
+          </Mentions>
         </Block>
       )}
 

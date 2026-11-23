@@ -1,15 +1,13 @@
 import { useState } from 'react'
 import { ArrowUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { StatusIcon } from '@/components/app/status-badge'
+import { DecisionRow } from '@/components/decisions/decision-card'
 import { ThinkingLoop } from '@/components/brand/ribbons'
 import { CaughtList } from '@/app/caught'
 import type { DuetMsg } from '@/app/duet-state'
-import { threadOf } from '@/app/threads'
 import { ASK_LABEL } from '@/lib/ask'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
-import { useStatusOf } from '@/lib/work'
 import { DECISIONS, ME, useDataVersion } from '@/lib/workspace'
 import type { Jumpstart } from './conversation'
 
@@ -30,7 +28,6 @@ function greeting(name: string, hour = new Date().getHours()) {
 // has left every list, and leaves here too.
 export function Messages({ msgs }: { msgs: DuetMsg[] }) {
   const { openDecision } = useStore()
-  const statusOf = useStatusOf()
   useDataVersion()
   return msgs.map((msg) => (
     <div key={msg.id} className={cn('space-y-1.5', msg.who === 'me' && 'flex justify-end')}>
@@ -50,24 +47,24 @@ export function Messages({ msgs }: { msgs: DuetMsg[] }) {
           {msg.text}
         </div>
       )}
-      {msg.refs?.map((id) => {
-        const d = DECISIONS.find((x) => x.id === id)
-        if (!d) return null
+      {(() => {
+        const refs = (msg.refs ?? []).flatMap((id) => DECISIONS.filter((x) => x.id === id))
         return (
-          <button
-            key={d.id}
-            type="button"
-            onClick={() => openDecision(d.id)}
-            className="flex w-full items-center gap-2 rounded-md border px-2.5 py-1.5 text-left text-xs hover:bg-muted"
-          >
-            <StatusIcon status={statusOf(d)} className="size-3.5 text-muted-foreground" />
-            <span className="flex-1 truncate">{d.title}</span>
-            {d.part && (
-              <span className="text-muted-foreground">{threadOf(d.project, d.part).name}</span>
-            )}
-          </button>
+          refs.length > 0 && (
+            <div className="flex flex-col divide-y overflow-hidden rounded-xl border bg-paper">
+              {refs.map((d) => (
+                <DecisionRow
+                  key={d.id}
+                  decision={d}
+                  stacked
+                  onOpen={() => openDecision(d.id)}
+                  className="rounded-none px-3 py-2"
+                />
+              ))}
+            </div>
+          )
         )
-      })}
+      })()}
       {msg.caught && (
         <div className="pt-1.5">
           <CaughtList projectId={msg.caught.project} compact />
