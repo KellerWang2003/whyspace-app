@@ -148,7 +148,8 @@ export function ProjectFrame({
         ) : (
           <ProjectBar project={project} thread={thread} />
         )}
-        <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+        {/* The `page` container again, so the page goes by the room the Library leaves it (app/project-side.tsx). */}
+        <div className="@container/page flex min-h-0 flex-1 flex-col">{children}</div>
       </div>
       {docked && <LibraryPanel project={project} thread={thread} />}
     </div>

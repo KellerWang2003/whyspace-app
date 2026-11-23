@@ -131,8 +131,8 @@ export function Today() {
 
   return (
     <AppShell crumbs={[{ label: 'Today' }]}>
-      <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
-        <div className="min-w-0 flex-1 xl:overflow-y-auto">
+      <div className="flex min-h-0 flex-1 flex-col @3xl/page:flex-row">
+        <div className="min-w-0 flex-1 @3xl/page:overflow-y-auto">
           <div className={cn('relative gap-12', MAIN_COLUMN)}>
             <header className="flex flex-col gap-1.5">
               <h1 className="type-title">Today</h1>

@@ -5,7 +5,6 @@ import { ProjectIconButton } from '@/components/app/project-icon-picker'
 import { DECISIONS, type Project } from '@/lib/workspace'
 import { HomeArtifacts, artifactMatches } from './artifact-views'
 import { DecisionList, DecisionsFooter, decisionMatches } from './decision-list'
-import { useLibrary } from './library-state'
 import { ProjectMenu } from './main-nav'
 import { PageWithSide, SIDE_CARD, SideCard } from './project-side'
 import { ComingUp } from './coming-up'
@@ -39,7 +38,6 @@ export function ProjectHome({
   const search = found.id === project.id ? found.q : ''
   const query = search.trim().toLowerCase()
   const open = tasks.filter((t) => t.status !== 'done' && taskMatches(t, query)).length
-  const library = useLibrary().open
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null)
   // A new project asks what it's about until it has its first decision or you close it (Keller, Nov 23).
   const startClosed = useStartClosed(project.id)
@@ -48,7 +46,6 @@ export function ProjectHome({
   if (tab === 'home')
     return (
       <PageWithSide
-        stacked={library}
         foot={starting && <ProjectStart projectId={project.id} name={project.name} />}
         side={
           <>

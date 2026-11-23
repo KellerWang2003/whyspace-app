@@ -12,7 +12,6 @@ import { cn } from '@/lib/utils'
 import { useTasks } from '@/lib/work'
 import { ThreadArtifacts, artifactMatches } from './artifact-views'
 import { DecisionList, DecisionsFooter, decisionMatches } from './decision-list'
-import { useLibrary } from './library-state'
 import { PageWithSide, SIDE_CARD, SideCard } from './project-side'
 import { ComingUp } from './coming-up'
 import { WorkingByProject } from './people-cards'
@@ -53,7 +52,6 @@ export function ThreadPage({
   const query = search.trim().toLowerCase()
   const allTasks = useAllTasks()
   const artifacts = useArtifacts(project.id)
-  const library = useLibrary().open
   if (!thread) {
     return (
       <div className="p-6 sm:p-8">
@@ -143,7 +141,6 @@ export function ThreadPage({
 
   return (
     <PageWithSide
-      stacked={library}
       side={
         <>
           <ComingUp project={project} limit={6} className={SIDE_CARD} />

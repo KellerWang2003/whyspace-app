@@ -92,9 +92,14 @@ function Page({ children }: { children: ReactNode }) {
         <div data-title-bar aria-hidden className="absolute inset-x-0 top-0 h-(--titlebar-h)" />
       )}
       <FloatingTrigger />
+      {/* The `page` container: a page lays itself out by the room it has here, not by the window
+          (app/project-side.tsx). */}
       <div
         data-page-scroll
-        className={cn('relative flex min-h-0 flex-1 flex-col overflow-y-auto', narrow && 'pt-10')}
+        className={cn(
+          '@container/page relative flex min-h-0 flex-1 flex-col overflow-y-auto',
+          narrow && 'pt-10'
+        )}
       >
         <LostConnection />
         {/* A page that breaks shows "Something went wrong" here, and the nav stays. */}

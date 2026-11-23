@@ -2,8 +2,11 @@ import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
 // The side column (Keller, Nov 21, IA refresh: Home follows Today). Today, a project's Home and a thread page all put
-// Events and Who's on what in one column at the far right of the page, each in a soft card. While the Library is
-// open on a project page, the cards move under the main content instead, one above the other.
+// Events and Who's on what in one column at the far right of the page, each in a soft card. The page goes by its own
+// width, not the window's or whether a panel is open (Keller, Nov 23): the column stays at the right while the page
+// has room for it beside the main content, and moves under it only once the page is narrow. The `page` container is
+// the space a page gets: the window less the nav (components/app/app-shell.tsx), and on a project page less the
+// Library too (app/content-bar.tsx). `@3xl/page:` reads "the page is wide enough for the side column".
 
 // The main column beside it: the same padding on Today, a project's Home and a thread page, so the title lines up
 // with the side cards. Each page sets its own gap between sections. Today keeps a centered max width; a project's
@@ -44,12 +47,12 @@ export function SideCard({
   )
 }
 
-// The column itself: full height at the right on wide windows with its own scroll, under the page on narrow ones.
+// The column itself: full height at the right of a wide page with its own scroll, under the page on a narrow one.
 export function SideColumn({ children }: { children: ReactNode }) {
   return (
     <aside
       aria-label="Events and people"
-      className="flex shrink-0 flex-col gap-3 border-t p-6 sm:px-5 sm:py-12 xl:w-84 xl:overflow-y-auto xl:border-t-0"
+      className="flex shrink-0 flex-col gap-3 border-t p-6 sm:px-5 sm:py-12 @3xl/page:w-84 @3xl/page:overflow-y-auto @3xl/page:border-t-0"
     >
       {children}
     </aside>
@@ -57,31 +60,35 @@ export function SideColumn({ children }: { children: ReactNode }) {
 }
 
 // A project or thread page with the side column. `children` is the page's main content, filling the width on the left.
-// `stacked` (the Library is open): the side cards follow the main content instead.
 // `foot`: docked at the foot of the main column (a new project's start, app/project-start.tsx). Beside the side
-// column it stays in view at the bottom; stacked, it follows what's above it.
+// column it stays in view at the bottom; on a narrow page it follows what's above it.
 export function PageWithSide({
-  stacked,
   side,
   foot,
   children
 }: {
-  stacked: boolean
   side: ReactNode
   foot?: ReactNode
   children: ReactNode
 }) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto xl:flex-row xl:overflow-hidden">
-      <div className="min-w-0 shrink-0 xl:flex-1 xl:shrink xl:overflow-y-auto">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto @3xl/page:flex-row @3xl/page:overflow-hidden">
+      <div className="min-w-0 shrink-0 @3xl/page:flex-1 @3xl/page:shrink @3xl/page:overflow-y-auto">
         {/* The thread cards and knots size themselves to this column, not the window. */}
-        <div className={cn('@container gap-8', PROJECT_COLUMN, foot && 'xl:min-h-full xl:pb-6')}>
+        <div
+          className={cn(
+            '@container gap-8',
+            PROJECT_COLUMN,
+            foot && '@3xl/page:min-h-full @3xl/page:pb-6'
+          )}
+        >
           {children}
-          {stacked && <div className="flex flex-col gap-3">{side}</div>}
-          {foot && <div className="xl:sticky xl:bottom-6 xl:mt-auto">{foot}</div>}
+          {foot && (
+            <div className="@3xl/page:sticky @3xl/page:bottom-6 @3xl/page:mt-auto">{foot}</div>
+          )}
         </div>
       </div>
-      {!stacked && <SideColumn>{side}</SideColumn>}
+      <SideColumn>{side}</SideColumn>
     </div>
   )
 }
