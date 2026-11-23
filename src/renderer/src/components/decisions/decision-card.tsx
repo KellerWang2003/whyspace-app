@@ -126,8 +126,9 @@ export function DecisionCard({
     <div data-decision={d.id} className={cn('relative min-w-0', className)}>
       <div
         className={cn(
-          'decision-fold flex flex-col rounded-2xl border bg-paper',
-          sm ? 'p-3.5 pr-8' : 'p-4 pr-10'
+          // The cut and the flap are always the same size, or the edge stops short of the fold.
+          'flex flex-col rounded-2xl border bg-paper',
+          sm ? 'decision-fold-small p-3.5 pr-8' : 'decision-fold p-4 pr-10'
         )}
       >
         <div className="flex min-h-5 items-center gap-2 text-xs text-muted-foreground">
