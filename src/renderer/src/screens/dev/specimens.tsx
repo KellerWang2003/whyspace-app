@@ -109,7 +109,7 @@ import { Count } from '@/app/home'
 import { NeedsFocus, Skipped, Suggestions } from '@/app/needs-focus'
 import { useNeedsItems, useNeedsQueue } from '@/app/needs-model'
 import { ProjectSearch } from '@/app/project-search'
-import { LatestUpdatesCard, updatesOf, type Updates } from '@/app/latest-updates'
+import { LatestUpdatesCard, hasUpdates, updatesOf, type Updates } from '@/app/latest-updates'
 import { accentOf } from '@/app/artifact-parts'
 import { ArtifactPicture } from '@/components/app/artifact-picture'
 import { useAllTasks, useArtifacts } from '@/app/work'
@@ -1383,7 +1383,8 @@ function LatestUpdatesStates({ projectId }: { projectId: string }) {
   const states: [string, Updates][] = [
     ['Everything', week],
     ['No summary yet', { ...week, summary: undefined }],
-    ['Only changes', { ...week, summary: undefined, artifacts: [] }]
+    ['Only changes', { ...week, summary: undefined, artifacts: [] }],
+    ['Nothing new', { ...week, summary: undefined, artifacts: [], changes: [] }]
   ]
   if (!week.artifacts.length && !week.changes.length) return <NoData />
   return (
@@ -1393,7 +1394,7 @@ function LatestUpdatesStates({ projectId }: { projectId: string }) {
           <LatestUpdatesCard
             projectId={projectId}
             updates={u}
-            onDismiss={() => toast('Dismissed')}
+            onDismiss={hasUpdates(u) ? () => toast('Dismissed') : undefined}
           />
         </Specimen>
       ))}
@@ -1435,7 +1436,7 @@ function Rows({ project }: { project: Project }) {
     <>
       <Group
         title="Latest updates"
-        note="The top of a project's Home: what changed since your last visit. The X hides it until something changes again. With nothing new it isn't there."
+        note="The top of a project's Home: what changed since your last visit. The X empties it until something changes again. With nothing new it says so."
       >
         <LatestUpdatesStates projectId={project.id} />
       </Group>

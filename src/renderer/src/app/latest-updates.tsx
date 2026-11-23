@@ -32,9 +32,9 @@ import { useAllTasks, useArtifacts, type Item } from './work'
 
 // Latest updates (Keller, Nov 23): the first thing on a project's Home is what changed since you were last here.
 // Your Duet's summary leads; under it, the artifacts that changed scroll sideways, one line each (name, how long ago);
-// the single changes (decisions logged or confirmed, knots tied) sit quieter below. Dismissing it means "I've caught
-// up": it hides until something changes again, then shows only what's new since. Dismissing is remembered per
-// project, on this computer only. With nothing new it isn't there at all.
+// the single changes (decisions logged or confirmed, knots tied) sit quieter below. It's always there: with nothing
+// new it says so (Keller, Nov 23). Dismissing it means "I've caught up": it empties until something changes again,
+// then shows only what's new since. Dismissing is remembered per project, on this computer only.
 
 const KEY = 'whyspace.updates-dismissed'
 const watchers = new Set<() => void>()
@@ -157,16 +157,20 @@ export function LatestUpdates({ project }: { project: Project }) {
   const artifacts = useArtifacts(project.id)
   const tasks = useAllTasks()
   const updates = updatesOf(project.id, since, artifacts, tasks)
-  if (!hasUpdates(updates)) return null
   const dismiss = () => {
     const before = dismissed[project.id]
     setDismissed(project.id, new Date().toISOString())
-    toast('Latest updates dismissed', {
-      description: 'They come back when something changes.',
+    toast('All caught up', {
       action: { label: 'Undo', onClick: () => setDismissed(project.id, before) }
     })
   }
-  return <LatestUpdatesCard projectId={project.id} updates={updates} onDismiss={dismiss} />
+  return (
+    <LatestUpdatesCard
+      projectId={project.id}
+      updates={updates}
+      onDismiss={hasUpdates(updates) ? dismiss : undefined}
+    />
+  )
 }
 
 const SHOWN = 3
@@ -179,7 +183,8 @@ export function LatestUpdatesCard({
 }: {
   projectId: string
   updates: Updates
-  onDismiss: () => void
+  // Empty with nothing new: there's nothing to dismiss.
+  onDismiss?: () => void
   // A fixed time for the Components page.
   now?: Date
 }) {
@@ -203,17 +208,22 @@ export function LatestUpdatesCard({
           Latest updates
         </h2>
         <span className="text-sm text-muted-foreground">{sinceWords(updates.since, now)}</span>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="ml-auto text-muted-foreground"
-          aria-label="Dismiss latest updates"
-          onClick={onDismiss}
-        >
-          <X />
-        </Button>
+        {onDismiss && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="ml-auto text-muted-foreground"
+            aria-label="Dismiss latest updates"
+            onClick={onDismiss}
+          >
+            <X />
+          </Button>
+        )}
       </div>
       <div className="flex flex-col gap-1 rounded-tray bg-[color-mix(in_oklab,var(--foreground)_4%,var(--background))] p-(--tray-pad)">
+        {!summary && !artifacts.length && !changes.length && (
+          <p className="px-4 py-3 text-sm text-muted-foreground">No updates for now.</p>
+        )}
         {(summary || artifacts.length > 0) && (
           <div className="flex flex-col gap-5 overflow-hidden rounded-tray-inner bg-paper py-5">
             {summary && (
