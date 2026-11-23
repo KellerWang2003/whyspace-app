@@ -16,6 +16,7 @@ import {
   Search as SearchIcon,
   Settings as SettingsIcon,
   ListTodo,
+  Shapes,
   Spline,
   Trash2,
   UserPlus
@@ -1738,19 +1739,21 @@ export function EmptySection() {
       >
         <ProjectStart projectId="dev" name="Whiskr" onClose={() => undefined} />
       </Specimen>
-      <Specimen
-        name="EmptyStart"
-        note="Artifacts, no threads yet"
-        className="block w-full max-w-xl"
-      >
+      <Specimen name="EmptyStart" note="A project's artifacts" className="block w-full max-w-xl">
         <EmptyStart
-          icon={Spline}
-          title="Start with a thread"
+          icon={Shapes}
+          title="Add your first artifact"
           action={
-            <Button size="sm">
-              <Plus />
-              New thread
-            </Button>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button size="sm">
+                <Plus />
+                Add artifact
+              </Button>
+              <Button size="sm" variant="secondary">
+                <Spline />
+                New thread
+              </Button>
+            </div>
           }
         />
       </Specimen>

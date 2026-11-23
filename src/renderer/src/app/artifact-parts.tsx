@@ -132,8 +132,10 @@ export type NewItem =
   | { type: 'text'; title: string; text: string; threadId: string }
 
 export function saveNewArtifact(projectId: string, a: NewItem) {
-  const thread = threadOf(projectId, a.threadId).name
   const threadId = a.threadId || null
+  // A project with no threads keeps its artifacts on the project itself (Keller, Nov 23).
+  const said = threadId ? `Added to ${threadOf(projectId, a.threadId).name}` : 'Artifact added'
+
   if (a.type === 'link') {
     const url = withScheme(a.url.trim())
     const { source, kind } = sourceOf(url)
@@ -148,14 +150,14 @@ export function saveNewArtifact(projectId: string, a: NewItem) {
           location: hostOf(url).slice(0, 120),
           url
         }),
-      `Added to ${thread}`
+      said
     )
   }
   if (a.type === 'file')
     return change(
       () =>
         addArtifactFile({ projectId, threadId, name: a.name?.trim() || a.file.name, file: a.file }),
-      `Added to ${thread}`
+      said
     )
   return change(
     () =>
@@ -168,7 +170,7 @@ export function saveNewArtifact(projectId: string, a: NewItem) {
         location: 'Saved as text',
         body: a.text.trim()
       }),
-    `Added to ${thread}`
+    said
   )
 }
 
@@ -283,20 +285,22 @@ export function ArtifactSheet({
               }
             />
             <DropdownMenuContent align="end">
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger>Move to thread</DropdownMenuSubTrigger>
-                <DropdownMenuSubContent>
-                  {threads.map((t) => (
-                    <DropdownMenuItem
-                      key={t.id}
-                      disabled={t.part === a.part}
-                      onClick={() => onMove(t.part)}
-                    >
-                      {t.name}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
+              {threads.length > 0 && (
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger>Move to thread</DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent>
+                    {threads.map((t) => (
+                      <DropdownMenuItem
+                        key={t.id}
+                        disabled={t.part === a.part}
+                        onClick={() => onMove(t.part)}
+                      >
+                        {t.name}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+              )}
               {a.url && (
                 <DropdownMenuItem onClick={() => setEditing(true)}>Edit link</DropdownMenuItem>
               )}
@@ -406,7 +410,8 @@ function EditLinkDialog({
   )
 }
 
-// Add an artifact: paste a link, upload a small file, or paste text, into one of the project's threads.
+// Add an artifact: paste a link, upload a small file, or paste text, into one of the project's threads, or onto the
+// project itself while it has none.
 export function AddArtifactDialog({
   projectId,
   open,
@@ -524,25 +529,27 @@ export function AddArtifactDialog({
             />
           </TabsContent>
         </Tabs>
-        <div className="space-y-1.5">
-          <Label className="text-xs text-muted-foreground">Thread</Label>
-          <Select
-            items={threads.map((t) => ({ value: t.part, label: t.name }))}
-            value={target}
-            onValueChange={(v) => v !== null && setTo(v)}
-          >
-            <SelectTrigger className="w-full">
-              <SelectValue placeholder="Pick a thread" />
-            </SelectTrigger>
-            <SelectContent>
-              {threads.map((t) => (
-                <SelectItem key={t.id} value={t.part}>
-                  {t.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        {threads.length > 0 && (
+          <div className="space-y-1.5">
+            <Label className="text-xs text-muted-foreground">Thread</Label>
+            <Select
+              items={threads.map((t) => ({ value: t.part, label: t.name }))}
+              value={target}
+              onValueChange={(v) => v !== null && setTo(v)}
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue placeholder="Pick a thread" />
+              </SelectTrigger>
+              <SelectContent>
+                {threads.map((t) => (
+                  <SelectItem key={t.id} value={t.part}>
+                    {t.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
         <DialogFooter>
           <Button variant="ghost" onClick={done}>
             Cancel

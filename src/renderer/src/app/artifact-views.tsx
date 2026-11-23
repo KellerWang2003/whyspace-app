@@ -1,5 +1,5 @@
 import { useRef, useState, type DragEvent } from 'react'
-import { ChevronLeft, ChevronRight, Plus, Shapes } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus, Shapes, Spline } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetColumn, SheetContent } from '@/components/ui/sheet'
 import { PEOPLE, type Task } from '@/lib/workspace'
@@ -7,9 +7,9 @@ import { navigate } from '@/lib/router'
 import { useTasks } from '@/lib/work'
 import { cn } from '@/lib/utils'
 import { AddArtifactDialog, ArtifactSheet, Tile, saveNewArtifact, stateOf } from './artifact-parts'
-import { EmptyStart, StartThread } from './empty-start'
+import { EmptyStart } from './empty-start'
 import { Illo } from '@/components/brand/illo/pieces'
-import { ThreadIcon } from './thread-ui'
+import { NewThreadDialog, ThreadIcon } from './thread-ui'
 import { threadOf, useArchived, useThreads, type Thread } from './threads'
 import { moveArtifact, removeArtifact, useArtifacts, type Item } from './work'
 import { ThreadToolbar } from './thread-toolbar'
@@ -19,7 +19,7 @@ import { ThreadToolbar } from './thread-toolbar'
 
 export function useArtifactActions(projectId: string) {
   const move = (id: string, part: string) =>
-    void moveArtifact(id, part, `Moved to ${threadOf(projectId, part).name}`)
+    void moveArtifact(id, part, part ? `Moved to ${threadOf(projectId, part).name}` : 'Moved')
   const remove = (a: Item, after: () => void) => {
     removeArtifact(a)
     after()
@@ -81,17 +81,23 @@ export function HomeArtifacts({
   const all = useArtifacts(projectId)
   const { move, remove, drop } = useArtifactActions(projectId)
   const [adding, setAdding] = useState<{ thread?: string } | null>(null)
+  const [threading, setThreading] = useState(false)
   const query = search.trim().toLowerCase()
   const selected = all.find((a) => a.id === selectedId)
   const close = () => navigate(`/p/${projectId}/artifacts`)
-  // Archived threads keep their shelf, last, while they still hold artifacts.
-  const shelves = [...threads, ...archived.filter((t) => all.some((a) => a.part === t.part))]
+  // Artifacts on the project itself, in no thread (Keller, Nov 23: a project starts without threads), get the
+  // first shelf. Archived threads keep their shelf, last, while they still hold artifacts.
+  const loose = all.some((a) => !a.part) ? [threadOf(projectId, '')] : []
+  const shelves = [
+    ...loose,
+    ...threads,
+    ...archived.filter((t) => all.some((a) => a.part === t.part))
+  ]
   const visible = shelves.filter(
     (t) => !query || all.some((a) => a.part === t.part && artifactMatches(a, query))
   )
   // Nothing here yet: one empty state instead of empty shelves.
   const empty = !all.length && !query
-  if (empty && !threads.length && !archived.length) return <StartThread projectId={projectId} />
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
@@ -101,10 +107,16 @@ export function HomeArtifacts({
           title="Add your first artifact"
           art={<Illo name="new-project" className="mb-3 h-28" />}
           action={
-            <Button size="sm" onClick={() => setAdding({})}>
-              <Plus />
-              Add artifact
-            </Button>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button size="sm" onClick={() => setAdding({})}>
+                <Plus />
+                Add artifact
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => setThreading(true)}>
+                <Spline />
+                New thread
+              </Button>
+            </div>
           }
         />
       ) : (
@@ -123,7 +135,7 @@ export function HomeArtifacts({
             thread={t}
             items={all.filter((a) => a.part === t.part && artifactMatches(a, query))}
             tasks={tasks}
-            canAdd={!query && !t.archived}
+            canAdd={!query && !t.archived && (!!t.part || !threads.length)}
             onOpen={(a) => navigate(`/p/${projectId}/artifacts/${a.id}`)}
             onAdd={() => setAdding({ thread: t.part })}
             onDrop={(e) => drop(all, t.part, e)}
@@ -159,6 +171,7 @@ export function HomeArtifacts({
         threads={threads}
         onClose={() => setAdding(null)}
       />
+      <NewThreadDialog projectId={projectId} open={threading} onOpenChange={setThreading} />
     </div>
   )
 }
@@ -200,16 +213,24 @@ function Shelf({
       }}
     >
       <div className="flex items-center gap-2">
-        <button
-          onClick={() => navigate(`/p/${projectId}/t/${thread.id}/artifacts`)}
-          className={cn(
-            'flex items-center gap-1.5 text-sm font-medium hover:underline',
-            thread.archived && 'text-muted-foreground'
-          )}
-        >
-          <ThreadIcon thread={thread} className={cn(thread.archived && 'opacity-50')} />
-          {thread.name}
-        </button>
+        {/* The project's own artifacts (no thread) have no thread page to link to. */}
+        {thread.part ? (
+          <button
+            onClick={() => navigate(`/p/${projectId}/t/${thread.id}/artifacts`)}
+            className={cn(
+              'flex items-center gap-1.5 text-sm font-medium hover:underline',
+              thread.archived && 'text-muted-foreground'
+            )}
+          >
+            <ThreadIcon thread={thread} className={cn(thread.archived && 'opacity-50')} />
+            {thread.name}
+          </button>
+        ) : (
+          <span className="flex items-center gap-1.5 text-sm font-medium">
+            <ThreadIcon thread={thread} />
+            {thread.name}
+          </span>
+        )}
         <span className="text-xs tabular-nums text-muted-foreground">{items.length}</span>
         {thread.archived && <span className="text-xs text-muted-foreground">· Archived</span>}
       </div>
