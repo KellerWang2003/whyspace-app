@@ -12,12 +12,15 @@ export function PanelToggle({
   onOpenChange,
   icon,
   label,
+  badge,
   variant = 'secondary'
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   icon: ReactNode
   label: string
+  // Shown after the name while it's closed, like Done for you's "3 new".
+  badge?: ReactNode
   variant?: 'secondary' | 'outline'
 }) {
   if (open)
@@ -50,6 +53,7 @@ export function PanelToggle({
     >
       {icon}
       {label}
+      {badge}
     </Button>
   )
 }

@@ -15,7 +15,6 @@ import {
   Link2,
   LogOut,
   Mail,
-  MessageCircleCheck,
   MoreHorizontal,
   PanelRight,
   Pencil,
@@ -87,10 +86,10 @@ import {
   useDataVersion,
   type Decision
 } from '@/lib/workspace'
-import { whenOf } from './caught-model'
 import { duetOf } from './duet'
 import { DuetReply } from './duet-reply'
 import { RepliedForYou } from './done-for-you'
+import { useNewCount } from './duet-seen'
 import { useRepliedForYou } from './done-model'
 import { first } from './duet-state'
 import { ThreadChip } from './hifi-kit'
@@ -190,9 +189,7 @@ export function ChatsPanel({ route }: { route: string[] }) {
           </p>
         )}
         <div className="flex flex-col gap-4">
-          <SidebarMenuSub className="mx-0 translate-x-0 border-l-0 px-0">
-            <RepliedRow active={openId === REPLIED} />
-          </SidebarMenuSub>
+          <RepliedCard active={openId === REPLIED} />
           {sections.map((x) => (
             <section key={x.title} aria-label={x.title} className="flex flex-col gap-1">
               <h2 className="px-2 type-label text-muted-foreground">{x.title}</h2>
@@ -210,43 +207,50 @@ export function ChatsPanel({ route }: { route: string[] }) {
   )
 }
 
-// Replied for you (Keller, Nov 23): at the top of the list, the page of every answer your Duet gave for you in a
-// chat here, with its latest answer under the name like a chat's latest message.
+// Replied for you (Keller, Nov 23, option B): at the top of the list, a small card for your Duet rather than another
+// chat: its face and "Your Duet", how many times it replied for you, the faces of who it answered, and its latest
+// answer. "3 new" while there's something you haven't seen (app/duet-seen.ts). It opens the page of every answer
+// your Duet gave for you in a chat here.
 const REPLIED = 'replied'
-function RepliedRow({ active }: { active: boolean }) {
-  const latest = useRepliedForYou()[0]
+export function RepliedCard({ active }: { active: boolean }) {
+  const all = useRepliedForYou()
+  const n = useNewCount('replied', all)
+  const latest = all[0]
+  const asked = [...new Set(all.map((x) => x.who))].slice(0, 3)
   return (
-    <SidebarMenuSubItem>
-      <SidebarMenuSubButton
-        isActive={active}
-        data-chat-row
-        className="h-auto gap-3 py-2"
-        render={
-          <a href={`#/chats/${REPLIED}`}>
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border bg-background text-muted-foreground">
-              <MessageCircleCheck className="size-4" />
-            </span>
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="flex items-baseline gap-2">
-                <span className="min-w-0 flex-1 truncate">Replied for you</span>
-                {latest && (
-                  <span className="shrink-0 type-caption text-muted-foreground">
-                    {whenOf(latest)}
-                  </span>
-                )}
-              </span>
-              <span className="flex h-5 items-center">
-                <span className="min-w-0 flex-1 truncate type-caption text-muted-foreground">
-                  {latest
-                    ? `To ${first(latest.who)}: ${latest.answer}`
-                    : 'Your Duet’s answers for you'}
-                </span>
-              </span>
-            </span>
-          </a>
-        }
-      />
-    </SidebarMenuSubItem>
+    <a
+      href={`#/chats/${REPLIED}`}
+      aria-current={active ? 'page' : undefined}
+      className={cn(
+        'flex flex-col gap-2.5 rounded-card-inner bg-muted/70 p-3 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring',
+        active && 'bg-muted'
+      )}
+    >
+      <span className="flex items-center gap-2">
+        <PersonAvatar id={ME.id} agent className="size-6" />
+        <span className="min-w-0 flex-1 truncate text-sm font-medium">Your Duet</span>
+        {n > 0 && <CountBadge n={n} suffix="new" />}
+      </span>
+      <span className="text-sm">
+        {all.length === 0
+          ? 'Hasn’t replied for you yet.'
+          : all.length === 1
+            ? 'Replied for you once'
+            : `Replied for you ${all.length} times`}
+      </span>
+      {latest && (
+        <span className="flex items-center gap-2">
+          <span className="flex shrink-0 -space-x-1.5">
+            {asked.map((w) => (
+              <PersonAvatar key={w} id={w} className="size-5 ring-2 ring-background" />
+            ))}
+          </span>
+          <span className="min-w-0 flex-1 truncate type-caption text-muted-foreground">
+            To {first(latest.who)}: {latest.answer}
+          </span>
+        </span>
+      )}
+    </a>
   )
 }
 
