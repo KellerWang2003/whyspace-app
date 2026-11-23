@@ -29,6 +29,7 @@ import { platform } from '@/lib/platform'
 import { useStore } from '@/lib/store'
 import { CONNECTOR_URL } from '@/lib/tools'
 import { useStatusOf } from '@/lib/work'
+import { DuetQuestions } from '@/screens/test-duet'
 import {
   CLASHES,
   DECISIONS,
@@ -44,8 +45,8 @@ import {
 } from '@/lib/workspace'
 
 // The testing page (#/test), only in `npm run dev`. It checks the connector and capture, the way the
-// Components screen checks components. It reads through lib/data.ts like every screen, so the access
-// rules apply and nothing is mocked.
+// Components screen checks components, and asks your Duet its test questions (test-duet.tsx). It
+// reads through lib/data.ts like every screen, so the access rules apply and nothing is mocked.
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 const IN_WHYSPACE = 'Logged in Whyspace'
@@ -84,7 +85,7 @@ export default function Testing() {
       <div className="flex w-full max-w-4xl flex-1 flex-col gap-10 p-6 sm:px-8 sm:pt-12 sm:pb-8">
         <PageHeader
           title="Testing"
-          description="Checks the connector and capture. Only in npm run dev."
+          description="Checks the connector, capture and your Duet’s answers. Only in npm run dev."
           actions={
             <Button variant="outline" onClick={() => void refresh()} disabled={busy}>
               <RefreshCw className={busy ? 'animate-spin' : undefined} />
@@ -132,6 +133,7 @@ export default function Testing() {
             </ul>
           )}
         </section>
+        <DuetQuestions />
       </div>
     </AppShell>
   )
