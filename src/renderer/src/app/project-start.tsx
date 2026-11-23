@@ -13,6 +13,7 @@ import { DuetAvatar } from './duet-avatar'
 // while the project has no decisions yet. Bringing them from your AI tool leads; talking it through with your
 // Duet sits beside it. Knots and threads stay one click away above it, since a project can start without
 // either. Closing it is remembered per project, on this computer only.
+// Off Home for now (Keller, Nov 23): what it says and where it goes get designed later. The Components page still shows it.
 
 const startPrompt = (project: string) =>
   `Use Whyspace to log what we’ve already decided for the project “${project}”. Go through this conversation and any files I’ve shared. Log each decision as one short sentence, with the reason we gave. Skip ideas we never agreed on.`

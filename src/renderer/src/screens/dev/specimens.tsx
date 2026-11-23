@@ -1990,7 +1990,7 @@ export function EmptySection() {
       </Specimen>
       <Specimen
         name="ProjectStart"
-        note="Docked at Home's foot until the first decision"
+        note="Off Home for now; to be redesigned"
         className="@container block w-full max-w-3xl"
       >
         <ProjectStart projectId="dev" name="Whiskr" onClose={() => undefined} />
