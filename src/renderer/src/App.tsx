@@ -32,7 +32,7 @@ import {
   useDataVersion,
   workspaceOfProject
 } from '@/lib/workspace'
-import { AllowTool } from '@/screens/allow-tool'
+import { AllowTool, SignInToConnect } from '@/screens/allow-tool'
 import { Join, NewPassword, ResetPassword, SignIn, SignUp } from '@/screens/auth'
 import { OverlayPage } from '@/screens/desktop-overlay'
 import { resetOverlay } from '@/screens/overlay-model'
@@ -49,8 +49,6 @@ const DebugTab = import.meta.env.DEV ? lazy(() => import('@/components/app/debug
 // An AI tool sent this browser to the allow page (screens/allow-tool.tsx). Read once: the address
 // doesn't change while the page is open.
 const allowing = allowRequest()
-// Signed out, sign-in comes first and says why. Which tool is asking takes a sign-in to find out.
-const ALLOW_NOTE = 'Sign in to finish connecting your AI tool.'
 
 // Every page has a link you can paste (lib/router.ts). Today is the page after signing in.
 // Settings has a link too, but opens over the page instead (SettingsDialog, below).
@@ -178,8 +176,8 @@ function SessionGate(): React.JSX.Element {
   if (session === undefined) return <div className="h-svh bg-background" aria-busy="true" />
   if (session && choosing)
     return <NewPassword email={session.user.email} onDone={() => setChoosing(false)} />
-  // Someone adding Whyspace to an AI tool signs in like anyone else, then gets the allow page
-  // instead of the app.
+  // Someone adding Whyspace to an AI tool gets the allow page instead of the app. Signed out, they
+  // sign in on it first (below).
   if (session && allowing)
     return (
       <AllowTool
@@ -187,6 +185,7 @@ function SessionGate(): React.JSX.Element {
         id={allowing.id}
         userId={session.user.id}
         email={session.user.email ?? ''}
+        tool={allowing.tool}
       />
     )
   if (session && askedReset)
@@ -213,14 +212,9 @@ function SessionGate(): React.JSX.Element {
   if (door === 'sign-up') return <SignUp email={email} onSignIn={go('sign-in')} />
   if (door === 'link' && link)
     return <Join key={link.code} code={link.code} onSignIn={go('sign-in')} onForgot={go('reset')} />
-  return (
-    <SignIn
-      email={email}
-      note={note ?? (allowing ? ALLOW_NOTE : undefined)}
-      onSignUp={go('sign-up')}
-      onForgot={go('reset')}
-    />
-  )
+  // Signed out on the allow page, signing in happens there, under the tool's name.
+  if (allowing) return <SignInToConnect tool={allowing.tool} email={email} onForgot={go('reset')} />
+  return <SignIn email={email} note={note} onSignUp={go('sign-up')} onForgot={go('reset')} />
 }
 
 // How long the app trusts what it loaded before coming back to the window reloads it.

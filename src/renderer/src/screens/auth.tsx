@@ -96,16 +96,51 @@ function signInProblem(e: unknown, email: string): Problem {
 }
 
 export function SignIn({
-  email: typed = '',
+  email,
   note,
   onSignUp,
   onForgot
 }: {
   email?: string
-  // Why you landed here: a link from an email that didn't work, or an AI tool you're connecting.
+  // Why you landed here, when a link from an email didn't work.
   note?: string
   onSignUp: (email: string) => void
   onForgot: (email: string) => void
+}) {
+  return (
+    <AuthSplit art={<WelcomeArt />}>
+      <SignInForm
+        className={FORM}
+        email={email}
+        onForgot={onForgot}
+        onSignUp={onSignUp}
+        heading={
+          <div className="space-y-2">
+            <h1 className="type-display">Welcome back</h1>
+            {note && <p className="text-sm text-muted-foreground">{note}</p>}
+          </div>
+        }
+      />
+    </AuthSplit>
+  )
+}
+
+/** Signing in: the heading it's given, the email and password, what went wrong, and the button.
+ *  Sign-in's own page puts it beside the art (SignIn); the allow page puts it in its column, when
+ *  an AI tool sends someone who isn't signed in (screens/allow-tool.tsx). Without `onSignUp`
+ *  there's no "Create an account" under it. */
+export function SignInForm({
+  email: typed = '',
+  heading,
+  onForgot,
+  onSignUp,
+  className
+}: {
+  email?: string
+  heading: ReactNode
+  onForgot: (email: string) => void
+  onSignUp?: (email: string) => void
+  className?: string
 }) {
   const id = useId()
   const [email, setEmail] = useState(typed)
@@ -120,7 +155,8 @@ export function SignIn({
     setBusy('in')
     setProblem(null)
     try {
-      // Signing in switches the app to Today, so there's nothing else to do here.
+      // Signing in switches the app to Today, or the allow page to the request, so there's
+      // nothing else to do here.
       await signIn(email, password)
     } catch (err) {
       setProblem(signInProblem(err, email))
@@ -141,69 +177,66 @@ export function SignIn({
   }
 
   return (
-    <AuthSplit art={<WelcomeArt />}>
-      <form noValidate onSubmit={submit} className={FORM}>
-        <div className="space-y-2">
-          <h1 className="type-display">Welcome back</h1>
-          {note && <p className="text-sm text-muted-foreground">{note}</p>}
-        </div>
-        <FieldGroup className="gap-5">
-          <Field data-invalid={invalid}>
-            <FieldLabel htmlFor={`${id}-email`}>Email</FieldLabel>
-            <Input
-              id={`${id}-email`}
-              type="email"
-              autoComplete="email"
-              className="h-10"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </Field>
-          <Field data-invalid={invalid}>
-            <div className="flex items-baseline">
-              <FieldLabel htmlFor={`${id}-pw`}>Password</FieldLabel>
-              <button
-                type="button"
-                onClick={() => onForgot(email)}
-                className="ml-auto text-sm text-muted-foreground hover:text-foreground"
-              >
-                Forgot?
-              </button>
-            </div>
-            <Input
-              id={`${id}-pw`}
-              type="password"
-              autoComplete="current-password"
-              className="h-10"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </Field>
-          {problem && (
-            <FieldError>
-              {problem.text}
-              {problem.unconfirmed && (
-                <>
-                  {' '}
-                  <button type="button" onClick={sendAgain} disabled={!!busy} className={LINK}>
-                    {busy === 'again' ? 'Sending…' : 'Send it again'}
-                  </button>
-                </>
-              )}
-            </FieldError>
-          )}
-          <Button type="submit" className="h-10" disabled={busy === 'in'}>
-            {busy === 'in' ? 'Signing in…' : 'Sign in'}
-          </Button>
-        </FieldGroup>
+    <form noValidate onSubmit={submit} className={className}>
+      {heading}
+      <FieldGroup className="gap-5">
+        <Field data-invalid={invalid}>
+          <FieldLabel htmlFor={`${id}-email`}>Email</FieldLabel>
+          <Input
+            id={`${id}-email`}
+            type="email"
+            autoComplete="email"
+            className="h-10"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </Field>
+        <Field data-invalid={invalid}>
+          <div className="flex items-baseline">
+            <FieldLabel htmlFor={`${id}-pw`}>Password</FieldLabel>
+            <button
+              type="button"
+              onClick={() => onForgot(email)}
+              className="ml-auto text-sm text-muted-foreground hover:text-foreground"
+            >
+              Forgot?
+            </button>
+          </div>
+          <Input
+            id={`${id}-pw`}
+            type="password"
+            autoComplete="current-password"
+            className="h-10"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </Field>
+        {problem && (
+          <FieldError>
+            {problem.text}
+            {problem.unconfirmed && (
+              <>
+                {' '}
+                <button type="button" onClick={sendAgain} disabled={!!busy} className={LINK}>
+                  {busy === 'again' ? 'Sending…' : 'Send it again'}
+                </button>
+              </>
+            )}
+          </FieldError>
+        )}
+        <Button type="submit" className="h-10" disabled={busy === 'in'}>
+          {busy === 'in' ? 'Signing in…' : 'Sign in'}
+        </Button>
+      </FieldGroup>
+      {onSignUp && (
         <p className="text-sm text-muted-foreground">
           New to Whyspace?{' '}
           <button type="button" onClick={() => onSignUp(email)} className={LINK}>
             Create an account
           </button>
         </p>
-      </form>
-    </AuthSplit>
+      )}
+    </form>
   )
 }
 

@@ -53,15 +53,25 @@ export const providerNamed = (name: string): Provider | undefined =>
   PROVIDERS.find((p) => p.name === name)
 
 /** The request in the address, when the address is the allow page. `id` is null when the link
- *  carries none that could be one. */
-export function allowRequest(): { id: string | null } | null {
+ *  carries none that could be one. `tool` is the tool that sent the browser here, when it can tell
+ *  (sentBy). */
+export function allowRequest(): { id: string | null; tool?: string } | null {
   if (platform.kind !== 'web') return null
   if (window.location.pathname.replace(/\/+$/, '') !== ALLOW_PATH) return null
   const raw = new URLSearchParams(window.location.search).get('authorization_id')
   // The id comes from a link anyone can write, and the Supabase library puts it into a request's
   // path as it is. Escaped, it can only ever name a request.
   const usable = raw && raw.length <= 200 && !/^\.+$/.test(raw)
-  return { id: usable ? encodeURIComponent(raw) : null }
+  return { id: usable ? encodeURIComponent(raw) : null, tool: sentBy() }
+}
+
+// Claude or ChatGPT, when the browser came here from its website: the browser names the page it
+// came from, and Supabase's sign-in server passes it along. Signing in names the tool for sure,
+// since only then can the request be read. Until then this is only a hint, for the words on
+// sign-in, and anything else, like an app that opened the browser, names no one.
+function sentBy(): string | undefined {
+  const came = whoIsAsking(document.referrer)
+  return came.from === 'maker' ? came.name : undefined
 }
 
 const MAKERS = new Map([

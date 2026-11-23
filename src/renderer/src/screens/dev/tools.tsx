@@ -11,7 +11,7 @@ import { connectedTools, type ConnectedTool, type ToolSignIn } from '@/lib/data'
 import { PROVIDERS, UNNAMED_TOOL, type Provider } from '@/lib/tools'
 import { ME } from '@/lib/workspace'
 import { ConnectDialog, ManageDialog } from '@/screens/account'
-import { AllowRequest } from '@/screens/allow-tool'
+import { AllowRequest, LoadingRequest, SignInToConnect } from '@/screens/allow-tool'
 import { Group, Row, Specimen } from './kit'
 
 // What connecting an AI tool adds, each one the piece the app renders: a tool's mark, the dialogs
@@ -46,9 +46,27 @@ export function ToolsSection() {
       <Dialogs />
       <Group
         title="Allow a tool"
-        note="The page Claude or ChatGPT opens when you add Whyspace to it"
+        note="The page Claude or ChatGPT opens when you add Whyspace to it. Signed out, you sign in on it first, then only the words change."
       >
         <Row>
+          {/* Signing in here would really sign in, so these only show it. */}
+          <Specimen name="SignInToConnect" note="Claude’s website sent you" className="w-80">
+            <div inert className="w-full">
+              <SignInToConnect className="min-h-0 p-0" tool="Claude" onForgot={nothing} />
+            </div>
+          </Specimen>
+          <Specimen name="SignInToConnect" note="Whyspace can’t tell which tool" className="w-80">
+            <div inert className="w-full">
+              <SignInToConnect className="min-h-0 p-0" onForgot={nothing} />
+            </div>
+          </Specimen>
+          <Specimen
+            name="LoadingRequest"
+            note="Signed in, while the request loads"
+            className="w-80"
+          >
+            <LoadingRequest className="min-h-0 w-full p-0" tool="Claude" />
+          </Specimen>
           <Specimen name="AllowRequest" note="Claude, at Anthropic’s own address" className="w-80">
             <AllowRequest
               className="min-h-0 p-0"

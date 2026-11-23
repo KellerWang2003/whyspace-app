@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { isAuthRetryableFetchError } from '@supabase/supabase-js'
 import { CircleUserRound, Eye, Loader2, PenLine } from 'lucide-react'
-import { Opening, Rare } from '@/app/rare-states'
+import { Rare } from '@/app/rare-states'
 import { Pair } from '@/components/app/tool-pair'
+import { LoadingRibbon } from '@/components/brand/ribbons'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
@@ -10,11 +11,13 @@ import { answerToolRequest, myAccount, signOut, toolRequest, type ToolRequest } 
 import { UNNAMED_TOOL, leadsTo, whoIsAsking, type Asking } from '@/lib/tools'
 import { cn } from '@/lib/utils'
 import { initials } from '@/lib/workspace'
+import { SignInForm } from '@/screens/auth'
 
 // The allow page: where Claude or ChatGPT sends someone who is adding Whyspace to it. They sign in
-// (App.tsx shows sign-in first), see who is asking and what it will be able to do, and allow it or
-// not. Then the tool takes them back. It starts from the prototype's page (connect-flow.tsx,
-// Authorize), with what the real connector offers.
+// on it if they aren't yet (SignInToConnect, which App.tsx shows), see who is asking and what it
+// will be able to do, and allow it or not. Then the tool takes them back. It starts from the
+// prototype's page (connect-flow.tsx, Authorize), with what the real connector offers. Every step
+// keeps the two marks and the title in one place, so after signing in only the words change.
 //
 // Supabase's sign-in server does the rest: it sends the browser here with ?authorization_id=…
 // (Authentication › OAuth Server, Authorization Path /oauth/consent), and this page answers with
@@ -39,14 +42,23 @@ const asked = new Map<string, Promise<ToolRequest | { goTo: string }>>()
 
 const openWhyspace = () => window.location.assign('/')
 
+const useAllowTitle = () =>
+  useEffect(() => {
+    document.title = 'Allow access · Whyspace'
+  }, [])
+
 export function AllowTool({
   id,
   userId,
-  email
+  email,
+  tool
 }: {
   id: string | null
   userId: string
   email: string
+  // The tool that sent the browser here, when it could tell (allowRequest in lib/tools.ts): its
+  // mark stays while the request loads.
+  tool?: string
 }) {
   const [step, setStep] = useState<Step>(id ? { at: 'loading' } : { at: 'gone' })
   const [attempt, setAttempt] = useState(0)
@@ -54,9 +66,7 @@ export function AllowTool({
   const [problem, setProblem] = useState<string | null>(null)
   const [me, setMe] = useState<{ name: string; photo?: string } | null>(null)
 
-  useEffect(() => {
-    document.title = 'Allow access · Whyspace'
-  }, [])
+  useAllowTitle()
 
   // Coming back with the browser's Back button shows this page as it was left. Load it again, so
   // it says what's true now.
@@ -131,7 +141,7 @@ export function AllowTool({
     }
   }
 
-  if (step.at === 'loading') return <Opening label="Loading the request" />
+  if (step.at === 'loading') return <LoadingRequest tool={tool} />
   if (step.at === 'asking')
     return (
       <AllowRequest
@@ -235,71 +245,126 @@ export function AllowRequest({
   const [broken, setBroken] = useState<string>()
   const photo = account.photo !== broken ? account.photo : undefined
   return (
+    <AllowFrame className={className}>
+      {/* Only a tool at its maker's own address gets its maker's mark. */}
+      <Pair name={asking.from === 'maker' ? asking.name : ''} className="justify-center" />
+      <h1 className="mt-6 text-center type-title">{words.title}</h1>
+
+      <div className="mt-8 flex items-center gap-3 rounded-xl border px-3 py-2.5">
+        <Avatar className="size-8 bg-muted">
+          {photo ? (
+            <img
+              src={photo}
+              alt=""
+              draggable={false}
+              className="size-full object-cover"
+              onError={() => setBroken(photo)}
+            />
+          ) : (
+            <AvatarFallback className="text-xs" aria-hidden>
+              {initials(account.name ?? account.email).toUpperCase()}
+            </AvatarFallback>
+          )}
+        </Avatar>
+        <div className="min-w-0 flex-1">
+          <div className="truncate type-label">{account.name ?? account.email}</div>
+          {account.name && (
+            <div className="truncate type-caption text-muted-foreground">{account.email}</div>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={onSwitch}
+          disabled={!!busy}
+          className="type-caption text-muted-foreground underline-offset-2 hover:underline"
+        >
+          Switch
+        </button>
+      </div>
+
+      <h2 className="mt-8 type-label">{words.can}</h2>
+      <ul className="mt-3 space-y-3">
+        {CAN.map(([Icon, text]) => (
+          <li key={text} className="flex items-center gap-3 type-body">
+            <Icon className="size-4 shrink-0 text-muted-foreground" />
+            {text}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-6 type-caption text-muted-foreground">{words.note}</p>
+
+      <div className="mt-10 flex gap-3">
+        <Button variant="outline" className="flex-1" onClick={onCancel} disabled={!!busy}>
+          Cancel
+        </Button>
+        <Button className="flex-1" onClick={onAllow} disabled={!!busy}>
+          {busy === 'allow' && <Loader2 className="animate-spin" />}
+          Allow
+        </Button>
+      </div>
+      <FieldError className="mt-4 text-center">{problem}</FieldError>
+    </AllowFrame>
+  )
+}
+
+/** Signing in on the allow page, for someone an AI tool sent here who isn't signed in yet. `tool`
+ *  is Claude or ChatGPT when the browser came from its website (allowRequest in lib/tools.ts);
+ *  otherwise it says "your AI tool". Once they're in, the request takes its place (AllowTool). */
+export function SignInToConnect({
+  tool,
+  email,
+  onForgot,
+  className
+}: {
+  tool?: string
+  email?: string
+  onForgot: (email: string) => void
+  // The Components screen shows it inside its page, not as a page of its own.
+  className?: string
+}) {
+  useAllowTitle()
+  return (
+    <AllowFrame className={className}>
+      <SignInForm
+        className="flex flex-col gap-8"
+        email={email}
+        onForgot={onForgot}
+        heading={
+          <div>
+            <Pair name={tool ?? ''} className="justify-center" />
+            <h1 className="mt-6 text-center type-title">
+              Sign in to connect {tool ?? 'your AI tool'}
+            </h1>
+          </div>
+        }
+      />
+    </AllowFrame>
+  )
+}
+
+/** The allow page while the request loads: the marks stay where they are, and the ribbon runs
+ *  where the words will be. */
+export function LoadingRequest({ tool, className }: { tool?: string; className?: string }) {
+  return (
+    <AllowFrame className={className}>
+      <Pair name={tool ?? ''} className="justify-center" />
+      <div role="status" aria-label="Loading the request" className="mt-10 flex justify-center">
+        <LoadingRibbon className="w-40" />
+      </div>
+    </AllowFrame>
+  )
+}
+
+// One centered column, at the top of the page, for every step of the allow page.
+function AllowFrame({ className, children }: { className?: string; children: ReactNode }) {
+  return (
     <div
       className={cn(
         'flex min-h-svh items-start justify-center bg-background px-6 py-16 text-foreground',
         className
       )}
     >
-      <main className="w-full max-w-[400px]">
-        {/* Only a tool at its maker's own address gets its maker's mark. */}
-        <Pair name={asking.from === 'maker' ? asking.name : ''} className="justify-center" />
-        <h1 className="mt-6 text-center type-title">{words.title}</h1>
-
-        <div className="mt-8 flex items-center gap-3 rounded-xl border px-3 py-2.5">
-          <Avatar className="size-8 bg-muted">
-            {photo ? (
-              <img
-                src={photo}
-                alt=""
-                draggable={false}
-                className="size-full object-cover"
-                onError={() => setBroken(photo)}
-              />
-            ) : (
-              <AvatarFallback className="text-xs" aria-hidden>
-                {initials(account.name ?? account.email).toUpperCase()}
-              </AvatarFallback>
-            )}
-          </Avatar>
-          <div className="min-w-0 flex-1">
-            <div className="truncate type-label">{account.name ?? account.email}</div>
-            {account.name && (
-              <div className="truncate type-caption text-muted-foreground">{account.email}</div>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={onSwitch}
-            disabled={!!busy}
-            className="type-caption text-muted-foreground underline-offset-2 hover:underline"
-          >
-            Switch
-          </button>
-        </div>
-
-        <h2 className="mt-8 type-label">{words.can}</h2>
-        <ul className="mt-3 space-y-3">
-          {CAN.map(([Icon, text]) => (
-            <li key={text} className="flex items-center gap-3 type-body">
-              <Icon className="size-4 shrink-0 text-muted-foreground" />
-              {text}
-            </li>
-          ))}
-        </ul>
-        <p className="mt-6 type-caption text-muted-foreground">{words.note}</p>
-
-        <div className="mt-10 flex gap-3">
-          <Button variant="outline" className="flex-1" onClick={onCancel} disabled={!!busy}>
-            Cancel
-          </Button>
-          <Button className="flex-1" onClick={onAllow} disabled={!!busy}>
-            {busy === 'allow' && <Loader2 className="animate-spin" />}
-            Allow
-          </Button>
-        </div>
-        <FieldError className="mt-4 text-center">{problem}</FieldError>
-      </main>
+      <main className="w-full max-w-[400px]">{children}</main>
     </div>
   )
 }
