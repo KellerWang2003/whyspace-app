@@ -148,15 +148,36 @@ export function updatesOf(
 
 export const hasUpdates = (u: Updates) => u.artifacts.length > 0 || u.changes.length > 0
 
+// For demos (Keller, Nov 23): Whiskr always has something to show. With nothing new since your last visit, it shows
+// its last week of work instead, counted back from its newest change, with its Duet summary. Dismissing still empties
+// it, but only until the app opens again. Every other project keeps "No updates for now."
+const DEMO_PROJECT = 'Whiskr'
+const OPENED = new Date().toISOString()
+const WEEK = 7 * 86_400_000
+function lastWeekOf(projectId: string, empty: Updates, artifacts: Item[], tasks: Task[]): Updates {
+  const all = updatesOf(projectId, '', artifacts, tasks)
+  const newest = [all.changes[0]?.at, all.artifacts[0]?.at].filter(Boolean).sort().pop()
+  if (!newest) return { ...empty, summary: WEEK_SUMMARY[projectId] }
+  const since = new Date(new Date(newest).getTime() - WEEK).toISOString()
+  return { ...updatesOf(projectId, since, artifacts, tasks), summary: WEEK_SUMMARY[projectId] }
+}
+
 // The section on Home. Reads your last visit and what you dismissed, then draws LatestUpdatesCard.
 export function LatestUpdates({ project }: { project: Project }) {
   useDataVersion()
-  const dismissedAt = useDismissedAt(project.id)
+  const demo = project.name === DEMO_PROJECT
+  const stored = useDismissedAt(project.id)
+  // On the demo project, a dismissal lasts until the app opens again.
+  const dismissedAt = demo && stored && stored < OPENED ? undefined : stored
   const lastVisit = sinceOf(project.id)
   const since = dismissedAt && dismissedAt > lastVisit ? dismissedAt : lastVisit
   const artifacts = useArtifacts(project.id)
   const tasks = useAllTasks()
-  const updates = updatesOf(project.id, since, artifacts, tasks)
+  const fresh = updatesOf(project.id, since, artifacts, tasks)
+  const updates =
+    demo && !dismissedAt && !hasUpdates(fresh)
+      ? lastWeekOf(project.id, fresh, artifacts, tasks)
+      : fresh
   const dismiss = () => {
     const before = dismissed[project.id]
     setDismissed(project.id, new Date().toISOString())
