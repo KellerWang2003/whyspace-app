@@ -10,7 +10,10 @@ import {
   LayoutList,
   MessageCircle,
   MoreHorizontal,
+  Library,
+  MessageCircleCheck,
   PanelLeft,
+  PanelRight,
   Pencil,
   Plus,
   Search as SearchIcon,
@@ -116,6 +119,7 @@ import { DecidedPanel } from '@/app/duet-lines'
 import { intentOf, summaryOf, useThreads, type Thread } from '@/app/threads'
 import { ProjectBar } from '@/app/project-header'
 import { PanelTabsHeader } from '@/components/app/panel-tabs-header'
+import { PanelToggle } from '@/components/app/panel-toggle'
 import { useNeedsRows, useTodayRows, useTodayStack } from '@/app/today-model'
 import { ViewPills } from '@/app/view-pills'
 import { sentence } from '@/lib/format'
@@ -571,6 +575,12 @@ function Tabbed({ project }: { project: Project }) {
       >
         <PanelHeaderSpecimen />
       </Group>
+      <Group
+        title="Panel toggle"
+        note="Opens a panel docked at the page's right. While it's open, a sidebar icon closes it"
+      >
+        <PanelToggleSpecimen />
+      </Group>
     </>
   )
 }
@@ -618,6 +628,34 @@ function PanelHeaderSpecimen() {
             </div>
           )}
         </div>
+      </Specimen>
+    </Row>
+  )
+}
+
+// The toggle for each panel, closed and open. Each one works, so the open state is one click away too.
+function PanelToggleSpecimen() {
+  const [open, setOpen] = useState<Record<string, boolean>>({ open: true })
+  const one = (key: string, icon: ReactNode, label: string, variant?: 'outline') => (
+    <PanelToggle
+      open={!!open[key]}
+      onOpenChange={(on) => setOpen((all) => ({ ...all, [key]: on }))}
+      icon={icon}
+      label={label}
+      variant={variant}
+    />
+  )
+  return (
+    <Row>
+      <Specimen name="Closed" note="The panel's name">
+        <div className="flex items-center gap-2">
+          {one('library', <Library />, 'Library')}
+          {one('decided', <MessageCircleCheck />, 'Decided for you')}
+          {one('context', <PanelRight />, 'Context', 'outline')}
+        </div>
+      </Specimen>
+      <Specimen name="Open" note="The panel says its name, so the button is an icon">
+        {one('open', <Library />, 'Library')}
       </Specimen>
     </Row>
   )

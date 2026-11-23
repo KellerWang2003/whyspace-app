@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from 'react'
 import { ChevronRight, Library } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { PanelToggle } from '@/components/app/panel-toggle'
 import { ProjectMark } from '@/components/app/project-mark'
 import { cn } from '@/lib/utils'
 import type { Project } from '@/lib/workspace'
@@ -87,20 +87,16 @@ export function ContentBar({
   )
 }
 
-// The Library button: secondary, so it reads as part of the page (Keller, Nov 21), and pressed while open.
+// The Library button: secondary, so it reads as part of the page (Keller, Nov 21), and a sidebar icon while open.
 export function LibraryButton() {
   const { open } = useLibrary()
   return (
-    <Button
-      variant="secondary"
-      size="sm"
-      aria-pressed={open}
-      onClick={() => setLibrary({ open: !open })}
-      className={cn(open && 'ring-1 ring-foreground/20 ring-inset')}
-    >
-      <Library />
-      Library
-    </Button>
+    <PanelToggle
+      open={open}
+      onOpenChange={(open) => setLibrary({ open })}
+      icon={<Library />}
+      label="Library"
+    />
   )
 }
 

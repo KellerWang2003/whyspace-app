@@ -54,6 +54,7 @@ import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem } from '@/components/ui/sidebar'
 import { PanelTabsHeader } from '@/components/app/panel-tabs-header'
+import { PanelToggle } from '@/components/app/panel-toggle'
 import { Textarea } from '@/components/ui/textarea'
 import { AppShell } from '@/components/app/app-shell'
 import { CountBadge } from '@/components/app/count-badge'
@@ -639,7 +640,14 @@ function ChatHeader({ chat, open, onToggle }: { chat: Chat; open: boolean; onTog
           />
         </>
       )}
-      <PanelToggle open={open} onToggle={onToggle} />
+      {/* Opens the chat's context: the decisions and artifacts it touches. */}
+      <PanelToggle
+        open={open}
+        onOpenChange={onToggle}
+        icon={<PanelRight />}
+        label="Context"
+        variant="outline"
+      />
       {doing === 'rename' && (
         <RenameDialog
           title="Rename group"
@@ -795,22 +803,6 @@ function PeopleList({
         </li>
       ))}
     </ul>
-  )
-}
-
-// Opens the chat's context: the decisions and artifacts it touches.
-function PanelToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
-  return (
-    <Button
-      variant={open ? 'secondary' : 'outline'}
-      size="sm"
-      className="shrink-0"
-      aria-pressed={open}
-      onClick={onToggle}
-    >
-      <PanelRight />
-      Context
-    </Button>
   )
 }
 

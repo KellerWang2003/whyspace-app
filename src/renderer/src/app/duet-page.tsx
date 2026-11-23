@@ -106,10 +106,19 @@ export function DuetPage({ view }: { view?: string }) {
   )
 }
 
-// The page's top bar: "Duet ›", the chat's name (the chat picker), a new chat and the ⋯, then Decided for you.
+// The page's top bar: "Duet ›", the chat's name (the chat picker) and a new chat, then at the right the ⋯ and
+// Decided for you (Keller, Nov 23: the ⋯ sits just left of it).
 export function DuetBar({ chat }: { chat?: Chat }) {
   return (
-    <ContentBar crumbs={[]} actions={<DecidedButton />}>
+    <ContentBar
+      crumbs={[]}
+      actions={
+        <>
+          <DuetMenu chat={chat} />
+          <DecidedButton />
+        </>
+      }
+    >
       {/* "Duet" keeps its room in a narrow window; the chat's name gives way first. */}
       <span className="shrink-0 px-1">Duet</span>
       <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
@@ -123,7 +132,6 @@ export function DuetBar({ chat }: { chat?: Chat }) {
       >
         <SquarePen />
       </Button>
-      <DuetMenu chat={chat} />
     </ContentBar>
   )
 }
@@ -329,7 +337,7 @@ function DuetMenu({ chat }: { chat?: Chat }) {
             </Button>
           }
         />
-        <DropdownMenuContent align="start" className="w-48">
+        <DropdownMenuContent align="end" className="w-48">
           {chat && (
             <>
               <DropdownMenuItem onClick={() => setRenaming(true)}>

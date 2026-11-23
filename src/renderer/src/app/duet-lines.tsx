@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { MessageCircleCheck, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { PanelToggle } from '@/components/app/panel-toggle'
 import { PersonAvatar } from '@/components/app/person'
 import { Illo } from '@/components/brand/illo/pieces'
 import { ME, decisionById, projectName } from '@/lib/workspace'
@@ -23,7 +24,8 @@ const shortName = (project: string) => projectName(project).replace(/\s*\(.*\)$/
 // for you, grouped by what happened: teammates it answered (from a confirmed decision, or passing on your answer once
 // you confirmed it), and earlier decisions it took into your work. Not sure comes first in each group, since those
 // are worth a look, then the latest. The levels on top are the key and a filter. Above them: what your Duet does when
-// teammates ask. The Decided for you button in the page's top bar opens and closes it, and it stays as you left it.
+// teammates ask. The Decided for you button in the page's top bar opens it, its sidebar icon or the X closes it, and
+// it stays as you left it.
 const GROUPS: { title: string; has: (h: Handled) => boolean }[] = [
   { title: 'Answered teammates', has: (h) => h.kind !== 'precedent' },
   { title: 'Took into your work', has: (h) => h.kind === 'precedent' }
@@ -58,20 +60,16 @@ export function DecidedPanel() {
   )
 }
 
-// The button in the Duet page's top bar: secondary like Library's, and pressed while the panel is open.
+// The button in the Duet page's top bar: secondary like Library's, and a sidebar icon while the panel is open.
 export function DecidedButton() {
   const open = useDecidedOpen()
   return (
-    <Button
-      variant="secondary"
-      size="sm"
-      aria-pressed={open}
-      onClick={() => setDecidedOpen(!open)}
-      className={cn(open && 'ring-1 ring-foreground/20 ring-inset')}
-    >
-      <MessageCircleCheck />
-      Decided for you
-    </Button>
+    <PanelToggle
+      open={open}
+      onOpenChange={setDecidedOpen}
+      icon={<MessageCircleCheck />}
+      label="Decided for you"
+    />
   )
 }
 
