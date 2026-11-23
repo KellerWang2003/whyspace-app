@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils'
 /**
  * A thin drag strip on one edge of a panel. `edge` is the panel edge it sits on:
  * "right" for panels on the left of the screen, "left" for panels on the right.
- * Double-click resets to `reset` when given.
+ * Double-click resets to `reset` when given, or calls `onReset`.
  */
 export function ResizeHandle({
   edge,
@@ -13,6 +13,7 @@ export function ResizeHandle({
   min = 200,
   max = 720,
   reset,
+  onReset,
   className,
   style
 }: {
@@ -22,6 +23,7 @@ export function ResizeHandle({
   min?: number
   max?: number
   reset?: number
+  onReset?: () => void
   className?: string
   style?: CSSProperties
 }) {
@@ -56,7 +58,7 @@ export function ResizeHandle({
       aria-orientation="vertical"
       aria-label="Drag to resize"
       onPointerDown={onPointerDown}
-      onDoubleClick={reset ? () => onWidth(reset) : undefined}
+      onDoubleClick={onReset ?? (reset ? () => onWidth(reset) : undefined)}
       style={style}
       className={cn(
         'group/resize absolute inset-y-0 z-30 w-2 cursor-col-resize touch-none select-none',

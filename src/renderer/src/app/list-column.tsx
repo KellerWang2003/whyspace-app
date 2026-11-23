@@ -1,18 +1,36 @@
-import type { ReactNode } from 'react'
+import { useRef, type CSSProperties, type ReactNode } from 'react'
+import { ResizeHandle } from '@/components/app/resize-handle'
+import { usePanelWidth } from '@/lib/use-panel-width'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { cn } from '@/lib/utils'
 import { GLIDE, useRoomForFloatingTrigger, useRoomForTitleBarButtons } from './title-bar-room'
 
 // The Duet tab and Chats (Keller, Nov 21, IA refresh, option A): the main nav stays as it is, and their list is the
 // left column inside the page, on the paper, with a hairline between it and the conversation. In a narrow window
-// only the conversation shows. ⌘S (or the title bar's button) hides the main nav; the list stays.
+// only the conversation shows. ⌘S (or the title bar's button) hides the main nav; the list stays. Drag the list's
+// right edge to resize it (Keller, Nov 23); double-click it to go back to the usual width.
 export function WithList({ list, children }: { list: ReactNode; children: ReactNode }) {
   const narrow = useIsMobile()
+  const column = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = usePanelWidth('list-column', 0)
   if (narrow) return children
   return (
     <div className="flex min-h-0 flex-1">
-      <div data-list-column className="flex min-h-0 w-(--list-column-w) shrink-0 flex-col border-r">
+      <div
+        ref={column}
+        data-list-column
+        style={width ? ({ '--list-column-w': `${width}px` } as CSSProperties) : undefined}
+        className="relative flex min-h-0 w-(--list-column-w) shrink-0 flex-col border-r"
+      >
         {list}
+        <ResizeHandle
+          edge="right"
+          getWidth={() => column.current?.getBoundingClientRect().width ?? width}
+          onWidth={setWidth}
+          min={220}
+          max={480}
+          onReset={() => setWidth(0)}
+        />
       </div>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
     </div>

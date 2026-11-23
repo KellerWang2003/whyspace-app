@@ -104,6 +104,11 @@
   --event-when-w: 4.5rem;
   /* Library, docked at the page's right (app/library.tsx). It takes room from the page and never covers it. */
   --library-w: 380px;
+  /* A chat's Context panel, docked at its right (app/chats.tsx). */
+  --context-w: 360px;
+  /* Room between a side panel's tabs, and how far a scrolling row fades at its edge. */
+  --panel-tab-gap: 0.5rem;
+  --scroll-fade-w: 1.5rem;
   /* The room the desktop app's window buttons and its own three buttons take while the nav is hidden. */
   --titlebar-controls-w: 196px;
   /* How the nav slides away and back (components/ui/sidebar.tsx). Everything that moves because of it (the sheet's
@@ -670,9 +675,14 @@ html[data-resizing] * {
 :root [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"]::after { display: block; background: var(--hifi-marker) center / 100% 100% no-repeat; height: 7px; left: 8px; right: 8px; opacity: 0; translate: 0 -5px; }
 :root [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"][data-active]::after { opacity: 1; }
 :root .border-b:has(> [data-slot="tabs"] > [data-slot="tabs-list"][data-variant="line"]) { border-bottom-color: transparent; padding-bottom: 0; }
-/* A panel with many tabs (Done for you's five) packs them tighter, so they fit beside its buttons. */
-:root [data-slot="tabs-list"][data-variant="line"][data-dense] [data-slot="tabs-trigger"] { padding-inline: 0.25rem; }
-:root [data-slot="tabs-list"][data-variant="line"][data-dense] [data-slot="tabs-trigger"]::after { left: 4px; right: 4px; }
+/* A side panel's tabs keep room between them, and scroll sideways when they don't all fit (app/panel-tabs-header.tsx). */
+:root [data-slot="tabs-list"][data-variant="line"][data-scroll] { gap: var(--panel-tab-gap); }
+/* A row that scrolls sideways hides its scrollbar and fades out at an edge with more beyond it (lib/use-scroll-fade.ts). */
+.scroll-fade { scrollbar-width: none; }
+.scroll-fade::-webkit-scrollbar { display: none; }
+.scroll-fade[data-fade-start] { mask-image: linear-gradient(to right, transparent, black var(--scroll-fade-w)); }
+.scroll-fade[data-fade-end] { mask-image: linear-gradient(to left, transparent, black var(--scroll-fade-w)); }
+.scroll-fade[data-fade-start][data-fade-end] { mask-image: linear-gradient(to right, transparent, black var(--scroll-fade-w), black calc(100% - var(--scroll-fade-w)), transparent); }
 
 /* Menus and dialogs: paper with a faint ring, like a project's hover card in the rail. No shadows. */
 :root :is([data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="context-menu-content"], [data-slot="context-menu-sub-content"], [data-slot="select-content"], [data-slot="popover-content"], [data-slot="hover-card-content"]) {

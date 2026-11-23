@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/sheet'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { ArtifactPicture } from '@/components/app/artifact-picture'
+import { DockedPanel } from '@/components/app/docked-panel'
 import { PanelExpandButton } from '@/components/app/panel-expand'
 import { PanelTabsHeader } from '@/components/app/panel-tabs-header'
 import { PanelToggle } from '@/components/app/panel-toggle'
@@ -117,25 +118,21 @@ export function DonePanel() {
     { title: 'Earlier', list: shown.filter((x) => x.day === 'earlier') }
   ].filter((d) => d.list.length)
   return (
-    <aside
-      aria-label="Done for you"
-      className="flex w-(--library-w) shrink-0 flex-col border-l border-border"
-    >
+    <DockedPanel id="done" label="Done for you" className="w-(--panel-w)">
       <PanelTabsHeader
         tabs={TABS}
         value={tab}
         onValue={(t) => setDone({ tab: t })}
         onClose={() => setDone({ open: false })}
         closeLabel="Close Done for you"
-        dense
         actions={<PanelExpandButton label="Done for you" onClick={() => setDone({ full: true })} />}
       />
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-6">
         {days.length ? (
           days.map((d) => (
             <section key={d.title} aria-label={d.title} className="flex flex-col">
-              <h3 className="pt-4 pb-1 type-caption text-muted-foreground">{d.title}</h3>
-              <ul className="flex flex-col">
+              <h3 className="pt-6 pb-2 type-caption text-muted-foreground">{d.title}</h3>
+              <ul className="flex flex-col gap-1">
                 {d.list.map((x) => (
                   <DoneRow key={x.id} x={x} />
                 ))}
@@ -147,7 +144,7 @@ export function DonePanel() {
         )}
       </div>
       <BecauseSheet items={items} />
-    </aside>
+    </DockedPanel>
   )
 }
 
@@ -165,7 +162,12 @@ function DoneEmpty({ tab }: { tab: DoneTab }) {
 export function DoneLead({ x, className }: { x: Done; className?: string }) {
   if (x.touch === 'chats') return <PersonAvatar id={x.who} className={cn('size-6', className)} />
   return (
-    <span className="flex size-6 shrink-0 items-center justify-center text-muted-foreground">
+    <span
+      className={cn(
+        'flex size-6 shrink-0 items-center justify-center text-muted-foreground',
+        className
+      )}
+    >
       {x.place === 'work' ? (
         <MarkIcon mark="ringed" className="size-3.5" />
       ) : x.place === 'doc' ? (
@@ -180,7 +182,7 @@ export function DoneLead({ x, className }: { x: Done; className?: string }) {
 // Your Duet's answer, on the soft slip with its face (Keller, Nov 23, option F).
 export function DuetSaid({ text, wrap = false }: { text: string; wrap?: boolean }) {
   return (
-    <span className="inline-flex max-w-full min-w-0 items-start gap-1.5 rounded-lg bg-muted px-2 py-1 text-sm">
+    <span className="inline-flex max-w-full min-w-0 items-start gap-2 rounded-lg bg-muted px-2.5 py-1.5 text-sm">
       <PersonAvatar id={ME.id} agent className="mt-0.5 size-4" />
       <span className={cn('min-w-0', wrap ? 'line-clamp-2' : 'truncate')}>{text}</span>
     </span>
@@ -239,15 +241,15 @@ function DoneRow({ x }: { x: Done }) {
       <button
         type="button"
         onClick={() => open(x)}
-        className="-mx-2 flex items-start gap-2.5 rounded-card-inner px-2 py-2.5 text-left outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
+        className="-mx-2 flex items-start gap-3 rounded-card-inner px-2 py-3 text-left outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
       >
         <DoneLead x={x} />
-        <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <span className="flex items-baseline gap-2 pr-7">
+        <span className="flex min-w-0 flex-1 flex-col gap-2">
+          <span className="flex items-baseline gap-3 pr-7">
             <span className="min-w-0 flex-1 truncate text-sm">{x.question}</span>
             <span className="shrink-0 type-caption text-muted-foreground">{whenOf(x)}</span>
           </span>
-          <span className="flex min-w-0 items-center gap-2">
+          <span className="flex min-w-0 items-center gap-3">
             <DuetSaid text={x.answer} />
             <span className="ml-auto flex shrink-0 items-center">
               <DoubtFlag x={x} />
@@ -255,7 +257,7 @@ function DoneRow({ x }: { x: Done }) {
           </span>
         </span>
       </button>
-      <span className="absolute top-2 -right-1">
+      <span className="absolute top-2.5 -right-1">
         <TrailButton x={x} />
       </span>
     </li>
@@ -264,13 +266,12 @@ function DoneRow({ x }: { x: Done }) {
 
 // ---- Expanded: fills the page ------------------------------------------------------------------------------------
 
-// The panel's expand button: Done for you takes the Duet page as a table, with the same tabs. Its shrink button puts
+// The panel's expand button: Done for you takes the Duet page, with the same tabs. Its shrink button puts
 // it back at the side, and the X closes it.
 export function DoneFull() {
   const { tab } = useDone()
   const items = useDoneForYou()
   const shown = ofTab(items, tab)
-  const unsure = items.filter((x) => x.sure === 'unsure').length
   return (
     <div className="flex min-w-0 flex-1 flex-col">
       <ContentBar
@@ -306,13 +307,7 @@ export function DoneFull() {
       </ContentBar>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-6 sm:p-10">
-          <div className="flex flex-col gap-1">
-            <h1 className="type-title">Done for you</h1>
-            <p className="text-sm text-muted-foreground">
-              Everything your Duet answered or took into your work for you.
-              {unsure > 0 && ` ${unsure === 1 ? '1 wasn’t' : `${unsure} weren’t`} sure.`}
-            </p>
-          </div>
+          <h1 className="type-title">Done for you</h1>
           <Tabs value={tab} onValueChange={(t) => setDone({ tab: t as DoneTab })}>
             <TabsList variant="line" className="-ml-2">
               {TABS.map((t) => {
@@ -328,10 +323,61 @@ export function DoneFull() {
               })}
             </TabsList>
           </Tabs>
-          {shown.length ? <DoneTable items={shown} /> : <DoneEmpty tab={tab} />}
+          {shown.length ? <DoneFeed items={shown} /> : <DoneEmpty tab={tab} />}
         </div>
       </div>
       <BecauseSheet items={items} />
+    </div>
+  )
+}
+
+const byDay = (items: Done[]) =>
+  [
+    { title: 'Today', list: items.filter((x) => x.day === 'today') },
+    { title: 'Yesterday', list: items.filter((x) => x.day === 'yesterday') },
+    { title: 'Earlier', list: items.filter((x) => x.day === 'earlier') }
+  ].filter((d) => d.list.length)
+// The full view (Keller, Nov 23: not a table, the answers get the room): one roomy column by day, like reading the
+// conversations back. Who asked and when sit small above the question; doubt stays flush right.
+function DoneFeed({ items }: { items: Done[] }) {
+  const open = useOpenDone()
+  return (
+    <div className="flex max-w-3xl flex-col">
+      {byDay(items).map((d) => (
+        <section key={d.title} className="flex flex-col">
+          <h3 className="pt-6 pb-2 type-caption text-muted-foreground">{d.title}</h3>
+          <ul className="flex flex-col gap-2">
+            {d.list.map((x) => (
+              <li key={x.id} className="relative flex flex-col">
+                <button
+                  type="button"
+                  onClick={() => open(x)}
+                  className="-mx-3 flex items-start gap-3.5 rounded-card-inner px-3 py-4 text-left outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <DoneLead x={x} className="size-8" />
+                  <span className="flex min-w-0 flex-1 flex-col gap-2.5">
+                    <span className="flex flex-col gap-0.5 pr-8">
+                      <span className="type-caption text-muted-foreground">
+                        {askerOf(x)} · {whenOf(x)}
+                      </span>
+                      <span className="text-base">{x.question}</span>
+                    </span>
+                    <span className="flex items-start gap-3">
+                      <DuetSaid text={x.answer} wrap />
+                      <span className="ml-auto flex shrink-0 items-center pt-1.5">
+                        <DoubtFlag x={x} />
+                      </span>
+                    </span>
+                  </span>
+                </button>
+                <span className="absolute top-3 right-0">
+                  <TrailButton x={x} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
     </div>
   )
 }
@@ -414,7 +460,6 @@ const askerOf = (x: Done) =>
 export function RepliedForYou() {
   const items = useRepliedForYou()
   const all = useDoneForYou()
-  const unsure = items.filter((x) => x.sure === 'unsure').length
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <header
@@ -426,13 +471,7 @@ export function RepliedForYou() {
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-6 sm:p-10">
-          <div className="flex flex-col gap-1">
-            <h1 className="type-title">Replied for you</h1>
-            <p className="text-sm text-muted-foreground">
-              What your Duet answered for you in your chats.
-              {unsure > 0 && ` ${unsure === 1 ? '1 wasn’t' : `${unsure} weren’t`} sure.`}
-            </p>
-          </div>
+          <h1 className="type-title">Replied for you</h1>
           {items.length ? (
             <DoneTable items={items} label="Replied for you" />
           ) : (
@@ -523,7 +562,8 @@ function BecauseSheet({ items }: { items: Done[] }) {
   )
 }
 
-function Because({ x }: { x: Done }) {
+// `inline`: shown in the page beside the list (the full view) instead of in its drawer.
+function Because({ x, inline = false }: { x: Done; inline?: boolean }) {
   const { openDecision } = useStore()
   const statusOf = useStatusOf()
   const chats = useChats()
@@ -545,10 +585,14 @@ function Because({ x }: { x: Done }) {
   const asker = x.touch === 'chats' ? (PEOPLE[x.who]?.name ?? 'Someone') : undefined
   return (
     <>
-      <SheetHeader className="pr-24">
-        <SheetTitle>Because</SheetTitle>
-      </SheetHeader>
-      <div className="flex flex-col gap-6 px-4 pb-6">
+      {inline ? (
+        <h2 className="type-caption text-muted-foreground">Because</h2>
+      ) : (
+        <SheetHeader className="pr-24">
+          <SheetTitle>Because</SheetTitle>
+        </SheetHeader>
+      )}
+      <div className={cn('flex flex-col gap-6', inline ? 'pt-3' : 'px-4 pb-6')}>
         {/* What happened: who asked what, where, and what your Duet said. */}
         <div className="flex flex-col gap-3 rounded-card bg-muted p-4">
           <span className="flex items-start gap-2.5">
@@ -676,7 +720,7 @@ function Because({ x }: { x: Done }) {
           </section>
         )}
       </div>
-      <SheetFooter className="flex-row justify-end gap-2 border-t">
+      <Footer inline={inline}>
         {d && (
           <Button
             variant="secondary"
@@ -701,9 +745,14 @@ function Because({ x }: { x: Done }) {
             Go to the chat
           </Button>
         )}
-      </SheetFooter>
+      </Footer>
     </>
   )
+}
+
+function Footer({ inline, children }: { inline: boolean; children: ReactNode }) {
+  if (inline) return <div className="flex justify-end gap-2 pt-6">{children}</div>
+  return <SheetFooter className="flex-row justify-end gap-2 border-t">{children}</SheetFooter>
 }
 
 // An artifact as it looks, with its name and where it lives.

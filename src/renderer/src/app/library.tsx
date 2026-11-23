@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetColumn, SheetContent } from '@/components/ui/sheet'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { DockedPanel } from '@/components/app/docked-panel'
 import { PanelExpandButton } from '@/components/app/panel-expand'
 import { ProjectMark } from '@/components/app/project-mark'
 import { PanelTabsHeader } from '@/components/app/panel-tabs-header'
@@ -99,10 +100,7 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
   const base = thread ? `/p/${project.id}/t/${thread.id}` : `/p/${project.id}`
 
   return (
-    <aside
-      aria-label="Library"
-      className="flex w-(--library-w) shrink-0 flex-col border-l border-border"
-    >
+    <DockedPanel id="library" label="Library" className="w-(--panel-w)">
       {/* Its tabs are its header, like Chat's Context panel (Keller, Nov 21). The page's top bar says where you are,
           so there's no title. Search opens a field in the row below. */}
       <PanelTabsHeader
@@ -229,7 +227,7 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
         id={openArtifact}
         onClose={() => setOpenArtifact(null)}
       />
-    </aside>
+    </DockedPanel>
   )
 }
 

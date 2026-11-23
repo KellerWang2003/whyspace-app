@@ -54,6 +54,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem } from '@/components/ui/sidebar'
+import { DockedPanel } from '@/components/app/docked-panel'
 import { PanelTabsHeader } from '@/components/app/panel-tabs-header'
 import { PanelToggle } from '@/components/app/panel-toggle'
 import { Textarea } from '@/components/ui/textarea'
@@ -1549,9 +1550,12 @@ function ChatSide({
   const loose = beside.filter((d) => !d.part && !said.includes(d.id))
   const artifacts = useArtifactsOf([...new Set(threads.map((t) => t.project))])
   return (
-    <aside
-      aria-label="Context"
-      className="absolute inset-0 z-10 flex min-h-0 flex-col bg-background lg:static lg:w-[360px] lg:shrink-0 lg:border-l"
+    <DockedPanel
+      id="chat-context"
+      label="Context"
+      widthVar="--context-w"
+      handleClassName="hidden lg:block"
+      className="absolute inset-0 z-10 min-h-0 border-l-0 bg-background lg:static lg:w-(--panel-w) lg:border-l"
     >
       <PanelTabsHeader
         tabs={SIDE_TABS}
@@ -1636,7 +1640,7 @@ function ChatSide({
           </div>
         )}
       </div>
-    </aside>
+    </DockedPanel>
   )
 }
 
