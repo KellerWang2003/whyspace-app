@@ -6,7 +6,8 @@ import {
   LayoutList,
   ListFilter,
   ListTodo,
-  Plus
+  Plus,
+  Spline
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -44,10 +45,10 @@ import { useSavedViews, type SavedView } from '@/lib/saved-views'
 import { useStore } from '@/lib/store'
 import { useSort, type Sort } from '@/lib/use-sort'
 import { cn } from '@/lib/utils'
-import { ThreadTag } from './thread-ui'
+import { NewThreadDialog, ThreadTag } from './thread-ui'
 import { useAllThreads, type Thread } from './threads'
 import { AddTaskDialog } from './new-task'
-import { EmptyStart, StartThread } from './empty-start'
+import { EmptyStart } from './empty-start'
 import { Illo } from '@/components/brand/illo/pieces'
 import { dueDay } from './work'
 import { todayNumber } from '@/lib/days'
@@ -117,6 +118,7 @@ export function TaskList({
   const { patchTask } = useStore()
   const [openId, setOpenId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
+  const [threading, setThreading] = useState(false)
   const [renaming, setRenaming] = useState<string | null>(null)
   const [showDone, setShowDone] = useState(false)
 
@@ -172,7 +174,6 @@ export function TaskList({
     : JSON.stringify({ ...filters, layout: seed.layout }) !== JSON.stringify(seed)
   const cols = thread ? 5 : 6
   // Nothing here yet: one empty state instead of an empty table.
-  const noThreads = useAllThreads(projectId).length === 0
   const empty = !tasks.length && !query
 
   const row = (t: Task) => {
@@ -224,8 +225,6 @@ export function TaskList({
     )
   }
 
-  if (empty && noThreads) return <StartThread projectId={projectId} />
-
   return (
     <div className="flex min-w-0 flex-col gap-4">
       {empty ? (
@@ -234,10 +233,19 @@ export function TaskList({
           title="Create your first knot"
           art={<Illo name="new-project" className="mb-3 h-28" />}
           action={
-            <Button size="sm" onClick={() => setCreating(true)}>
-              <Plus />
-              New knot
-            </Button>
+            // A project starts without threads (Keller, Nov 23): New knot leads, New thread sits beside it on Home.
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button size="sm" onClick={() => setCreating(true)}>
+                <Plus />
+                New knot
+              </Button>
+              {!thread && (
+                <Button size="sm" variant="secondary" onClick={() => setThreading(true)}>
+                  <Spline />
+                  New thread
+                </Button>
+              )}
+            </div>
           }
         />
       ) : (
@@ -504,6 +512,9 @@ export function TaskList({
         open={creating}
         onOpenChange={setCreating}
       />
+      {!thread && (
+        <NewThreadDialog projectId={projectId} open={threading} onOpenChange={setThreading} />
+      )}
     </div>
   )
 }

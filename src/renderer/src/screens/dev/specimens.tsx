@@ -15,6 +15,7 @@ import {
   Plus,
   Search as SearchIcon,
   Settings as SettingsIcon,
+  ListTodo,
   Spline,
   Trash2,
   UserPlus
@@ -98,6 +99,7 @@ import { ConfirmedCount, ThreadCount } from '@/app/confirmed'
 import { DuetFaceMaker } from '@/app/duet-avatar'
 import { DuetSettings, DuetSettingsPage, LEVELS, TeammatesAsk } from '@/app/duet-settings'
 import { EmptyStart } from '@/app/empty-start'
+import { ProjectStart } from '@/app/project-start'
 import { pigmentOf } from '@/app/hifi-model'
 import { Count } from '@/app/home'
 import { NeedsFocus, Skipped, Suggestions } from '@/app/needs-focus'
@@ -1691,8 +1693,37 @@ export const BoardSection = () => <WithPilot body={KnotBoard} />
 
 export function EmptySection() {
   return (
-    <Group title="No threads yet">
-      <Specimen name="EmptyStart" className="block w-full max-w-xl">
+    <Group title="A new project">
+      <Specimen name="EmptyStart" note="Home's knots" className="block w-full max-w-xl">
+        <EmptyStart
+          icon={ListTodo}
+          title="Create your first knot"
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button size="sm">
+                <Plus />
+                New knot
+              </Button>
+              <Button size="sm" variant="secondary">
+                <Spline />
+                New thread
+              </Button>
+            </div>
+          }
+        />
+      </Specimen>
+      <Specimen
+        name="ProjectStart"
+        note="Docked at Home's foot until the first decision"
+        className="@container block w-full max-w-3xl"
+      >
+        <ProjectStart projectId="dev" name="Whiskr" onClose={() => undefined} />
+      </Specimen>
+      <Specimen
+        name="EmptyStart"
+        note="Artifacts, no threads yet"
+        className="block w-full max-w-xl"
+      >
         <EmptyStart
           icon={Spline}
           title="Start with a thread"

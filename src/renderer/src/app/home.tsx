@@ -11,6 +11,7 @@ import { PageWithSide, SIDE_CARD, SideCard } from './project-side'
 import { ComingUp } from './coming-up'
 import { WorkingByProject } from './people-cards'
 import { ProjectSearch } from './project-search'
+import { ProjectStart, useStartClosed } from './project-start'
 import { TaskList, taskMatches } from './task-list'
 import { ThreadToolbarSlot } from './thread-toolbar'
 import { useAllTasks, useArtifacts } from './work'
@@ -39,11 +40,15 @@ export function ProjectHome({
   const open = tasks.filter((t) => t.status !== 'done' && taskMatches(t, query)).length
   const library = useLibrary().open
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null)
+  // A new project asks what it's about until it has its first decision or you close it (Keller, Nov 23).
+  const startClosed = useStartClosed(project.id)
+  const starting = !decisions.length && !startClosed
 
   if (tab === 'home')
     return (
       <PageWithSide
         stacked={library}
+        foot={starting && <ProjectStart projectId={project.id} name={project.name} />}
         side={
           <>
             <ComingUp project={project} limit={6} className={SIDE_CARD} />

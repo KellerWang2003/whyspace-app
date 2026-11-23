@@ -6,8 +6,9 @@ import { AddTaskDialog } from './new-task'
 import { NewThreadDialog } from './thread-ui'
 import { Illo } from '@/components/brand/illo/pieces'
 
-// What a page shows before a project has anything in it.
-// Everything lives in a thread, so a project with no threads starts there.
+// What a page shows before a project has anything in it. Knots and decisions can sit on the project itself, so
+// Home starts with "Create your first knot" (task-list.tsx). Artifacts still sit on threads' shelves, so the
+// artifacts page of a project with no threads still starts with one (StartThread).
 
 // `art`: the illustration a project's very first page gets under High-fi, in place of the icon.
 export function EmptyStart({

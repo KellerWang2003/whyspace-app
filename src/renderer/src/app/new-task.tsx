@@ -23,8 +23,9 @@ import { ME, MY_PROJECTS, PEOPLE, PROJECTS, change } from '@/lib/workspace'
 import { ThreadTag } from './thread-ui'
 import { threadOf, useThreads } from './threads'
 
-// A new knot always lands in a thread. From a thread page the thread is set already; from your own
-// knots (no project yet) you pick the project first, and its threads and members follow.
+// A new knot lands in a thread when the project has one. From a thread page the thread is set already; from
+// your own knots (no project yet) you pick the project first, and its threads and members follow. A project
+// with no threads yet (Keller, Nov 23) keeps its knots on the project itself, so the Thread field stays out.
 export function AddTaskDialog({
   projectId: fixed,
   thread,
@@ -62,7 +63,10 @@ export function AddTaskDialog({
       assigneeId: owner || null,
       dueOn: due || null
     }
-    void change(() => addKnot(input), `Knot created in ${threadOf(projectId, part).name}`)
+    void change(
+      () => addKnot(input),
+      part ? `Knot created in ${threadOf(projectId, part).name}` : 'Knot created'
+    )
     close()
   }
 
@@ -71,7 +75,7 @@ export function AddTaskDialog({
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>New knot</DialogTitle>
-          <DialogDescription className="sr-only">Create a knot in a thread.</DialogDescription>
+          <DialogDescription className="sr-only">Create a knot.</DialogDescription>
         </DialogHeader>
         <form
           onSubmit={(e) => {
@@ -117,28 +121,30 @@ export function AddTaskDialog({
                   </Select>
                 </Field>
               )}
-              <Field>
-                <FieldLabel>Thread</FieldLabel>
-                <Select
-                  items={threads.map((t) => ({
-                    value: t.part,
-                    label: <ThreadTag projectId={projectId} part={t.part} />
-                  }))}
-                  value={part}
-                  onValueChange={(v) => v !== null && setPicked(v)}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {threads.map((t) => (
-                      <SelectItem key={t.id} value={t.part}>
-                        <ThreadTag projectId={projectId} part={t.part} />
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
+              {threads.length > 0 && (
+                <Field>
+                  <FieldLabel>Thread</FieldLabel>
+                  <Select
+                    items={threads.map((t) => ({
+                      value: t.part,
+                      label: <ThreadTag projectId={projectId} part={t.part} />
+                    }))}
+                    value={part}
+                    onValueChange={(v) => v !== null && setPicked(v)}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {threads.map((t) => (
+                        <SelectItem key={t.id} value={t.part}>
+                          <ThreadTag projectId={projectId} part={t.part} />
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              )}
               <Field>
                 <FieldLabel>Assignee</FieldLabel>
                 <Select
