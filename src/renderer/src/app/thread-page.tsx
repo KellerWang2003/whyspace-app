@@ -97,7 +97,7 @@ export function ThreadPage({
     return (
       <>
         <div className="@container min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-6 sm:p-8">
+          <div className="flex w-full flex-col gap-6 p-6 sm:p-8">
             <header className="flex items-center gap-3">
               <h1 className="flex min-w-0 items-baseline gap-2 type-title">
                 {tab === 'decisions' ? 'Decisions' : 'Artifacts'}
