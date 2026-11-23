@@ -63,7 +63,7 @@ import { RenameDialog } from '@/components/app/rename-dialog'
 import { StatusIcon } from '@/components/app/status-badge'
 import { PIGMENT, handPath } from '@/components/brand/hand'
 import { Illo } from '@/components/brand/illo/pieces'
-import { clockLabel, dayLabel, daysAgo, sentence, toDay } from '@/lib/format'
+import { clockLabel, dayLabel, daysAgo, listWhen, sentence, toDay } from '@/lib/format'
 import { markOf, stateLabel } from '@/lib/marks'
 import { navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
@@ -191,15 +191,7 @@ export function ChatsPanel({ route }: { route: string[] }) {
               <h2 className="px-2 type-label text-muted-foreground">{x.title}</h2>
               <SidebarMenuSub className="mx-0 translate-x-0 border-l-0 px-0">
                 {x.chats.map((c) => (
-                  <ChatRow
-                    key={c.id}
-                    id={c.id}
-                    active={openId === c.id}
-                    name={c.name}
-                    face={<ChatFace chat={c} />}
-                    unread={unread[c.id]}
-                    faded={!canWriteIn(c)}
-                  />
+                  <ChatRow key={c.id} chat={c} active={openId === c.id} unread={unread[c.id]} />
                 ))}
               </SidebarMenuSub>
             </section>
@@ -211,40 +203,82 @@ export function ChatsPanel({ route }: { route: string[] }) {
   )
 }
 
-// `faded`: a DM with someone who left, there to read.
-function ChatRow({
-  id,
-  active,
-  name,
-  face,
-  unread,
-  faded
+// The line under a chat's name: its latest message, and who said it when that isn't plain. Yours is "You", a Duet's
+// is named, and in a group a teammate's starts with their first name. A message that's only decisions says so.
+function previewOf(chat: Chat): string | undefined {
+  const m = chat.msgs[chat.msgs.length - 1]
+  if (!m) return undefined
+  const n = m.cards?.length ?? 0
+  const words =
+    m.text.replace(/\s+/g, ' ').trim() ||
+    (n === 1 ? 'Shared a decision.' : n > 1 ? `Shared ${n} decisions.` : '')
+  if (!words) return undefined
+  const by = m.duet
+    ? nameOf(m)
+    : m.who === ME.id
+      ? 'You'
+      : chat.kind === 'group'
+        ? first(m.who)
+        : undefined
+  return by ? `${by}: ${words}` : words
+}
+
+// One chat in the list (Keller, Nov 23, option A, like Slack's DMs tab): its face, its name and when it last moved,
+// then its latest message. Bold while something there is new or waits on you, with the count at the end of the
+// message. A DM with someone who left stays gray, there to read.
+export function ChatRow({
+  chat,
+  active = false,
+  unread
 }: {
-  id: string
-  active: boolean
-  name: string
-  face: ReactNode
+  chat: Chat
+  active?: boolean
   unread?: number
-  faded?: boolean
 }) {
+  const last = chat.msgs[chat.msgs.length - 1]
+  const preview = previewOf(chat)
+  const faded = !canWriteIn(chat)
+  const count = unread ? <CountBadge n={unread} /> : null
   return (
     <SidebarMenuSubItem>
       <SidebarMenuSubButton
         isActive={active}
-        className="h-8"
+        className="h-auto gap-2.5 py-1.5"
         render={
-          <a href={`#/chats/${id}`}>
-            {face}
-            <span
-              className={cn(
-                'min-w-0 flex-1 truncate',
-                unread && 'font-semibold',
-                faded && 'text-muted-foreground'
+          <a href={`#/chats/${chat.id}`}>
+            <ChatFace chat={chat} size="size-8" />
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="flex items-baseline gap-2">
+                <span
+                  className={cn(
+                    'min-w-0 flex-1 truncate',
+                    unread && 'font-semibold',
+                    faded && 'text-muted-foreground'
+                  )}
+                >
+                  {chat.name}
+                </span>
+                {last && (
+                  <span className="shrink-0 type-caption text-muted-foreground">
+                    {last.sending ? 'Just now' : listWhen(last.at)}
+                  </span>
+                )}
+              </span>
+              {preview && (
+                <span className="flex h-5 items-center gap-2">
+                  <span
+                    className={cn(
+                      'min-w-0 flex-1 truncate type-caption',
+                      unread && !faded ? 'text-foreground' : 'text-muted-foreground'
+                    )}
+                  >
+                    {preview}
+                  </span>
+                  {count}
+                </span>
               )}
-            >
-              {name}
             </span>
-            {unread ? <CountBadge n={unread} size="md" /> : null}
+            {!preview && count}
           </a>
         }
       />
@@ -260,14 +294,16 @@ function ChatFace({ chat, size = 'size-5' }: { chat: Chat; size?: string }) {
         className={cn(size, size === 'size-5' && 'text-[9px]')}
       />
     )
+  const big = size === 'size-8'
   return (
     <span
       className={cn(
-        'flex shrink-0 items-center justify-center rounded-md border bg-background text-muted-foreground',
+        'flex shrink-0 items-center justify-center border bg-background text-muted-foreground',
+        big ? 'rounded-lg' : 'rounded-md',
         size
       )}
     >
-      <Users className="size-3" />
+      <Users className={big ? 'size-4' : 'size-3'} />
     </span>
   )
 }

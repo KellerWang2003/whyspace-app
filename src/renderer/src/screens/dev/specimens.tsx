@@ -97,8 +97,8 @@ import { BoardCard, BoardColumn, MiniStack, TaskBoard, assigneesOf } from '@/com
 import { DecisionCard } from '@/app/card'
 import { decisionsOf } from '@/app/card-model'
 import { CaughtForYou, CaughtList } from '@/app/caught'
-import { Message } from '@/app/chats'
-import { foldReplies, useChats } from '@/app/chats-model'
+import { ChatRow, Message } from '@/app/chats'
+import { foldReplies, useChats, type Chat, type ChatMsg } from '@/app/chats-model'
 import { ConfirmedCount, ThreadCount } from '@/app/confirmed'
 import { DuetFaceMaker } from '@/app/duet-avatar'
 import { DuetSettings, DuetSettingsPage, LEVELS, TeammatesAsk } from '@/app/duet-settings'
@@ -1536,6 +1536,103 @@ export function NeedsSection() {
 
 /* ---------- Messages ---------- */
 
+// Rows of the Chats list, made up from the people here. Each is as wide as the list.
+function ChatListSpecimen({ teammate }: { teammate: string }) {
+  const left = Object.values(PEOPLE).find((p) => p.left)?.id
+  const [now] = useState(() => Date.now())
+  const ago = (days: number, hours = 0) =>
+    new Date(now - days * 86400000 - hours * 3600000).toISOString()
+  const said = (who: string, text: string, at: string, more: Partial<ChatMsg> = {}): ChatMsg => ({
+    id: `${who}-${at}`,
+    who,
+    text,
+    at,
+    ...more
+  })
+  const chat = (kind: Chat['kind'], with_: string, msgs: ChatMsg[], name?: string): Chat => ({
+    id: 'specimen',
+    kind,
+    name: name ?? PEOPLE[with_]?.name ?? 'Someone',
+    members: [ME.id, with_],
+    links: [],
+    msgs,
+    at: msgs[msgs.length - 1]?.at ?? ago(0)
+  })
+  const rows: { name: string; note: string; chat: Chat; unread?: number; active?: boolean }[] = [
+    {
+      name: 'Read',
+      note: 'Their message, then when',
+      chat: chat('dm', teammate, [
+        said(teammate, 'Sounds good, I’ll update the brief tonight.', ago(0, 1))
+      ])
+    },
+    {
+      name: 'Unread',
+      note: 'Bold, with the count',
+      unread: 2,
+      chat: chat(
+        'group',
+        teammate,
+        [said(teammate, 'Can we move the launch post to Thursday?', ago(0, 3))],
+        'Marketing team'
+      )
+    },
+    {
+      name: 'Yours',
+      note: 'Starts with You',
+      chat: chat('dm', teammate, [said(ME.id, 'Pushed the new list, take a look.', ago(1))])
+    },
+    {
+      name: 'A Duet’s',
+      note: 'Starts with whose Duet',
+      chat: chat('dm', teammate, [
+        said(teammate, 'We went with the cream background.', ago(3), { duet: true })
+      ])
+    },
+    {
+      name: 'Only decisions',
+      note: 'Says so',
+      chat: chat(
+        'group',
+        teammate,
+        [said(teammate, '', ago(9), { cards: ['a', 'b'] })],
+        'Brand team'
+      )
+    },
+    {
+      name: 'Open',
+      note: 'The chat that’s showing',
+      active: true,
+      chat: chat('dm', teammate, [said(teammate, 'Thanks!', ago(0, 2))])
+    },
+    ...(left
+      ? [
+          {
+            name: 'Someone who left',
+            note: 'Gray, there to read',
+            chat: chat('dm', left, [said(left, 'See you Monday.', ago(12))])
+          }
+        ]
+      : []),
+    {
+      name: 'No messages yet',
+      note: 'Just the name',
+      chat: chat('group', teammate, [], 'New group')
+    }
+  ]
+  return (
+    <Row>
+      {rows.map((r) => (
+        <Specimen key={r.name} name={r.name} note={r.note}>
+          <ul className="flex w-(--list-column-w) flex-col">
+            <ChatRow chat={r.chat} unread={r.unread} active={r.active} />
+          </ul>
+        </Specimen>
+      ))}
+    </Row>
+  )
+}
+
 function Messages({ project }: { project: Project }) {
   const decision = DECISIONS.find(
     (d) => d.project === project.id && d.status === 'conf' && d.owner !== ME.id
@@ -1558,6 +1655,12 @@ function Messages({ project }: { project: Project }) {
   const title = decision.title.replace(/\.$/, '')
   return (
     <>
+      <Group
+        title="Chat list"
+        note="Each chat's latest message under its name, like Slack's DMs tab. Bold while something is new"
+      >
+        <ChatListSpecimen teammate={teammate.id} />
+      </Group>
       <Group title="Chats" note="A Duet’s answer folds under the question">
         {answered.length ? (
           <div className="flex max-w-2xl flex-col">
