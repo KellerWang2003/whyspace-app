@@ -269,6 +269,7 @@ export type ArtifactSource =
   | 'Vercel'
   | 'Runway'
   | 'Claude'
+  | 'ChatGPT'
   | 'Markdown'
   | 'Word'
   | 'PDF'
@@ -284,12 +285,30 @@ export type Artifact = {
   updated: string
   decisions: number
   meta: string
-  content?: { heading: string; paragraphs: string[] }
+  // Text kept in Whyspace, as Markdown: pasted, or saved by an AI tool.
+  text?: string
+  // The AI tools that wrote in it, besides where it lives (app/artifact-doc.ts, logosOf).
+  tools?: ArtifactSource[]
+  // Every version of a doc kept in Whyspace, newest first: who saved each, from which AI tool, and what changed.
+  versions?: DocVersion[]
   version?: string
   // When it last changed, for sorting newest first.
   at?: string
   // When it was added, so a card can say "Added" until it first changes.
   added?: string
+}
+
+// One saved version of a doc (artifact_versions). Its text loads when someone opens it, unless it's here already.
+export type DocVersion = {
+  id: string
+  number: number
+  at: string
+  // Who saved it, by themselves or through their AI tool.
+  by?: string
+  // The AI tool that saved it, like Claude or ChatGPT. Empty when a person saved it in Whyspace.
+  tool?: string
+  note?: string
+  text?: string
 }
 
 export type Activity = {
@@ -503,6 +522,7 @@ const SOURCE_NAMES: ArtifactSource[] = [
   'Vercel',
   'Runway',
   'Claude',
+  'ChatGPT',
   'Markdown',
   'Word',
   'PDF',
@@ -649,6 +669,7 @@ function rowsIn(all: WorkspaceRows, workspaceId: string, meId: string | undefine
     knotComments: all.knotComments.filter((x) => isKnot(x.knot_id)),
     knotLinks: all.knotLinks.filter((x) => isKnot(x.knot_id)),
     artifacts: all.artifacts.filter((a) => inProject(a.project_id)),
+    artifactVersions: all.artifactVersions.filter((v) => inProject(v.project_id)),
     meetings,
     attendees: all.attendees.filter((x) => isMeeting(x.meeting_id)),
     milestones: all.milestones.filter((m) => inProject(m.project_id)),
@@ -998,23 +1019,35 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
 
   // Artifacts
   const reachOfArtifact = group(rows.reach, (r) => r.artifact_id)
-  ARTIFACTS = rows.artifacts.map((a) => ({
-    id: a.id,
-    project: a.project_id,
-    part: a.thread_id ?? '',
-    name: a.name,
-    kind: KIND_OF[a.kind] ?? 'Doc',
-    owner: a.owner_id ?? a.added_by ?? '',
-    updated: dayLabel(a.updated_at, now),
-    decisions: new Set((reachOfArtifact[a.id] ?? []).map((r) => r.decision_id)).size,
-    meta: a.summary ?? '',
-    content: a.body
-      ? { heading: a.name, paragraphs: a.body.split(/\n{2,}/).filter(Boolean) }
-      : undefined,
-    version: a.version ?? undefined,
-    at: a.updated_at,
-    added: a.created_at
-  }))
+  const versionsOf = group(rows.artifactVersions, (v) => v.artifact_id)
+  ARTIFACTS = rows.artifacts.map((a) => {
+    // Newest first, as they load.
+    const versions = (versionsOf[a.id] ?? []).map((v): DocVersion => ({
+      id: v.id,
+      number: v.number,
+      at: v.created_at,
+      by: v.saved_by ?? undefined,
+      tool: v.tool ?? undefined,
+      note: v.note ?? undefined
+    }))
+    return {
+      id: a.id,
+      project: a.project_id,
+      part: a.thread_id ?? '',
+      name: a.name,
+      kind: KIND_OF[a.kind] ?? 'Doc',
+      owner: a.owner_id ?? a.added_by ?? '',
+      updated: dayLabel(a.updated_at, now),
+      decisions: new Set((reachOfArtifact[a.id] ?? []).map((r) => r.decision_id)).size,
+      meta: a.summary ?? '',
+      text: a.body ?? undefined,
+      versions: versions.length ? versions : undefined,
+      // A doc kept here is on its newest saved version.
+      version: versions.length ? `v${versions[0].number}` : (a.version ?? undefined),
+      at: a.updated_at,
+      added: a.created_at
+    }
+  })
   ARTIFACT_SOURCE = Object.fromEntries(
     rows.artifacts.map((a) => [
       a.id,

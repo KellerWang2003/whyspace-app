@@ -1,8 +1,9 @@
 import type { DragEvent, ReactNode } from 'react'
 import { ArrowUpRight, History, Link2, RefreshCcw } from 'lucide-react'
+import { DocPicture } from '@/components/app/artifact-doc'
 import { ArtifactPicture } from '@/components/app/artifact-picture'
 import { PersonAvatar } from '@/components/app/person'
-import { SourceLogo } from '@/components/app/source-logo'
+import { SourceLogo, SourceLogos } from '@/components/app/source-logo'
 import { ToolLogo } from '@/components/app/tool-logo'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTasks } from '@/lib/work'
@@ -19,6 +20,7 @@ import {
   statusOfArtifact,
   type ArtifactStatus
 } from '@/app/artifact-model'
+import { hasText, isDoc, logosOf } from '@/app/artifact-doc'
 import { peekSinceOf } from '@/app/caught-model'
 import type { Item } from '@/app/work'
 
@@ -110,6 +112,24 @@ export function ArtifactBadge({
   )
 }
 
+// The logos on their paper badges, overlapping, for a doc more than one tool wrote in (Claude and ChatGPT).
+export function ArtifactBadges({
+  sources,
+  className
+}: {
+  sources: ArtifactSource[]
+  className?: string
+}) {
+  if (sources.length === 1) return <ArtifactBadge source={sources[0]} className={className} />
+  return (
+    <span className={cn('flex items-center', className)}>
+      {sources.map((s, i) => (
+        <ArtifactBadge key={s} source={s} className={cn(i > 0 && '-ml-1.5 ring-2 ring-tray')} />
+      ))}
+    </span>
+  )
+}
+
 // The picture on the tray with the logo in its top left corner. Pasted text starts under the badge.
 export function ArtifactPreview({
   artifact: a,
@@ -129,10 +149,14 @@ export function ArtifactPreview({
         data-artifact-tray
         className={cn('absolute inset-(--artifact-inset)', !interactive && 'pointer-events-none')}
       >
-        <ArtifactPicture artifact={a} accent={accentOf(a)} className={cn(a.content && 'pt-10')} />
+        {hasText(a) ? (
+          <DocPicture artifact={a} interactive={interactive} />
+        ) : (
+          <ArtifactPicture artifact={a} accent={accentOf(a)} />
+        )}
       </div>
-      <ArtifactBadge
-        source={a.source}
+      <ArtifactBadges
+        sources={logosOf(a)}
         className="absolute top-(--artifact-inset) left-(--artifact-inset)"
       />
       {children}
@@ -174,10 +198,15 @@ export function ArtifactStatusLine({
       </span>
     )
   }
+  // A doc an AI tool saved shows that tool's logo where the line's icon goes.
   if (status.kind === 'changed')
     return (
       <span className={line}>
-        <History className="size-3.5 shrink-0" />
+        {status.tool ? (
+          <ToolLogo tool={status.tool} className="size-3.5" />
+        ) : (
+          <History className="size-3.5 shrink-0" />
+        )}
         <span className="min-w-0 truncate">{status.text}</span>
       </span>
     )
@@ -195,6 +224,7 @@ export function ArtifactStatusLine({
     )
   return (
     <span className={cn(line, 'text-muted-foreground')}>
+      {status.tool && <ToolLogo tool={status.tool} className="size-3.5" />}
       <span className="min-w-0 truncate">{status.text}</span>
     </span>
   )
@@ -284,7 +314,7 @@ export function ArtifactTile({
             <Link2 />
           </CornerButton>
           {open && (
-            <CornerButton label={open} onClick={() => openInTool(a)}>
+            <CornerButton label={open} onClick={() => (isDoc(a) ? onOpen() : openInTool(a))}>
               <ArrowUpRight />
             </CornerButton>
           )}
@@ -309,8 +339,8 @@ export function ArtifactThumb({ artifact: a, className }: { artifact: Item; clas
         className
       )}
     >
-      {a.content ? (
-        <SourceLogo source={a.source} className="size-4" />
+      {hasText(a) ? (
+        <SourceLogos sources={logosOf(a)} className="size-4" />
       ) : (
         <ArtifactPicture artifact={a} accent={accentOf(a)} className="rounded-none" />
       )}
@@ -353,7 +383,7 @@ export function ArtifactRow({
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="truncate text-sm font-medium">{a.name}</span>
-            <SourceLogo source={a.source} className="size-3.5" />
+            <SourceLogos sources={logosOf(a)} className="size-3.5" />
           </span>
           <span className="truncate text-xs text-muted-foreground">{captionOf(a)}</span>
         </span>
@@ -386,7 +416,7 @@ export function ArtifactChip({
         className
       )}
     >
-      <SourceLogo source={a.source} className="size-3.5" />
+      <SourceLogos sources={logosOf(a)} className="size-3.5" />
       <span className="truncate">{a.name}</span>
     </button>
   )

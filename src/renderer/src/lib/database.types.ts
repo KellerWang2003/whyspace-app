@@ -89,6 +89,67 @@ export type Database = {
           },
         ]
       }
+      artifact_versions: {
+        Row: {
+          artifact_id: string
+          body: string
+          created_at: string
+          id: string
+          note: string | null
+          number: number
+          project_id: string
+          saved_by: string | null
+          tool: string | null
+          tool_chat_id: string | null
+        }
+        Insert: {
+          artifact_id: string
+          body: string
+          created_at?: string
+          id?: string
+          note?: string | null
+          number: number
+          project_id: string
+          saved_by?: string | null
+          tool?: string | null
+          tool_chat_id?: string | null
+        }
+        Update: {
+          artifact_id?: string
+          body?: string
+          created_at?: string
+          id?: string
+          note?: string | null
+          number?: number
+          project_id?: string
+          saved_by?: string | null
+          tool?: string | null
+          tool_chat_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "artifact_versions_artifact_fkey"
+            columns: ["artifact_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "artifacts"
+            referencedColumns: ["id", "project_id"]
+          },
+          {
+            foreignKeyName: "artifact_versions_saved_by_fkey"
+            columns: ["saved_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "artifact_versions_tool_chat_id_fkey"
+            columns: ["tool_chat_id"]
+            isOneToOne: false
+            referencedRelation: "tool_chats"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       artifacts: {
         Row: {
           added_by: string | null

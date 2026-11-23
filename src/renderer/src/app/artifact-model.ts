@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import { errorText, fileLink } from '@/lib/data'
-import { daysAgo, formatDate } from '@/lib/format'
+import { ageLabel, clockLabel, daysAgo, formatDate, listWhen, sentence } from '@/lib/format'
 import { hostingOf } from '@/lib/artifact-sources'
 import { platform } from '@/lib/platform'
 import { linkTo } from '@/lib/router'
@@ -14,8 +14,10 @@ import {
   type Activity,
   type Artifact,
   type Decision,
+  type DocVersion,
   type Task
 } from '@/lib/workspace'
+import { isDoc } from './artifact-doc'
 import { pigmentOf } from './hifi-model'
 import { threadOf } from './threads'
 import type { Item } from './work'
@@ -67,12 +69,13 @@ export const onItOf = (a: Pick<Artifact, 'id'>): Activity[] =>
   ACTIVITY.filter((x) => x.artifact === a.id && x.state === 'active' && stillHere(x.who))
 
 // The card's one status line, by what matters most: someone is on it now, it changed since you looked, it needs an
-// update, or when it last changed and by whom (Keller, Nov 23).
+// update, or when it last changed and by whom (Keller, Nov 23). `tool` is the AI tool that saved a doc's newest
+// version, shown by its logo.
 export type ArtifactStatus =
   | { kind: 'on'; who: string[]; tool?: string; for?: string }
-  | { kind: 'changed'; text: string }
+  | { kind: 'changed'; text: string; tool?: string }
   | { kind: 'update'; reason?: string }
-  | { kind: 'quiet'; text: string }
+  | { kind: 'quiet'; text: string; tool?: string }
 
 // "today", "yesterday", "Nov 18": when, inside a status line.
 function dayWord(iso: string, now: Date) {
@@ -83,7 +86,7 @@ function dayWord(iso: string, now: Date) {
 }
 // "today", "yesterday", "on Thursday", "on Nov 12": when, inside a sentence.
 const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'long' })
-function onDay(iso: string, now: Date) {
+export function onDay(iso: string, now = new Date()) {
   const days = daysAgo(iso, now)
   if (days <= 0) return 'today'
   if (days === 1) return 'yesterday'
@@ -95,8 +98,32 @@ function onDay(iso: string, now: Date) {
 const neverChanged = (a: Item) => !a.at || !a.added || a.at.slice(0, 16) <= a.added.slice(0, 16)
 const nameOf = (id: string) => (id === ME.id ? 'you' : firstName(id) || 'someone')
 
-// "Edited Nov 18 by Trevor", "Added today by Christine", "Pushed yesterday by Jordan".
+// Who saved a version (Keller, Nov 23): "Keller’s Claude" or "Your ChatGPT" when an AI tool saved it for them,
+// "Trevor" or "You" when they saved it in Whyspace.
+export function savedByOf(v: Pick<DocVersion, 'by' | 'tool'>): string {
+  const mine = v.by === ME.id
+  const name = (v.by && firstName(v.by)) || 'Someone'
+  if (v.tool) return mine ? `Your ${v.tool}` : `${name}’s ${v.tool}`
+  return mine ? 'You' : name
+}
+
+// When, after a dot: "2h" today, then "Yesterday", "Fri" within the week, "Nov 19" before.
+export function savedWhen(iso: string, now = new Date()): string {
+  return daysAgo(iso, now) <= 0 ? ageLabel(iso, now) : listWhen(iso, now)
+}
+
+// When, in the list of versions: "Today, 9:40", "Yesterday", "Fri", "Nov 19".
+export function versionWhen(iso: string, now = new Date()): string {
+  return daysAgo(iso, now) <= 0 ? `Today, ${clockLabel(iso)}` : listWhen(iso, now)
+}
+
+// "Edited Nov 18 by Trevor", "Added today by Christine", "Pushed yesterday by Jordan". A doc kept here says who saved
+// its newest version: "Keller’s Claude saved v3 · 2h".
 export function lastChangeOf(a: Item, now = new Date()): string {
+  const last = a.versions?.[0]
+  if (last?.tool) return `${savedByOf(last)} saved v${last.number} · ${savedWhen(last.at, now)}`
+  if (last)
+    return `${last.number === 1 ? 'Added' : 'Edited'} ${dayWord(last.at, now)} by ${last.by ? nameOf(last.by) : 'someone'}`
   const at = a.at ?? a.added
   if (!at) return a.owner ? `Added by ${nameOf(a.owner)}` : ''
   const verb = neverChanged(a) ? 'Added' : a.source === 'GitHub' ? 'Pushed' : 'Edited'
@@ -119,12 +146,15 @@ export function statusOfArtifact(
       tool: on[0].tool,
       for: on[0].since
     }
-  // Your own changes aren't news to you.
-  if (a.at && a.at > since && a.owner !== ME.id)
-    return { kind: 'changed', text: lastChangeOf(a, now) }
+  // Your own changes aren't news to you. A doc's versions say who changed it last.
+  const last = a.versions?.[0]
+  const at = last ? last.at : a.at
+  const by = last ? last.by : a.owner
+  if (at && at > since && by !== ME.id)
+    return { kind: 'changed', text: lastChangeOf(a, now), tool: last?.tool }
   const { pending } = stateOf(a, tasks)
   if (pending.length) return { kind: 'update', reason: pending[0].decision?.title }
-  return { kind: 'quiet', text: lastChangeOf(a, now) }
+  return { kind: 'quiet', text: lastChangeOf(a, now), tool: last?.tool }
 }
 
 // "Kelly is on it", "You're on it", "Kelly and Trevor are on it".
@@ -157,7 +187,21 @@ export function summaryOf(
 ): string | undefined {
   // Like the status line, what you did yourself isn't news to you.
   const lines: string[] = []
-  if (a.at && a.at > since && a.owner !== ME.id) {
+  if (a.versions?.length) {
+    // A doc kept here: the versions others saved since, by what their notes say changed. The drawer says who saved
+    // the newest just above, so its note can stand alone.
+    const fresh = a.versions.filter((v) => v.at > since && v.by !== ME.id)
+    const v = fresh[0]
+    if (v && fresh.length === 1 && v.note && v === a.versions[0]) lines.push(sentence(v.note))
+    else if (fresh.length === 1)
+      lines.push(
+        `${savedByOf(v)} saved v${v.number} ${onDay(v.at, now)}${v.note ? `: ${sentence(v.note)}` : '.'}`
+      )
+    else if (v)
+      lines.push(
+        `${COUNT[fresh.length] ?? fresh.length} new versions since, the latest from ${savedByOf(v)}${v.note ? `: ${sentence(v.note)}` : '.'}`
+      )
+  } else if (a.at && a.at > since && a.owner !== ME.id) {
     const what = neverChanged(a)
       ? 'added it'
       : a.source === 'GitHub'
@@ -188,10 +232,10 @@ export function summaryOf(
   return lines.length ? lines.join(' ') : undefined
 }
 
-// "Open in Figma", "Open in GitHub", or "Open" for a file kept here or a plain site. Nothing for pasted text: the
-// drawer already shows it.
+// "Open in Figma", "Open in GitHub", or "Open" for a file kept here, a doc (it opens to read in Whyspace) or a plain
+// site.
 export function openLabel(a: Item): string | undefined {
-  if (a.file) return 'Open'
+  if (a.file || isDoc(a)) return 'Open'
   if (!a.url) return undefined
   if (['Link', 'Vercel', 'PDF', 'Markdown', 'Word', 'Whyspace'].includes(a.source)) return 'Open'
   return `Open in ${a.source}`

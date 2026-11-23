@@ -1,5 +1,13 @@
 import { useState, type ReactNode } from 'react'
-import { ArrowUpRight, ChevronDown, Link2, MoreHorizontal } from 'lucide-react'
+import { toast } from 'sonner'
+import {
+  ArrowUpRight,
+  ChevronDown,
+  ChevronRight,
+  Download,
+  Link2,
+  MoreHorizontal
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import {
@@ -25,17 +33,22 @@ import {
   SheetColumn,
   SheetContent,
   SheetDescription,
-  SheetTitle
+  SheetTitle,
+  useSetSheetLook,
+  useSheetLook
 } from '@/components/ui/sheet'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { ArtifactPreview } from '@/components/app/artifact-card'
+import { DocReader } from '@/components/app/artifact-doc'
 import { PersonAvatar } from '@/components/app/person'
-import { SourceLogo } from '@/components/app/source-logo'
+import { SourceLogos } from '@/components/app/source-logo'
 import { ToolLogo } from '@/components/app/tool-logo'
 import { hostingOf, placeOfLink, sourceOfLink, withScheme } from '@/lib/artifact-sources'
-import { updateArtifact } from '@/lib/data'
+import { errorText, fileText, updateArtifact } from '@/lib/data'
+import { daysAgo, listWhen } from '@/lib/format'
 import { useTasks, useWithdrawn } from '@/lib/work'
-import { ME, change, firstName } from '@/lib/workspace'
+import { ME, change, firstName, type DocVersion } from '@/lib/workspace'
+import { cn } from '@/lib/utils'
 import {
   captionOf,
   copyArtifactLink,
@@ -43,9 +56,13 @@ import {
   onItOf,
   openInTool,
   openLabel,
+  savedByOf,
+  savedWhen,
   stateOf,
-  summaryOf
+  summaryOf,
+  versionWhen
 } from '@/app/artifact-model'
+import { downloadDoc, isDoc, logosOf, useVersionText } from '@/app/artifact-doc'
 import { DecisionRow } from '@/app/card'
 import { peekSinceOf } from '@/app/caught-model'
 import type { Thread } from '@/app/threads'
@@ -55,6 +72,10 @@ import type { Item } from '@/app/work'
 // the name again with where it lives and the way into its tool, then one gray tray with who is on it now and what
 // changed since you looked. The decisions behind it wait at the foot, folded. Nothing else: the work itself lives in
 // its tool. Moving it to another thread, changing its link and removing it sit in the ⋯ menu.
+// A doc kept in Whyspace (pasted, saved by an AI tool, or a .md upload) shows whole in its preview, and Open turns the
+// drawer into the overlay with the doc in its column to read (Keller, Nov 23). Download keeps it as a .md file.
+// Every version is kept: the tray says who saved the newest, and while reading, the version menu in the top row opens
+// any older one.
 
 // The top row's buttons, like the drawer's own corner buttons beside them (ui/sheet.tsx).
 const BAR_BUTTON =
@@ -117,6 +138,15 @@ export function ArtifactDrawerBody({
   const tasks = useTasks()
   const withdrawn = useWithdrawn()
   const [editing, setEditing] = useState(false)
+  const look = useSheetLook()
+  const setLook = useSetSheetLook()
+  const doc = isDoc(a)
+  const reading = doc && look === 'overlay'
+  const versions = doc ? (a.versions ?? []) : []
+  // The version being read, when it isn't the newest; and whether the version menu is open.
+  const [shown, setShown] = useState<number>()
+  const [picking, setPicking] = useState(false)
+  const older = shown !== versions[0]?.number ? versions.find((v) => v.number === shown) : undefined
   const since = peekSinceOf(a.project)
   const decisions = stateOf(a, tasks).follows.filter((d) => !withdrawn(d))
   const on = onItOf(a)
@@ -128,8 +158,20 @@ export function ArtifactDrawerBody({
   return (
     <>
       <div className="flex h-(--drawer-bar-h) shrink-0 items-center gap-1 pr-(--drawer-corner-w) pl-5">
-        <SourceLogo source={a.source} className="mr-1.5 size-4" />
+        <span className="mr-1.5 flex">
+          <SourceLogos sources={logosOf(a)} className="size-4" />
+        </span>
         <span className="min-w-0 flex-1 truncate text-sm font-medium">{a.name}</span>
+        {reading && versions.length > 0 && (
+          <VersionMenu
+            versions={versions}
+            shown={older?.number ?? versions[0].number}
+            onShow={(n) => setShown(n === versions[0].number ? undefined : n)}
+            open={picking}
+            onOpenChange={setPicking}
+          />
+        )}
+        {doc && <DownloadButton artifact={a} version={reading ? older : undefined} />}
         <BarButton label="Copy link" onClick={() => copyArtifactLink(a)}>
           <Link2 />
         </BarButton>
@@ -173,51 +215,83 @@ export function ArtifactDrawerBody({
         )}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <SheetColumn className="flex flex-col gap-5 px-5 pt-1 pb-6">
-          <div data-artifact-drawer>
-            <ArtifactPreview artifact={a} interactive className="h-(--artifact-drawer-preview-h)" />
-          </div>
-
-          <div className="flex items-start gap-4">
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <SheetTitle className="type-title">{a.name}</SheetTitle>
-              <SheetDescription className="truncate text-xs">{captionOf(a)}</SheetDescription>
+      {reading ? (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <SheetColumn className="px-5">
+            <SheetTitle className="sr-only">{a.name}</SheetTitle>
+            <SheetDescription className="sr-only">{captionOf(a)}</SheetDescription>
+            <DocReader artifact={a} version={older} onNewest={() => setShown(undefined)} />
+          </SheetColumn>
+        </div>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <SheetColumn className="flex flex-col gap-5 px-5 pt-1 pb-6">
+            <div data-artifact-drawer>
+              <ArtifactPreview
+                artifact={a}
+                interactive
+                className={doc ? 'h-(--artifact-drawer-doc-h)' : 'h-(--artifact-drawer-preview-h)'}
+              />
             </div>
-            {open && (
-              <Button size="sm" className="mt-1 shrink-0" onClick={() => openInTool(a)}>
-                {open}
-                <ArrowUpRight />
-              </Button>
-            )}
-          </div>
 
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-col rounded-tray bg-tray">
-              {on.length > 0 && <OnItNow artifact={a} />}
-              <div className="flex items-start gap-3 px-4 py-3.5">
-                <PersonAvatar id={ME.id} agent className="mt-0.5 size-6 shrink-0" />
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <span className="text-xs text-muted-foreground">{lookedWords(since)}</span>
-                  <p className="text-sm">{summary ?? 'Nothing new since you looked.'}</p>
+            <div className="flex items-start gap-4">
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <SheetTitle className="type-title">{a.name}</SheetTitle>
+                <SheetDescription className="truncate text-xs">{captionOf(a)}</SheetDescription>
+              </div>
+              {open && (
+                <Button
+                  size="sm"
+                  className="mt-1 shrink-0"
+                  onClick={() => (doc ? setLook('overlay') : openInTool(a))}
+                >
+                  {open}
+                  <ArrowUpRight />
+                </Button>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-col rounded-tray bg-tray">
+                {on.length > 0 && <OnItNow artifact={a} />}
+                {versions.length > 0 && <LastSaved version={versions[0]} />}
+                <div className="flex items-start gap-3 px-4 py-3.5">
+                  <PersonAvatar id={ME.id} agent className="mt-0.5 size-6 shrink-0" />
+                  <div className="flex min-w-0 flex-col gap-0.5">
+                    <span className="text-xs text-muted-foreground">{lookedWords(since)}</span>
+                    <p className="text-sm">{summary ?? 'Nothing new since you looked.'}</p>
+                  </div>
                 </div>
               </div>
+              {versions.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLook('overlay')
+                    setPicking(true)
+                  }}
+                  className="flex w-fit items-center gap-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  See all {versions.length} versions
+                  <ChevronRight className="size-3.5" />
+                </button>
+              )}
+              {hostingOf(a) === 'connected' && a.url && (
+                <button
+                  type="button"
+                  onClick={() => openInTool(a)}
+                  className="flex w-fit items-center gap-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  See every change in {a.source}
+                  <ArrowUpRight className="size-3.5" />
+                </button>
+              )}
             </div>
-            {hostingOf(a) === 'connected' && a.url && (
-              <button
-                type="button"
-                onClick={() => openInTool(a)}
-                className="flex w-fit items-center gap-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                See every change in {a.source}
-                <ArrowUpRight className="size-3.5" />
-              </button>
-            )}
-          </div>
-        </SheetColumn>
-      </div>
+          </SheetColumn>
+        </div>
+      )}
 
-      {decisions.length > 0 && (
+      {decisions.length > 0 && !reading && (
         <Collapsible className="shrink-0 border-t">
           <SheetColumn>
             <CollapsibleTrigger className="group flex h-12 w-full items-center gap-2 px-5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
@@ -238,6 +312,98 @@ export function ArtifactDrawerBody({
 
       <EditLinkDialog artifact={a} open={editing} onOpenChange={setEditing} />
     </>
+  )
+}
+
+// Keeps a doc as a .md file: its text as it shows here (the version being read), or the file itself for an upload.
+function DownloadButton({ artifact: a, version }: { artifact: Item; version?: DocVersion }) {
+  const doc = useVersionText(a, version)
+  const name = version ? `${a.name} v${version.number}` : a.name
+  const save = () => {
+    if (doc?.state === 'ready') return downloadDoc(name, doc.text)
+    if (doc?.state === 'loading') return toast('It’s still loading. Try again in a moment.')
+    if (a.file && !version)
+      fileText(a.file).then(
+        (text) => downloadDoc(name, text),
+        (e) => toast.error(errorText(e))
+      )
+  }
+  return (
+    <BarButton label="Download" onClick={save}>
+      <Download />
+    </BarButton>
+  )
+}
+
+// The tray's first line for a doc (Keller, Nov 23): who saved its newest version, through which AI tool, and when.
+function LastSaved({ version: v }: { version: DocVersion }) {
+  const now = new Date()
+  return (
+    <>
+      <div className="flex items-center gap-2.5 px-4 py-3 text-sm">
+        {v.by ? (
+          <PersonAvatar id={v.by} className="size-6 shrink-0" />
+        ) : (
+          <span className="size-6 shrink-0" />
+        )}
+        <span className="min-w-0 flex-1 truncate">
+          <span className="font-medium">{savedByOf(v)}</span> saved v{v.number}
+        </span>
+        <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+          {v.tool && <ToolLogo tool={v.tool} className="size-3.5" />}
+          {daysAgo(v.at, now) <= 0 ? `${savedWhen(v.at, now)} ago` : savedWhen(v.at, now)}
+        </span>
+      </div>
+      <div className="mx-4 h-px bg-border" />
+    </>
+  )
+}
+
+// The version menu in the top row while reading (Keller, Nov 23): "v3 · Today", and every version with what changed,
+// who saved it and when. The one being read is shaded.
+function VersionMenu({
+  versions,
+  shown,
+  onShow,
+  open,
+  onOpenChange
+}: {
+  versions: DocVersion[]
+  shown: number
+  onShow: (number: number) => void
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  const current = versions.find((v) => v.number === shown) ?? versions[0]
+  return (
+    <DropdownMenu open={open} onOpenChange={onOpenChange}>
+      <DropdownMenuTrigger
+        render={<Button variant="outline" size="sm" className="mr-1 gap-1 px-2.5 font-normal" />}
+      >
+        v{current.number} · {daysAgo(current.at) <= 0 ? 'Today' : listWhen(current.at)}
+        <ChevronDown className="size-3.5 text-muted-foreground" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-80 p-1.5">
+        {versions.map((v) => (
+          <DropdownMenuItem
+            key={v.id}
+            onClick={() => onShow(v.number)}
+            data-current={v.number === current.number ? '' : undefined}
+            className="items-start gap-3 rounded-card-inner px-3 py-2.5 data-current:bg-muted"
+          >
+            <span className="w-5 shrink-0 font-medium tabular-nums">v{v.number}</span>
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className={cn(!v.note && 'text-muted-foreground')}>
+                {v.note ?? (v.number === 1 ? 'First version.' : 'Saved without a note.')}
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {savedByOf(v)} · {versionWhen(v.at)}
+              </span>
+            </span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 

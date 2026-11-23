@@ -426,21 +426,6 @@ export function ArtifactPicture({
   accent?: string
   className?: string
 }) {
-  if (a.content)
-    return (
-      <article
-        className={cn('h-full overflow-y-auto rounded-picture bg-background p-5', className)}
-      >
-        <h3 className="mb-4 text-sm font-semibold">{a.content.heading}</h3>
-        <div className="space-y-3">
-          {a.content.paragraphs.map((paragraph, index) => (
-            <p key={index} className="text-sm leading-6 text-muted-foreground">
-              {paragraph}
-            </p>
-          ))}
-        </div>
-      </article>
-    )
   const picture = (() => {
     switch (a.kind) {
       case 'Prototype':

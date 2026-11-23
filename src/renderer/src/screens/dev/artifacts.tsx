@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
@@ -7,13 +7,23 @@ import {
   ArtifactRow,
   ArtifactTile
 } from '@/components/app/artifact-card'
+import { DocBody, DocReader } from '@/components/app/artifact-doc'
 import { ArtifactDrawer } from '@/components/app/artifact-drawer'
 import { PersonAvatar } from '@/components/app/person'
-import { SOURCES, SourceLogo } from '@/components/app/source-logo'
+import { SOURCES, SourceLogo, SourceLogos } from '@/components/app/source-logo'
 import { StatusIcon } from '@/components/app/status-badge'
 import { KIND_OF_SOURCE } from '@/lib/artifact-sources'
-import { ME, MY_PROJECTS, PEOPLE, firstName, type ArtifactSource } from '@/lib/workspace'
-import type { ArtifactStatus } from '@/app/artifact-model'
+import { cn } from '@/lib/utils'
+import {
+  ME,
+  MY_PROJECTS,
+  PEOPLE,
+  firstName,
+  type ArtifactSource,
+  type DocVersion
+} from '@/lib/workspace'
+import { logosOf } from '@/app/artifact-doc'
+import { lastChangeOf, type ArtifactStatus } from '@/app/artifact-model'
 import { useArtifactsOf, type Item } from '@/app/work'
 import { Group, Row, Specimen } from './kit'
 import { pilotProject } from './pilot'
@@ -24,13 +34,86 @@ import { pilotProject } from './pilot'
 
 // When the made-up cards changed and were added, fixed when the page loads.
 const DAY = 86_400_000
-const EDITED = new Date(Date.now() - 5 * DAY).toISOString()
-const ADDED = new Date(Date.now() - 20 * DAY).toISOString()
+const ago = (ms: number) => new Date(Date.now() - ms).toISOString()
+const EDITED = ago(5 * DAY)
+const ADDED = ago(20 * DAY)
+
+// A doc an AI tool saved, as Markdown: what the card, the drawer and the reader lay out.
+const BRIEF = `# Whiskr launch brief
+
+Whiskr launches to indoor cat owners in Portland on **December 4**. This brief holds what we promise and who ships what.
+
+## Who it’s for
+
+- Indoor cat owners who work long days
+- First-time owners who want playdates nearby
+
+## What we promise
+
+1. A playdate match within a week
+2. A vet on call through the app
+
+## Launch plan
+
+| Date | What ships | Owner |
+| --- | --- | --- |
+| Nov 30 | Waitlist email | Trevor |
+| Dec 4 | App Store release | Kelly |
+| Dec 7 | First playdate meetup | Christine |
+
+## Still to settle
+
+- [x] Pick the brand color (blue)
+- [ ] Confirm the vet partner
+- [ ] Write the \`/playdates\` landing page
+
+> Keep the promise small. One good match beats ten maybes.
+
+Research behind this is in [Playdate interview notes](https://www.notion.so/playdate-interview-notes).
+`
+// The brief's two earlier versions: launch on December 7 with no plan yet, and before that a first draft.
+const BRIEF_V2 = BRIEF.replace('**December 4**', '**December 7**').replace(
+  /## Launch plan[\s\S]*?(?=## Still to settle)/,
+  ''
+)
+const BRIEF_V1 = `# Whiskr launch brief
+
+Whiskr launches to indoor cat owners in Portland in December.
+
+## Who it’s for
+
+- Indoor cat owners who work long days
+
+## What we promise
+
+1. A playdate match within a week
+`
+const SHORTLIST = `# Vet partner shortlist
+
+Three clinics can take calls through the app by December.
+
+## Ranked
+
+1. **Hawthorne Cat Clinic**, 24-hour line
+2. Pearl Vet Collective
+3. Alberta Animal Hospital
+`
+
+// A reader specimen: a short page of the overlay's column, to scroll.
+function Page({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div className={cn('h-80 w-96 overflow-y-auto rounded-card border bg-paper px-6', className)}>
+      {children}
+    </div>
+  )
+}
 
 export function ArtifactsSection() {
   const project = pilotProject()
   const all = useArtifactsOf(MY_PROJECTS.map((p) => p.id))
-  const teammate = Object.values(PEOPLE).find((p) => p.id !== ME.id && !p.left)?.id ?? ME.id
+  const others = Object.values(PEOPLE).filter((p) => p.id !== ME.id && !p.left)
+  const teammate = others[0]?.id ?? ME.id
+  const another = others[1]?.id ?? teammate
   const name = firstName(teammate) || 'Kelly'
   const [open, setOpen] = useState<Item | undefined>()
 
@@ -56,6 +139,92 @@ export function ArtifactsSection() {
   const github =
     all.find((a) => a.source === 'GitHub') ??
     make('GitHub', { name: 'whiskr/app', where: 'main', url: 'https://github.com' })
+
+  // Every version a made-up doc kept, newest first. The older ones carry their text, so they open without loading.
+  const version = (
+    number: number,
+    by: string,
+    tool: string | undefined,
+    note: string,
+    at: string,
+    text?: string
+  ): DocVersion => ({ id: `sample-v${number}`, number, by, tool, note, at, text })
+
+  // A doc Claude and ChatGPT both wrote in, over three versions: a card below, and the reader's specimens.
+  const both = make('Claude', {
+    id: 'sample-doc-both',
+    name: 'Whiskr launch brief',
+    kind: 'Doc',
+    where: 'From Claude and ChatGPT',
+    url: undefined,
+    text: BRIEF,
+    at: ago(2 * 3_600_000),
+    versions: [
+      version(
+        3,
+        teammate,
+        'Claude',
+        'Added the launch plan and moved launch to Dec 4.',
+        ago(2 * 3_600_000)
+      ),
+      version(
+        2,
+        ME.id,
+        'ChatGPT',
+        'Rewrote what we promise after the vet call.',
+        ago(3 * DAY),
+        BRIEF_V2
+      ),
+      version(
+        1,
+        another,
+        'ChatGPT',
+        'First draft from the playdate interviews.',
+        ago(5 * DAY),
+        BRIEF_V1
+      )
+    ]
+  })
+  // Docs kept in Whyspace: one Claude saved, the one both wrote in, one from ChatGPT, and a .md upload whose file
+  // won't load (made up here, so its card keeps the drawing and its drawer says why).
+  const docs: { label: string; artifact: Item }[] = [
+    {
+      label: 'Doc from Claude',
+      artifact: make('Claude', {
+        id: 'sample-doc-claude',
+        name: 'Whiskr launch brief',
+        kind: 'Doc',
+        where: 'From Claude',
+        url: undefined,
+        text: BRIEF,
+        versions: [version(1, teammate, 'Claude', 'First version.', EDITED)]
+      })
+    },
+    { label: 'Doc from Claude and ChatGPT', artifact: both },
+    {
+      label: 'Doc from ChatGPT',
+      artifact: make('ChatGPT', {
+        id: 'sample-doc-chatgpt',
+        name: 'Vet partner shortlist',
+        kind: 'Doc',
+        where: 'From ChatGPT',
+        url: undefined,
+        text: SHORTLIST,
+        versions: [version(1, teammate, 'ChatGPT', 'First version.', EDITED)]
+      })
+    },
+    {
+      label: 'Doc that didn’t load',
+      artifact: make('Markdown', {
+        id: 'sample-doc-missing',
+        name: 'Swipe card spec.md',
+        kind: 'Doc',
+        where: 'Uploaded · swipe-card-spec.md',
+        url: undefined,
+        file: 'sample/swipe-card-spec.md'
+      })
+    }
+  ]
 
   const states: [string, ArtifactStatus][] = [
     ['Quiet', { kind: 'quiet', text: `Edited Nov 18 by ${name}` }],
@@ -100,25 +269,21 @@ export function ArtifactsSection() {
       }),
       { kind: 'quiet', text: `Added Nov 19 by ${name}` }
     ],
-    [
-      'Hosted text',
-      make('Markdown', {
-        name: 'Launch brief',
-        where: 'Uploaded · launch-brief.md',
-        url: undefined,
-        content: {
-          heading: 'Launch brief',
-          paragraphs: [
-            'Whiskr launches to cat owners first. The swipe card leads, with the moving dot.',
-            'The posters move to blue before the store pictures.'
-          ]
-        }
-      }),
-      { kind: 'quiet', text: `Added Nov 19 by ${name}` }
-    ]
+    // A doc says who saved its newest version, through which AI tool.
+    ...docs.map((d): [string, Item, ArtifactStatus] => [
+      d.label,
+      d.artifact,
+      {
+        kind: 'quiet',
+        text: d.artifact.versions ? lastChangeOf(d.artifact) : `Edited Nov 21 by ${name}`,
+        tool: d.artifact.versions?.[0].tool
+      }
+    ])
   ]
   const opened = (a: Item) => () =>
-    a.id.startsWith('sample-') ? toast(`Opens ${a.name}`) : setOpen(a)
+    a.id.startsWith('sample-') && !a.id.startsWith('sample-doc')
+      ? toast(`Opens ${a.name}`)
+      : setOpen(a)
 
   return (
     <>
@@ -222,9 +387,15 @@ export function ArtifactsSection() {
       </Group>
       <Group
         title="Drawer"
-        note="From the right, with the overlay switch beside its X. The tray says who is on it and what changed since you looked; the decisions behind it wait at the foot."
+        note="From the right, with the overlay switch beside its X. The tray says who is on it and what changed since you looked; the decisions behind it wait at the foot. A doc shows whole in the preview, and Open turns the drawer into the overlay to read it. A doc's tray starts with who saved its newest version; See all versions opens the reader with its version menu, and an older version says so above it."
       >
         <Row className="gap-x-3">
+          {docs.map((d) => (
+            <Button key={d.label} size="sm" variant="outline" onClick={() => setOpen(d.artifact)}>
+              <SourceLogos sources={logosOf(d.artifact)} className="size-3.5" />
+              {d.label}
+            </Button>
+          ))}
           <Button size="sm" variant="outline" onClick={() => setOpen(figma)}>
             <SourceLogo source="Figma" className="size-3.5" />
             {figma.name}
@@ -233,6 +404,50 @@ export function ArtifactsSection() {
             <SourceLogo source="GitHub" className="size-3.5" />
             {github.name}
           </Button>
+        </Row>
+      </Group>
+      <Group
+        title="Reader"
+        note="A doc opened in the overlay, at its newest version or an older one, which says so above it. Its words load the first time it opens: lines while they do, the reason and Try again when they won't."
+      >
+        <Row>
+          <Specimen name="Newest">
+            <Page>
+              <DocReader artifact={both} />
+            </Page>
+          </Specimen>
+          <Specimen name="An older version">
+            <Page>
+              <DocReader
+                artifact={both}
+                version={both.versions?.[1]}
+                onNewest={() => toast('Opens the newest')}
+              />
+            </Page>
+          </Specimen>
+          <Specimen name="Loading">
+            <Page className="h-48 w-80">
+              <DocBody doc={{ state: 'loading' }} className="pt-6" />
+            </Page>
+          </Specimen>
+          <Specimen name="Won’t load">
+            <Page className="h-48 w-80">
+              <DocBody
+                doc={{
+                  state: 'error',
+                  reason: 'That version didn’t load.',
+                  retry: () => toast('Tries again')
+                }}
+              />
+            </Page>
+          </Specimen>
+          <Specimen name="Empty">
+            <Page className="h-48 w-80">
+              <div className="pt-6">
+                <DocBody doc={{ state: 'ready', text: '' }} />
+              </div>
+            </Page>
+          </Specimen>
         </Row>
       </Group>
       <ArtifactDrawer artifact={open} onClose={() => setOpen(undefined)} />

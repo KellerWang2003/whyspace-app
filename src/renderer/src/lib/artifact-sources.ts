@@ -37,6 +37,7 @@ export const KIND_OF_SOURCE: Record<ArtifactSource, ArtifactKind> = {
   Runway: 'Video',
   Vercel: 'Prototype',
   Claude: 'AI output',
+  ChatGPT: 'AI output',
   Markdown: 'Doc',
   Word: 'Doc',
   PDF: 'Doc',
@@ -93,6 +94,7 @@ export function sourceOfLink(url: string, kind?: ArtifactKind): ArtifactSource {
   if (is(host, 'vercel.app') || is(host, 'vercel.com')) return 'Vercel'
   if (is(host, 'runwayml.com') || is(host, 'runway.com')) return 'Runway'
   if (is(host, 'claude.ai') || is(host, 'claude.com')) return 'Claude'
+  if (is(host, 'chatgpt.com') || is(host, 'chat.openai.com')) return 'ChatGPT'
   // A file shared by its address, like a PDF on a site or a Word file in OneDrive.
   const file = sourceOfFile(decode(p)) ?? sourceOfFile(url.split('?')[0])
   return file ?? 'Link'
@@ -124,8 +126,18 @@ export function sourceOfRow(row: {
   return stored
 }
 
-export function hostingOf(a: { source: ArtifactSource; file?: string; url?: string }): Hosting {
-  if (a.file || (!a.url && ['Whyspace', 'Markdown', 'Word', 'PDF'].includes(a.source)))
+export function hostingOf(a: {
+  source: ArtifactSource
+  file?: string
+  url?: string
+  text?: string
+}): Hosting {
+  // Text kept here is hosted, whoever wrote it: pasted, or saved by an AI tool. A link's text is only a copy of what
+  // the work said, so a link stays where it lives.
+  if (
+    a.file ||
+    (!a.url && (a.text != null || ['Whyspace', 'Markdown', 'Word', 'PDF'].includes(a.source)))
+  )
     return 'hosted'
   return CONNECTED.includes(a.source) ? 'connected' : 'linked'
 }

@@ -43,10 +43,16 @@ function SheetOverlay({ className, ...props }: SheetPrimitive.Backdrop.Props) {
 export type SheetLook = 'drawer' | 'overlay'
 
 const SheetLookContext = React.createContext<SheetLook>('drawer')
+const SetSheetLookContext = React.createContext<(look: SheetLook) => void>(() => {})
 
 /** Whether the drawer around you is open as a drawer or as an overlay. */
 function useSheetLook() {
   return React.useContext(SheetLookContext)
+}
+
+/** Turns the drawer around you into an overlay or back, as its corner button does, like an artifact's Open. */
+function useSetSheetLook() {
+  return React.useContext(SetSheetLookContext)
 }
 
 const LOOK_PREFIX = 'whyspace.drawer-look.'
@@ -156,7 +162,9 @@ function SheetContent({
             style={side === 'right' ? { right: measured - 4 } : { left: measured - 4 }}
           />
         )}
-        <SheetLookContext.Provider value={look}>{children}</SheetLookContext.Provider>
+        <SetSheetLookContext.Provider value={canOverlay ? setLook : () => {}}>
+          <SheetLookContext.Provider value={look}>{children}</SheetLookContext.Provider>
+        </SetSheetLookContext.Provider>
         {showCloseButton && (
           <div
             data-slot="sheet-corner"
@@ -252,5 +260,6 @@ export {
   SheetFooter,
   SheetTitle,
   SheetDescription,
-  useSheetLook
+  useSheetLook,
+  useSetSheetLook
 }

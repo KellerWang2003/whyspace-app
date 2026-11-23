@@ -7,9 +7,11 @@ import { cn } from '@/lib/utils'
 
 // The standing line: what a member pastes into their AI tool's instructions, so Claude or ChatGPT
 // checks Whyspace and logs decisions in every chat without being asked (Keller picked option B,
-// Nov 23). One line for every project: the connector tells the tool which projects there are.
+// Nov 23). One line for every project: the connector tells the tool which projects there are. Docs
+// came in with AI tools saving them (Nov 23): Whyspace holds their newest version, and the
+// connector tells the tool to read it from there and save each change back.
 export const STANDING_LINE =
-  'My team keeps its decisions in Whyspace. Check it before you advise on my projects, and log what I decide as we go.'
+  'My team keeps its decisions and docs in Whyspace. Check it before you advise on my projects or work on our docs, and log what I decide as we go.'
 
 // The line in its box, with Copy beside it. The Connect and Manage dialogs and Settings share it.
 export function StandingLine({ className }: { className?: string }) {

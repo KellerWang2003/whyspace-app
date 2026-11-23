@@ -19,9 +19,10 @@ import {
   type Project,
   type Task
 } from '@/lib/workspace'
-import { ArtifactBadge } from '@/components/app/artifact-card'
+import { ArtifactBadges } from '@/components/app/artifact-card'
 import { ArtifactDrawer } from '@/components/app/artifact-drawer'
 import { ArtifactPicture } from '@/components/app/artifact-picture'
+import { logosOf } from './artifact-doc'
 import { accentOf } from './artifact-parts'
 import { useArtifactActions } from './artifact-views'
 import { sinceOf } from './caught-model'
@@ -367,7 +368,7 @@ function ArtifactRow({
             >
               <div className="pointer-events-none relative h-20 overflow-hidden p-2.5 pb-0">
                 <ArtifactPicture artifact={a} accent={accentOf(a)} />
-                <ArtifactBadge source={a.source} className="absolute top-2.5 left-2.5" />
+                <ArtifactBadges sources={logosOf(a)} className="absolute top-2.5 left-2.5" />
               </div>
               <div className="flex items-center gap-2 px-3 py-2 text-xs">
                 {a.part && (

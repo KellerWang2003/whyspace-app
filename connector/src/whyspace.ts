@@ -48,7 +48,7 @@ function refusalOf(
   if (code === '22P02')
     return new Refusal(
       'refused',
-      "That id isn't one Whyspace knows. Use the ids from list_projects and find_decisions."
+      "That id isn't one Whyspace knows. Use the ids from list_projects, find_decisions and find_artifacts."
     )
   if (['42501', '22023', 'P0001'].includes(code) && message && !databaseWording.test(message))
     return new Refusal('refused', message)
