@@ -70,6 +70,7 @@ export function ArtifactPreview({
   return (
     <div className={cn('relative overflow-hidden rounded-artifact-preview bg-tray', className)}>
       <div
+        data-artifact-tray
         className={cn('absolute inset-(--artifact-inset)', !interactive && 'pointer-events-none')}
       >
         <ArtifactPicture artifact={a} accent={accentOf(a)} className={cn(a.content && 'pt-10')} />
@@ -234,6 +235,7 @@ export function ArtifactTile({
 export function ArtifactThumb({ artifact: a, className }: { artifact: Item; className?: string }) {
   return (
     <span
+      data-artifact-tray
       className={cn(
         'relative flex h-10 w-14 shrink-0 items-center justify-center overflow-hidden rounded-picture bg-tray',
         className

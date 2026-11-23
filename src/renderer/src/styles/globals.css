@@ -765,6 +765,9 @@ html[data-resizing] * {
 :root [data-rows] { background: var(--hifi-layer); border: 0; border-radius: var(--tray-radius); padding: var(--tray-pad); gap: 3px; }
 :root [data-rows] > * { border: 0; }
 :root [data-rows] > li { background: var(--background); border-radius: 7px; padding: 1rem 1.125rem; gap: 1rem; }
+/* An artifact's picture on its card's tray (components/app/artifact-card.tsx): the drawing's own gray canvas takes the
+   tray's gray, so a Figma file's frames or a doc's page sit right on the tray. */
+:root [data-artifact-tray] { --muted: var(--tray-fill); }
 :root [data-rows] > li:first-child { border-top-left-radius: var(--tray-inner-radius); border-top-right-radius: var(--tray-inner-radius); }
 :root [data-rows] > li:last-child { border-bottom-left-radius: var(--tray-inner-radius); border-bottom-right-radius: var(--tray-inner-radius); }
 
