@@ -11,6 +11,8 @@
 import { judge, type Ask, type Judged, type Standing, type Subject } from './judge.ts'
 
 type DbError = { code?: string; message?: string }
+/** One question to Claude, which gives up after `ms` whether it has an answer or not. */
+export type TimedAsk = (question: Parameters<Ask>[0], ms: number) => ReturnType<Ask>
 /** Calls one of the clash functions in the database, as the caller. */
 export type Rpc = <T>(
   fn: 'clash_read' | 'clash_judged' | 'clash_meanings',
@@ -22,7 +24,9 @@ export type Parts = {
   // An AI tool asked, through the connector.
   tool: boolean
   // A way to ask Claude that logs what it cost to this workspace, under this check's id.
-  asker: (o: { workspaceId: string; run: string }) => Ask
+  asker: (o: { workspaceId: string; run: string }) => TimedAsk
+  // How long this request's reads have left, all of them together (CHECK_MS at the start).
+  timeLeft: () => number
   // True for the error Claude's door throws when the workspace's owner switched AI off.
   isOff: (e: unknown) => boolean
   // What a text means, as numbers in pgvector's writing, or null when it can't be made.
@@ -94,6 +98,33 @@ const withOf = (c: Against): Clash['with'] => ({
   ...(c.by && { by: c.by }),
   ...(c.on && { on: c.on })
 })
+
+// How long a check may take. Supabase stops a function's worker 150 seconds after it starts and
+// sends it new requests for its first 75, so a request can count on 75 seconds, and one that is
+// still reading when its worker stops saves nothing. A check stays well inside that: every read
+// of a request is over 55 seconds after it began, and no read takes more than 20. A read that
+// runs out makes it a failed check, which is saved, and the next save tries again.
+export const CHECK_MS = 55_000
+export const READ_MS = 20_000
+// With less than this left, a read isn't started.
+const LEAST_MS = 2_000
+
+class OutOfTime extends Error {}
+
+/** How long the next read may take, with `left` of the request's time to go. */
+export function readTime(left: number): number {
+  if (left < LEAST_MS) throw new OutOfTime()
+  return Math.min(READ_MS, left)
+}
+
+const inTime =
+  (ask: TimedAsk, left: () => number): Ask =>
+  async (q) =>
+    ask(q, readTime(left()))
+
+// Why Claude gave no answer, for the log and the testing page.
+const whyNot = (e: unknown): string =>
+  e instanceof OutOfTime ? 'it ran out of time' : 'Claude could not be asked'
 
 // How many decisions that clash with this one are read again when it changes.
 const MOST_AGAIN = 3
@@ -167,13 +198,13 @@ async function judgeAndSave(first: Read, parts: Parts, started: number): Promise
     judged = await judge(
       r.decision,
       r.candidates,
-      parts.asker({ workspaceId: r.workspace_id, run })
+      inTime(parts.asker({ workspaceId: r.workspace_id, run }), parts.timeLeft)
     )
   } catch (e) {
     if (parts.isOff(e)) return { check: 'off' }
-    console.error('clash: Claude could not be asked', e)
+    console.error(`clash: ${whyNot(e)}`, e)
     judged = {
-      verdict: { outcome: 'failed', reason: 'Claude could not be asked' },
+      verdict: { outcome: 'failed', reason: whyNot(e) },
       read: r.candidates.length,
       listed: []
     }
@@ -300,13 +331,13 @@ export type DryResult =
 
 export async function dryRun(
   dry: Dry,
-  parts: Pick<Parts, 'asker' | 'isOff' | 'newId'>
+  parts: Pick<Parts, 'asker' | 'timeLeft' | 'isOff' | 'newId'>
 ): Promise<DryResult> {
   try {
     const judged = await judge(
       dry.decision,
       dry.standing,
-      parts.asker({ workspaceId: dry.workspaceId, run: parts.newId() })
+      inTime(parts.asker({ workspaceId: dry.workspaceId, run: parts.newId() }), parts.timeLeft)
     )
     const v = judged.verdict
     return {
@@ -318,6 +349,6 @@ export async function dryRun(
   } catch (e) {
     if (parts.isOff(e)) return { check: 'off' }
     console.error('clash: the dry run failed', e)
-    return { check: 'failed', listed: [], reason: 'Claude could not be asked' }
+    return { check: 'failed', listed: [], reason: whyNot(e) }
   }
 }

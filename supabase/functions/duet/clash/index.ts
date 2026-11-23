@@ -20,7 +20,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0'
 import { AiOff, claude, memberLedger, type Ledger } from '../../_shared/claude.ts'
 import { isUuid, refusal, reply } from '../../_shared/http.ts'
 import type { Call, Job } from '../job.ts'
-import { check, dryOf, dryRun, type Parts, type Rpc } from './check.ts'
+import { check, CHECK_MS, dryOf, dryRun, type Parts, type Rpc } from './check.ts'
 import { meaningOf } from './meaning.ts'
 
 const JOB = 'clash'
@@ -65,12 +65,15 @@ const toolLedger = (db: SupabaseClient, workspaceId: string): Ledger => ({
 
 function partsOf(call: Call): Parts {
   const tool = !!call.clientId
+  // The request's time starts here, and every read in it shares it.
+  const endsAt = Date.now() + CHECK_MS
   return {
     rpc: rpcOf(call.db, tool),
     tool,
+    timeLeft: () => endsAt - Date.now(),
     asker: ({ workspaceId, run }) => {
       const ledger = tool ? toolLedger(call.db, workspaceId) : memberLedger(call.db, workspaceId)
-      return async (q) => {
+      return async (q, ms) => {
         const answer = await claude(
           {
             job: JOB,
@@ -81,7 +84,8 @@ function partsOf(call: Call): Parts {
             schema: q.schema,
             effort: q.effort,
             maxTokens: q.maxTokens,
-            run
+            run,
+            deadlineMs: ms
           },
           ledger
         )

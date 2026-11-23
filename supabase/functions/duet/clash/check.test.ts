@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { check, dryOf, dryRun, type Parts } from './check.ts'
+import { check, CHECK_MS, dryOf, dryRun, READ_MS, readTime, type Parts } from './check.ts'
 import type { Ask } from './judge.ts'
 
 const WORKSPACE = '11111111-1111-4111-8111-111111111111'
@@ -51,6 +51,7 @@ const reading = (over: Record<string, unknown> = {}): Record<string, unknown> =>
 type Call = { fn: string; args: Record<string, unknown> }
 // A made-up database and Claude. `reads` answers clash_read by decision id (a list is used up
 // one read at a time), `saved` answers clash_judged, and `claude` answers each question in order.
+// `left` is how much of the request's time each read finds, in order (the last one stays).
 function world(o: {
   reads: Record<string, unknown | unknown[]>
   saved?: (args: Record<string, unknown>) => unknown
@@ -59,18 +60,22 @@ function world(o: {
   down?: boolean
   meaning?: string | null
   tool?: boolean
+  left?: number[]
 }): {
   parts: Parts
   calls: Call[]
   asked: Parameters<Ask>[0][]
+  times: number[]
   runs: string[]
   later: Promise<unknown>[]
 } {
   const calls: Call[] = []
   const asked: Parameters<Ask>[0][] = []
+  const times: number[] = []
   const runs: string[] = []
   const later: Promise<unknown>[] = []
   const answers = [...(o.claude ?? [])]
+  const left = [...(o.left ?? [CHECK_MS])]
   let ids = 0
   class Off extends Error {}
   const parts: Parts = {
@@ -101,19 +106,21 @@ function world(o: {
     asker: ({ workspaceId, run }) => {
       assert.equal(workspaceId, WORKSPACE)
       runs.push(run)
-      return async (q) => {
+      return async (q, ms) => {
         if (o.off) throw new Off()
         if (o.down) throw new Error('Claude is down')
         asked.push(q)
+        times.push(ms)
         return { data: answers.shift(), stop: 'end' }
       }
     },
+    timeLeft: () => (left.length > 1 ? (left.shift() as number) : left[0]),
     isOff: (e) => e instanceof Off,
     meaningOf: async () => (o.meaning === undefined ? '[0.1,0.2]' : o.meaning),
     later: (work) => void later.push(work()),
     newId: () => `run-${++ids}`
   }
-  return { parts, calls, asked, runs, later }
+  return { parts, calls, asked, times, runs, later }
 }
 const savedCalls = (calls: Call[]): Call[] => calls.filter((c) => c.fn === 'clash_judged')
 
@@ -299,6 +306,47 @@ test('when Claude is down the check is saved as failed, and no clash is made up'
   assert.equal(saved.args.p_against_id, null)
 })
 
+test('a read gets 20 seconds, or what is left of the request, and none with under 2 left', () => {
+  assert.equal(readTime(CHECK_MS), READ_MS)
+  assert.equal(readTime(READ_MS + 1), READ_MS)
+  assert.equal(readTime(12_000), 12_000)
+  assert.equal(readTime(2_000), 2_000)
+  assert.throws(() => readTime(1_999))
+  assert.throws(() => readTime(-5_000))
+  // Both reads at their longest, with room left before Supabase's 75 seconds.
+  assert.ok(2 * READ_MS <= CHECK_MS && CHECK_MS <= 60_000)
+})
+
+test('both reads are handed their time, and the second only what is left', async () => {
+  const clash = [{ might_clash: [2] }, { clash: true, with: 1, why: 'It goes against it.' }]
+  const whole = world({ reads: { teal: reading() }, claude: [...clash] })
+  await check('teal', whole.parts)
+  assert.deepEqual(whole.times, [READ_MS, READ_MS])
+  const late = world({ reads: { teal: reading() }, claude: [...clash], left: [CHECK_MS, 7_500] })
+  await check('teal', late.parts)
+  assert.deepEqual(late.times, [READ_MS, 7_500])
+  assert.equal(savedCalls(late.calls)[0].args.p_outcome, 'clash')
+})
+
+test('a check that runs out of time is saved as failed, and Claude is not asked again', async () => {
+  // No time at all: nothing is asked.
+  const none = world({ reads: { teal: reading() }, claude: [{ might_clash: [2] }], left: [900] })
+  assert.deepEqual(await check('teal', none.parts), { check: 'failed' })
+  assert.equal(none.asked.length, 0)
+  assert.equal(savedCalls(none.calls)[0].args.p_outcome, 'failed')
+  // It ran out between the two reads: the judge isn't asked, and no clash is made up.
+  const between = world({
+    reads: { teal: reading() },
+    claude: [{ might_clash: [2] }, { clash: true, with: 1, why: 'It goes against it.' }],
+    left: [CHECK_MS, 1_200]
+  })
+  assert.deepEqual(await check('teal', between.parts), { check: 'failed' })
+  assert.equal(between.asked.length, 1)
+  const [saved] = savedCalls(between.calls)
+  assert.equal(saved.args.p_outcome, 'failed')
+  assert.equal(saved.args.p_against_id, null)
+})
+
 test('when AI is switched off mid-check, nothing is saved', async () => {
   const { parts, calls } = world({ reads: { teal: reading() }, off: true })
   assert.deepEqual(await check('teal', parts), { check: 'off' })
@@ -463,5 +511,16 @@ test('a dry run answers with which one it goes against, counted from 1, and save
   const off = world({ reads: {}, off: true })
   assert.deepEqual(await dryRun(dry, off.parts), { check: 'off' })
   const down = world({ reads: {}, down: true })
-  assert.equal((await dryRun(dry, down.parts)).check, 'failed')
+  assert.deepEqual(await dryRun(dry, down.parts), {
+    check: 'failed',
+    listed: [],
+    reason: 'Claude could not be asked'
+  })
+  const late = world({ reads: {}, claude: [{ might_clash: [2] }], left: [CHECK_MS, 500] })
+  assert.deepEqual(await dryRun(dry, late.parts), {
+    check: 'failed',
+    listed: [],
+    reason: 'it ran out of time'
+  })
+  assert.equal(late.asked.length, 1)
 })

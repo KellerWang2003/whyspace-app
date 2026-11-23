@@ -72,8 +72,9 @@ const MOST_LISTED = 12
 // How hard each read thinks, and where its answer stops. Claude thinks before it answers, and
 // the thinking counts toward the stop, so each has far more room than its few words need: a
 // read that runs out is a check that failed. Both think lightly, because an AI tool is waiting
-// on the answer (the connector gives a check about 25 seconds). The test pairs on the testing
-// page say whether either needs more.
+// on the answer (the connector gives a check about 25 seconds), and a read that takes more
+// than 20 is cut off (READ_MS in check.ts). The test pairs on the testing page say whether
+// either needs more.
 const LIST = { effort: 'low', maxTokens: 2000 } as const
 const VERDICT = { effort: 'low', maxTokens: 3000 } as const
 
