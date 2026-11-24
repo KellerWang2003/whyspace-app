@@ -532,8 +532,10 @@ html[data-resizing] * {
 }
 
 /* Pressed (Keller, Nov 24, option C "Both, by size"). While it's held, everything you can click goes one step deeper,
-   and the small things (buttons, icon buttons, chips, segments, tabs) also shrink about a pixel. Rows, cards and
-   full-width buttons only go deeper, so a long list doesn't wobble. Deeper is a faint ink wash laid over whatever fill
+   and the small things (buttons, icon buttons, chips, segments, tabs) also shrink a pixel on every side. Rows, cards
+   and full-width buttons only go deeper, so a long list doesn't wobble. The shrink clips the thing's shape inward
+   instead of scaling it, so its text and icons stay exactly as they are: scaling made the browser redraw the text at an
+   odd size, and its letters changed shape while it was held (Keller, Nov 24). Deeper is a faint ink wash laid over whatever fill
    the thing already has (its hover fill, while the pointer is on it), so each component keeps its own colors; filled
    ones (Forest, rose, checked controls) take a stronger wash. Components get it from their data-slot. Anything else
    that can be clicked gets the wash when it has a hover fill or border (a hover:bg- or hover:border- class) or
@@ -546,10 +548,8 @@ html[data-resizing] * {
 :root {
   --press-tint: color-mix(in oklab, var(--foreground) 6%, transparent);
   --press-tint-filled: oklch(0 0 0 / 0.18);
-  --press-scale: 0.96;
-  --press-in: 60ms;
-  --press-out: 180ms;
-  --press-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --press-inset: 1px;
+  --press-radius: var(--hifi-button-radius);
 }
 :root :where(
   [data-button]:not([data-variant="link"]),
@@ -577,24 +577,10 @@ html[data-resizing] * {
   :is(a, button)[data-slot="badge"],
   button:is(.size-5, .size-6, .size-7, .size-8, .size-9, .size-10),
   [data-press="in"]
-):not([data-press="none"]) {
-  transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, translate, scale, rotate;
-  transition-duration: var(--press-out);
-  transition-timing-function: var(--press-ease);
-}
-:root :where(
-  [data-button]:not([data-variant="link"], .w-full),
-  [data-slot="toggle"], [data-slot="toggle-group-item"], [data-slot="tabs-trigger"],
-  :is(a, button)[data-slot="badge"],
-  button:is(.size-5, .size-6, .size-7, .size-8, .size-9, .size-10),
-  [data-press="in"]
 ):where(:not(:disabled, [aria-disabled="true"], [data-disabled], [data-press="none"], :has(:is(button, a[href], [role="button"]):active))):is(:active, [data-press-demo]) {
-  scale: var(--press-scale);
-  transition-duration: var(--press-in);
+  clip-path: inset(var(--press-inset) round calc(var(--press-radius) - var(--press-inset)));
 }
-@media (prefers-reduced-motion: reduce) {
-  :root :is(:active, [data-press-demo]) { scale: none !important; }
-}
+:root :is(a, button)[data-slot="badge"] { --press-radius: 999px; }
 
 /* High-fi: the layers. Unlayered, so they win over the components' own utilities. Light by rule (Keller):
    fills and layering carry the structure, with no drop shadows and as few strokes as possible. */
