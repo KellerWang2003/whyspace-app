@@ -12,8 +12,9 @@ import { openToolsPanel, useToConfirm, useToolNews } from './tools-model'
 
 // A new project's start (Keller, Nov 24): a small card at the bottom right of its Home, like a cookie notice,
 // that brings in what you already decided with your AI tool. The big title says what it's for, the start of
-// the prompt shows what you'd copy, and Copy prompt copies it for Claude or ChatGPT, which logs those
-// decisions through the Whyspace connector. With no AI tool connected yet, its button connects one first.
+// the prompt shows what you'd copy (clicking it shows all of it), and Copy prompt copies it for Claude or
+// ChatGPT, which logs those decisions through the Whyspace connector. With no AI tool connected yet, its
+// button connects one first.
 // It shows until the project has its first decision. When those come from your AI tool, it says how many
 // came in and opens them where they wait for your yes, until you've answered them. Closing it is remembered
 // per project, on this computer only. It took the place of a tray docked at Home's foot (Nov 23), which also
@@ -183,6 +184,7 @@ export function StartCard({
   name,
   look,
   copied: copiedFirst = false,
+  whole: wholeFirst = false,
   onClose,
   onConnect,
   onReview,
@@ -190,8 +192,9 @@ export function StartCard({
 }: {
   name: string
   look: StartLook
-  // The Components page shows it just copied.
+  // The Components page shows it just copied, and with the whole prompt showing.
   copied?: boolean
+  whole?: boolean
   onClose?: () => void
   onConnect?: () => void
   onReview?: () => void
@@ -233,11 +236,7 @@ export function StartCard({
             ? `${look.count} ${look.count === 1 ? 'decision' : 'decisions'} came in`
             : 'Bring in what you’ve decided'}
         </h2>
-        {look.kind !== 'came' && (
-          <blockquote className="line-clamp-3 border-l-2 pl-3.5 text-sm text-muted-foreground peek-fade">
-            {prompt}
-          </blockquote>
-        )}
+        {look.kind !== 'came' && <Peek text={prompt} open={wholeFirst} />}
         {look.kind === 'connect' ? (
           <Button size="sm" className="w-full" onClick={onConnect}>
             Connect Claude or ChatGPT
@@ -260,6 +259,39 @@ export function StartCard({
     </section>
   )
 }
+
+// The prompt, cut short to three lines that fade out. Clicking it grows the card to show the whole prompt, and
+// clicking again cuts it short (Keller, Nov 24). The card is pinned at its foot, so it grows upward.
+function Peek({ text, open: openFirst }: { text: string; open: boolean }) {
+  const [open, setOpen] = useState(openFirst)
+  const box = useRef<HTMLButtonElement>(null)
+  const was = useRef<number | null>(null)
+  // The height eases from what it was to what it is now.
+  useLayoutEffect(() => {
+    const el = box.current
+    const from = was.current
+    was.current = null
+    if (!el || from === null || window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+      return
+    el.animate([{ height: `${from}px` }, { height: `${el.offsetHeight}px` }], GROW)
+  }, [open])
+  return (
+    <button
+      ref={box}
+      type="button"
+      aria-expanded={open}
+      onClick={() => {
+        was.current = box.current?.offsetHeight ?? null
+        setOpen((o) => !o)
+      }}
+      className="overflow-hidden border-l-2 pl-3.5 text-left text-sm text-muted-foreground transition-colors hover:text-foreground"
+    >
+      <span className={open ? 'block' : 'line-clamp-3 peek-fade'}>{text}</span>
+    </button>
+  )
+}
+// The same ease as a card rising into place (.hifi-rise in globals.css).
+const GROW = { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
 
 // The AI tools it's about, as overlapping marks: Claude and ChatGPT, or the ones that logged what came in.
 function Tools({ names }: { names: string[] }) {

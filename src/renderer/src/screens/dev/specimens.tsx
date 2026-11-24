@@ -2379,6 +2379,9 @@ export function EmptySection() {
         <Specimen name="StartCard copied" note="For a moment after Copy prompt">
           <StartCard name="Whiskr" look={{ kind: 'copy' }} copied />
         </Specimen>
+        <Specimen name="StartCard whole" note="After clicking the prompt">
+          <StartCard name="Whiskr" look={{ kind: 'copy' }} whole />
+        </Specimen>
         <Specimen name="StartCard" note="After your AI tool logs">
           <StartCard name="Whiskr" look={{ kind: 'came', count: 4, tools: ['Claude'] }} />
         </Specimen>
