@@ -738,7 +738,11 @@ function ProjectBarSpecimens({ project, threads }: { project: Project; threads: 
         thread={threads[threads.length - 1]}
       />
     ],
-    ['No threads', <ProjectBar key="none" project={project} threads={[]} />]
+    ['No threads', <ProjectBar key="none" project={project} threads={[]} />],
+    [
+      'A thread open, nav hidden',
+      open && <ProjectBar key="hidden" project={project} thread={open} named />
+    ]
   ]
   return (
     <SidebarProvider className="min-h-0 flex-col gap-8">

@@ -273,10 +273,11 @@ export function LatestUpdatesCard({
         <div className="flex flex-col gap-5 overflow-hidden rounded-tray-inner bg-paper py-5">
           <div className="flex gap-4 px-5">
             <PersonAvatar id={ME.id} agent className="size-8 shrink-0" />
-            {/* Read out once the sentence comes in. */}
-            <div aria-live="polite" className="min-w-0 flex-1">
+            {/* Read out once the sentence comes in. At least the face's height, so one line sits
+                level with the face; two lines grow past it and start at its top. */}
+            <div aria-live="polite" className="flex min-h-8 min-w-0 flex-1 items-center">
               {said.state === 'writing' ? (
-                <div className="flex max-w-2xl flex-col gap-3 py-1.5">
+                <div className="flex w-full max-w-2xl flex-col gap-3 py-1.5">
                   <span className="sr-only">Your Duet is writing.</span>
                   <Skeleton className="h-3.5 w-full" />
                   <Skeleton className="h-3.5 w-3/5" />

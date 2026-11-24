@@ -10,22 +10,27 @@ import { NewThreadDialog } from './thread-ui'
 import { useHidden, useThreads, type Thread } from './threads'
 
 // The top bar of a project's Home and of each of its threads (Keller, Nov 21, IA refresh, mockup A "tabs in the top
-// bar"): "Whiskr | All · Research · Brand · App · Marketing +", Library at the right. The threads are tabs here
+// bar"): "All · Research · Brand · App · Marketing +", Library at the right. The threads are tabs here
 // instead of rows under the project in the nav. The tabs are plain labels: a project's or thread's options sit
 // beside its title in the page (Keller, Nov 21).
+// The project's name isn't in the bar (Keller, Nov 24, option A): the nav's row and Home's title already say it. Only
+// a thread's page shows it while the nav is hidden, since nothing else there names the project then.
 // Like every page's top bar it moves the desktop window and leaves room for the window's buttons while the nav is
-// hidden. `threads` replaces the project's own list (the design system page).
+// hidden. `threads` replaces the project's own list, and `named` shows the name anyway (the design system page).
 export function ProjectBar({
   project,
   thread,
-  threads: given
+  threads: given,
+  named
 }: {
   project: Project
   thread?: Thread
   threads?: Thread[]
+  named?: boolean
 }) {
   const roomForButtons = useRoomForTitleBarButtons()
   const roomForTrigger = useRoomForFloatingTrigger()
+  const showName = named ?? (!!thread && (roomForButtons || roomForTrigger))
   // The threads the nav used to list: hidden ones stay out, unless you're on one.
   const off = useHidden(project.id)
   const own = useThreads(project.id).filter((t) => !off.includes(t.id) || t.id === thread?.id)
@@ -57,18 +62,26 @@ export function ProjectBar({
       )}
     >
       {/* The project's name isn't a link: All is its Home. */}
-      <span className="my-auto flex shrink-0 items-center gap-1.5 px-1">
-        <ProjectMark project={project.id} look="tile" className="size-5" />
-        <span className="max-w-40 truncate">{project.name}</span>
-      </span>
-      <span aria-hidden className="my-auto h-4 w-px shrink-0 bg-border" />
+      {showName && (
+        <>
+          <span className="my-auto flex shrink-0 items-center gap-1.5 px-1">
+            <ProjectMark project={project.id} look="tile" className="size-5" />
+            <span className="max-w-40 truncate">{project.name}</span>
+          </span>
+          <span aria-hidden className="my-auto h-4 w-px shrink-0 bg-border" />
+        </>
+      )}
       {/* The tabs scroll sideways, so this part doesn't move the window (the rest of the bar does). */}
       <div
         ref={scroller}
         role="tablist"
         aria-label="Threads"
         data-no-drag
-        className="relative -mb-px flex min-w-0 items-stretch gap-1 overflow-x-auto [scrollbar-width:none]"
+        className={cn(
+          'relative -mb-px flex min-w-0 items-stretch gap-1 overflow-x-auto [scrollbar-width:none]',
+          // Without the name, All's label lines up where the name's icon starts.
+          !showName && '-ml-2'
+        )}
       >
         <Tab href={`#/p/${project.id}/home`} open={!openId}>
           All
