@@ -494,8 +494,6 @@ export let TIMELINE: Record<
 export let PART_SUMMARY: Record<string, string> = {}
 export let PROJECT_DECISION_SUMMARY: Record<string, string> = {}
 export let WEEK_SUMMARY: Record<string, string> = {}
-// When each project's WEEK_SUMMARY was written, so Home's Latest updates only shows it while it's newer than what you've seen.
-export let WEEK_SUMMARY_AT: Record<string, string> = {}
 export let SKIPPED: WorkspaceRows['skipped'] = []
 export let SAVED_VIEWS: SavedViewRow[] = []
 export let SETTINGS: MemberSettings | null = null
@@ -1224,13 +1222,9 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
   PART_SUMMARY = {}
   PROJECT_DECISION_SUMMARY = {}
   WEEK_SUMMARY = {}
-  WEEK_SUMMARY_AT = {}
   for (const s of rows.summaries) {
     if (s.kind === 'week') {
-      if (!s.profile_id || s.profile_id === ME.id) {
-        WEEK_SUMMARY[s.project_id] = s.body
-        WEEK_SUMMARY_AT[s.project_id] = s.written_at
-      }
+      if (!s.profile_id || s.profile_id === ME.id) WEEK_SUMMARY[s.project_id] = s.body
     } else if (s.thread_id) PART_SUMMARY[s.thread_id] = s.body
     else PROJECT_DECISION_SUMMARY[s.project_id] = s.body
   }

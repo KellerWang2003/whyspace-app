@@ -629,14 +629,17 @@ export async function checkClash(decisionId: string): Promise<ClashCheck> {
 
 // Latest updates on a project's Home (supabase/functions/duet/updates): your Duet's one or two
 // sentences on what changed there since `since`. Null when AI is off for the workspace or the
-// sentences couldn't be written, so the card writes its own plain one. It never throws.
+// sentences couldn't be written, so the card writes its own plain one. It's only asked when this
+// computer saw changes, so a "nothing changed" answer means the two disagree, and the card's
+// own sentence says what it shows. It never throws.
 export async function summarizeUpdates(projectId: string, since: string): Promise<string | null> {
   try {
-    const said = await callFunction<{ text?: unknown }>('duet', {
+    const said = await callFunction<{ text?: unknown; quiet?: unknown }>('duet', {
       job: 'updates',
       project_id: projectId,
       since
     })
+    if (said?.quiet === true) return null
     return typeof said?.text === 'string' && said.text.trim() ? said.text.trim() : null
   } catch {
     return null

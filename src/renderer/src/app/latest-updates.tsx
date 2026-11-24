@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { ChevronLeft, ChevronRight, CircleCheck, X } from 'lucide-react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import { ChevronDown, ChevronLeft, ChevronRight, CircleCheck, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import { PersonAvatar } from '@/components/app/person'
 import { StatusIcon } from '@/components/app/status-badge'
 import { TaskSheet } from '@/components/app/tasks'
@@ -12,8 +13,6 @@ import { cn } from '@/lib/utils'
 import {
   DECISIONS,
   ME,
-  WEEK_SUMMARY,
-  WEEK_SUMMARY_AT,
   useDataVersion,
   type Decision,
   type Project,
@@ -29,13 +28,15 @@ import { sinceOf } from './caught-model'
 import { pigmentOf } from './hifi-model'
 import { ThreadIcon } from './thread-ui'
 import { threadOf, useThreads } from './threads'
+import { useUpdatesSentence, type Said } from './updates-summary'
 import { useAllTasks, useArtifacts, type Item } from './work'
 
-// Latest updates (Keller, Nov 23): the first thing on a project's Home is what changed since you were last here.
-// Your Duet's summary leads; under it, the artifacts that changed scroll sideways, one line each (name, how long ago);
-// the single changes (decisions logged or confirmed, knots tied) sit quieter below. It's always there: with nothing
-// new it says so (Keller, Nov 23). Dismissing it means "I've caught up": it empties until something changes again,
-// then shows only what's new since. Dismissing is remembered per project, on this computer only.
+// Latest updates (Keller, Nov 23 and 24): the first thing on a project's Home is what changed since you were last here.
+// Your Duet's one or two sentences lead, and there's always one, even with nothing new (app/updates-summary.ts). Under
+// them, the artifacts that changed scroll sideways, one line each (name, how long ago). The single changes (decisions
+// logged or confirmed, knots tied) fold into one quiet line that counts them, "5 decisions added", and opens them in
+// place. Dismissing it means "I've caught up": it empties until something changes again, then shows only what's new
+// since. Dismissing is remembered per project, on this computer only.
 
 const KEY = 'whyspace.updates-dismissed'
 const watchers = new Set<() => void>()
@@ -104,7 +105,6 @@ export type Change =
 
 export type Updates = {
   since: string
-  summary?: string
   artifacts: Item[]
   changes: Change[]
 }
@@ -136,10 +136,8 @@ export function updatesOf(
       changes.push({ kind: 'tied', id: t.id, at: t.tiedAt, task: t })
   }
   changes.sort((a, b) => b.at.localeCompare(a.at))
-  const written = WEEK_SUMMARY_AT[projectId]
   return {
     since,
-    summary: written && written > since ? WEEK_SUMMARY[projectId] : undefined,
     artifacts: artifacts
       .filter((a) => after(a.at, since))
       .sort((a, b) => (b.at ?? '').localeCompare(a.at ?? '')),
@@ -150,20 +148,21 @@ export function updatesOf(
 export const hasUpdates = (u: Updates) => u.artifacts.length > 0 || u.changes.length > 0
 
 // For demos (Keller, Nov 23): Whiskr always has something to show. With nothing new since your last visit, it shows
-// its last week of work instead, counted back from its newest change, with its Duet summary. Dismissing still empties
-// it, but only until the app opens again. Every other project keeps "No updates for now."
+// its last week of work instead, counted back from its newest change, and your Duet sums that up. Dismissing still
+// empties it, but only until the app opens again. Every other project says there's nothing new.
 const DEMO_PROJECT = 'Whiskr'
 const OPENED = new Date().toISOString()
 const WEEK = 7 * 86_400_000
 function lastWeekOf(projectId: string, empty: Updates, artifacts: Item[], tasks: Task[]): Updates {
   const all = updatesOf(projectId, '', artifacts, tasks)
   const newest = [all.changes[0]?.at, all.artifacts[0]?.at].filter(Boolean).sort().pop()
-  if (!newest) return { ...empty, summary: WEEK_SUMMARY[projectId] }
+  if (!newest) return empty
   const since = new Date(new Date(newest).getTime() - WEEK).toISOString()
-  return { ...updatesOf(projectId, since, artifacts, tasks), summary: WEEK_SUMMARY[projectId] }
+  return updatesOf(projectId, since, artifacts, tasks)
 }
 
-// The section on Home. Reads your last visit and what you dismissed, then draws LatestUpdatesCard.
+// The section on Home. Reads your last visit and what you dismissed, asks for the sentence, then draws
+// LatestUpdatesCard.
 export function LatestUpdates({ project }: { project: Project }) {
   useDataVersion()
   const demo = project.name === DEMO_PROJECT
@@ -172,6 +171,8 @@ export function LatestUpdates({ project }: { project: Project }) {
   const dismissedAt = demo && stored && stored < OPENED ? undefined : stored
   const lastVisit = sinceOf(project.id)
   const since = dismissedAt && dismissedAt > lastVisit ? dismissedAt : lastVisit
+  // Dismissed since your last visit: you've caught up, and it counts from then.
+  const caughtUp = since !== lastVisit
   const artifacts = useArtifacts(project.id)
   const tasks = useAllTasks()
   const fresh = updatesOf(project.id, since, artifacts, tasks)
@@ -179,6 +180,7 @@ export function LatestUpdates({ project }: { project: Project }) {
     demo && !dismissedAt && !hasUpdates(fresh)
       ? lastWeekOf(project.id, fresh, artifacts, tasks)
       : fresh
+  const said = useUpdatesSentence(project.id, updates, caughtUp)
   const dismiss = () => {
     const before = dismissed[project.id]
     setDismissed(project.id, new Date().toISOString())
@@ -190,30 +192,55 @@ export function LatestUpdates({ project }: { project: Project }) {
     <LatestUpdatesCard
       projectId={project.id}
       updates={updates}
+      said={said}
       onDismiss={hasUpdates(updates) ? dismiss : undefined}
     />
   )
 }
 
-const SHOWN = 3
+// "5 decisions added", "2 decisions added and 1 confirmed", "1 knot tied": the single changes, counted.
+function countsOf(changes: Change[]): string {
+  const added = changes.filter((c) => c.kind === 'decision' && !c.confirmed).length
+  const confirmed = changes.filter((c) => c.kind === 'decision' && c.confirmed).length
+  const tied = changes.filter((c) => c.kind === 'tied').length
+  const decisions = (n: number) => `${n} ${n === 1 ? 'decision' : 'decisions'}`
+  return [
+    added && confirmed
+      ? `${decisions(added)} added and ${confirmed} confirmed`
+      : added
+        ? `${decisions(added)} added`
+        : confirmed
+          ? `${decisions(confirmed)} confirmed`
+          : '',
+    tied ? `${tied} ${tied === 1 ? 'knot' : 'knots'} tied` : ''
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
 
 export function LatestUpdatesCard({
   projectId,
   updates,
+  said,
   onDismiss,
+  defaultOpen = false,
   now
 }: {
   projectId: string
   updates: Updates
+  // The sentence that leads it: your Duet's, or Whyspace's own (useUpdatesSentence).
+  said: Said
   // Empty with nothing new: there's nothing to dismiss.
   onDismiss?: () => void
+  // The decisions shown open, for the Components page.
+  defaultOpen?: boolean
   // A fixed time for the Components page.
   now?: Date
 }) {
-  const { summary, artifacts, changes } = updates
-  const [all, setAll] = useState(false)
-  const shown = all ? changes : changes.slice(0, SHOWN)
-  const more = changes.length - SHOWN
+  const { artifacts, changes } = updates
+  const [open, setOpen] = useState(defaultOpen)
+  const listId = useId()
+  const counts = countsOf(changes)
   const { openDecision, patchTask } = useStore()
   const [taskId, setTaskId] = useState<string | null>(null)
   const tasks = useAllTasks()
@@ -243,61 +270,63 @@ export function LatestUpdatesCard({
         )}
       </div>
       <div className="flex flex-col gap-1 rounded-tray bg-[color-mix(in_oklab,var(--foreground)_4%,var(--background))] p-(--tray-pad)">
-        {!summary && !artifacts.length && !changes.length && (
-          <p className="px-4 py-3 text-sm text-muted-foreground">No updates for now.</p>
-        )}
-        {(summary || artifacts.length > 0) && (
-          <div className="flex flex-col gap-5 overflow-hidden rounded-tray-inner bg-paper py-5">
-            {summary && (
-              <div className="flex gap-4 px-5">
-                <PersonAvatar id={ME.id} agent className="size-8 shrink-0" />
-                <p className="max-w-2xl type-prose">{summary}</p>
-              </div>
-            )}
-            {artifacts.length > 0 && (
-              <div className={cn('flex flex-col gap-2', summary && 'sm:pl-12')}>
-                <h3 className="px-5 type-caption text-muted-foreground">Updated artifacts</h3>
-                <ArtifactRow
-                  projectId={projectId}
-                  artifacts={artifacts}
-                  onOpen={setArtifactId}
-                  now={now}
-                />
-              </div>
-            )}
+        <div className="flex flex-col gap-5 overflow-hidden rounded-tray-inner bg-paper py-5">
+          <div className="flex gap-4 px-5">
+            <PersonAvatar id={ME.id} agent className="size-8 shrink-0" />
+            {/* Read out once the sentence comes in. */}
+            <div aria-live="polite" className="min-w-0 flex-1">
+              {said.state === 'writing' ? (
+                <div className="flex max-w-2xl flex-col gap-3 py-1.5">
+                  <span className="sr-only">Your Duet is writing.</span>
+                  <Skeleton className="h-3.5 w-full" />
+                  <Skeleton className="h-3.5 w-3/5" />
+                </div>
+              ) : (
+                <p className="max-w-2xl type-prose">{said.text}</p>
+              )}
+            </div>
           </div>
-        )}
-        {changes.length > 0 && (
-          <ul className="flex flex-col py-1">
-            {shown.map((c) => (
-              <li key={`${c.kind}-${c.id}`}>
-                <ChangeRow
-                  projectId={projectId}
-                  change={c}
-                  now={now}
-                  onOpen={() => (c.kind === 'decision' ? openDecision(c.id) : setTaskId(c.id))}
-                />
-              </li>
-            ))}
-            {more > 0 && (
-              <li>
-                <button
-                  type="button"
-                  onClick={() => setAll(!all)}
-                  aria-expanded={all}
-                  className="flex h-8 items-center gap-1 rounded-tray-inner px-4 text-xs text-muted-foreground outline-none hover:text-foreground focus-ring"
-                >
-                  {all ? 'Show fewer' : `${more} more ${more === 1 ? 'change' : 'changes'}`}
-                  <ChevronRight
-                    className={cn(
-                      'size-3.5 stroke-[1.5] transition-transform',
-                      all && '-rotate-90'
-                    )}
-                  />
-                </button>
-              </li>
+          {artifacts.length > 0 && (
+            <div className="flex flex-col gap-2 sm:pl-12">
+              <h3 className="px-5 type-caption text-muted-foreground">Updated artifacts</h3>
+              <ArtifactRow
+                projectId={projectId}
+                artifacts={artifacts}
+                onOpen={setArtifactId}
+                now={now}
+              />
+            </div>
+          )}
+        </div>
+        {counts && (
+          <>
+            <button
+              type="button"
+              onClick={() => setOpen(!open)}
+              aria-expanded={open}
+              aria-controls={open ? listId : undefined}
+              className="flex h-9 items-center gap-1.5 self-start rounded-tray-inner px-4 text-xs text-muted-foreground outline-none hover:text-foreground focus-ring"
+            >
+              {counts}
+              <ChevronDown
+                className={cn('size-3.5 stroke-[1.5] transition-transform', open && 'rotate-180')}
+              />
+            </button>
+            {open && (
+              <ul id={listId} className="-mt-2 flex flex-col py-1">
+                {changes.map((c) => (
+                  <li key={`${c.kind}-${c.id}`}>
+                    <ChangeRow
+                      projectId={projectId}
+                      change={c}
+                      now={now}
+                      onOpen={() => (c.kind === 'decision' ? openDecision(c.id) : setTaskId(c.id))}
+                    />
+                  </li>
+                ))}
+              </ul>
             )}
-          </ul>
+          </>
         )}
       </div>
       <TaskSheet

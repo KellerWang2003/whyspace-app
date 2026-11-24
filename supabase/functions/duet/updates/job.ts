@@ -41,9 +41,7 @@ export function sinceOf(value: unknown, now = new Date()): string | null {
 export function promptOf(project: string, changes: Changes, lines: string[]): string {
   const shown = lines.length
   const more =
-    changes.total > shown
-      ? ` These are the newest ${shown} of ${changes.total} changes.`
-      : ''
+    changes.total > shown ? ` These are the newest ${shown} of ${changes.total} changes.` : ''
   return `[What changed in the project ${project} since they were last here, oldest first.${more}]\n\n${lines.join('\n')}`
 }
 

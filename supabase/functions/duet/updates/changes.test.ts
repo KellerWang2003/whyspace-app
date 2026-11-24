@@ -117,7 +117,7 @@ test('a clash names both decisions and Whyspace’s reason, and marks the decisi
   assert.match(lines[0], /Mark: Clash\./)
   assert.equal(
     lines[1],
-    '- Clash: your decision “Make the end card red” goes against Trevor’s confirmed decision “Change the brand color from red to blue”. Whyspace says why: The brand changed to blue because cats can\'t see red.'
+    "- Clash: your decision “Make the end card red” goes against Trevor’s confirmed decision “Change the brand color from red to blue”. Whyspace says why: The brand changed to blue because cats can't see red."
   )
 })
 
@@ -165,7 +165,10 @@ test('a doc kept in Whyspace lists each version saved since, anything else that 
 })
 
 test('what Claude wrote is kept as plain sentences, and a cut one is dropped', () => {
-  assert.equal(cleanSummary('  **You** planned the\npromo video.  '), 'You planned the promo video.')
+  assert.equal(
+    cleanSummary('  **You** planned the\npromo video.  '),
+    'You planned the promo video.'
+  )
   assert.equal(cleanSummary('“Kelly updated the prototype.”'), 'Kelly updated the prototype.')
   assert.equal(cleanSummary('You planned the promo video and'), '')
   assert.equal(cleanSummary(''), '')

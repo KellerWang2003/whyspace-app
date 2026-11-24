@@ -174,7 +174,8 @@ export async function readChanges(
       : []
     ).map((d) => [d.id, d])
   )
-  const stateOf = (id: string) => changed.find((d) => d.id === id)?.state ?? older.get(id)?.state
+  const stateOf = (id: string): DecisionRow['state'] | undefined =>
+    changed.find((d) => d.id === id)?.state ?? older.get(id)?.state
   const precedent = new Set(
     follows.filter((l) => stateOf(l.follows_id) === 'confirmed').map((l) => l.decision_id)
   )
@@ -241,7 +242,9 @@ function markOf(d: { id: string; state: DecisionRow['state'] }, c: Changes): str
   if (c.clashes.some((x) => x.decision_id === d.id)) return 'Clash'
   if (d.state === 'confirmed') return 'Confirmed'
   if (d.state === 'open') return 'Open, a question nobody has answered yet'
-  return c.precedent.has(d.id) ? 'From precedent, a guess that builds on a confirmed decision' : 'Guess, not confirmed yet'
+  return c.precedent.has(d.id)
+    ? 'From precedent, a guess that builds on a confirmed decision'
+    : 'Guess, not confirmed yet'
 }
 
 /**
@@ -287,7 +290,8 @@ export function linesOf(c: Changes, since: string, myId: string): string[] {
 
   for (const x of c.clashes) {
     const mine = c.decisions.find((d) => d.id === x.decision_id) ?? c.older.get(x.decision_id)
-    const theirs = c.decisions.find((d) => d.id === x.clashes_with_id) ?? c.older.get(x.clashes_with_id)
+    const theirs =
+      c.decisions.find((d) => d.id === x.clashes_with_id) ?? c.older.get(x.clashes_with_id)
     if (!mine || !theirs) continue
     lines.push({
       at: x.created_at,
@@ -304,7 +308,9 @@ export function linesOf(c: Changes, since: string, myId: string): string[] {
   for (const k of c.knots)
     lines.push({
       at: k.tied_at,
-      text: sentence(`${cap(name(k.assignee_id ?? k.created_by))} tied the knot ${quoted(k.title)}${inThread(k.thread_id)}`)
+      text: sentence(
+        `${cap(name(k.assignee_id ?? k.created_by))} tied the knot ${quoted(k.title)}${inThread(k.thread_id)}`
+      )
     })
 
   for (const a of c.artifacts) {
@@ -328,7 +334,9 @@ export function linesOf(c: Changes, since: string, myId: string): string[] {
     const where = a.source && !/^(link|whyspace)$/i.test(a.source) ? ` in ${a.source}` : ''
     lines.push({
       at: a.updated_at,
-      text: sentence(`${cap(name(a.owner_id, true))} ${a.kind.replace(/_/g, ' ')} ${quoted(a.name)}${where} was updated${inThread(a.thread_id)}`)
+      text: sentence(
+        `${cap(name(a.owner_id, true))} ${a.kind.replace(/_/g, ' ')} ${quoted(a.name)}${where} was updated${inThread(a.thread_id)}`
+      )
     })
   }
 

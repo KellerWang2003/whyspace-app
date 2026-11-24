@@ -66,10 +66,11 @@ export function plainSummary(u: Updates): string {
       `${peopleWords(updated)} updated ${plural(updated.length, 'artifact', 'artifacts')}`
   ].filter((p): p is string => !!p)
   if (!parts.length) return NOTHING_NEW
+  // Each part has its own subject, so a comma goes before the "and".
   const joined =
     parts.length === 1
       ? parts[0]
-      : `${parts.slice(0, -1).join(', ')}${parts.length > 2 ? ',' : ''} and ${parts[parts.length - 1]}`
+      : `${parts.slice(0, -1).join(', ')}, and ${parts[parts.length - 1]}`
   return `${joined.charAt(0).toUpperCase()}${joined.slice(1)}.`
 }
 
