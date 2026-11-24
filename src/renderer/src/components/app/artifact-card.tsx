@@ -309,6 +309,7 @@ export function ArtifactTile({
         type="button"
         onClick={onOpen}
         aria-label={a.name}
+        data-press
         className="absolute inset-0 rounded-card outline-none focus-ring"
       />
       <ArtifactPreview artifact={a} className="pointer-events-none h-(--artifact-preview-h)">

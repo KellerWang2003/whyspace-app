@@ -352,7 +352,7 @@ function DoneRow({ x, fresh, doubt = true }: { x: Done; fresh: boolean; doubt?: 
   const open = useOpenDone()
   return (
     <li className="relative flex flex-col">
-      <button type="button" onClick={() => open(x)} className={cn(ROW_BUTTON, 'gap-3')}>
+      <button type="button" onClick={() => open(x)} data-press className={cn(ROW_BUTTON, 'gap-3')}>
         <DoneLead x={x} />
         <span className="flex min-w-0 flex-1 flex-col gap-2">
           <span className="flex items-baseline gap-3 pr-7">
@@ -471,7 +471,12 @@ function DoneFeed({
         <GroupTray key={g.key} g={g} sort={sort}>
           {g.list.map((x) => (
             <li key={x.id} className="relative flex flex-col">
-              <button type="button" onClick={() => open(x)} className={cn(ROW_BUTTON, 'gap-3.5')}>
+              <button
+                type="button"
+                onClick={() => open(x)}
+                data-press
+                className={cn(ROW_BUTTON, 'gap-3.5')}
+              >
                 <DoneLead x={x} className="size-8" />
                 <span className="flex min-w-0 flex-1 flex-col gap-2.5">
                   <span className="flex flex-col gap-0.5 pr-8">
