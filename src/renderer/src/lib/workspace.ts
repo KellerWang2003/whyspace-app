@@ -160,6 +160,11 @@ export type Project = {
   // Your place for it among your pinned projects, from 0; none until you drag it (app/pins.ts).
   pinPosition?: number
   archived: boolean
+  // When it was archived and who did it, with the AI tool they did it through, if one. Nobody for a project archived
+  // before Whyspace kept who.
+  archivedAt?: string
+  archivedBy?: string
+  archivedTool?: string
   lastSeenAt?: string
   createdAt: string
 }
@@ -900,6 +905,9 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
       pinned: mine?.pinned ?? true,
       pinPosition: mine?.pin_position ?? undefined,
       archived: !!p.archived_at,
+      archivedAt: p.archived_at ?? undefined,
+      archivedBy: p.archived_by ?? undefined,
+      archivedTool: p.archived_tool ?? undefined,
       lastSeenAt: mine?.last_seen_at ?? undefined,
       createdAt: p.created_at
     }
@@ -1283,17 +1291,23 @@ export async function change(
   }
 }
 
-// Saves a change to a project, shown at once.
+// Saves a change to a project, shown at once. Archiving it notes that you did, which the database records
+// itself (it ignores what the app sends): the preview only shows it straight away.
 export const saveProject = (
   id: string,
   patch: Parameters<typeof updateProject>[1],
   done?: string,
   failed?: string
-): Promise<boolean> =>
-  change(() => updateProject(id, patch), done, {
-    preview: previewRows('projects', (ps) => ps.map((p) => (p.id === id ? { ...p, ...patch } : p))),
+): Promise<boolean> => {
+  const shown =
+    patch.archived_at === undefined
+      ? patch
+      : { ...patch, archived_by: patch.archived_at ? ME.id : null, archived_tool: null }
+  return change(() => updateProject(id, patch), done, {
+    preview: previewRows('projects', (ps) => ps.map((p) => (p.id === id ? { ...p, ...shown } : p))),
     failed
   })
+}
 
 // Takes an invite sent to your email and opens its workspace. False when it didn't work: a toast
 // said why, and the invites loaded again.

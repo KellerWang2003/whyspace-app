@@ -1,6 +1,6 @@
-// The connector's tools: list projects; find, get and log decisions; answer a clash Whyspace found;
-// and find, get, save and update docs. There is no tool that confirms or deletes, and the database
-// turns an AI tool away from everything else too.
+// The connector's tools: list, create and archive projects; find, get and log decisions; answer a
+// clash Whyspace found; and find, get, save and update docs. There is no tool that confirms or
+// deletes, and the database turns an AI tool away from everything else too.
 import type { AuthInfo, CallToolResult } from '@modelcontextprotocol/server'
 import { createMcpHandler } from 'mcp-handler'
 import { z } from 'zod'
@@ -11,10 +11,13 @@ import {
   PROBLEMS,
   TOOLS,
   answerSteps,
+  archiveSteps,
+  createSteps,
   docSteps,
   nextSteps,
   type Answered,
-  type ArtifactSaid
+  type ArtifactSaid,
+  type ProjectSaid
 } from './words.js'
 import { Refusal, call, checkClash, forget, type ClashFound } from './whyspace.js'
 
@@ -34,6 +37,13 @@ const linkIn =
   })
 const withLink = linkIn('decisions')
 const withDocLink = linkIn('artifacts')
+
+// A project goes out with the link to its Home in Whyspace.
+type Project = { id: string } & ProjectSaid & Record<string, unknown>
+const withProjectLink = (project: Project): Project & { url: string } => ({
+  ...project,
+  url: `${APP_URL}/#/p/${project.id}/home`
+})
 
 // A clash as the tool reads it: how the two clash, the confirmed decision with its link, and
 // whether the person still has to answer.
@@ -119,6 +129,83 @@ export const mcp = createMcpHandler(
         annotations: { readOnlyHint: true, openWorldHint: false }
       },
       (_args, ctx) => run(ctx.http?.authInfo, (token) => call(token, 'connector_projects'))
+    )
+
+    server.registerTool(
+      'create_project',
+      {
+        ...TOOLS.create_project,
+        inputSchema: z.object({
+          name: z
+            .string(PROBLEMS.noProjectName)
+            .trim()
+            .min(1, PROBLEMS.noProjectName)
+            .max(80, PROBLEMS.projectName)
+            .describe(FIELDS.project.name),
+          brief: z.string().max(280, PROBLEMS.brief).nullish().describe(FIELDS.project.brief),
+          workspace_id: id.nullish().describe(FIELDS.project.workspace_id),
+          icon: z.string().max(40, PROBLEMS.icon).nullish().describe(FIELDS.project.icon)
+        }),
+        annotations: {
+          readOnlyHint: false,
+          destructiveHint: false,
+          // The same name sent again finds the project already there.
+          idempotentHint: true,
+          openWorldHint: false
+        }
+      },
+      (args, ctx) =>
+        run(ctx.http?.authInfo, async (token) => {
+          const made = await call<{ saved: 'new' | 'exists' | 'archived'; project: Project }>(
+            token,
+            'connector_create_project',
+            {
+              p_name: args.name,
+              p_brief: args.brief ?? null,
+              p_workspace_id: args.workspace_id ?? null,
+              p_icon: args.icon ?? null
+            }
+          )
+          return {
+            saved: made.saved,
+            project: withProjectLink(made.project),
+            next: createSteps(made.saved, made.project)
+          }
+        })
+    )
+
+    server.registerTool(
+      'archive_project',
+      {
+        ...TOOLS.archive_project,
+        inputSchema: z.object({
+          project_id: id.describe(FIELDS.project.project_id),
+          bring_back: z.boolean(PROBLEMS.bringBack).nullish().describe(FIELDS.project.bring_back)
+        }),
+        annotations: {
+          readOnlyHint: false,
+          // Everything in an archived project is kept, and it can be brought back.
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: false
+        }
+      },
+      (args, ctx) =>
+        run(ctx.http?.authInfo, async (token) => {
+          const bringBack = args.bring_back === true
+          const done = await call<{
+            did: 'archived' | 'brought_back' | 'unchanged'
+            project: Project
+          }>(token, 'connector_archive_project', {
+            p_project_id: args.project_id,
+            p_bring_back: bringBack
+          })
+          return {
+            did: done.did,
+            project: withProjectLink(done.project),
+            next: archiveSteps(done.did, done.project, bringBack)
+          }
+        })
     )
 
     server.registerTool(
