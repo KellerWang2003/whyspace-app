@@ -2382,9 +2382,6 @@ export function EmptySection() {
         <Specimen name="StartCard whole" note="After clicking the prompt">
           <StartCard name="Whiskr" look={{ kind: 'copy' }} whole />
         </Specimen>
-        <Specimen name="StartCard" note="After your AI tool logs">
-          <StartCard name="Whiskr" look={{ kind: 'came', count: 4, tools: ['Claude'] }} />
-        </Specimen>
       </Row>
       <Specimen name="EmptyStart" note="A project's artifacts" className="block w-full max-w-xl">
         <EmptyStart
