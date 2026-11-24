@@ -1,3 +1,5 @@
+import type { OverlayApi } from '../../../preload/overlay'
+
 // The one place for things only the desktop app can do. Screens call these
 // instead of Electron, so the same screens run in the desktop app and in the web
 // app (app.whyspace.app, built with `npm run build:web`). Each one works on both:
@@ -7,12 +9,36 @@
 const isDesktop = typeof window !== 'undefined' && 'electron' in window
 const isMac = isDesktop && window.electron.process.platform === 'darwin'
 
+// The web app has no overlay: everything here does nothing, so the screens that use it still run there.
+const NO_OVERLAY: OverlayApi = {
+  state: async () => ({ mode: 'off', view: 'hidden', shortcut: false, side: 'right' }),
+  setMode: async () => undefined,
+  onState: () => () => undefined,
+  open: () => undefined,
+  fold: () => undefined,
+  size: () => undefined,
+  drag: () => undefined,
+  status: () => undefined,
+  alert: async () => 'none',
+  openApp: () => undefined,
+  onReload: () => () => undefined,
+  onNavigate: () => () => undefined
+}
+
 export const platform = {
   kind: isDesktop ? ('desktop' as const) : ('web' as const),
 
   // The desktop app on a Mac has no title bar of its own: the page draws one (components/app/title-bar.tsx)
   // and the window's buttons sit in it. The web app and other systems keep their own.
   titleBar: isMac,
+
+  // The overlay over other apps (src/main/overlay/, screens/overlay-window.tsx): only the desktop app has one.
+  // Its shortcut reads the way the computer writes it.
+  overlay: isDesktop ? window.api.overlay : NO_OVERLAY,
+  hasOverlay: isDesktop,
+  // This page is the overlay's own window, which loads the app at #/overlay-window. Read once, as it opens.
+  isOverlayWindow: isDesktop && window.location.hash.startsWith('#/overlay-window'),
+  overlayShortcut: isMac ? ['⌘', '⇧', 'Y'] : ['Ctrl', 'Shift', 'Y'],
 
   // Opens a link (like a file attached to a decision) in the person's browser.
   // In the desktop app, the main process sends new windows to the default browser.

@@ -54,17 +54,20 @@ export function OverlayStack({
   items,
   log,
   more,
+  first,
   className
 }: {
   items: OverlayItem[]
   log: LogEntry[]
   // What waits outside this thread: "3 more in Today". Without a count, it says "Open Today".
   more?: { n?: number; onOpen: () => void }
+  // The card to show first, like the clash that opened the overlay by itself.
+  first?: string
   className?: string
 }) {
   // Skip takes a card out of the stack, into a short list you can put it back from (as in Today).
   const [skipped, setSkipped] = useState<string[]>([])
-  const [front, setFront] = useState<string[]>([])
+  const [front, setFront] = useState<string[]>(() => (first ? [first] : []))
   // "1 of 4" counts what you've moved past since it opened, skipped cards included.
   const [seen, setSeen] = useState<string[]>(() => items.map((i) => i.id))
   const added = items.filter((i) => !seen.includes(i.id)).map((i) => i.id)

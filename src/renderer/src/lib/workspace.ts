@@ -32,6 +32,7 @@ import {
   sinceLabel
 } from './format'
 import { OPENED } from './links'
+import { platform } from './platform'
 import { sourceOfRow } from './artifact-sources'
 import { supabase } from './supabase'
 import { dayNumber, dayOfDate } from './days'
@@ -365,6 +366,8 @@ export type Clash = {
   at: string
   // Whyspace's check found it. Otherwise a member raised it by hand.
   byWhyspace: boolean
+  // Who raised it: the person whose decision Whyspace checked as they saved it, or the member who raised it.
+  raisedBy?: string
   // An AI tool is still asking its person what to do. Only that person sees a held clash.
   held: boolean
   // Its person asked the other why.
@@ -769,6 +772,16 @@ export function switchWorkspace(id: string): void {
   bump()
 }
 
+// The overlay's window (screens/overlay-window.tsx) shows the workspace Whyspace's window shows: switching
+// there switches it too. One it hasn't loaded yet shows with its next load.
+export function followWorkspace(): () => void {
+  const follow = (e: StorageEvent): void => {
+    if (e.key === REMEMBERED && e.newValue) switchWorkspace(e.newValue)
+  }
+  window.addEventListener('storage', follow)
+  return () => window.removeEventListener('storage', follow)
+}
+
 // ---- Changes shown before they're saved (Keller, Nov 21: optimistic UX) ----------------------
 //
 // A quick action (pin, rename, archive, an icon, a thread's place) shows at once: its preview edits the loaded rows
@@ -1008,6 +1021,7 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
     answerNote: c.answer_note ?? undefined,
     at: c.created_at,
     byWhyspace: c.by_whyspace,
+    raisedBy: c.raised_by ?? undefined,
     held: c.held,
     asked: !!c.asked_at,
     seen: viewOf.has(c.id),
@@ -1257,6 +1271,29 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
   TOOL_CHATS = rows.toolChats
 }
 
+// The desktop app has two windows that each load what they show: Whyspace's own and the overlay over other
+// apps (screens/overlay-window.tsx). After one of them saves a change, the other loads again, so a card
+// answered in one leaves the other and the count stays right.
+const saves =
+  platform.kind === 'desktop' && typeof BroadcastChannel !== 'undefined'
+    ? new BroadcastChannel('whyspace-saved')
+    : null
+export const announceChange = (): void => saves?.postMessage('saved')
+export function hearChanges(): () => void {
+  if (!saves) return () => undefined
+  let wait: ReturnType<typeof setTimeout> | undefined
+  // Several saves in a row load once.
+  const hear = (): void => {
+    clearTimeout(wait)
+    wait = setTimeout(() => void loadWorkspace().catch(() => undefined), 300)
+  }
+  saves.addEventListener('message', hear)
+  return () => {
+    clearTimeout(wait)
+    saves.removeEventListener('message', hear)
+  }
+}
+
 // Saves a change, then reloads so every screen shows it. When it doesn't work, says why
 // and reloads anyway, so nothing shows a change that didn't happen.
 // `preview` shows the change before it's saved (above). `failed` is what the toast says if it doesn't save, in
@@ -1273,6 +1310,7 @@ export async function change(
   }
   try {
     await work()
+    announceChange()
     await loadWorkspace()
     if (id) {
       previews.delete(id)

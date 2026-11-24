@@ -38,6 +38,14 @@ export const isOverlayRow = (r: Row): r is OverlayRow =>
 export const isHere = (r: OverlayRow, where: Where) =>
   r.project === where.project && partOfRow(r) === where.part
 
+// What the folded pill says, for screen readers and its tooltip: how many things wait, or that a clash does.
+export const foldLabel = (count: number, clash?: boolean) =>
+  clash
+    ? 'A clash waits'
+    : count === 0
+      ? 'Nothing waits'
+      : `${count} ${count === 1 ? 'thing waits' : 'things wait'}`
+
 // Every thread the overlay can save to: your projects, each with its threads, in the team's order.
 export const wheresNow = () =>
   MY_PROJECTS.map((project) => ({ project, threads: threadsNow(project.id) })).filter(

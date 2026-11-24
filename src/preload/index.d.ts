@@ -1,8 +1,10 @@
 import { ElectronAPI } from '@electron-toolkit/preload'
+import type { OverlayApi } from './overlay'
 
 declare global {
   interface Window {
     electron: ElectronAPI
-    api: unknown
+    // Only in the desktop app. Screens reach it through lib/platform.ts, which the web app answers too.
+    api: { overlay: OverlayApi }
   }
 }

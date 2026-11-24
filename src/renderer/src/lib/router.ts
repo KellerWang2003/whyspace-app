@@ -60,7 +60,15 @@ export function closeSettings() {
   } else showInstead(under)
 }
 
+// The overlay's own window (screens/overlay-window.tsx) has no pages: a link followed in it opens in
+// Whyspace's window instead.
+let elsewhere: ((path: string) => void) | null = null
+export function openLinksElsewhere(go: ((path: string) => void) | null) {
+  elsewhere = go
+}
+
 export function navigate(path: string) {
+  if (elsewhere) return elsewhere(path)
   window.location.hash = path
 }
 
