@@ -79,7 +79,7 @@ import type { Item } from '@/app/work'
 
 // The top row's buttons, like the drawer's own corner buttons beside them (ui/sheet.tsx).
 const BAR_BUTTON =
-  'flex size-8 shrink-0 items-center justify-center rounded-settings-close text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4'
+  'flex size-8 shrink-0 items-center justify-center rounded-settings-close text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&_svg]:size-4'
 
 function BarButton({
   label,
@@ -270,7 +270,7 @@ export function ArtifactDrawerBody({
                     setLook('overlay')
                     setPicking(true)
                   }}
-                  className="flex w-fit items-center gap-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                  className="flex w-fit items-center gap-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 >
                   See all {versions.length} versions
                   <ChevronRight className="size-3.5" />
@@ -280,7 +280,7 @@ export function ArtifactDrawerBody({
                 <button
                   type="button"
                   onClick={() => openInTool(a)}
-                  className="flex w-fit items-center gap-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                  className="flex w-fit items-center gap-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 >
                   See every change in {a.source}
                   <ArrowUpRight className="size-3.5" />

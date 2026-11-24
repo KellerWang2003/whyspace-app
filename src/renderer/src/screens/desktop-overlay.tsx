@@ -80,7 +80,7 @@ function WhereMenu({ where }: { where: Where }) {
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={`Saving to ${name}, ${threadOf(where.project, where.part).name}`}
-        className="flex min-w-0 flex-1 items-center gap-1.5 rounded-sm py-1 text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex min-w-0 flex-1 items-center gap-1.5 rounded-sm py-1 text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <OverlayWhere project={where.project} name={name} part={where.part} />
         <ChevronDown className="size-3 shrink-0 text-muted-foreground" />

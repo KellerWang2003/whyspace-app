@@ -261,7 +261,7 @@ function DoneRow({ x, fresh }: { x: Done; fresh: boolean }) {
       <button
         type="button"
         onClick={() => open(x)}
-        className="-mx-2 flex items-start gap-3 rounded-card-inner px-2 py-3 text-left outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
+        className="-mx-2 flex items-start gap-3 rounded-card-inner px-2 py-3 text-left outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <DoneLead x={x} />
         <span className="flex min-w-0 flex-1 flex-col gap-2">
@@ -374,7 +374,7 @@ function DoneFeed({ items, fresh }: { items: Done[]; fresh: (x: Done) => boolean
                 <button
                   type="button"
                   onClick={() => open(x)}
-                  className="-mx-3 flex items-start gap-3.5 rounded-card-inner px-3 py-4 text-left outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
+                  className="-mx-3 flex items-start gap-3.5 rounded-card-inner px-3 py-4 text-left outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 >
                   <DoneLead x={x} className="size-8" />
                   <span className="flex min-w-0 flex-1 flex-col gap-2.5">

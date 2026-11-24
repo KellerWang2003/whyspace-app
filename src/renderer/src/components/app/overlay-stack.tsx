@@ -202,7 +202,7 @@ export function OverlayStack({
         <button
           type="button"
           onClick={more.onOpen}
-          className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-xs text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-xs text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
           <span className="flex-1 text-left">
             {more.n === undefined ? 'Open Today' : `${more.n} more in Today`}
@@ -408,7 +408,7 @@ function FlashNote({ flash, onUndo }: { flash: Flash; onUndo: () => void }) {
         <button
           type="button"
           onClick={onUndo}
-          className="shrink-0 rounded-sm text-[11px] font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+          className="shrink-0 rounded-sm text-[11px] font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
           Undo
         </button>
@@ -426,7 +426,7 @@ function SavedFold({ log }: { log: LogEntry[] }) {
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-xs outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-xs outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <span className="flex-1 text-left font-medium">Saved</span>
         <span className="text-muted-foreground tabular-nums">{log.length}</span>
