@@ -41,7 +41,7 @@ const withDocLink = linkIn('artifacts')
 // A doc an AI tool wrote in its own chat (a Claude artifact, a ChatGPT canvas) is kept as its text, never as a link:
 // the link only opens for the person who chatted, so their team could neither read nor edit it (Keller, Nov 24).
 const CHAT_HOSTS = ['claude.ai', 'chatgpt.com', 'chat.openai.com']
-export const isChatLink = (link: string) => {
+export const isChatLink = (link: string): boolean => {
   const host = /^https:\/\/([^/?#:]+)/i.exec(link)?.[1]?.toLowerCase() ?? ''
   return CHAT_HOSTS.some((h) => host === h || host.endsWith(`.${h}`))
 }
