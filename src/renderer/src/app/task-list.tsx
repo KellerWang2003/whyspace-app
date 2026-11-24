@@ -182,7 +182,7 @@ export function TaskList({
       <TableRow
         key={t.id}
         tabIndex={0}
-        className="cursor-pointer focus-visible:bg-muted/60 focus-visible:outline-none"
+        className="cursor-pointer focus-ring"
         onClick={() => setOpenId(t.id)}
         onKeyDown={(e) => {
           if (e.target === e.currentTarget && e.key === 'Enter') setOpenId(t.id)

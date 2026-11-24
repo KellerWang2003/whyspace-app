@@ -302,7 +302,7 @@ export function WhosOnWhat({
                     key={a.id}
                     type="button"
                     onClick={() => openArtifact(a)}
-                    className="flex flex-col gap-2.5 rounded-tray-inner bg-paper p-3 text-left outline-none transition-colors hover:bg-paper/70 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    className="flex flex-col gap-2.5 rounded-tray-inner bg-paper p-3 text-left outline-none transition-colors hover:bg-paper/70 focus-ring"
                   >
                     <span className="flex min-w-0 items-center gap-3">
                       <ArtifactThumb artifact={a} />

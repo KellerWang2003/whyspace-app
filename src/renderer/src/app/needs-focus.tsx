@@ -524,7 +524,7 @@ export function Skipped({ queue, compact }: { queue: NeedsQueue; compact?: boole
                   queue.putBack(it)
                   setOpen(false)
                 }}
-                className="group flex w-full items-start gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-sm transition-colors hover:bg-[var(--hifi-fill,var(--muted))] focus-visible:bg-[var(--hifi-fill,var(--muted))] focus-visible:outline-none"
+                className="group flex w-full items-start gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-sm transition-colors hover:bg-[var(--hifi-fill,var(--muted))] focus-ring"
               >
                 {/* From your AI tools spans projects, so it shows the tool it came from first. */}
                 {it.sessions ? (

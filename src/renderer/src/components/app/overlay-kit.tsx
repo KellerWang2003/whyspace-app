@@ -21,7 +21,7 @@ export function OverlayLogo({ onClick }: { onClick?: () => void }) {
       onClick={onClick}
       title="Open Whyspace"
       aria-label="Open Whyspace"
-      className="shrink-0 rounded-sm px-0.5 outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      className="shrink-0 rounded-sm px-0.5 outline-none hover:bg-foreground/5 focus-ring"
     >
       {mark}
     </button>

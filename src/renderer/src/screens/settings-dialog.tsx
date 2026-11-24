@@ -97,7 +97,7 @@ export function SettingsDialog() {
                             aria-current={on ? 'page' : undefined}
                             onClick={() => showInstead(`/settings/${s.id}`)}
                             className={cn(
-                              'flex h-9 w-full items-center rounded-md px-3 text-left text-sm whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                              'flex h-9 w-full items-center rounded-md px-3 text-left text-sm whitespace-nowrap outline-none focus-ring',
                               on ? 'bg-muted' : 'hover:bg-muted'
                             )}
                           >
@@ -127,7 +127,7 @@ export function SettingsDialog() {
 
         <DialogClose
           aria-label="Close"
-          className="absolute top-(--settings-close-inset) right-(--settings-close-inset) flex size-8 items-center justify-center rounded-settings-close text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className="absolute top-(--settings-close-inset) right-(--settings-close-inset) flex size-8 items-center justify-center rounded-settings-close text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-ring"
         >
           <X className="size-4" />
         </DialogClose>
