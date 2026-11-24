@@ -20,7 +20,12 @@ const twMerge = extendTailwindMerge<'type'>({
         'composer',
         'composer-inner',
         'dialog',
-        'settings-close'
+        'settings-close',
+        'menu',
+        'menu-item',
+        'artifact-panel',
+        'artifact-panel-row',
+        'thumb-page'
       ]
     },
     classGroups: {

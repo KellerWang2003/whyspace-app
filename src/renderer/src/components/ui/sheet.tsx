@@ -91,6 +91,8 @@ function SheetContent({
   remember,
   defaultLook = 'drawer',
   canOverlay = side === 'right',
+  look: fixedLook,
+  wide = false,
   style,
   ...props
 }: SheetPrimitive.Popup.Props & {
@@ -102,6 +104,10 @@ function SheetContent({
   defaultLook?: SheetLook
   /** Every drawer from the right can turn into an overlay, with one button beside its X. */
   canOverlay?: boolean
+  /** Always opens this way, with no switch (an artifact is always an overlay, Keller, Nov 24). */
+  look?: SheetLook
+  /** As an overlay, as wide as Settings instead of the narrower peek: room for a side panel beside the column. */
+  wide?: boolean
 }) {
   const [node, setNode] = React.useState<HTMLDivElement | null>(null)
   const [measured, setMeasured] = React.useState(0)
@@ -114,7 +120,8 @@ function SheetContent({
   const [saved, setSaved] = usePanelWidth(remember ? `sheet.${remember}` : undefined, 0)
   const [width, setWidth] = React.useState(saved)
   const [chosen, setLook] = useRememberedLook(canOverlay ? remember : undefined, defaultLook)
-  const look: SheetLook = canOverlay ? chosen : 'drawer'
+  const look: SheetLook = fixedLook ?? (canOverlay ? chosen : 'drawer')
+  const switchable = canOverlay && !fixedLook
   const overlay = look === 'overlay'
   const resizable = !overlay && (side === 'left' || side === 'right')
   const onWidth = (w: number) => {
@@ -144,7 +151,8 @@ function SheetContent({
           // Settings' look: one paper sheet in the middle of the window, as tall as Settings. It comes after the
           // drawer's own classes so its size wins over the drawer's width.
           overlay &&
-            'top-1/2 left-1/2 h-(--peek-h) w-(--peek-w) max-w-none -translate-x-1/2 -translate-y-1/2 rounded-dialog border-0 shadow-none outline-none data-closed:duration-200 data-closed:fade-out-0 data-closed:zoom-out-95 data-open:duration-200 data-open:fade-in-0 data-open:zoom-in-95 sm:max-w-none'
+            'top-1/2 left-1/2 h-(--peek-h) max-w-none -translate-x-1/2 -translate-y-1/2 rounded-dialog border-0 shadow-none outline-none data-closed:duration-200 data-closed:fade-out-0 data-closed:zoom-out-95 data-open:duration-200 data-open:fade-in-0 data-open:zoom-in-95 sm:max-w-none',
+          overlay && (wide ? 'w-(--settings-w)' : 'w-(--peek-w)')
         )}
         style={resizable && width > 0 ? { width, maxWidth: 'calc(100vw - 3rem)', ...style } : style}
         ref={setNode}
@@ -162,7 +170,7 @@ function SheetContent({
             style={side === 'right' ? { right: measured - 4 } : { left: measured - 4 }}
           />
         )}
-        <SetSheetLookContext.Provider value={canOverlay ? setLook : () => {}}>
+        <SetSheetLookContext.Provider value={switchable ? setLook : () => {}}>
           <SheetLookContext.Provider value={look}>{children}</SheetLookContext.Provider>
         </SetSheetLookContext.Provider>
         {showCloseButton && (
@@ -170,7 +178,7 @@ function SheetContent({
             data-slot="sheet-corner"
             className="absolute top-(--settings-close-inset) right-(--settings-close-inset) z-10 flex items-center gap-1"
           >
-            {canOverlay && (
+            {switchable && (
               <Tooltip>
                 <TooltipTrigger
                   render={

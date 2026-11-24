@@ -805,6 +805,30 @@ export async function updateArtifact(
   fail(error)
 }
 
+// A doc kept in Whyspace, saved from its overlay (Keller, Nov 24): its whole new text, which the database keeps as a
+// new version with you as who saved it. Like an AI tool's update, it says which version it started from: when someone
+// saved a newer one meanwhile, nothing is saved and it says which one is newest now, so nobody writes over it.
+export class NewerVersion extends Error {
+  constructor(readonly newest: number) {
+    super(`Someone saved v${newest} while you were typing.`)
+  }
+}
+
+export async function saveDocText(id: string, text: string, basedOn: number): Promise<void> {
+  const { data, error } = await supabase
+    .from('artifact_versions')
+    .select('number')
+    .eq('artifact_id', id)
+    .order('number', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  fail(error)
+  const newest = data?.number ?? 0
+  if (newest > basedOn) throw new NewerVersion(newest)
+  const { error: saved } = await supabase.from('artifacts').update({ body: text }).eq('id', id)
+  fail(saved)
+}
+
 // An upload is stored in the artifact-files store at <project>/<artifact>/<file>. The store only takes
 // files for an artifact that exists, so the artifact goes in first and comes out again if the upload fails.
 export async function addArtifactFile(input: {

@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react'
-import ReactMarkdown, { type Components } from 'react-markdown'
+import ReactMarkdown, { type Components, type Options } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Checkbox } from '@/components/ui/checkbox'
 import { platform } from '@/lib/platform'
@@ -161,12 +161,17 @@ const COMPONENTS: Components = {
 
 export function Markdown({
   text,
+  plugins = [],
   className,
   ...props
-}: { text: string } & Omit<ComponentProps<'div'>, 'children'>) {
+}: {
+  text: string
+  // More remark plugins after GFM, like the one that marks what a version added (app/artifact-doc.ts).
+  plugins?: NonNullable<Options['remarkPlugins']>
+} & Omit<ComponentProps<'div'>, 'children'>) {
   return (
     <div className={cn('type-body leading-6 text-foreground/85', className)} {...props}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml components={COMPONENTS}>
+      <ReactMarkdown remarkPlugins={[remarkGfm, ...plugins]} skipHtml components={COMPONENTS}>
         {text}
       </ReactMarkdown>
     </div>

@@ -1,11 +1,19 @@
 import { ArtifactPicture } from '@/components/app/artifact-picture'
 import { Markdown } from '@/components/app/markdown'
+import { PersonAvatar } from '@/components/app/person'
+import { ToolLogo } from '@/components/app/tool-logo'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import type { DocVersion } from '@/lib/workspace'
-import { startsWithTitle, useDocText, useVersionText, type DocText } from '@/app/artifact-doc'
-import { accentOf, onDay, savedByOf } from '@/app/artifact-model'
+import {
+  markAdded,
+  startsWithTitle,
+  useDocText,
+  useVersionText,
+  type DocText
+} from '@/app/artifact-doc'
+import { accentOf, savedByOf, versionWhen } from '@/app/artifact-model'
 import type { Item } from '@/app/work'
 
 // A doc kept in Whyspace, laid out (Keller, Nov 23): what AI tools save, pasted text and .md uploads.
@@ -42,10 +50,24 @@ const Empty = () => <p className="text-sm text-muted-foreground">This doc is emp
 
 // A doc's words in each state: lines while they load, the reason and Try again when they won't, or "This doc is
 // empty."
-export function DocBody({ doc, className }: { doc?: DocText; className?: string }) {
+// `previous` is the version before it, to shade what this one added.
+export function DocBody({
+  doc,
+  previous,
+  className
+}: {
+  doc?: DocText
+  previous?: string
+  className?: string
+}) {
   if (!doc || doc.state === 'loading') return <Lines className={className} />
   if (doc.state === 'error') return <Failed reason={doc.reason} retry={doc.retry} />
-  return doc.text.trim() ? <Markdown text={doc.text} /> : <Empty />
+  if (!doc.text.trim()) return <Empty />
+  return previous == null ? (
+    <Markdown text={doc.text} />
+  ) : (
+    <Markdown data-doc-changes text={doc.text} plugins={[markAdded(previous)]} />
+  )
 }
 
 // The picture on the tray. A card falls back to the drawing of a page while the file loads or when it won't.
@@ -71,38 +93,97 @@ export function DocPicture({ artifact: a, interactive }: { artifact: Item; inter
 }
 
 // The whole doc, opened: in the middle of the overlay, with its name as the title unless the text starts with one.
-// An older version says so above it, with the way back to the newest.
+// An older version (Keller, Nov 24) says whose it is and when above it, with Restore and the way back to the newest,
+// and shades what it added to the version before it.
 export function DocReader({
   artifact: a,
   version,
-  onNewest
+  onNewest,
+  onRestore
 }: {
   artifact: Item
   // An older version to read instead of the newest.
   version?: DocVersion
   onNewest?: () => void
+  // Saves this older version's text as the newest. Only for a doc that can be typed in.
+  onRestore?: (text: string) => void
 }) {
   const doc = useVersionText(a, version)
-  const newest = a.versions?.[0]
+  const before = version && a.versions?.find((v) => v.number === version.number - 1)
+  const previous = useVersionText(a, before)
+  const ready = doc?.state === 'ready' ? doc.text : undefined
   return (
     <article className="flex flex-col pt-4 pb-16">
-      {version && newest && (
-        <div className="mb-6 flex items-center gap-3 rounded-tray bg-tray py-2.5 pr-2.5 pl-4">
-          <p className="min-w-0 flex-1 text-sm">
-            You’re reading v{version.number}. {savedByOf(version)} saved it {onDay(version.at)}, and
-            the newest is v{newest.number}.
+      {version && (
+        <div className="mb-6 flex items-center gap-3 rounded-tray bg-tray py-2 pr-2 pl-3">
+          <VersionFace version={version} ring="bg-tray" />
+          <p className="min-w-0 flex-1 truncate text-sm">
+            v{version.number} · {savedByOf(version)} · {versionWhen(version.at)}
           </p>
+          {onRestore && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="shrink-0"
+              disabled={ready == null}
+              onClick={() => ready != null && onRestore(ready)}
+            >
+              Restore
+            </Button>
+          )}
           {onNewest && (
             <Button size="sm" variant="outline" className="shrink-0" onClick={onNewest}>
-              Read the newest
+              Back to newest
             </Button>
           )}
         </div>
       )}
-      {!(doc?.state === 'ready' && startsWithTitle(doc.text)) && (
-        <h1 className="mb-3 type-title">{a.name}</h1>
-      )}
-      <DocBody doc={doc} className="pt-2" />
+      {!(ready != null && startsWithTitle(ready)) && <h1 className="mb-3 type-title">{a.name}</h1>}
+      <DocBody
+        doc={doc}
+        previous={before && previous?.state === 'ready' ? previous.text : undefined}
+        className="pt-2"
+      />
     </article>
+  )
+}
+
+// Who saved a version: their face, with the AI tool's logo on a small paper disc at its corner when a tool saved it.
+// `ring` is the surface it sits on.
+export function VersionFace({
+  version: v,
+  live = false,
+  ring = 'bg-paper',
+  className
+}: {
+  version: Pick<DocVersion, 'by' | 'tool'>
+  live?: boolean
+  ring?: string
+  className?: string
+}) {
+  return (
+    <span className={cn('relative flex shrink-0', className)}>
+      {v.by ? (
+        <PersonAvatar
+          id={v.by}
+          className={cn(
+            'size-6',
+            live && 'ring-2 ring-foreground ring-offset-1 ring-offset-tray'
+          )}
+        />
+      ) : (
+        <span className="size-6 rounded-full bg-muted" />
+      )}
+      {v.tool && (
+        <span
+          className={cn(
+            'absolute -right-1 -bottom-1 flex size-3.5 items-center justify-center rounded-full',
+            ring
+          )}
+        >
+          <ToolLogo tool={v.tool} className="size-2.5" />
+        </span>
+      )}
+    </span>
   )
 }
