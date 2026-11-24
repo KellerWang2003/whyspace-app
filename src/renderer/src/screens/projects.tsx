@@ -9,7 +9,6 @@ import {
   PROJECTS,
   WEEK_SUMMARY,
   nextMilestone,
-  saveProject,
   useDataVersion,
   type Project
 } from '@/lib/workspace'
@@ -21,6 +20,7 @@ import { Illo } from '@/components/brand/illo/pieces'
 import { ProjectCover } from '@/components/app/project-cover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useCoverPicker } from '@/app/cover-picker'
+import { archivedLine, bringBackProject } from '@/app/project-archive'
 
 export function ProjectCard({ project }: { project: Project }) {
   const ask = `#/p/${project.id}/home`
@@ -134,7 +134,10 @@ export function Projects() {
   useDataVersion()
   const { current, setNewProjectOpen } = useStore()
   const projects = MY_PROJECTS
-  const archived = PROJECTS.filter((p) => p.archived)
+  // The latest archived first.
+  const archived = PROJECTS.filter((p) => p.archived).sort((a, b) =>
+    (b.archivedAt ?? '').localeCompare(a.archivedAt ?? '')
+  )
   const canStart = !current?.limited
 
   return (
@@ -174,16 +177,27 @@ export function Projects() {
             ))}
           </div>
         )}
-        {archived.length > 0 && <Archived projects={archived} />}
+        {archived.length > 0 && (
+          <ArchivedProjects projects={archived} canBringBack={!current?.limited} />
+        )}
       </div>
     </AppShell>
   )
 }
 
-// Archived projects fold away under the rest. Anyone in one can bring it back.
-function Archived({ projects }: { projects: Project[] }) {
+// Archived projects fold away under the rest, each with who archived it (Keller, Nov 24). Its name opens it, and
+// members of the workspace can bring it back.
+export function ArchivedProjects({
+  projects,
+  canBringBack,
+  defaultOpen
+}: {
+  projects: Project[]
+  canBringBack: boolean
+  defaultOpen?: boolean
+}) {
   return (
-    <Collapsible>
+    <Collapsible defaultOpen={defaultOpen}>
       <CollapsibleTrigger className="group flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ChevronRight className="size-4 transition-transform group-data-panel-open:rotate-90" />
         Archived<span className="tabular-nums">{projects.length}</span>
@@ -192,21 +206,17 @@ function Archived({ projects }: { projects: Project[] }) {
         <ul className="mt-2 flex flex-col divide-y rounded-lg border">
           {projects.map((p) => (
             <li key={p.id} className="flex items-center gap-3 px-4 py-2.5">
-              <span className="min-w-0 flex-1 truncate text-sm">{p.name}</span>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() =>
-                  void saveProject(
-                    p.id,
-                    { archived_at: null },
-                    `${p.name} is back`,
-                    `Couldn’t bring ${p.name} back. Try again.`
-                  )
-                }
-              >
-                Bring back
-              </Button>
+              <div className="min-w-0 flex-1">
+                <a href={`#/p/${p.id}/home`} className="block truncate text-sm hover:underline">
+                  {p.name}
+                </a>
+                <p className="mt-0.5 truncate text-xs text-muted-foreground">{archivedLine(p)}</p>
+              </div>
+              {canBringBack && (
+                <Button size="sm" variant="outline" onClick={() => bringBackProject(p.id, p.name)}>
+                  Bring back
+                </Button>
+              )}
             </li>
           ))}
         </ul>

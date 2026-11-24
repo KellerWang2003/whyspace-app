@@ -91,7 +91,7 @@ import {
 import { SUGGESTIONS } from '@/components/app/conversation'
 import { CountBadge, NeedsDot } from '@/components/app/count-badge'
 import { PersonAvatar } from '@/components/app/person'
-import { ProjectCard } from '@/screens/projects'
+import { ArchivedProjects, ProjectCard } from '@/screens/projects'
 import { ProjectCover } from '@/components/app/project-cover'
 import { MARK_COLORS } from '@/components/app/project-icon'
 import { ProjectIconButton } from '@/components/app/project-icon-picker'
@@ -99,6 +99,7 @@ import { MarkTile, ProjectLabel, ProjectMark } from '@/components/app/project-ma
 import { StandingInstructions, StandingLine } from '@/components/app/standing-instructions'
 import { StatusBadge } from '@/components/app/status-badge'
 import { BoardCard, BoardColumn, MiniStack, TaskBoard, assigneesOf } from '@/components/app/tasks'
+import { ArchivedProjectNote } from '@/app/archived-project-note'
 import { DecisionCard } from '@/app/card'
 import {
   DecisionCard as DecisionSlip,
@@ -1290,6 +1291,17 @@ export function PeopleSection() {
 function Places({ project }: { project: Project }) {
   const threads = useThreads(project.id)
   const decisions = DECISIONS.filter((d) => d.project === project.id)
+  const [now] = useState(() => Date.now())
+  const teammate = Object.values(PEOPLE).find((p) => p.id !== ME.id)
+  // Made-up archives of the pilot's projects: one an AI tool archived for a teammate, one you archived, and one from
+  // before Whyspace kept who.
+  const archived: Project[] = PROJECTS.slice(0, 3).map((p, i) => ({
+    ...p,
+    archived: true,
+    archivedAt: new Date(now - [1, 3, 40][i] * 86_400_000).toISOString(),
+    archivedBy: [teammate?.id, ME.id, undefined][i],
+    archivedTool: i === 0 ? 'Claude' : undefined
+  }))
   return (
     <>
       <Group
@@ -1364,6 +1376,41 @@ function Places({ project }: { project: Project }) {
             className="block w-full max-w-sm"
           >
             <ProjectCard project={project} />
+          </Specimen>
+        </div>
+      </Group>
+      <Group
+        title="Archived projects"
+        note="Under All projects, the latest first, each with who archived it and the AI tool they did it through. An archived project's pages open with a note. Only members of the workspace get Bring back."
+      >
+        <div className="flex flex-col gap-8">
+          <Specimen
+            name="Archived"
+            note="All projects, as a member"
+            className="block w-full max-w-2xl"
+          >
+            <ArchivedProjects projects={archived} canBringBack defaultOpen />
+          </Specimen>
+          <Specimen
+            name="Archived"
+            note="All projects, with limited access"
+            className="block w-full max-w-2xl"
+          >
+            <ArchivedProjects projects={archived} canBringBack={false} defaultOpen />
+          </Specimen>
+          <Specimen
+            name="ArchivedProjectNote"
+            note="As a member"
+            className="block w-full max-w-2xl"
+          >
+            <ArchivedProjectNote project={archived[0]} member />
+          </Specimen>
+          <Specimen
+            name="ArchivedProjectNote"
+            note="With limited access"
+            className="block w-full max-w-2xl"
+          >
+            <ArchivedProjectNote project={archived[0]} member={false} />
           </Specimen>
         </div>
       </Group>

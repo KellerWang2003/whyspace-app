@@ -6,6 +6,7 @@ import { DECISIONS, type Project } from '@/lib/workspace'
 import { HomeArtifacts, artifactMatches } from './artifact-views'
 import { DecisionList, DecisionsFooter, decisionMatches } from './decision-list'
 import { ProjectMenu } from './main-nav'
+import { ArchivedProjectNote } from './archived-project-note'
 import { PageWithSide, SIDE_CARD } from './project-side'
 import { ComingUp } from './coming-up'
 import { LatestUpdates } from './latest-updates'
@@ -69,6 +70,7 @@ export function ProjectHome({
             }
           />
         </header>
+        <ArchivedProjectNote project={project} />
         {/* What changed since you were last here, first (Keller, Nov 23). */}
         <LatestUpdates project={project} />
         <section aria-labelledby="knots" className="flex flex-col gap-3">
@@ -112,6 +114,7 @@ export function ProjectHome({
               />
             </div>
           </header>
+          <ArchivedProjectNote project={project} />
           {tab === 'tasks' ? (
             <TaskList key={project.id} projectId={project.id} tasks={tasks} search={search} />
           ) : tab === 'decisions' ? (

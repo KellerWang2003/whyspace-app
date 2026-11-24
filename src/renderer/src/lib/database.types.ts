@@ -2230,6 +2230,8 @@ export type Database = {
       projects: {
         Row: {
           archived_at: string | null
+          archived_by: string | null
+          archived_tool: string | null
           brief: string | null
           color: Database["public"]["Enums"]["mark_color"]
           cover_path: string | null
@@ -2243,6 +2245,8 @@ export type Database = {
         }
         Insert: {
           archived_at?: string | null
+          archived_by?: string | null
+          archived_tool?: string | null
           brief?: string | null
           color?: Database["public"]["Enums"]["mark_color"]
           cover_path?: string | null
@@ -2256,6 +2260,8 @@ export type Database = {
         }
         Update: {
           archived_at?: string | null
+          archived_by?: string | null
+          archived_tool?: string | null
           brief?: string | null
           color?: Database["public"]["Enums"]["mark_color"]
           cover_path?: string | null
@@ -2268,6 +2274,13 @@ export type Database = {
           workspace_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "projects_archived_by_fkey"
+            columns: ["archived_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "projects_created_by_fkey"
             columns: ["created_by"]

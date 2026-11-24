@@ -9,6 +9,7 @@ import {
 import { toast } from 'sonner'
 import {
   Archive,
+  ArchiveRestore,
   LayoutGrid,
   Link2,
   MessageCircle,
@@ -35,13 +36,14 @@ import { platform } from '@/lib/platform'
 import { linkTo, navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
-import { ME, MY_PROJECTS, saveProject, useDataVersion } from '@/lib/workspace'
+import { ME, MY_PROJECTS, PROJECTS, useDataVersion } from '@/lib/workspace'
 import { lastChat, useUnread } from './chats-model'
 import { DuetAvatar } from './duet-avatar'
 import { lastDuetChat } from './duet-state'
 import { inPinOrder, orderPinned, setPinned, usePinned, usePinnedFilter } from './pins'
 import { NewThreadDialog } from './thread-ui'
 import { peek, usePeeking } from './nav-peek'
+import { archiveProject, bringBackProject } from './project-archive'
 
 // The main nav (Keller, Nov 21, IA refresh): one wide column with words instead of the rail and its panel.
 // Search sits on top (⌘K), then Today, Duet and Chats, then your projects. A project's row is its Home; its threads
@@ -349,7 +351,8 @@ function ProjectGroup({
 }
 
 // A project's options: Settings (its tabs are on its page), pin, copy link, archive. The nav's row and Home's title share it; `trigger`
-// replaces the row's small ⋯, and `side` where the menu opens.
+// replaces the row's small ⋯, and `side` where the menu opens. Archive is for members of the workspace, and an archived
+// project's Home offers Bring back in its place (app/project-archive.ts).
 export function ProjectMenu({
   id,
   name,
@@ -361,6 +364,8 @@ export function ProjectMenu({
   trigger?: ReactElement
   side?: 'right' | 'bottom'
 }) {
+  const member = !useStore().current?.limited
+  const archived = PROJECTS.find((p) => p.id === id)?.archived ?? false
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -386,10 +391,18 @@ export function ProjectMenu({
           <Link2 />
           Copy link
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => archive(id, name)}>
-          <Archive />
-          Archive
-        </DropdownMenuItem>
+        {member &&
+          (archived ? (
+            <DropdownMenuItem onClick={() => bringBackProject(id, name)}>
+              <ArchiveRestore />
+              Bring back
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem onClick={() => archiveProject(id, name)}>
+              <Archive />
+              Archive
+            </DropdownMenuItem>
+          ))}
       </DropdownMenuContent>
     </DropdownMenu>
   )
@@ -403,17 +416,6 @@ function copyLink(id: string) {
   copied.then(
     () => toast('Link copied'),
     () => toast.error('Copying didn’t work. Copy the link from here.', { description: link })
-  )
-}
-
-// Archiving takes the project out of everyone's nav and lists. Settings brings it back.
-function archive(id: string, name: string) {
-  navigate('/projects')
-  void saveProject(
-    id,
-    { archived_at: new Date().toISOString() },
-    `${name} archived`,
-    `Couldn’t archive ${name}. Try again.`
   )
 }
 

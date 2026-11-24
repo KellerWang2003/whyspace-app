@@ -25,6 +25,8 @@ Docs. The team keeps its docs in Whyspace, so Whyspace holds the newest version,
 
 Saving a new doc. When the person asks you to save or share a doc you wrote, like a brief, a plan or notes, call save_artifact with its whole text in Markdown. If they didn't ask, offer once when a doc they'll want to keep is done. Work that lives in another tool, like a Figma file or a Google Doc, is saved as its link, and changes there, not here.
 
+Projects. Start a project with create_project only when the person asks for one, or says yes when you offer. Archiving takes a project out of everyone's sidebar, so when they ask you to archive one, name it and check with them first, then call archive_project. Nothing in it is deleted, and archive_project with bring_back brings it back. Only members of a workspace can start or archive its projects: with limited access, tell them to ask a member.
+
 Marks. Confirmed: the team agreed. From precedent: a guess that builds on a confirmed decision. Guess: not confirmed yet. Open: a question nobody has answered. Clash: it goes against a confirmed decision, and stays open until the two people settle it in Whyspace. Treat only Confirmed as settled.
 
 Words. Say "decisions", never "calls". A thread is a part of a project. An artifact is a doc, a design, a repo or a file the team keeps in Whyspace or links to from there.`
@@ -33,7 +35,17 @@ export const TOOLS = {
   list_projects: {
     title: 'List projects',
     description:
-      "Lists this person's Whyspace projects and each project's threads. A thread is a part of a project, like Research or Launch. Call it to find the project_id and thread_id a decision belongs to."
+      "Lists this person's Whyspace projects and each project's threads, their workspaces with their access in each (owner, member or limited), and their archived projects apart. A thread is a part of a project, like Research or Launch. Call it to find the project_id and thread_id a decision belongs to, and the workspace_id to start a project in."
+  },
+  create_project: {
+    title: 'Create a project',
+    description:
+      "Starts a new project in one of the person's Whyspace workspaces, like New project in Whyspace: every member of the workspace is in it, and it's pinned in the person's sidebar. Call it only when the person asks for a new project, or says yes when you offer. A project with the same name already in that workspace comes back instead of a second one. Only members of the workspace can start one, never someone with limited access."
+  },
+  archive_project: {
+    title: 'Archive a project',
+    description:
+      "Archives one of the person's projects: it leaves everyone's sidebar and lists, and everything in it is kept. Send bring_back to bring an archived one back instead. Ask the person first, naming the project. Only members of the workspace can archive a project or bring one back, never someone with limited access. It never deletes."
   },
   find_decisions: {
     title: 'Find decisions',
@@ -84,6 +96,16 @@ export const FIELDS = {
     'What to look for, in plain words, like "brand color" or "why did we pick weekly releases". Leave it out for the latest decisions.',
   limit: 'How many to return, 8 by default and 25 at most.',
   decision_id: 'The decision, from find_decisions or log_decision.',
+  project: {
+    name: 'A short name the team will know it by, like "Promo video". Up to 80 characters.',
+    brief:
+      'What the project is for, in a sentence or two, like "A 30 second video for the launch." Up to 280 characters. The team\'s AI tools read it.',
+    workspace_id:
+      'The workspace it goes in, from list_projects. Leave it out when the person is in one workspace.',
+    icon: 'An icon that fits it, one of: cat, graduation, gift, sprout, users, phone, rocket, megaphone, palette, flask, briefcase, book, camera, music, heart, star, leaf, globe, coffee, code, pen, bulb, target. Leave it out and Whyspace picks one.',
+    project_id: 'The project, from list_projects, where archived projects are listed apart.',
+    bring_back: 'True to bring an archived project back instead of archiving it.'
+  },
   log: {
     project_id:
       'The project it belongs to, from list_projects. Leave it out only when you send decision_id.',
@@ -127,7 +149,12 @@ export const FIELDS = {
 
 /** What a tool reads when it sends something Whyspace can't take, so it can put it right itself. */
 export const PROBLEMS = {
-  id: "That isn't an id from Whyspace. Use the ids list_projects, find_decisions, log_decision, find_artifacts and save_artifact gave you.",
+  id: "That isn't an id from Whyspace. Use the ids list_projects, create_project, find_decisions, log_decision, find_artifacts and save_artifact gave you.",
+  noProjectName: 'A project needs a name.',
+  projectName: 'Keep the name under 80 characters.',
+  brief: 'Keep the brief under 280 characters.',
+  icon: 'Pick one of the icons listed, or leave it out.',
+  bringBack: 'Send bring_back as true or false.',
   query: 'Keep the search under 500 characters.',
   noTitle: 'A decision needs a title.',
   title: 'Keep the title under 200 characters, and put the reasons in the why.',
@@ -311,6 +338,56 @@ export function docSteps(
         ]
       return [
         `This is the newest version, version ${v}. Work from this text, not an earlier copy in this conversation. To save a change, call update_artifact with based_on ${v}.`
+      ]
+  }
+}
+
+/** A project as the database sends it (private.project_for_tools). */
+export type ProjectSaid = {
+  name: string
+  workspace?: string
+}
+
+/** What to do next, sent back with every project create_project starts or finds. */
+export function createSteps(saved: 'new' | 'exists' | 'archived', project: ProjectSaid): string[] {
+  const where = project.workspace ? ` in ${project.workspace}` : ''
+  switch (saved) {
+    case 'new':
+      return [
+        `Tell the person in one short line that you created ${project.name}${where}, with its url. Every member of the workspace is in it.`,
+        'Log decisions and save docs to it with its project_id.'
+      ]
+    case 'exists':
+      return [
+        `${project.name} is already a project${where}, so nothing new was created. Tell the person, with its url, and use that one.`
+      ]
+    case 'archived':
+      return [
+        `${project.name} is an archived project${where}, so nothing new was created. Ask the person whether to bring it back, with archive_project and bring_back, or to pick another name.`
+      ]
+  }
+}
+
+/** What to do next, sent back with every project archive_project archives or brings back. */
+export function archiveSteps(
+  did: 'archived' | 'brought_back' | 'unchanged',
+  project: ProjectSaid,
+  bringBack: boolean
+): string[] {
+  switch (did) {
+    case 'archived':
+      return [
+        `Tell the person in one short line that you archived ${project.name}. It's out of everyone's sidebar, everything in it is kept, and any member of the workspace can bring it back.`
+      ]
+    case 'brought_back':
+      return [
+        `Tell the person in one short line that ${project.name} is back in everyone's sidebar, with its url.`
+      ]
+    case 'unchanged':
+      return [
+        bringBack
+          ? `${project.name} isn't archived, so nothing changed.`
+          : `${project.name} was already archived, so nothing changed.`
       ]
   }
 }

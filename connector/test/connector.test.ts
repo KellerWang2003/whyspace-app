@@ -117,6 +117,43 @@ supabase.answer('connector_update_artifact', (args) =>
     : { saved: 'stale', artifact: doc({ text: BRIEF }) }
 )
 
+const WORKSPACE = randomUUID()
+const MADE = randomUUID()
+const ARCHIVED = randomUUID()
+
+const project = (id: string, more: Record<string, unknown> = {}): Record<string, unknown> => ({
+  id,
+  name: 'Promo video',
+  workspace: 'Litterbox Labs',
+  workspace_id: WORKSPACE,
+  brief: 'A 30 second video for the launch.',
+  ...more
+})
+
+// "Whiskr" is already a project, and "Recall" is an archived one.
+const startProject = (args: Record<string, unknown>): unknown =>
+  args.p_name === 'Whiskr'
+    ? { saved: 'exists', project: project(PROJECT, { name: 'Whiskr' }) }
+    : args.p_name === 'Recall'
+      ? { saved: 'archived', project: project(ARCHIVED, { name: 'Recall', archived: true }) }
+      : { saved: 'new', project: project(MADE, { name: args.p_name, brief: args.p_brief }) }
+// MADE is in everyone's sidebar, ARCHIVED is archived.
+const archiveProject = (args: Record<string, unknown>): unknown => {
+  const archived = args.p_project_id === ARCHIVED
+  const back = args.p_bring_back === true
+  const did = archived === back ? (back ? 'brought_back' : 'archived') : 'unchanged'
+  const nowArchived = did === 'archived' || (did === 'unchanged' && archived)
+  return {
+    did,
+    project: project(String(args.p_project_id), {
+      name: archived ? 'Recall' : 'Promo video',
+      ...(nowArchived && { archived: true, archived_by: 'Keller', archived_with: 'Claude' })
+    })
+  }
+}
+supabase.answer('connector_create_project', startProject)
+supabase.answer('connector_archive_project', archiveProject)
+
 after(() => supabase.close())
 
 const hello = {
@@ -276,13 +313,15 @@ describe('who gets in', () => {
 })
 
 describe('the tools', () => {
-  it('offers list, find, get, log and answering a clash, the same for docs, and nothing that confirms or deletes', async () => {
+  it('offers projects, decisions and docs: list, create and archive projects, find, get, log and answering a clash, the same for docs, and nothing that confirms or deletes', async () => {
     const listed = await ask(connector, supabase.token(), 'tools/list')
     const tools: { name: string; annotations: Record<string, boolean> }[] = listed.body.result.tools
     assert.deepEqual(
       tools.map((tool) => tool.name),
       [
         'list_projects',
+        'create_project',
+        'archive_project',
         'find_decisions',
         'get_decision',
         'log_decision',
@@ -303,7 +342,7 @@ describe('the tools', () => {
       if (/^(list|find|get)_/.test(tool.name)) assert.equal(tool.annotations.readOnlyHint, true)
       else assert.deepEqual(tool.annotations, changes, tool.name)
     }
-    for (const name of ['delete_decision', 'delete_artifact']) {
+    for (const name of ['delete_decision', 'delete_artifact', 'delete_project']) {
       const missing = await ask(connector, supabase.token(), 'tools/call', {
         name,
         arguments: { decision_id: DECISION }
@@ -329,6 +368,115 @@ describe('the tools', () => {
       answers.map((answer) => answer.value.member),
       members
     )
+  })
+
+  it('creates a project like New project, hands back its link and says what to tell the person', async () => {
+    const token = supabase.token()
+    const made = await callTool(connector, token, 'create_project', {
+      name: '  Promo video ',
+      brief: 'A 30 second video for the launch.',
+      workspace_id: WORKSPACE,
+      icon: 'camera'
+    })
+    assert.equal(made.failed, false)
+    assert.deepEqual(supabase.callsTo('connector_create_project', token)[0].args, {
+      p_name: 'Promo video',
+      p_brief: 'A 30 second video for the launch.',
+      p_workspace_id: WORKSPACE,
+      p_icon: 'camera'
+    })
+    assert.equal(made.value.saved, 'new')
+    assert.equal(made.value.project.url, `https://app.whyspace.app/#/p/${MADE}/home`)
+    assert.deepEqual(made.value.next, [
+      'Tell the person in one short line that you created Promo video in Litterbox Labs, with its url. Every member of the workspace is in it.',
+      'Log decisions and save docs to it with its project_id.'
+    ])
+
+    await callTool(connector, token, 'create_project', { name: 'Launch party', brief: null })
+    assert.deepEqual(supabase.callsTo('connector_create_project', token)[1].args, {
+      p_name: 'Launch party',
+      p_brief: null,
+      p_workspace_id: null,
+      p_icon: null
+    })
+
+    const there = await callTool(connector, token, 'create_project', { name: 'Whiskr' })
+    assert.equal(there.value.saved, 'exists')
+    assert.equal(there.value.project.url, `https://app.whyspace.app/#/p/${PROJECT}/home`)
+    assert.deepEqual(there.value.next, [
+      'Whiskr is already a project in Litterbox Labs, so nothing new was created. Tell the person, with its url, and use that one.'
+    ])
+
+    const archived = await callTool(connector, token, 'create_project', { name: 'Recall' })
+    assert.equal(archived.value.saved, 'archived')
+    assert.deepEqual(archived.value.next, [
+      'Recall is an archived project in Litterbox Labs, so nothing new was created. Ask the person whether to bring it back, with archive_project and bring_back, or to pick another name.'
+    ])
+  })
+
+  it('archives a project or brings one back, and says what to tell the person', async () => {
+    const token = supabase.token()
+    const archived = await callTool(connector, token, 'archive_project', { project_id: MADE })
+    assert.equal(archived.failed, false)
+    assert.deepEqual(supabase.callsTo('connector_archive_project', token)[0].args, {
+      p_project_id: MADE,
+      p_bring_back: false
+    })
+    assert.equal(archived.value.did, 'archived')
+    assert.equal(archived.value.project.archived_with, 'Claude')
+    assert.equal(archived.value.project.url, `https://app.whyspace.app/#/p/${MADE}/home`)
+    assert.deepEqual(archived.value.next, [
+      "Tell the person in one short line that you archived Promo video. It's out of everyone's sidebar, everything in it is kept, and any member of the workspace can bring it back."
+    ])
+
+    const back = await callTool(connector, token, 'archive_project', {
+      project_id: ARCHIVED,
+      bring_back: true
+    })
+    assert.equal(back.value.did, 'brought_back')
+    assert.deepEqual(supabase.callsTo('connector_archive_project', token)[1].args, {
+      p_project_id: ARCHIVED,
+      p_bring_back: true
+    })
+    assert.deepEqual(back.value.next, [
+      "Tell the person in one short line that Recall is back in everyone's sidebar, with its url."
+    ])
+
+    const again = await callTool(connector, token, 'archive_project', {
+      project_id: ARCHIVED,
+      bring_back: null
+    })
+    assert.equal(again.value.did, 'unchanged')
+    assert.equal(supabase.callsTo('connector_archive_project', token)[2].args.p_bring_back, false)
+    assert.deepEqual(again.value.next, ['Recall was already archived, so nothing changed.'])
+
+    const active = await callTool(connector, token, 'archive_project', {
+      project_id: MADE,
+      bring_back: true
+    })
+    assert.deepEqual(active.value.next, ["Promo video isn't archived, so nothing changed."])
+  })
+
+  it("passes on why someone with limited access can't start or archive a project", async () => {
+    const token = supabase.token()
+    const start =
+      "With limited access you can't start a project. Ask the owner to make you a member."
+    const archive =
+      "With limited access you can't archive a project. Ask a member of the workspace."
+    supabase.answer('connector_create_project', () => {
+      throw new DatabaseSays(403, '42501', start)
+    })
+    supabase.answer('connector_archive_project', () => {
+      throw new DatabaseSays(403, '42501', archive)
+    })
+    const made = await callTool(connector, token, 'create_project', { name: 'Guest project' })
+    assert.equal(made.failed, true)
+    assert.equal(made.text, start)
+    const archived = await callTool(connector, token, 'archive_project', { project_id: PROJECT })
+    assert.equal(archived.failed, true)
+    assert.equal(archived.text, archive)
+    supabase.answer('connector_create_project', startProject)
+    supabase.answer('connector_archive_project', archiveProject)
   })
 
   it('finds decisions and hands each one its link in Whyspace', async () => {
@@ -833,6 +981,16 @@ describe('the tools', () => {
     const cases: [string, Record<string, unknown>, string][] = [
       ['get_decision', { decision_id: 'the blue one' }, PROBLEMS.id],
       ['find_decisions', { project_id: '' }, PROBLEMS.id],
+      ['create_project', {}, PROBLEMS.noProjectName],
+      ['create_project', { name: '' }, PROBLEMS.noProjectName],
+      ['create_project', { name: '   ' }, PROBLEMS.noProjectName],
+      ['create_project', { name: 'n'.repeat(81) }, PROBLEMS.projectName],
+      ['create_project', { name: 'Promo video', brief: 'b'.repeat(281) }, PROBLEMS.brief],
+      ['create_project', { name: 'Promo video', workspace_id: 'Litterbox Labs' }, PROBLEMS.id],
+      ['create_project', { name: 'Promo video', icon: 'i'.repeat(41) }, PROBLEMS.icon],
+      ['archive_project', {}, PROBLEMS.id],
+      ['archive_project', { project_id: 'Recall' }, PROBLEMS.id],
+      ['archive_project', { project_id: PROJECT, bring_back: 'yes' }, PROBLEMS.bringBack],
       ['log_decision', { title: 'Ship weekly' }, PROBLEMS.noProject],
       ['log_decision', { project_id: PROJECT, title: '' }, PROBLEMS.noTitle],
       ['log_decision', { project_id: PROJECT, title: 'x'.repeat(201) }, PROBLEMS.title],

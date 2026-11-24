@@ -1,10 +1,12 @@
 # Whyspace connector
 
-Lets AI tools like Claude and ChatGPT read what your team decided, log new decisions as you chat, and keep your team's docs in Whyspace, always at their newest version. It runs on Vercel at mcp.whyspace.app and speaks MCP.
+Lets AI tools like Claude and ChatGPT read what your team decided, log new decisions as you chat, keep your team's docs in Whyspace, always at their newest version, and start or archive projects. It runs on Vercel at mcp.whyspace.app and speaks MCP.
 
 ## What it offers
 
-Nine tools. For decisions: `list_projects`, `find_decisions`, `get_decision`, `log_decision` and `answer_clash`. For docs and the rest of a project's artifacts: `find_artifacts`, `get_artifact`, `save_artifact` and `update_artifact`. Nothing confirms or deletes.
+Eleven tools. For projects: `list_projects`, `create_project` and `archive_project`. For decisions: `find_decisions`, `get_decision`, `log_decision` and `answer_clash`. For docs and the rest of a project's artifacts: `find_artifacts`, `get_artifact`, `save_artifact` and `update_artifact`. Nothing confirms or deletes.
+
+A tool can only do what its member can do in Whyspace, and the database checks it each time. Starting a project and archiving one are for members of the workspace, never for someone with limited access. `create_project` works like New project in Whyspace: every member is in the new project, and it's pinned in the member's sidebar. A project with the same name in that workspace comes back instead of a second one. `archive_project` takes a project out of everyone's sidebar and lists, with everything in it kept, or brings it back with `bring_back`. The tool checks with the person before it archives, and Whyspace shows who archived the project and through which tool. `list_projects` lists the member's workspaces with their access in each, so a tool knows where it may start a project, and their archived projects apart, so it can bring one back.
 
 A logged decision is saved as a guess, "Decided by" the member, until they confirm it in Whyspace.
 
@@ -25,7 +27,7 @@ An AI tool always works from the newest version. `get_artifact` gives it the doc
 
 - `api/mcp.ts` is the address. It checks the token, then hands the request to the tools.
 - `api/resource.ts` tells a tool where to sign in: Supabase's sign-in server.
-- `src/server.ts` has the nine tools.
+- `src/server.ts` has the eleven tools.
 - `src/words.ts` has everything an AI tool reads: when to log, when to ask, when to fetch a doc and how to save it, and what each tool is for. This is the capture model, so change it with care.
 - `src/whyspace.ts` has every call to Whyspace: the database's functions, and the clash check.
 
