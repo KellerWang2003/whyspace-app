@@ -64,7 +64,7 @@ Your Duet answers questions with Claude, made by Anthropic, from the decisions a
 - The function reads and writes as the person asking, so the access rules decide what Claude is given. An AI tool's token is turned away, except for the clash check on a decision that tool logged for its person.
 - The owner turns AI off for the whole workspace in Settings › General. It's on by default.
 - Every call to Claude is logged in `ai_usage` with its model, its prompt's version, its tokens and its cost. Only the workspace's owner can read it.
-- The testing page (`#/test` in `npm run dev`) has 25 test questions, each with the sources a right answer cites and how sure it should be, and 32 test pairs for the clash check, half that should clash and half that shouldn't. The pairs run as a dry run that saves nothing. Run both again when a prompt or a model changes.
+- The testing page (`#/test` in `npm run dev`) has 29 test questions for Ask your Duet: 25 with the sources a right answer cites and how sure it should be, and 4 of small talk, checked for how your Duet sounds. It also has 32 test pairs for the clash check, half that should clash and half that shouldn't. The pairs run as a dry run that saves nothing. Run both again when a prompt or a model changes.
 
 ## Database
 

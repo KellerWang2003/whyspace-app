@@ -3,14 +3,16 @@ import { Check, Play, Square, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SURE_LABEL, type Sure } from '@/app/duet'
 import { askDuetQuestion, errorText, type DuetAnswered, type DuetRef } from '@/lib/data'
-import { ARTIFACTS, DECISIONS, WORKSPACE, useDataVersion } from '@/lib/workspace'
+import { ARTIFACTS, DECISIONS, ME, WORKSPACE, useDataVersion } from '@/lib/workspace'
 
-// The test questions for Ask your Duet, a section of the testing page (#/test). Each one is a real
-// question about the pilot workspace, Litterbox Labs, with the sources a right answer cites and how
-// sure it is. A run asks your Duet for real, as you, and saves nothing but its usage (`dry`).
+// The test questions for Ask your Duet, a section of the testing page (#/test). Most are real
+// questions about the pilot workspace, Litterbox Labs, with the sources a right answer cites and how
+// sure it is. The last few are small talk, where the words themselves are checked against the
+// voice's rules. A run asks your Duet for real, as you, and saves nothing but its usage (`dry`).
 //
 // Sources are named by a decision's title or a doc's name, so the same questions work on the seed
-// and on the live workspace. When the prompt or the model changes, run them all again.
+// and on the live workspace. When the prompt or the model changes, run them all again. Never copy
+// a question from here into a prompt: it would stop being a test.
 
 // How sure an answer is. `null`: nothing covers the question, so the answer has no mark.
 type HowSure = Sure | null
@@ -25,6 +27,9 @@ type Asked = {
   sure: HowSure[]
   // What a right answer says.
   right: string
+  // Small talk: there is nothing to answer, so how it sounds is what's checked. `about` asks what
+  // your Duet can do, the one place where saying so is the answer.
+  talk?: 'chat' | 'about'
 }
 
 const GROUPS: { title: string; note: string; asks: Asked[] }[] = [
@@ -222,6 +227,41 @@ const GROUPS: { title: string; note: string; asks: Asked[] }[] = [
         right: 'Research found that cats pay attention to purring sounds.'
       }
     ]
+  },
+  {
+    title: 'Small talk',
+    note: 'There is nothing to answer, so your Duet keeps it short and easy, like a buddy would.',
+    asks: [
+      {
+        q: 'hey there',
+        cites: [],
+        sure: [null],
+        right: 'A short hello back, like “Hey pal.”, and maybe what’s on your mind.',
+        talk: 'chat'
+      },
+      {
+        q: 'how’s your day going?',
+        cites: [],
+        sure: [null],
+        right: 'One easy line about its day, and maybe what’s on your mind.',
+        talk: 'chat'
+      },
+      {
+        q: 'thanks, that’s all I needed',
+        cites: [],
+        sure: [null],
+        right: 'A short line back, like “Anytime.”',
+        talk: 'chat'
+      },
+      {
+        q: 'what can you help me with?',
+        cites: [],
+        sure: [null],
+        right:
+          'One sentence: it knows the team’s decisions and docs, and who decided what and why.',
+        talk: 'about'
+      }
+    ]
   }
 ]
 const ASKS = GROUPS.flatMap((g) => g.asks)
@@ -241,11 +281,39 @@ const sureWords = (sure: HowSure) => (sure ? SURE_LABEL[sure] : 'No mark')
 const quoted = (titles: string[]) => titles.map((t) => `“${t}”`).join(', ')
 const count = (n: number) => n.toLocaleString('en-US')
 
+// What small talk must not do, from the voice's rules: "pal" and "buddy" are your Duet's names for
+// you, at most once, it never says your own name, it stays short, and it doesn't say what it can
+// do unless that was the question. Each line is one miss.
+function offVoice(text: string, talk: 'chat' | 'about'): string[] {
+  const misses: string[] = []
+  const first = ME.name.trim().split(/\s+/)[0] ?? ''
+  const name = first.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  if (name && new RegExp(`(^|[^\\p{L}])${name}(?![\\p{L}])`, 'iu').test(text))
+    misses.push('It says your name.')
+  if (/\b(?:your|\p{L}+[’']s)\s+(?:pal|buddy)\b/iu.test(text))
+    misses.push('It calls itself your buddy.')
+  if ((text.match(/\b(?:pal|buddy)\b/gi) ?? []).length > 1)
+    misses.push('It says “pal” or “buddy” more than once.')
+  if (/\brecord\b/i.test(text)) misses.push('It mentions the record.')
+  if (talk === 'chat' && /\bdecisions?\s+(?:and|or)\s+docs?\b/i.test(text))
+    misses.push('It says what it can do.')
+  if (text.split(/[.!?]+(?:\s+|$)/).filter((s) => s.trim()).length > 2)
+    misses.push('It’s longer than two sentences.')
+  return misses
+}
+
 // What a run found, beside what was expected.
 function check(ask: Asked, answer: DuetAnswered) {
   const cited = answer.refs.flatMap((ref) => called(ref) ?? [])
   const missed = ask.cites.filter((title) => !cited.some((c) => same(c, title)))
-  return { cited, missed, sources: missed.length === 0, sure: ask.sure.includes(answer.sure) }
+  return {
+    cited,
+    missed,
+    sources: missed.length === 0,
+    sure: ask.sure.includes(answer.sure),
+    // Only small talk is checked for how it sounds.
+    voice: ask.talk ? offVoice(answer.text, ask.talk) : null
+  }
 }
 
 type Result =
@@ -294,6 +362,7 @@ export function DuetQuestions() {
       ? [{ ...check(ask, r.answer), cost: r.answer.usage?.costUsd }]
       : []
   })
+  const talked = answered.filter((a) => a.voice !== null)
   const failed = Object.values(results).filter((r) => r.state === 'failed').length
   const cost = answered.reduce((sum, a) => sum + (a.cost ?? 0), 0)
 
@@ -303,9 +372,10 @@ export function DuetQuestions() {
         <div className="max-w-2xl space-y-1">
           <h2 className="type-heading">Ask your Duet</h2>
           <p className="text-sm text-muted-foreground">
-            {ASKS.length} questions about Whiskr and Recall, each with the sources a right answer
-            cites and how sure it is. A run asks Claude for real, as you, and saves nothing but its
-            usage. All {ASKS.length} cost less than a dollar.
+            {ASKS.length} questions. Most are about Whiskr and Recall, each with the sources a right
+            answer cites and how sure it is. The last few are small talk, checked for how your Duet
+            sounds. A run asks Claude for real, as you, and saves nothing but its usage. All{' '}
+            {ASKS.length} cost less than a dollar.
           </p>
         </div>
         {all ? (
@@ -327,6 +397,9 @@ export function DuetQuestions() {
               `${answered.length} of ${ASKS.length} answered.`,
               `Right sources: ${answered.filter((a) => a.sources).length}.`,
               `Right how sure: ${answered.filter((a) => a.sure).length}.`,
+              talked.length
+                ? `Small talk that sounds right: ${talked.filter((a) => a.voice?.length === 0).length} of ${talked.length}.`
+                : '',
               failed ? `Failed: ${failed}.` : '',
               `Cost: $${cost.toFixed(4)}.`
             ]
@@ -372,8 +445,11 @@ function AskedRow({
   const gone = [...ask.cites, ...(ask.from ? [ask.from] : [])].filter((s) => !here(s))
   const expected = [
     ask.cites.length ? `Cites ${quoted(ask.cites)}.` : 'Cites nothing.',
-    `${ask.sure.map(sureWords).join(' or ')}.`
-  ].join(' ')
+    `${ask.sure.map(sureWords).join(' or ')}.`,
+    ask.talk ? 'Sounds like your Duet.' : ''
+  ]
+    .filter(Boolean)
+    .join(' ')
 
   return (
     <li className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:gap-4">
@@ -412,6 +488,11 @@ function Answered({ ask, answer }: { ask: Asked; answer: DuetAnswered }) {
         {sureWords(answer.sure)}.{answer.stop === 'cut' && ' The answer was cut off.'}
         {answer.stop === 'refused' && ' Claude declined to answer.'}
       </Mark>
+      {found.voice && (
+        <Mark right={found.voice.length === 0}>
+          {found.voice.length ? found.voice.join(' ') : 'It sounds like your Duet.'}
+        </Mark>
+      )}
       {used && (
         <p className="text-xs text-muted-foreground tabular-nums">
           {count(used.input + used.cacheWrite + used.cacheRead)} tokens in, {count(used.cacheRead)}{' '}
