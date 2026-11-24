@@ -266,7 +266,7 @@ function CornerButton({
               e.stopPropagation()
               onClick()
             }}
-            className="pointer-events-auto flex size-(--artifact-badge) items-center justify-center rounded-picture bg-paper text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3.5"
+            className="pointer-events-auto flex size-(--artifact-badge) items-center justify-center rounded-picture bg-paper text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&_svg]:size-3.5"
           />
         }
       >
@@ -309,7 +309,7 @@ export function ArtifactTile({
         type="button"
         onClick={onOpen}
         aria-label={a.name}
-        className="absolute inset-0 rounded-card outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="absolute inset-0 rounded-card outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       />
       <ArtifactPreview artifact={a} className="pointer-events-none h-(--artifact-preview-h)">
         {/* Who's in it now sits in the corner opposite the logo, and gives way to the buttons on hover. */}
@@ -403,7 +403,7 @@ export function ArtifactRow({
       type="button"
       onClick={onOpen}
       className={cn(
-        '@container/row flex w-full min-w-0 items-center gap-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        '@container/row flex w-full min-w-0 items-center gap-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
         framed
           ? 'rounded-artifact-row border bg-paper p-(--artifact-card-pad) pr-3 transition-colors hover:border-foreground/15'
           : 'rounded-card-inner px-2 py-1.5 hover:bg-muted',
@@ -449,7 +449,7 @@ export function ArtifactChip({
       onClick={onOpen}
       title={a.name}
       className={cn(
-        'inline-flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-full border bg-paper px-2.5 align-middle text-sm outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring',
+        'inline-flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-full border bg-paper px-2.5 align-middle text-sm outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
         className
       )}
     >

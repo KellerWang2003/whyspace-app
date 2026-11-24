@@ -92,7 +92,7 @@ import { projectNameOf, type Item } from '@/app/work'
 
 // The top row's buttons, the size and inset of Settings' close button.
 const BAR_BUTTON =
-  'flex size-8 shrink-0 items-center justify-center rounded-settings-close text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-on:bg-muted data-on:text-foreground data-popup-open:bg-muted data-popup-open:text-foreground [&_svg]:size-4'
+  'flex size-8 shrink-0 items-center justify-center rounded-settings-close text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-on:bg-muted data-on:text-foreground data-popup-open:bg-muted data-popup-open:text-foreground [&_svg]:size-4'
 
 function BarButton({
   label,
@@ -373,7 +373,7 @@ export function ArtifactDrawerBody({
       {!doc && decisions.length > 0 && (
         <Collapsible className="shrink-0 border-t">
           <SheetColumn>
-            <CollapsibleTrigger className="group flex h-12 w-full items-center gap-2 px-5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
+            <CollapsibleTrigger className="group flex h-12 w-full items-center gap-2 px-5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:ring-inset">
               <span className="font-medium">Decisions behind it</span>
               <span className="text-muted-foreground tabular-nums">{decisions.length}</span>
               <ChevronDown className="ml-auto size-4 text-muted-foreground transition-transform group-data-panel-open:rotate-180" />
@@ -399,7 +399,7 @@ export function ArtifactDrawerBody({
 function Crumbs({ artifact: a, onLeave }: { artifact: Item; onLeave?: () => void }) {
   const thread = a.part ? threadById(a.part) : undefined
   const link =
-    'flex min-w-0 items-center gap-1.5 rounded-md px-1 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring'
+    'flex min-w-0 items-center gap-1.5 rounded-md px-1 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
   const sep = <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
   return (
     <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-sm">
@@ -723,7 +723,7 @@ function ArtifactPanel({
                     data-current={v.number === shown && !editing ? '' : undefined}
                     className={cn(
                       row,
-                      'transition-colors hover:bg-paper/60 focus-visible:ring-2 focus-visible:ring-ring data-current:bg-paper'
+                      'transition-colors hover:bg-paper/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-current:bg-paper'
                     )}
                   >
                     {v.at > since && v.by !== ME.id && (
@@ -811,7 +811,7 @@ function LinkBody({ artifact: a }: { artifact: Item }) {
           <button
             type="button"
             onClick={() => openInTool(a)}
-            className="flex w-fit items-center gap-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex w-fit items-center gap-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
             See every change in {a.source}
             <ArrowUpRight className="size-3.5" />

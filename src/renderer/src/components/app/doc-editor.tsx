@@ -138,7 +138,7 @@ function FormatButton({
             aria-pressed={on}
             onMouseDown={(e) => e.preventDefault()}
             onClick={onClick}
-            className="flex size-7 items-center justify-center rounded-menu-item text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-muted aria-pressed:text-foreground [&_svg]:size-4"
+            className="flex size-7 items-center justify-center rounded-menu-item text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-pressed:bg-muted aria-pressed:text-foreground [&_svg]:size-4"
           />
         }
       >
