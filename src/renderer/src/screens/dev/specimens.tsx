@@ -111,7 +111,8 @@ import { CaughtForYou, CaughtList } from '@/app/caught'
 import { ChatRow, Message } from '@/app/chats'
 import { foldReplies, useChats, type Chat, type ChatMsg } from '@/app/chats-model'
 import { ConfirmedCount, ThreadCount } from '@/app/confirmed'
-import { DuetFaceMaker } from '@/app/duet-avatar'
+import { DuetAvatar, DuetFaceMaker } from '@/app/duet-avatar'
+import { PIGMENTS, SHAPES, startFace } from '@/app/duet-face'
 import { DuetSettings, DuetSettingsPage, LEVELS, TeammatesAsk } from '@/app/duet-settings'
 import { EmptyStart } from '@/app/empty-start'
 import { ProjectStart } from '@/app/project-start'
@@ -1236,7 +1237,7 @@ export function PeopleSection() {
       </Group>
       <Group
         title="Duet"
-        note="Every Duet is a painted pebble, the same paint as the rail's project tiles. Only the main nav’s Duet hops and grins on hover."
+        note="Every Duet is painted in one of five colors and seven shapes, the same paint as the rail's project tiles. Only the main nav’s Duet hops and grins on hover."
       >
         <div className="flex flex-col gap-8">
           <Row className="items-end">
@@ -1250,6 +1251,18 @@ export function PeopleSection() {
             {teammates.map((p) => (
               <Specimen key={p.id} name={first(p.id)} note={`${first(p.id)}’s Duet`}>
                 <PersonAvatar id={p.id} agent className="size-8" />
+              </Specimen>
+            ))}
+          </Row>
+          <Row>
+            {SHAPES.map((shape, i) => (
+              <Specimen key={shape} name={shape} note={PIGMENTS[i % PIGMENTS.length]}>
+                <DuetAvatar
+                  owner={ME.id}
+                  badge={false}
+                  face={{ ...startFace(ME.id), shape, pigment: PIGMENTS[i % PIGMENTS.length] }}
+                  className="size-8"
+                />
               </Specimen>
             ))}
           </Row>

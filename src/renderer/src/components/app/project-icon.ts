@@ -56,14 +56,16 @@ export const PROJECT_ICONS: [string, LucideIcon][] = [
 ]
 export const ICON_OF = Object.fromEntries(PROJECT_ICONS) as Record<string, LucideIcon>
 
-export const MARK_COLORS = ['apricot', 'rose', 'sky', 'leaf', 'forest', 'gray'] as const
+// Lavender took the dark green's place (Keller, Nov 24): leaf and forest looked the same side by side,
+// and forest stays for primary actions. A project saved as forest shows in lavender (useProjectIcon).
+export const MARK_COLORS = ['apricot', 'rose', 'sky', 'leaf', 'lavender', 'gray'] as const
 export type MarkColor = (typeof MARK_COLORS)[number]
 export const MARK_HEX: Record<MarkColor, string> = {
   apricot: PIGMENT.apricot,
   rose: PIGMENT.rose,
   sky: PIGMENT.sky,
   leaf: PIGMENT.leaf,
-  forest: PIGMENT.forest,
+  lavender: PIGMENT.lavender,
   gray: '#8A8A83'
 }
 // Ink reads on the light pigments; the deeper ones take a white icon.
@@ -72,7 +74,7 @@ export const MARK_INK: Record<MarkColor, string> = {
   rose: '#2B2B27',
   sky: PIGMENT.paper,
   leaf: PIGMENT.paper,
-  forest: PIGMENT.paper,
+  lavender: PIGMENT.paper,
   gray: PIGMENT.paper
 }
 
@@ -82,7 +84,7 @@ export const MARK_WASH: Record<MarkColor, string> = {
   rose: PIGMENT.roseWash,
   sky: PIGMENT.skyWash,
   leaf: PIGMENT.leafWash,
-  forest: '#E3EADB',
+  lavender: PIGMENT.lavenderWash,
   gray: '#EDEDE8'
 }
 export const MARK_WASH_INK: Record<MarkColor, string> = {
@@ -90,7 +92,7 @@ export const MARK_WASH_INK: Record<MarkColor, string> = {
   rose: '#D45A83',
   sky: '#4E87AB',
   leaf: PIGMENT.leaf,
-  forest: PIGMENT.forest,
+  lavender: '#7A64B3',
   gray: '#6B6B64'
 }
 
@@ -120,7 +122,8 @@ export function useProjectIcon(id: string): ProjectIcon {
   useDataVersion()
   const p = PROJECTS.find((x) => x.id === id)
   if (!p) return defaultIcon(id)
-  return { icon: p.icon, color: isMarkColor(p.color) ? p.color : 'gray' }
+  const color = p.color === 'forest' ? 'lavender' : p.color
+  return { icon: p.icon, color: isMarkColor(color) ? color : 'gray' }
 }
 
 export const setProjectIcon = (id: string, next: ProjectIcon) =>

@@ -5,10 +5,13 @@ export const PIGMENT = {
   apricot: '#F19D57',
   sky: '#75A6C4',
   rose: '#E97EA1',
+  // Lavender (Nov 24): the fifth pigment, in the dark green's place on project tiles and Duet faces.
+  lavender: '#9C88CB',
   leafWash: '#EAF5DF',
   apricotWash: '#FFE9D2',
   skyWash: '#E2F3FE',
   roseWash: '#FFE4EF',
+  lavenderWash: '#EFEAFA',
   subtle: '#F3F6F0',
   paper: '#FDFDFC'
 } as const

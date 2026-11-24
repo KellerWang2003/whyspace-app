@@ -665,7 +665,7 @@ begin
   insert into public.projects (workspace_id, name, icon, color, created_by, created_at)
   values (ws, 'Seed round', 'sprout', 'leaf', christine, day0 - interval '3 days') returning id into seedround;
   insert into public.projects (workspace_id, name, icon, color, created_by, created_at)
-  values (ws, 'Cat owner panel', 'users', 'forest', trevor, day0 - interval '4 days') returning id into panel;
+  values (ws, 'Cat owner panel', 'users', 'lavender', trevor, day0 - interval '4 days') returning id into panel;
   insert into public.projects (workspace_id, name, icon, color, created_by, created_at)
   values (ws, 'Android app', 'phone', 'leaf', kelly, day0 - interval '7 days') returning id into android;
 
