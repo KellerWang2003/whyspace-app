@@ -16,6 +16,7 @@ import {
   TypeSection
 } from './dev/foundations'
 import { Section } from './dev/kit'
+import { PressedSection } from './dev/pressed'
 import {
   BadgesSection,
   BoardSection,
@@ -65,6 +66,7 @@ const PARTS: Part[] = [
   { id: 'radius', label: 'Radius', group: 'Foundations', render: () => <RadiusSection /> },
   { id: 'elevation', label: 'Elevation', group: 'Foundations', render: () => <ElevationSection /> },
   { id: 'buttons', label: 'Buttons', group: 'Components', render: () => <ButtonsSection /> },
+  { id: 'pressed', label: 'Pressed', group: 'Components', render: () => <PressedSection /> },
   { id: 'badges', label: 'Badges', group: 'Components', render: () => <BadgesSection /> },
   { id: 'inputs', label: 'Inputs', group: 'Components', render: () => <InputsSection /> },
   { id: 'choices', label: 'Choices', group: 'Components', render: () => <ChoicesSection /> },
