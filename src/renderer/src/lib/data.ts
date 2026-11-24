@@ -637,6 +637,8 @@ export type DryClash =
       // The ones the first read passed on.
       listed: number[]
       reason?: string
+      // What the judge made of them before it decided, in its own words.
+      basis?: string
     }
 export async function dryClash(input: {
   workspaceId: string

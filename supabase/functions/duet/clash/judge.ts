@@ -4,8 +4,9 @@
 //
 // 1. Haiku reads every confirmed decision it's given, 120 at a time, and lists the ones the new
 //    decision might go against.
-// 2. Sonnet judges the listed ones, picks the one it goes against most directly, and writes why
-//    in one sentence.
+// 2. Sonnet judges the listed ones: it says what the closest one covers and whether the new
+//    decision keeps to it (its basis), picks the one it goes against most directly, and writes
+//    why in one sentence.
 // A decision with nothing to go against costs nothing, and one Haiku read is all most checks need.
 
 import {
@@ -60,6 +61,9 @@ export type Judged = {
   // How many confirmed decisions it read, and the ones the first read listed.
   read: number
   listed: Standing[]
+  // What the judge made of the listed ones before it decided, when it got that far. Nothing
+  // saves it: a dry run sends it back, so the testing page can show why a pair came back wrong.
+  basis?: string
 }
 
 // How many confirmed decisions go in one first read, how many of those run at once, and how
@@ -69,12 +73,17 @@ const AT_ONCE = 4
 const MOST_PER_READ = 8
 const MOST_LISTED = 12
 
-// How hard each read thinks, and where its answer stops. Claude thinks before it answers, and
+// How hard each read thinks, and where its answer stops. When Claude thinks before it answers,
 // the thinking counts toward the stop, so each has far more room than its few words need: a
 // read that runs out is a check that failed. Both think lightly, because an AI tool is waiting
 // on the answer (the connector gives a check about 25 seconds), and a read that takes more
-// than 20 is cut off (READ_MS in check.ts). The test pairs on the testing page say whether
-// either needs more.
+// than 20 is cut off (READ_MS in check.ts).
+//
+// At this effort the judge doesn't think first: on the first run of the test pairs every one of
+// its answers was 19 to 63 tokens, the answer alone. So its answer opens with its basis
+// (VERDICT_SCHEMA), which is where it works out what a confirmed decision covers. If the test
+// pairs still say it needs more, 'medium' makes it think before almost every answer, for a few
+// seconds more.
 const LIST = { effort: 'low', maxTokens: 2000 } as const
 const VERDICT = { effort: 'low', maxTokens: 3000 } as const
 
@@ -132,6 +141,10 @@ function numbersIn(data: unknown, from: number, count: number): number[] {
 }
 
 class Unreadable extends Error {}
+
+// The judge's basis, on one line. Only the testing page shows it, so it stays as written.
+const basisOf = (basis: unknown): string =>
+  typeof basis === 'string' ? basis.replace(/\s+/g, ' ').trim().slice(0, 600) : ''
 
 // The one sentence, tidied: one line, no quotes around it, and a full stop.
 function sentenceOf(why: unknown): string {
@@ -213,20 +226,24 @@ export async function judge(subject: Subject, standing: Standing[], ask: Ask): P
   })
   if (answer.stop !== 'end')
     return { verdict: { outcome: 'failed', reason: `the judge was ${answer.stop}` }, read, listed }
-  const said = answer.data as { clash?: unknown; with?: unknown; why?: unknown } | null
+  const said = answer.data as {
+    basis?: unknown
+    clash?: unknown
+    with?: unknown
+    why?: unknown
+  } | null
   if (typeof said?.clash !== 'boolean')
     return { verdict: { outcome: 'failed', reason: 'the judge sent no answer' }, read, listed }
-  if (!said.clash) return { verdict: { outcome: 'clear' }, read, listed }
+  // A verdict stands without its basis: the basis is there to check the judge, not to decide.
+  const basis = basisOf(said.basis)
+  const judged = (verdict: Verdict): Judged => ({ verdict, read, listed, ...(basis && { basis }) })
+  if (!said.clash) return judged({ outcome: 'clear' })
   const against = Number.isInteger(said.with) ? listed[(said.with as number) - 1] : undefined
   const why = sentenceOf(said.why)
   if (!against || !why)
-    return {
-      verdict: {
-        outcome: 'failed',
-        reason: against ? 'the judge gave no reason' : "the judge named a decision it wasn't given"
-      },
-      read,
-      listed
-    }
-  return { verdict: { outcome: 'clash', against, why }, read, listed }
+    return judged({
+      outcome: 'failed',
+      reason: against ? 'the judge gave no reason' : "the judge named a decision it wasn't given"
+    })
+  return judged({ outcome: 'clash', against, why })
 }

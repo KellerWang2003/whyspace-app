@@ -20,6 +20,8 @@ type Outcome =
       why?: string
       // The ones the first read passed on to the judge.
       listed: number[]
+      // What the judge made of them before it decided, in its own words.
+      basis?: string
     }
   | { state: 'failed'; reason: string }
 
@@ -67,7 +69,8 @@ async function read(c: Case): Promise<Outcome | 'off'> {
     state: said === c.against ? 'right' : !said ? 'missed' : c.against ? 'other' : 'alarm',
     said,
     why: found.why,
-    listed: found.listed.map((n) => order[n - 1]).filter(Boolean)
+    listed: found.listed.map((n) => order[n - 1]).filter(Boolean),
+    basis: found.basis
   }
 }
 
@@ -201,20 +204,28 @@ function CaseRow({
   )
 }
 
-// What Whyspace said, and which of the two reads to look at when it's wrong.
+// What Whyspace said, and which of the two reads to look at when it's wrong. When the judge got
+// it wrong, its own reason follows.
 function Said({ case_: c, out }: { case_: Case; out: Outcome }) {
   if (out.state === 'failed')
     return <p className="text-sm leading-relaxed">It couldn’t finish: {out.reason}.</p>
   const long = out.why && wordsIn(out.why) > MOST_WORDS ? ` (${wordsIn(out.why)} words)` : ''
+  // A miss the first read never passed on isn't the judge's.
+  const judged = out.state !== 'right' && (!!out.said || out.listed.includes(c.against))
   return (
-    <p className="text-sm leading-relaxed">
-      {out.said
-        ? `Clashes with “${titleOf(out.said)}”: ${out.why ?? ''}${long}`
-        : out.state === 'right'
-          ? 'Clear.'
-          : out.listed.includes(c.against)
-            ? 'Clear. The first read passed it on, and the judge said no.'
-            : 'Clear. The first read didn’t pass it on.'}
-    </p>
+    <>
+      <p className="text-sm leading-relaxed">
+        {out.said
+          ? `Clashes with “${titleOf(out.said)}”: ${out.why ?? ''}${long}`
+          : out.state === 'right'
+            ? 'Clear.'
+            : out.listed.includes(c.against)
+              ? 'Clear. The first read passed it on, and the judge said no.'
+              : 'Clear. The first read didn’t pass it on.'}
+      </p>
+      {judged && out.basis && (
+        <p className="text-sm leading-relaxed text-muted-foreground">The judge: {out.basis}</p>
+      )}
+    </>
   )
 }

@@ -7,7 +7,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { judge, listQuestion, verdictQuestion, type Ask, type Standing } from './judge.ts'
-import { LIST_PROMPT, LIST_VERSION, VERDICT_PROMPT, VERDICT_VERSION } from './prompt.ts'
+import {
+  LIST_PROMPT,
+  LIST_VERSION,
+  VERDICT_PROMPT,
+  VERDICT_SCHEMA,
+  VERDICT_VERSION
+} from './prompt.ts'
 
 const teal = { title: 'Use teal for the end card', why: 'Teal pops.', thread: 'Marketing' }
 const standing: Standing[] = [
@@ -44,7 +50,9 @@ function claude(answers: ((q: Asked) => { data: unknown; stop?: 'end' | 'cut' | 
 const lists =
   (...numbers: number[]) =>
   () => ({ data: { might_clash: numbers } })
-const says = (clash: boolean, n: number, why: string) => () => ({ data: { clash, with: n, why } })
+const says = (clash: boolean, n: number, why: string, basis?: string) => () => ({
+  data: { ...(basis !== undefined && { basis }), clash, with: n, why }
+})
 
 test('a decision with nothing to go against asks nothing', async () => {
   const { ask, asked } = claude([])
@@ -89,6 +97,51 @@ test('the judge can say the listed ones are no clash', async () => {
   const out = await judge(teal, standing, ask)
   assert.deepEqual(out.verdict, { outcome: 'clear' })
   assert.deepEqual(out.listed, [standing[1], standing[2]])
+})
+
+test('the judge gives its basis before it says yes or no', () => {
+  assert.deepEqual(Object.keys(VERDICT_SCHEMA.properties), ['basis', 'clash', 'with', 'why'])
+  assert.deepEqual([...VERDICT_SCHEMA.required], ['basis', 'clash', 'with', 'why'])
+})
+
+test("the judge's basis comes back with its answer, on one line, and no answer needs it", async () => {
+  const no = claude([
+    lists(2),
+    says(false, 0, '', ' The brand color is about the logo.\n One card can be teal. ')
+  ])
+  assert.deepEqual(await judge(teal, standing, no.ask), {
+    verdict: { outcome: 'clear' },
+    read: 3,
+    listed: [standing[1]],
+    basis: 'The brand color is about the logo. One card can be teal.'
+  })
+  const yes = claude([
+    lists(2),
+    says(
+      true,
+      1,
+      'The end card would be teal, but the brand color changed to blue.',
+      'Teal is not blue.'
+    )
+  ])
+  assert.equal((await judge(teal, standing, yes.ask)).basis, 'Teal is not blue.')
+  // It's kept short enough to show on a page, and a verdict stands without one.
+  const long = claude([lists(2), says(false, 0, '', 'x'.repeat(2000))])
+  assert.equal((await judge(teal, standing, long.ask)).basis?.length, 600)
+  for (const basis of [undefined, '', '   ', 7] as unknown as (string | undefined)[]) {
+    const none = claude([lists(2), says(true, 1, 'Teal is not blue.', basis)])
+    const out = await judge(teal, standing, none.ask)
+    assert.equal(out.verdict.outcome, 'clash')
+    assert.equal('basis' in out, false)
+  }
+  // A judge that names a decision it wasn't given still says what it made of it.
+  const lost = claude([
+    lists(2),
+    says(true, 5, 'It goes against a fifth.', 'It reads a fifth one.')
+  ])
+  const out = await judge(teal, standing, lost.ask)
+  assert.equal(out.verdict.outcome, 'failed')
+  assert.equal(out.basis, 'It reads a fifth one.')
 })
 
 test('the question holds the decision and every confirmed one, numbered', () => {
