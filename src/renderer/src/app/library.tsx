@@ -139,7 +139,7 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
                   <button
                     type="button"
                     onClick={() => openDecision(d.id)}
-                    className="flex w-full flex-col gap-1 rounded-card-inner px-3 py-2.5 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex w-full flex-col gap-1 rounded-card-inner px-3 py-2.5 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                   >
                     <span
                       className={cn(
@@ -333,7 +333,7 @@ export function LibraryFull({ project, thread }: { project: Project; thread?: Th
                       role="row"
                       type="button"
                       onClick={() => openDecision(d.id)}
-                      className="flex w-full items-start gap-6 border-b px-2 py-3 text-left outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring"
+                      className="flex w-full items-start gap-6 border-b px-2 py-3 text-left outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                     >
                       <span
                         role="cell"

@@ -455,6 +455,11 @@
   * {
     @apply border-border outline-ring/50;
   }
+  /* A focus mark sits inside its element's edge, so a parent that scrolls or clips can't cut it off. Rings do the
+     same with focus-visible:ring-inset. */
+  :focus-visible {
+    outline-offset: -2px;
+  }
   body {
     @apply bg-background font-sans text-foreground antialiased;
   }

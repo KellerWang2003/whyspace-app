@@ -162,7 +162,7 @@ function ChatPicker({ chat }: { chat?: Chat }) {
           <button
             type="button"
             aria-label="Your chats with your Duet"
-            className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-accent"
+            className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-popup-open:bg-accent"
           >
             <span className="truncate">{chat ? titleOf(chat) : 'New chat'}</span>
             <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />

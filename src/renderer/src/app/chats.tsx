@@ -222,7 +222,7 @@ export function RepliedCard({ active }: { active: boolean }) {
       href={`#/chats/${REPLIED}`}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'flex flex-col gap-2.5 rounded-card-inner bg-muted/70 p-3 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring',
+        'flex flex-col gap-2.5 rounded-card-inner bg-muted/70 p-3 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
         active && 'bg-muted'
       )}
     >

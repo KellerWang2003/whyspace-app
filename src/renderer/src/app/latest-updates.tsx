@@ -285,7 +285,7 @@ export function LatestUpdatesCard({
                   type="button"
                   onClick={() => setAll(!all)}
                   aria-expanded={all}
-                  className="flex h-8 items-center gap-1 rounded-tray-inner px-4 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                  className="flex h-8 items-center gap-1 rounded-tray-inner px-4 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 >
                   {all ? 'Show fewer' : `${more} more ${more === 1 ? 'change' : 'changes'}`}
                   <ChevronRight
@@ -364,7 +364,7 @@ function ArtifactRow({
               key={a.id}
               type="button"
               onClick={() => onOpen(a.id)}
-              className="flex w-40 shrink-0 flex-col overflow-hidden rounded-xl bg-muted text-left outline-none transition-colors hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex w-40 shrink-0 flex-col overflow-hidden rounded-xl bg-muted text-left outline-none transition-colors hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             >
               <div className="pointer-events-none relative h-20 overflow-hidden p-2.5 pb-0">
                 <ArtifactPicture artifact={a} accent={accentOf(a)} />
@@ -440,7 +440,7 @@ function ChangeRow({
     <button
       type="button"
       onClick={onOpen}
-      className="flex h-8 w-full items-center gap-2.5 rounded-tray-inner px-4 text-left text-xs text-muted-foreground outline-none hover:bg-paper/60 focus-visible:ring-2 focus-visible:ring-ring"
+      className="flex h-8 w-full items-center gap-2.5 rounded-tray-inner px-4 text-left text-xs text-muted-foreground outline-none hover:bg-paper/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
       <span className="flex w-3.5 shrink-0 justify-center">
         {status ? (

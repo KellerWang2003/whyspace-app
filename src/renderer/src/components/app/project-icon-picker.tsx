@@ -55,7 +55,7 @@ export function ProjectIconPicker({
             aria-label={k}
             onClick={() => onChange({ ...value, icon: k })}
             className={cn(
-              'flex size-8 items-center justify-center rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              'flex size-8 items-center justify-center rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
               value.icon === k
                 ? 'bg-foreground/[0.08] text-foreground'
                 : 'text-muted-foreground hover:bg-foreground/[0.05]'

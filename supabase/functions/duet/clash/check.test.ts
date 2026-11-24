@@ -532,6 +532,20 @@ test('a dry run answers with which one it goes against, counted from 1, and save
   assert.equal(clash.calls.length, 0)
   const clear = world({ reads: {}, claude: [{ might_clash: [] }] })
   assert.deepEqual(await dryRun(dry, clear.parts), { check: 'clear', listed: [] })
+  // What the judge made of it comes back too, so the testing page can show why it said no.
+  const no = world({
+    reads: {},
+    claude: [
+      { might_clash: [2] },
+      { basis: 'One card can be teal.', clash: false, with: 0, why: '' }
+    ]
+  })
+  assert.deepEqual(await dryRun(dry, no.parts), {
+    check: 'clear',
+    listed: [2],
+    basis: 'One card can be teal.'
+  })
+  assert.equal(no.calls.length, 0)
   const off = world({ reads: {}, off: true })
   assert.deepEqual(await dryRun(dry, off.parts), { check: 'off' })
   const down = world({ reads: {}, down: true })
