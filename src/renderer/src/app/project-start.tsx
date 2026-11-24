@@ -11,10 +11,12 @@ import { cn } from '@/lib/utils'
 import { useToolNews } from './tools-model'
 
 // A new project's start (Keller, Nov 24): a small card at the bottom right of its Home, like a cookie notice,
-// that brings in what you already decided with your AI tool. The big title says what it's for, the start of
-// the prompt shows what you'd copy (clicking it shows all of it), and Copy prompt copies it for Claude or
-// ChatGPT, which logs those decisions through the Whyspace connector. With no AI tool connected yet, its
-// button connects one first.
+// that brings in what you already decided with your AI tool. A small "Quick start" sits on top. The biggest line
+// says what to do, copy the prompt into your existing project in your AI tool, and names no tool: it ends with two
+// AI tools' marks that roll on to two others every few seconds, so it reads as whichever ones you use. Under it,
+// the start of the prompt shows what you'd copy (clicking it shows all of it), and Copy prompt copies it. Your AI
+// tool logs those decisions through the Whyspace connector. With no AI tool connected yet, the line and its button
+// connect one first.
 // It shows until the project has its first decision, from your AI tool or anyone, and then it goes: Latest
 // updates shows what came in. Closing it is remembered per project, on this computer only. It took the place
 // of a tray docked at Home's foot (Nov 23), which also had a box to talk the project through with your Duet.
@@ -199,25 +201,37 @@ export function StartCard({
       className={cn('w-74 rounded-tray bg-tray p-(--tray-pad)', className)}
     >
       <div className="flex flex-col gap-4 rounded-tray-inner bg-background p-4">
-        <div className="flex items-start justify-between">
-          <Tools />
+        <div className="flex items-center justify-between gap-2">
+          <h2 id={title} className="type-label text-muted-foreground">
+            Quick start
+          </h2>
           <Button
             variant="ghost"
             size="icon-sm"
-            className="-mt-1 -mr-1 shrink-0 text-muted-foreground"
+            className="-my-1 -mr-1 shrink-0 text-muted-foreground"
             aria-label="Close"
             onClick={onClose}
           >
             <X />
           </Button>
         </div>
-        <h2 id={title} className="type-heading">
-          Bring in what you’ve decided
-        </h2>
+        <p className="type-heading text-balance">
+          {look.kind === 'connect' ? (
+            <>
+              Connect your AI tool
+              <ToolCycle />, then copy this prompt into your existing project there
+            </>
+          ) : (
+            <>
+              Copy this prompt into your existing project in your AI tool
+              <ToolCycle />
+            </>
+          )}
+        </p>
         <Peek text={prompt} open={wholeFirst} />
         {look.kind === 'connect' ? (
           <Button size="sm" className="w-full" onClick={onConnect}>
-            Connect Claude or ChatGPT
+            Connect your AI tool
           </Button>
         ) : (
           <Button size="sm" className="w-full" onClick={copy}>
@@ -266,18 +280,80 @@ function Peek({ text, open: openFirst }: { text: string; open: boolean }) {
 // The same ease as a card rising into place (.hifi-rise in globals.css).
 const GROW = { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
 
-// The AI tools whose prompt it is, Claude and ChatGPT, as overlapping marks.
-function Tools() {
+// The AI tools the prompt works in, two at a time, at the end of the big line. Every few seconds they roll on to
+// the next two, so the card reads as any AI tool you use (Keller, Nov 24). Claude and ChatGPT come first, and stay
+// when motion is reduced. They hold still while the pointer is on them, and while the window is out of sight.
+// Screen readers skip them: the line already says "your AI tool".
+const PAIRS = [
+  ['Claude', 'ChatGPT'],
+  ['Gemini', 'Cursor'],
+  ['GitHub Copilot', 'Perplexity']
+]
+const EVERY = 3000
+// Each mark rolls in the same ease as the card rising into place, the second just after the first.
+const ROLL = { duration: 480, easing: GROW.easing, fill: 'both' as const }
+const AFTER = 110
+
+function ToolCycle() {
+  const [at, setAt] = useState(0)
+  const [held, setHeld] = useState(false)
+  useEffect(() => {
+    if (held || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const tick = window.setInterval(() => {
+      if (!document.hidden) setAt((n) => (n + 1) % PAIRS.length)
+    }, EVERY)
+    return () => window.clearInterval(tick)
+  }, [held])
   return (
-    <span className="flex items-center -space-x-1">
-      {['Claude', 'ChatGPT'].map((t) => (
-        <span
-          key={t}
-          className="flex size-7 items-center justify-center rounded-full border bg-background"
-        >
-          <ToolLogo tool={t} className="size-3.5" />
-        </span>
+    <span
+      aria-hidden
+      className="-my-0.5 ml-1.5 inline-flex -space-x-1 align-middle"
+      onPointerEnter={() => setHeld(true)}
+      onPointerLeave={() => setHeld(false)}
+    >
+      {PAIRS[at].map((tool, i) => (
+        <RollingMark key={i} tool={tool} delay={i * AFTER} />
       ))}
+    </span>
+  )
+}
+
+// One mark in its circle. When its tool changes, the old mark rolls up and out while the new one rolls up into
+// place.
+function RollingMark({ tool, delay }: { tool: string; delay: number }) {
+  const [shown, setShown] = useState<{ now: string; was: string | null }>({ now: tool, was: null })
+  if (shown.now !== tool) setShown({ now: tool, was: shown.now })
+  const coming = useRef<HTMLSpanElement>(null)
+  const going = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    if (!shown.was) return
+    const roll = { ...ROLL, delay }
+    coming.current?.animate(
+      [
+        { transform: 'translateY(90%)', opacity: 0 },
+        { transform: 'none', opacity: 1 }
+      ],
+      roll
+    )
+    const out = going.current?.animate(
+      [
+        { transform: 'none', opacity: 1 },
+        { transform: 'translateY(-90%)', opacity: 0 }
+      ],
+      roll
+    )
+    if (out) out.onfinish = () => setShown((s) => ({ ...s, was: null }))
+  }, [shown.was, delay])
+  return (
+    <span className="relative flex size-6 items-center justify-center overflow-hidden rounded-full border bg-background">
+      {shown.was && (
+        <span ref={going} className="absolute inset-0 flex items-center justify-center">
+          <ToolLogo tool={shown.was} className="size-3.5" />
+        </span>
+      )}
+      <span ref={coming} key={shown.now} className="flex items-center justify-center">
+        <ToolLogo tool={shown.now} className="size-3.5" />
+      </span>
     </span>
   )
 }
