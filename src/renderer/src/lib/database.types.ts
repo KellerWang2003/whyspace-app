@@ -2915,7 +2915,7 @@ export type Database = {
       duet_sure: "sure" | "fairly" | "unsure"
       knot_priority: "urgent" | "high" | "medium" | "low" | "none"
       knot_state: "open" | "in_progress" | "tied"
-      mark_color: "apricot" | "rose" | "sky" | "leaf" | "forest" | "gray"
+      mark_color: "apricot" | "rose" | "sky" | "leaf" | "forest" | "lavender" | "gray"
       meeting_response: "invited" | "accepted" | "declined"
       notice_kind: "review" | "change" | "alert" | "invite" | "mention"
       notice_need: "decide" | "do"
@@ -3085,7 +3085,7 @@ export const Constants = {
       duet_sure: ["sure", "fairly", "unsure"],
       knot_priority: ["urgent", "high", "medium", "low", "none"],
       knot_state: ["open", "in_progress", "tied"],
-      mark_color: ["apricot", "rose", "sky", "leaf", "forest", "gray"],
+      mark_color: ["apricot", "rose", "sky", "leaf", "forest", "lavender", "gray"],
       meeting_response: ["invited", "accepted", "declined"],
       notice_kind: ["review", "change", "alert", "invite", "mention"],
       notice_need: ["decide", "do"],

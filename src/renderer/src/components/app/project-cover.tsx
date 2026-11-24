@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { PROJECTS } from '@/lib/workspace'
 import { Ribbon, Scene, type P } from '@/components/brand/illo/kit'
+import { PIGMENT } from '@/components/brand/hand'
 import { MARK_COLORS, MARK_HEX, MARK_WASH, hashId, useProjectIcon } from './project-icon'
 
 /* A project's cover on All projects. If the team uploaded a picture (Project settings) it shows that.
@@ -62,8 +63,11 @@ export function ProjectCover({
       />
     )
   const h = hashId(id)
-  const pigments = MARK_COLORS.filter((c) => c !== 'gray' && c !== 'forest')
-  const main = color === 'gray' ? 'forest' : color
+  const pigments = MARK_COLORS.filter((c) => c !== 'gray')
+  const main = color
+  // A gray project's cover is painted in the brand's forest, as it was before forest left the colors.
+  const mainHex = main === 'gray' ? PIGMENT.forest : MARK_HEX[main]
+  const wash = main === 'gray' ? '#E3EADB' : MARK_WASH[main]
   const second = pigments.filter((c) => c !== main)[h % (pigments.length - 1)]
   const curve = CURVES[h % CURVES.length],
     thin = CURVES[(h + 1) % CURVES.length].map(([x, y]) => [x, y + 12] as P)
@@ -71,10 +75,10 @@ export function ProjectCover({
     <Scene
       viewBox="0 0 240 88"
       className={`${className} w-full`}
-      style={{ background: MARK_WASH[main] }}
+      style={{ background: wash }}
       seed={(h % 7) + 2}
     >
-      <Ribbon pts={curve} color={MARK_HEX[main]} w={26} start="cut" end="cut" opaque />
+      <Ribbon pts={curve} color={mainHex} w={26} start="cut" end="cut" opaque />
       <Ribbon pts={thin} color={MARK_HEX[second]} w={10} start="cut" end="cut" opaque />
     </Scene>
   )

@@ -2,11 +2,12 @@ import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { errorText, loadDuetFaces, saveDuetFace } from '@/lib/data'
 
-// Duet faces (Keller picked the painted pebble, Nov 11): every person's Duet has its own face, a watercolor
+// Duet faces (Keller picked the painted pebble, Nov 11; seven shapes since Nov 24): every person's Duet has its own face, a watercolor
 // pebble in one of the brand's pigments with a small ink face. Each person makes theirs in Duet settings;
 // everyone starts with a face picked from their id, so teammates' Duets differ before anyone changes theirs.
-export const PIGMENTS = ['apricot', 'sky', 'rose', 'leaf', 'forest'] as const
-export const SHAPES = ['pebble', 'note', 'round'] as const
+// Lavender took the dark green's place, and the shapes went from three near-circles to seven (Keller, Nov 24).
+export const PIGMENTS = ['apricot', 'sky', 'rose', 'leaf', 'lavender'] as const
+export const SHAPES = ['round', 'note', 'pebble', 'arch', 'triangle', 'drop', 'star'] as const
 export const EYES = ['dots', 'happy', 'wide', 'wink'] as const
 export const MOUTHS = ['smile', 'flat', 'none'] as const
 
@@ -25,10 +26,8 @@ export const PIGMENT_HEX: Record<DuetFace['pigment'], string> = {
   sky: '#4F92BE',
   rose: '#E3628F',
   leaf: '#4F8530',
-  forest: '#2A6527'
+  lavender: '#8467C0'
 }
-// Faces drawn in paper instead of ink on the darker pigments.
-export const PAPER_FACE: readonly DuetFace['pigment'][] = ['leaf', 'forest']
 
 function hash(s: string) {
   let h = 7
@@ -93,6 +92,8 @@ function cleanFace(v: unknown): Partial<DuetFace> | null {
   const out: Partial<DuetFace> = {}
   if (PIGMENTS.includes(f.pigment as DuetFace['pigment']))
     out.pigment = f.pigment as DuetFace['pigment']
+  // A face saved in the dark green before it went (Nov 24) is lavender now.
+  else if (f.pigment === 'forest') out.pigment = 'lavender'
   if (SHAPES.includes(f.shape as DuetFace['shape'])) out.shape = f.shape as DuetFace['shape']
   if (EYES.includes(f.eyes as DuetFace['eyes'])) out.eyes = f.eyes as DuetFace['eyes']
   if (MOUTHS.includes(f.mouth as DuetFace['mouth'])) out.mouth = f.mouth as DuetFace['mouth']
