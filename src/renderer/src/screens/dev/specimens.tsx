@@ -111,7 +111,8 @@ import { CaughtForYou, CaughtList } from '@/app/caught'
 import { ChatRow, Message } from '@/app/chats'
 import { foldReplies, useChats, type Chat, type ChatMsg } from '@/app/chats-model'
 import { ConfirmedCount, ThreadCount } from '@/app/confirmed'
-import { DuetFaceMaker } from '@/app/duet-avatar'
+import { DuetAvatar, DuetFaceMaker } from '@/app/duet-avatar'
+import { PIGMENTS, SHAPES, startFace } from '@/app/duet-face'
 import { DuetSettings, DuetSettingsPage, LEVELS, TeammatesAsk } from '@/app/duet-settings'
 import { EmptyStart } from '@/app/empty-start'
 import { StartCard } from '@/app/project-start'
@@ -121,6 +122,7 @@ import { NeedsFocus, Skipped, Suggestions } from '@/app/needs-focus'
 import { useNeedsItems, useNeedsQueue } from '@/app/needs-model'
 import { ProjectSearch } from '@/app/project-search'
 import { LatestUpdatesCard, hasUpdates, updatesOf, type Updates } from '@/app/latest-updates'
+import { CAUGHT_UP, NOTHING_NEW, plainSummary, type Said } from '@/app/updates-summary'
 import { accentOf } from '@/app/artifact-parts'
 import { ArtifactPicture } from '@/components/app/artifact-picture'
 import { useAllTasks, useArtifacts } from '@/app/work'
@@ -1236,7 +1238,7 @@ export function PeopleSection() {
       </Group>
       <Group
         title="Duet"
-        note="Every Duet is a painted pebble, the same paint as the rail's project tiles. Only the main nav’s Duet hops and grins on hover."
+        note="Every Duet is painted in one of five colors and seven shapes, the same paint as the rail's project tiles. Only the main nav’s Duet hops and grins on hover."
       >
         <div className="flex flex-col gap-8">
           <Row className="items-end">
@@ -1250,6 +1252,18 @@ export function PeopleSection() {
             {teammates.map((p) => (
               <Specimen key={p.id} name={first(p.id)} note={`${first(p.id)}’s Duet`}>
                 <PersonAvatar id={p.id} agent className="size-8" />
+              </Specimen>
+            ))}
+          </Row>
+          <Row>
+            {SHAPES.map((shape, i) => (
+              <Specimen key={shape} name={shape} note={PIGMENTS[i % PIGMENTS.length]}>
+                <DuetAvatar
+                  owner={ME.id}
+                  badge={false}
+                  face={{ ...startFace(ME.id), shape, pigment: PIGMENTS[i % PIGMENTS.length] }}
+                  className="size-8"
+                />
               </Specimen>
             ))}
           </Row>
@@ -1476,27 +1490,48 @@ export const PlacesSection = () => <WithPilot body={Places} />
 
 /* ---------- Latest updates ---------- */
 
-// The pilot project's week, at a fixed "now", so the times read the same every visit.
+// What your Duet might write about the pilot project's week. The real sentences come from the duet function.
+const SAID =
+  'You planned the promo video: 15 seconds with a blue title card, but the red end card clashes with Trevor’s blue brand.'
+const SAID_MORE = `${SAID} Kelly updated the prototype and the app design.`
+
+// The pilot project's week, in every state the card has.
 function LatestUpdatesStates({ projectId }: { projectId: string }) {
   const artifacts = useArtifacts(projectId)
   const tasks = useAllTasks()
   const [since] = useState(() => new Date(Date.now() - 7 * 86_400_000).toISOString())
   const week = updatesOf(projectId, since, artifacts, tasks)
-  const states: [string, Updates][] = [
-    ['Everything', week],
-    ['No summary yet', { ...week, summary: undefined }],
-    ['Only changes', { ...week, summary: undefined, artifacts: [] }],
-    ['Nothing new', { ...week, summary: undefined, artifacts: [], changes: [] }]
+  const noArtifacts = { ...week, artifacts: [] }
+  const nothing = { ...week, artifacts: [], changes: [] }
+  const states: { name: string; updates: Updates; said: Said; open?: boolean }[] = [
+    { name: 'Your Duet’s sentence', updates: week, said: { state: 'duet', text: SAID_MORE } },
+    {
+      name: 'Decisions open',
+      updates: week,
+      said: { state: 'duet', text: SAID_MORE },
+      open: true
+    },
+    { name: 'Your Duet is writing', updates: week, said: { state: 'writing' } },
+    { name: 'No artifacts changed', updates: noArtifacts, said: { state: 'duet', text: SAID } },
+    {
+      name: 'AI off, or your Duet couldn’t write it',
+      updates: week,
+      said: { state: 'plain', text: plainSummary(week) }
+    },
+    { name: 'Nothing new', updates: nothing, said: { state: 'plain', text: NOTHING_NEW } },
+    { name: 'Caught up, after the X', updates: nothing, said: { state: 'plain', text: CAUGHT_UP } }
   ]
   if (!week.artifacts.length && !week.changes.length) return <NoData />
   return (
     <div className="flex max-w-3xl flex-col gap-8 @container [&_figure]:items-stretch">
-      {states.map(([label, u]) => (
-        <Specimen key={label} name={label} className="block w-full">
+      {states.map((state) => (
+        <Specimen key={state.name} name={state.name} className="block w-full">
           <LatestUpdatesCard
             projectId={projectId}
-            updates={u}
-            onDismiss={hasUpdates(u) ? () => toast('Dismissed') : undefined}
+            updates={state.updates}
+            said={state.said}
+            defaultOpen={state.open}
+            onDismiss={hasUpdates(state.updates) ? () => toast('Dismissed') : undefined}
           />
         </Specimen>
       ))}
@@ -1538,7 +1573,7 @@ function Rows({ project }: { project: Project }) {
     <>
       <Group
         title="Latest updates"
-        note="The top of a project's Home: what changed since your last visit. The X empties it until something changes again. With nothing new it says so."
+        note="The top of a project's Home: your Duet's sentence on what changed since your last visit, the artifacts that changed, and one line that counts the decisions and opens them. There's always a sentence: with nothing new, or after the X, it says so."
       >
         <LatestUpdatesStates projectId={project.id} />
       </Group>

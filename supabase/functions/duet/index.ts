@@ -10,6 +10,8 @@
 //          See ask/job.ts for what it takes and sends back.
 //   clash  The clash check. Reads one decision against every confirmed decision in its project
 //          and says whether it goes against one. See clash/index.ts.
+//   updates  Latest updates. Sums up in one or two sentences what changed in a project since the
+//          person was last there, for the top of its Home. See updates/job.ts.
 //
 // Everything a job reads and writes goes through the caller's own sign-in, so the database's access
 // rules decide what Claude is given. The function has no secret key for the database.
@@ -36,12 +38,14 @@ import {
 } from '../_shared/http.ts'
 import { ask } from './ask/job.ts'
 import { clash } from './clash/index.ts'
+import { updates } from './updates/job.ts'
 import type { Job } from './job.ts'
 
 // One line for each job.
 const JOBS: Record<string, Job> = {
   ask,
-  clash
+  clash,
+  updates
 }
 
 const AI_FAILED = "Whyspace's AI couldn't be reached. Try again in a moment."
