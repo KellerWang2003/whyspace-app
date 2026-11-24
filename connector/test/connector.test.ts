@@ -1034,6 +1034,20 @@ describe('the tools', () => {
       ],
       [
         'save_artifact',
+        {
+          project_id: PROJECT,
+          name: 'Brief',
+          link: 'https://claude.ai/artifact/1ehPUmuRjYkN9LQMJMuD89'
+        },
+        PROBLEMS.chatLink
+      ],
+      [
+        'save_artifact',
+        { project_id: PROJECT, name: 'Brief', link: 'https://chatgpt.com/canvas/shared/abc' },
+        PROBLEMS.chatLink
+      ],
+      [
+        'save_artifact',
         { project_id: PROJECT, name: 'Brief', text: 't'.repeat(200_001) },
         PROBLEMS.text
       ],
