@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { ArrowRight, Search, X } from 'lucide-react'
+import { Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { ArtifactRow, ArtifactTile } from '@/components/app/artifact-card'
+import { ArtifactRow } from '@/components/app/artifact-card'
 import { ArtifactDrawer } from '@/components/app/artifact-drawer'
 import { DockedPanel } from '@/components/app/docked-panel'
 import { PanelExpandButton } from '@/components/app/panel-expand'
@@ -11,12 +11,16 @@ import { ProjectMark } from '@/components/app/project-mark'
 import { PanelTabsHeader } from '@/components/app/panel-tabs-header'
 import { StatusIcon } from '@/components/app/status-badge'
 import { stateLabel } from '@/lib/marks'
-import { navigate } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { DECISIONS, PEOPLE, type Project } from '@/lib/workspace'
-import { artifactMatches, useArtifactActions } from './artifact-views'
-import { decisionMatches } from './decision-list'
+import {
+  artifactMatches,
+  HomeArtifacts,
+  ThreadArtifacts,
+  useArtifactActions
+} from './artifact-views'
+import { DecisionList, DecisionsFooter, decisionMatches } from './decision-list'
 import { pigmentOf } from './hifi-model'
 import { ThreadIcon } from './thread-ui'
 import { threadOf, useThreads, type Thread } from './threads'
@@ -27,9 +31,8 @@ import { setLibrary, useLibrary, type LibraryTab } from './library-state'
 // The Library (Keller, Nov 20 to 21, IA refresh): a page's decisions and artifacts, one level below the page.
 // People rarely go to them as pages, so they left the nav and sit here: the Library button at the right of the
 // page's top bar opens it, docked at the page's right for the project or thread you're on. It takes room from the
-// page and never covers it, so it isn't a drawer (Keller: it must dock, never overlap). The full lists stay one
-// click away under "See all". Its expand button lets it fill the page, with a table of decisions and the artifacts
-// as they look (Keller, Nov 23).
+// page and never covers it, so it isn't a drawer (Keller: it must dock, never overlap). Its expand button lets it fill
+// the page with the full lists (Keller, Nov 23), the one way to see everything (Nov 24: no "See all" beside it).
 
 const LIBRARY_TABS: { value: LibraryTab; label: string }[] = [
   { value: 'decisions', label: 'Decisions' },
@@ -82,8 +85,6 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
   const [openArtifact, setOpenArtifact] = useState<string | null>(null)
   const query = found.trim().toLowerCase()
   const { decisions, artifacts } = useLibraryLists(project, thread, query)
-  const base = thread ? `/p/${project.id}/t/${thread.id}` : `/p/${project.id}`
-
   return (
     <DockedPanel id="library" label="Library" className="w-(--panel-w)">
       {/* Its tabs are its header, like Chat's Context panel (Keller, Nov 21). The page's top bar says where you are,
@@ -184,17 +185,6 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
           </p>
         )}
       </div>
-      <div className="shrink-0 border-t border-border px-3 py-2">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="text-muted-foreground"
-          onClick={() => navigate(`${base}/${tab}`)}
-        >
-          {tab === 'decisions' ? 'See all decisions' : 'See all artifacts'}
-          <ArrowRight />
-        </Button>
-      </div>
       <LibraryArtifactSheet
         project={project}
         id={openArtifact}
@@ -224,13 +214,11 @@ function Meta({ thread, who, when }: { thread?: Thread; who?: string; when?: str
 // ---- Expanded: the Library fills the page ------------------------------------------------------------------------
 
 // The Library at full size (Keller, Nov 23, like Done for you): the page's top bar says where you are and "Library",
-// with the shrink button and the X at its right. Under the title, its tabs with counts and a search; decisions as a
-// table, artifacts as they look. A row opens the decision or the artifact's drawer, as in the panel.
+// with the shrink button and the X at its right. Under the title, its tabs with counts and a search, then the full
+// lists. A decision or an artifact opens over it, so you stay in the Library.
 export function LibraryFull({ project, thread }: { project: Project; thread?: Thread }) {
   const { tab } = useLibrary()
-  const { openDecision } = useStore()
   const [found, setFound] = useState('')
-  const [openArtifact, setOpenArtifact] = useState<string | null>(null)
   const query = found.trim().toLowerCase()
   const { decisions, artifacts } = useLibraryLists(project, thread, query)
   const counts = { decisions: decisions.length, artifacts: artifacts.length }
@@ -300,107 +288,33 @@ export function LibraryFull({ project, thread }: { project: Project; thread?: Th
               />
             </div>
           </div>
+          {/* The same lists as the Decisions and Artifacts pages, with their views, filters and map, so the
+              expand button is the one way to see everything (Keller, Nov 24: no "See all" beside it). */}
           {tab === 'decisions' ? (
-            decisions.length ? (
-              <div role="table" aria-label="Decisions" className="flex flex-col text-sm">
-                <div
-                  role="row"
-                  className="flex items-center gap-6 border-b px-2 pb-2 type-caption text-muted-foreground"
-                >
-                  <span role="columnheader" className="w-28 shrink-0">
-                    State
-                  </span>
-                  <span role="columnheader" className="min-w-0 flex-1">
-                    Decision
-                  </span>
-                  {!thread && (
-                    <span role="columnheader" className="w-40 shrink-0">
-                      Thread
-                    </span>
-                  )}
-                  <span role="columnheader" className="w-32 shrink-0">
-                    Who
-                  </span>
-                  <span role="columnheader" className="w-24 shrink-0">
-                    When
-                  </span>
-                </div>
-                {decisions.map((d) => {
-                  const t = !thread && d.part ? threadOf(project.id, d.part) : undefined
-                  return (
-                    <button
-                      key={d.id}
-                      role="row"
-                      type="button"
-                      onClick={() => openDecision(d.id)}
-                      className="flex w-full items-start gap-6 border-b px-2 py-3 text-left outline-none hover:bg-muted/40 focus-ring"
-                    >
-                      <span
-                        role="cell"
-                        className={cn(
-                          'flex w-28 shrink-0 items-center gap-1.5 text-muted-foreground',
-                          d.status === 'flag' && 'text-rose-ink'
-                        )}
-                      >
-                        <StatusIcon status={d.status} className="size-3 shrink-0" />
-                        {stateLabel(d.status)}
-                      </span>
-                      <span role="cell" className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span>{d.title}</span>
-                        {d.why && (
-                          <span className="line-clamp-1 text-muted-foreground">{d.why}</span>
-                        )}
-                      </span>
-                      {!thread && (
-                        <span
-                          role="cell"
-                          className="flex w-40 shrink-0 items-center gap-1.5 text-muted-foreground"
-                        >
-                          {t && (
-                            <>
-                              <ThreadIcon
-                                thread={t}
-                                className="size-3"
-                                style={{ color: pigmentOf(t) }}
-                              />
-                              <span className="truncate">{t.name}</span>
-                            </>
-                          )}
-                        </span>
-                      )}
-                      <span role="cell" className="w-32 shrink-0 truncate text-muted-foreground">
-                        {PEOPLE[d.owner]?.name ?? d.by}
-                      </span>
-                      <span role="cell" className="w-24 shrink-0 text-muted-foreground">
-                        {d.when}
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                {query ? 'No matches.' : 'No decisions yet.'}
-              </p>
-            )
-          ) : artifacts.length ? (
-            <div className="flex flex-wrap gap-3">
-              {artifacts.map((a) => (
-                <ArtifactTile key={a.id} artifact={a} onOpen={() => setOpenArtifact(a.id)} />
-              ))}
-            </div>
+            <DecisionList
+              key={thread?.id ?? project.id}
+              projectId={project.id}
+              decisions={DECISIONS.filter(
+                (d) => d.project === project.id && (!thread || d.part === thread.part)
+              )}
+              thread={thread}
+              search={found}
+              inPlace
+            />
+          ) : thread ? (
+            <ThreadArtifacts
+              key={thread.id}
+              projectId={project.id}
+              thread={thread}
+              search={found}
+              inPlace
+            />
           ) : (
-            <p className="text-sm text-muted-foreground">
-              {query ? 'No matches.' : 'No artifacts yet.'}
-            </p>
+            <HomeArtifacts key={project.id} projectId={project.id} search={found} inPlace />
           )}
         </div>
       </div>
-      <LibraryArtifactSheet
-        project={project}
-        id={openArtifact}
-        onClose={() => setOpenArtifact(null)}
-      />
+      {tab === 'decisions' && <DecisionsFooter />}
     </div>
   )
 }

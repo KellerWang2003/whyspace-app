@@ -82,12 +82,15 @@ export function DecisionList({
   projectId,
   decisions,
   thread,
-  search = ''
+  search = '',
+  inPlace = false
 }: {
   projectId: string
   decisions: Decision[]
   thread?: Thread
   search?: string
+  // The Library's full view: a decision opens over the page instead of following its link.
+  inPlace?: boolean
 }) {
   const views = useSavedViews<Filters>({ page: 'decisions', projectId }, BUILT_IN, BLANK)
   const [local, setLocal] = useState<Filters>(BLANK)
@@ -147,7 +150,7 @@ export function DecisionList({
   )
 
   const open = (d: Decision) =>
-    thread ? openDecision(d.id) : navigate(`/p/${projectId}/decisions/${d.id}`)
+    thread || inPlace ? openDecision(d.id) : navigate(`/p/${projectId}/decisions/${d.id}`)
   const filtering =
     (!thread && filters.thread !== 'all') ||
     filters.state !== 'all' ||
