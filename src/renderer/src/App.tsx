@@ -19,6 +19,7 @@ import { Today } from '@/app/today'
 import { checkSavedDecisions } from '@/lib/clash-check'
 import { errorText } from '@/lib/data'
 import { OPENED } from '@/lib/links'
+import { platform } from '@/lib/platform'
 import { navigate, useRoute } from '@/lib/router'
 import { StoreProvider } from '@/lib/store'
 import { configProblem, supabase } from '@/lib/supabase'
@@ -27,6 +28,8 @@ import { useWorkspaceNews } from '@/lib/use-workspace-news'
 import {
   ME,
   WORKSPACE,
+  hearChanges,
+  isLoaded,
   loadWorkspace,
   subscribeData,
   switchWorkspace,
@@ -37,6 +40,7 @@ import { AllowTool, SignInToConnect } from '@/screens/allow-tool'
 import { Join, NewPassword, ResetPassword, SignIn, SignUp } from '@/screens/auth'
 import { OverlayPage } from '@/screens/desktop-overlay'
 import { resetOverlay } from '@/screens/overlay-model'
+import { OverlayWindow } from '@/screens/overlay-window'
 import { Projects } from '@/screens/projects'
 import { SettingsDialog } from '@/screens/settings-dialog'
 import { AcceptInvite, CreateWorkspaceStep } from '@/screens/welcome'
@@ -77,8 +81,24 @@ function Screen(): React.JSX.Element {
   return <Today />
 }
 
+// The desktop app's second window, the overlay over other apps, loads this same page at #/overlay-window
+// (src/main/overlay/, screens/overlay-window.tsx).
+const overlayWindow = platform.isOverlayWindow
+
 export default function App(): React.JSX.Element {
-  if (configProblem) return <NotSetUp problem={configProblem} />
+  // A notification or the overlay opens a page in this window. What made it open (a teammate's new decision)
+  // can be newer than what this window loaded, so it loads again first and the page finds it.
+  useEffect(() => {
+    if (overlayWindow) return
+    return platform.overlay.onNavigate((path) => {
+      if (!isLoaded()) return navigate(path)
+      loadWorkspace()
+        .catch(() => undefined)
+        .finally(() => navigate(path))
+    })
+  }, [])
+  if (configProblem) return overlayWindow ? <></> : <NotSetUp problem={configProblem} />
+  if (overlayWindow) return <OverlayWindow />
   return (
     <TooltipProvider>
       <TitleBar />
@@ -259,6 +279,7 @@ function Workspace(): React.JSX.Element {
   // Both hold every workspace you're in, and the screens show the chats of the one that's showing.
   // Both are dropped when someone else signs in, with what the overlay saved.
   // From here on, Whyspace checks each decision you save for clashes, in the background.
+  // What you answer in the overlay's window (desktop app) loads here too.
   useEffect(() => {
     checkSavedDecisions()
     const stop = subscribeData(() => {
@@ -266,10 +287,12 @@ function Workspace(): React.JSX.Element {
       void loadFaces(ME.id)
     })
     const deaf = listenToChats()
+    const unhear = hearChanges()
     void loadDuetChats()
     return () => {
       stop()
       deaf()
+      unhear()
       resetChats()
       resetDuetChats()
       resetFaces()

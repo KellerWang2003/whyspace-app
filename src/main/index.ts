@@ -4,10 +4,25 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 // The Mac icon: the tile on Apple's grid, with the margin every Dock icon has.
 import macIcon from '../../resources/icon-mac.png?asset'
+import { setupOverlay } from './overlay'
 
-function createWindow(): void {
+// Whyspace's own window. The overlay over other apps has a window of its own (./overlay).
+let mainWindow: BrowserWindow | null = null
+
+// HMR for renderer base on electron-vite cli.
+// Load the remote URL for development or the local html file for production.
+// `path` is a page of the app (lib/router.ts), like /p/<project>/decisions/<decision>.
+function load(win: BrowserWindow, path?: string): void {
+  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
+    win.loadURL(process.env['ELECTRON_RENDERER_URL'] + (path ? `#${path}` : ''))
+  } else {
+    win.loadFile(join(__dirname, '../renderer/index.html'), path ? { hash: path } : undefined)
+  }
+}
+
+function createWindow(path?: string): void {
   // Create the browser window.
-  const mainWindow = new BrowserWindow({
+  const win = new BrowserWindow({
     width: 1200,
     height: 800,
     minWidth: 900,
@@ -30,25 +45,38 @@ function createWindow(): void {
       sandbox: false
     }
   })
+  mainWindow = win
 
-  mainWindow.on('ready-to-show', () => {
-    mainWindow.show()
+  win.on('ready-to-show', () => {
+    win.show()
+  })
+
+  // On a Mac, Whyspace keeps running with its window closed, and the overlay with it. Elsewhere, closing
+  // the window quits, as before the overlay had a window of its own.
+  win.on('closed', () => {
+    if (mainWindow === win) mainWindow = null
+    if (process.platform !== 'darwin') app.quit()
   })
 
   // Links (like a file attached to a decision) open in the person's browser.
   // Only web links: never file:// or other schemes that could run something.
-  mainWindow.webContents.setWindowOpenHandler((details) => {
+  win.webContents.setWindowOpenHandler((details) => {
     if (details.url.startsWith('https://')) shell.openExternal(details.url)
     return { action: 'deny' }
   })
 
-  // HMR for renderer base on electron-vite cli.
-  // Load the remote URL for development or the local html file for production.
-  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
-    mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
-  } else {
-    mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
-  }
+  load(win, path)
+}
+
+// Brings Whyspace's window forward, from the overlay or a notification, on a page when given one. With the
+// window closed, it opens on that page.
+function showApp(path?: string): void {
+  if (process.platform === 'darwin') app.focus({ steal: true })
+  if (!mainWindow) return createWindow(path)
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.show()
+  mainWindow.focus()
+  if (path) mainWindow.webContents.send('app:navigate', path)
 }
 
 // This method will be called when Electron has finished
@@ -71,11 +99,13 @@ app.whenReady().then(() => {
   })
 
   createWindow()
+  setupOverlay({ showApp, mainWindow: () => mainWindow, load })
 
   app.on('activate', function () {
     // On macOS it's common to re-create a window in the app when the
     // dock icon is clicked and there are no other windows open.
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    // The overlay's window is always there, so this looks for Whyspace's own.
+    if (!mainWindow) createWindow()
   })
 })
 

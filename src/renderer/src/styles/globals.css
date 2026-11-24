@@ -847,7 +847,7 @@ html[data-resizing] * {
 :root [data-slot="table-body"] [data-slot="table-row"]:last-child [data-slot="table-cell"]:first-child { border-bottom-left-radius: var(--tray-inner-radius); }
 :root [data-slot="table-body"] [data-slot="table-row"]:last-child [data-slot="table-cell"]:last-child { border-bottom-right-radius: var(--tray-inner-radius); }
 
-/* ===== High-fi overlay: its panel (screens/desktop-overlay.tsx), and later the pill it folds into.
+/* ===== High-fi overlay: its panel (screens/desktop-overlay.tsx), and the pill it folds into (screens/overlay-window.tsx).
    The rail's gray layer with paper rows on it, like the Rows tray; a faint ring instead of a shadow, no blur. */
 :root [data-overlay] { background: var(--hifi-layer); border: 0; box-shadow: 0 0 0 1px var(--hifi-hairline); backdrop-filter: none; }
 :root [data-overlay="pill"]:hover { background: color-mix(in oklab, var(--hifi-layer), var(--foreground) 4%); }
@@ -858,6 +858,13 @@ html[data-resizing] * {
 :root [data-overlay] [data-rows] > li:first-child { border-top-left-radius: 16px; border-top-right-radius: 16px; }
 :root [data-overlay] [data-rows] > li:last-child { border-bottom-left-radius: 16px; border-bottom-right-radius: 16px; }
 :root [data-overlay] [data-overlay-side] { background: var(--background); border: 0; border-radius: 16px; padding: 0.75rem 0.875rem; }
+/* The overlay's own window over other apps (screens/overlay-window.tsx, src/main/overlay/): a see-through page
+   the size of the pill or the panel, so only they draw and the window's shadow follows their corners. Their ring
+   goes inside the edge, where the window doesn't cut it off. The page never scrolls: while the window catches up
+   with a new size, scrollbars would squeeze what's in it (the panel scrolls inside). Toasts fit the panel. */
+:root[data-overlay-window], :root[data-overlay-window] body { background: transparent; overflow: hidden; }
+:root[data-overlay-window] [data-overlay] { box-shadow: inset 0 0 0 1px var(--hifi-hairline); }
+:root[data-overlay-window] [data-sonner-toaster] { --width: calc(100vw - var(--overlay-pad) * 2) !important; }
 
 /* The desktop app's title bar on a Mac (components/app/title-bar.tsx), holding search. The bar is the layer itself:
    the rail and the sheet start under it, and the whole bar moves the window, except its buttons. The web app has no

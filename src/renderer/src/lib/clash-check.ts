@@ -8,7 +8,7 @@
 import { toast } from 'sonner'
 import { checkClash, onDecisionSaved } from './data'
 import { navigate } from './router'
-import { CLASHES, DECISIONS, ME, decisionById, loadWorkspace } from './workspace'
+import { CLASHES, DECISIONS, ME, announceChange, decisionById, loadWorkspace } from './workspace'
 
 // A decision saved twice in a row (confirmed, then its why) is checked once, after the last save.
 const WAIT_MS = 600
@@ -37,13 +37,18 @@ async function check(id: string): Promise<void> {
     const stale = CLASHES.some(
       (c) => c.open && c.byWhyspace && (c.decision === id || c.clashesWith === id)
     )
-    if (stale) await loadWorkspace().catch(() => undefined)
+    if (stale) {
+      announceChange()
+      await loadWorkspace().catch(() => undefined)
+    }
     return
   }
   if (found.check !== 'clash') return
   const { clash, fresh } = found
   // One it already shows needs nothing more.
   if (!fresh && CLASHES.some((c) => c.open && c.id === clash.id)) return
+  // The overlay's window loads it too (lib/workspace.ts), and its clash rule takes it from there.
+  announceChange()
   await loadWorkspace().catch(() => undefined)
   if (!fresh) return
   const d = DECISIONS.find((x) => x.id === id)

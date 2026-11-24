@@ -158,8 +158,12 @@ import {
   type Task,
   type TaskStatus
 } from '@/lib/workspace'
+import { OverlayPill } from '@/components/app/overlay-kit'
+import { errorText } from '@/lib/data'
 import { OverlayPanel } from '../desktop-overlay'
-import { firstWhere, isHere, isOverlayRow, wheresNow } from '../overlay-model'
+import { firstWhere, foldLabel, isHere, isOverlayRow, wheresNow } from '../overlay-model'
+import { ModePreview } from '../overlay-settings'
+import { OverlayFailed, OverlayLoading } from '../overlay-window'
 import { Group, NoData, Row, Specimen } from './kit'
 import { px, useComputed } from './measure'
 import { pilotProject } from './pilot'
@@ -2104,7 +2108,18 @@ export function OverlaySection() {
   const quiet = wheresNow()
     .flatMap((p) => p.threads.map((t) => ({ project: p.project.id, part: t.part })))
     .find((w) => !waits.some((r) => isHere(r, w)))
+  const [a, b, c] = PROJECTS.map((p) => p.id)
   if (!where) return <NoData />
+  // The folded pill, as the overlay window draws it.
+  const pill = (projects: string[], count: number, clash?: boolean) => (
+    <OverlayPill
+      projects={projects}
+      count={count}
+      clash={clash}
+      aria-label={`Open Whyspace. ${foldLabel(count, clash)}`}
+      title={foldLabel(count, clash)}
+    />
+  )
   return (
     <>
       <Group
@@ -2118,6 +2133,69 @@ export function OverlaySection() {
           <OverlayPanel where={quiet} />
         </Group>
       )}
+      <Group
+        title="Over other apps"
+        note="The desktop app's overlay floats over other apps in a window of its own (screens/overlay-window.tsx). The X, Esc or a click elsewhere folds it, and the mark opens Whyspace. A clash nobody has shown you opens it by itself."
+      >
+        <OverlayPanel where={where} onOpenApp={() => {}} onClose={() => {}} />
+      </Group>
+      <Group title="Loading" note="Its first load, after you sign in">
+        <OverlayPanel onOpenApp={() => {}} onClose={() => {}}>
+          <OverlayLoading />
+        </OverlayPanel>
+      </Group>
+      <Group title="Couldn’t load" note="It tries again every minute, or now with Try again">
+        <OverlayPanel onOpenApp={() => {}} onClose={() => {}}>
+          <OverlayFailed error={errorText(new Error('Failed to fetch'))} onRetry={() => {}} />
+        </OverlayPanel>
+      </Group>
+      <Group
+        title="Folded"
+        note="Floating, it folds to a pill on the screen's edge, which you can drag along either side: the projects where something waits and how many things wait, or ▲ while a clash waits. In the menu bar, the Whyspace mark shows the same number or ▲."
+      >
+        <div className="flex flex-wrap items-start gap-8">
+          {a && (
+            <Specimen name="OverlayPill" note="Things wait">
+              {pill([a], 3)}
+            </Specimen>
+          )}
+          {a && (
+            <Specimen name="OverlayPill clash" note="A clash waits">
+              {pill([a], 4, true)}
+            </Specimen>
+          )}
+          {a && b && (
+            <Specimen name="OverlayPill" note="In two projects">
+              {pill([a, b], 5)}
+            </Specimen>
+          )}
+          {a && b && c && (
+            <Specimen name="OverlayPill" note="In three or more">
+              {pill([a, b, c], 12)}
+            </Specimen>
+          )}
+          {a && (
+            <Specimen name="OverlayPill" note="Nothing waits: the thread it showed last">
+              {pill([a], 0)}
+            </Specimen>
+          )}
+          <Specimen name="OverlayPill" note="No projects yet">
+            {pill([], 0)}
+          </Specimen>
+        </div>
+      </Group>
+      <Group
+        title="Where it lives"
+        note="Settings › Overlay, in the desktop app: Floating, Menu bar or Off. Off, a clash still sends a notification."
+      >
+        <div className="grid w-full max-w-xl grid-cols-3 gap-3">
+          {(['floating', 'menubar', 'off'] as const).map((mode) => (
+            <Specimen key={mode} name={`ModePreview ${mode}`} className="w-full">
+              <ModePreview mode={mode} className="w-full" />
+            </Specimen>
+          ))}
+        </div>
+      </Group>
     </>
   )
 }
