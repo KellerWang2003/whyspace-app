@@ -129,7 +129,7 @@ export function MainNav() {
             />
 
             <div className="mt-5 mb-1 flex h-7 shrink-0 items-center pr-1 pl-2.5 text-xs text-muted-foreground">
-              <span>Pinned</span>
+              <span>Pinned projects</span>
               {/* Starting a project is for members of the workspace. */}
               {!current?.limited && (
                 <button
