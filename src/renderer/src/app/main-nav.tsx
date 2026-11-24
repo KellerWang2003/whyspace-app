@@ -16,7 +16,8 @@ import {
   Pin,
   PinOff,
   Plus,
-  Search
+  Search,
+  Settings
 } from 'lucide-react'
 import { WhyspaceMark } from '@/components/brand/logo'
 import { AccountMenuContent } from '@/components/app/account-menu'
@@ -27,13 +28,10 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Sidebar, SidebarContent, useSidebar } from '@/components/ui/sidebar'
 import { platform } from '@/lib/platform'
-import { PROJECT_TABS } from '@/lib/project-tabs'
 import { linkTo, navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
@@ -350,7 +348,7 @@ function ProjectGroup({
   )
 }
 
-// A project's options: its settings, pin, copy link, archive. The nav's row and Home's title share it; `trigger`
+// A project's options: Settings (its tabs are on its page), pin, copy link, archive. The nav's row and Home's title share it; `trigger`
 // replaces the row's small ⋯, and `side` where the menu opens.
 export function ProjectMenu({
   id,
@@ -379,13 +377,10 @@ export function ProjectMenu({
         }
       />
       <DropdownMenuContent side={side} align="start" className="w-48">
-        <DropdownMenuLabel className="text-xs text-muted-foreground">Settings</DropdownMenuLabel>
-        {PROJECT_TABS.map(([key, label]) => (
-          <DropdownMenuItem key={key} onClick={() => navigate(`/p/${id}/settings/${key}`)}>
-            {label}
-          </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => navigate(`/p/${id}/settings/general`)}>
+          <Settings />
+          Settings
+        </DropdownMenuItem>
         <PinItem id={id} />
         <DropdownMenuItem onClick={() => copyLink(id)}>
           <Link2 />

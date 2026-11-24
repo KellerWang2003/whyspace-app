@@ -7,7 +7,14 @@ import { LoadingRibbon } from '@/components/brand/ribbons'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
-import { answerToolRequest, myAccount, signOut, toolRequest, type ToolRequest } from '@/lib/data'
+import {
+  answerToolRequest,
+  myAccount,
+  replaceToolConnections,
+  signOut,
+  toolRequest,
+  type ToolRequest
+} from '@/lib/data'
 import { UNNAMED_TOOL, leadsTo, whoIsAsking, type Asking } from '@/lib/tools'
 import { cn } from '@/lib/utils'
 import { initials } from '@/lib/workspace'
@@ -28,7 +35,8 @@ type Known = Exclude<Asking, { from: 'elsewhere' }>
 
 type Step =
   | { at: 'loading' }
-  | { at: 'asking'; asking: Known }
+  // `client` is the tool's client in Supabase's sign-in server (ToolRequest).
+  | { at: 'asking'; asking: Known; client: string }
   // A tool that would take the person somewhere Whyspace doesn't know.
   | { at: 'refused'; where: string }
   // The request was used, has expired or belongs to another account.
@@ -110,7 +118,7 @@ export function AllowTool({
           void answerToolRequest(id, 'refuse').catch(() => undefined)
           return setStep({ at: 'refused', where: who.where })
         }
-        setStep({ at: 'asking', asking: who })
+        setStep({ at: 'asking', asking: who, client: found.clientId })
       },
       (e) => {
         asked.delete(key)
@@ -133,6 +141,13 @@ export function AllowTool({
         const there = whoIsAsking(goTo)
         return setStep({ at: 'refused', where: there.from === 'elsewhere' ? there.where : goTo })
       }
+      // Allowing Claude or ChatGPT again replaces your earlier connection to it. The tool is
+      // waiting, so this gets a few seconds at most, and the tool is connected either way.
+      if (kind === 'allow' && step.asking.from === 'maker')
+        await Promise.race([
+          replaceToolConnections(step.asking.name, step.client).catch(() => undefined),
+          new Promise((done) => window.setTimeout(done, REPLACE_MS))
+        ])
       window.location.assign(goTo)
     } catch (e) {
       setBusy(null)
@@ -194,6 +209,8 @@ export function AllowTool({
 }
 
 const NOT_ANSWERING = 'Whyspace isn’t answering. Check your internet connection, then try again.'
+// The longest Allow waits for earlier connections to end before going back to the tool.
+const REPLACE_MS = 4000
 
 // What a connected tool can do, in the order the page lists it. It matches the connector's tools
 // (connector/src/server.ts): it lists projects, finds and gets decisions, and logs them. A tool

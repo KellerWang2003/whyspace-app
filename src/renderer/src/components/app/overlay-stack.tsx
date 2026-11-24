@@ -36,6 +36,10 @@ export type OverlayItem = {
   // A clash's "Ask Trevor why": the other person's Duet answers in the card from their decision, then you
   // can still ask them. The card shows it; `send` asks the person.
   ask?: { face: string; name: string; text: string; why?: string; when?: string; send?: () => void }
+  // A way out that isn't a suggestion, beside Skip: "Not a clash" on a clash.
+  quiet?: { label: string; run: () => Saved; flash?: () => Flash }
+  // Runs once the card is the one on top. A clash notes that you've seen it.
+  shown?: () => void
 }
 // A line in Saved: a decision's mark (or a knot), your words, your why.
 export type LogEntry = {
@@ -108,6 +112,13 @@ export function OverlayStack({
   const answers = it ? answersOf(it) : []
   const writing = it && typing?.id === it.id ? answers[typing.answer] : undefined
 
+  const top = it?.id
+  useEffect(() => {
+    it?.shown?.()
+    // Once for each card that comes on top, not for each new copy of it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [top])
+
   return (
     <div className={cn('flex flex-col gap-2 p-(--overlay-pad)', className)}>
       {flash && (
@@ -166,6 +177,11 @@ export function OverlayStack({
               setFront((f) => f.filter((x) => x !== it.id))
               stop()
             }}
+            onQuiet={() => {
+              const quiet = it.quiet
+              if (quiet) leave(quiet.run(), quiet.flash)
+              stop()
+            }}
           />
         </section>
       ) : (
@@ -211,7 +227,8 @@ function Card({
   onSubmit,
   onCancel,
   onPick,
-  onSkip
+  onSkip,
+  onQuiet
 }: {
   item: OverlayItem
   answers: OverlayAnswer[]
@@ -224,6 +241,7 @@ function Card({
   onCancel: () => void
   onPick: (a: OverlayAnswer, i: number) => void
   onSkip: () => void
+  onQuiet: () => void
 }) {
   const alert = item.level === 'alert'
   return (
@@ -320,9 +338,26 @@ function Card({
             answers={answers}
             pick={(_, i) => onPick(answers[i], i)}
             note={
-              <Button variant="ghost" size="xs" className="text-muted-foreground" onClick={onSkip}>
-                Skip
-              </Button>
+              <span className="flex items-center gap-1">
+                {item.quiet && (
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    className="text-muted-foreground"
+                    onClick={onQuiet}
+                  >
+                    {item.quiet.label}
+                  </Button>
+                )}
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  className="text-muted-foreground"
+                  onClick={onSkip}
+                >
+                  Skip
+                </Button>
+              </span>
             }
           />
         )}

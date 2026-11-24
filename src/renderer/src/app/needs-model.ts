@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import {
   CLASHES,
@@ -8,14 +8,22 @@ import {
   change,
   previewRows,
   decisionById,
+  inProjectNow,
   projectName,
   stillHere,
   threadById,
+  type Clash,
   type Decision,
   type InboxItem,
   type Status
 } from '@/lib/workspace'
-import { addKnot, confirmDecision as saveConfirm, logDecision, updateDecision } from '@/lib/data'
+import {
+  addKnot,
+  confirmDecision as saveConfirm,
+  logDecision,
+  seeClash,
+  updateDecision
+} from '@/lib/data'
 import { sentence, toDay } from '@/lib/format'
 import { useStore } from '@/lib/store'
 import { chatFor, replyTo, talkOver } from './chats-model'
@@ -29,12 +37,14 @@ import { TOOLS_PREVIEW, openToolsPanel, type ToolSession } from './tools-model'
 
 // A side that is a decision shows as the decision's folded slip (components/decisions/decision-card.tsx),
 // with where it lives, its mark and who decided it, in place of the label and words.
+// `under`: a line under a decision's slip, like why its person kept it.
 export type Side = {
   label: string
   text: string
   note?: string
   decision?: Decision
   status?: Status
+  under?: string
 }
 // What the answer does, for its icon: finish it, talk it over, write your own, say no, copy, open,
 // make a knot, open the panel beside the page.
@@ -64,9 +74,15 @@ export const CARD_KIND_LABEL: Record<CardKind, string> = {
 }
 export const kindOfRow = (r: Row): CardKind =>
   r.kind === 'decide'
-    ? ({ clash: 'misalign', confirm: 'confirm', answer: 'question', review: 'review' } as const)[
-        r.ask
-      ]
+    ? (
+        {
+          clash: 'misalign',
+          clashed: 'misalign',
+          confirm: 'confirm',
+          answer: 'question',
+          review: 'review'
+        } as const
+      )[r.ask]
     : r.kind === 'do'
       ? 'task'
       : r.kind === 'tools'
@@ -83,6 +99,8 @@ export type NeedsItem = {
   answers: Answer[]
   // From your AI tools: the decisions it holds, by session, in place of sides.
   sessions?: ToolSession[]
+  // A way out that isn't a suggestion, beside Skip: "Not a clash" on a clash.
+  quiet?: { label: string; run: () => void }
 }
 
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
@@ -115,11 +133,52 @@ const duet = (): Pick<Source, 'face' | 'agent' | 'who'> => ({
   who: 'Your Duet'
 })
 
-// A clash, in the same words wherever it shows: the clash's own note, and the answers Keller set on
-// Nov 13: use theirs, use mine, create a knot, ask them why.
+// A clash, in the same words wherever it shows: the one sentence Whyspace wrote for why the two
+// clash (a clash a member raised by hand has theirs), and the answers Keller set on Nov 13: use
+// theirs, use mine, create a knot, ask them why. Since Nov 23 Whyspace is the one judge of clashes,
+// so either of the two people can also say it isn't one ("Not a clash").
+// `d` is the decision that clashes and `other` the confirmed one it goes against, whoever's reading.
+export const clashOf = (d: Decision): Clash | undefined =>
+  CLASHES.find((c) => c.open && c.id === d.clashId) ??
+  CLASHES.find((c) => c.open && c.decision === d.id)
 export const clashTitle = (d: Decision, other: Decision) =>
-  CLASHES.find((c) => c.open && c.decision === d.id)?.note ||
-  `Your decision clashes with ${first(other.owner)}’s.`
+  clashOf(d)?.note ||
+  (d.owner !== ME.id
+    ? `${first(d.owner)}’s decision clashes with yours.`
+    : other.owner === ME.id
+      ? 'Your decision clashes with one you confirmed.'
+      : `Your decision clashes with ${first(other.owner)}’s.`)
+// Whether the two people can still talk it over in a chat: both are in the project.
+export const canTalkOver = (d: Decision, other: Decision) =>
+  d.owner !== other.owner &&
+  inProjectNow(d.project, d.owner) &&
+  inProjectNow(d.project, other.owner)
+export const NOT_A_CLASH = 'Not a clash'
+// A clash's card is on screen: Whyspace notes that you've seen it, once, so the overlay doesn't
+// show it to you again. It still waits in Needs you until you've answered it.
+const seenNow = new Set<string>()
+export const seenClash = (clash: Clash): boolean => clash.seen || seenNow.has(clash.id)
+export const sawClash = (clash: Clash | undefined): void => {
+  if (!clash || seenClash(clash)) return
+  seenNow.add(clash.id)
+  void seeClash(clash.id).catch(() => seenNow.delete(clash.id))
+}
+// Nothing one person saw counts for the next one who signs in.
+export const forgetSeenClashes = (): void => seenNow.clear()
+export function useSeeClash(row: Row | undefined): void {
+  const clash =
+    row?.kind === 'decide' && (row.ask === 'clash' || row.ask === 'clashed')
+      ? clashOf(row.decision)
+      : undefined
+  const unseen = clash && !clash.seen ? clash : undefined
+  const id = unseen?.id
+  useEffect(() => {
+    if (id) sawClash(unseen)
+    // Only the clash on screen matters, not each new copy of it a reload brings.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id])
+}
+export const NOT_A_CLASH_DONE = 'Marked as not a clash'
 // "Create a knot" turns the clash into work: a knot to settle it with them, due today. While it's open,
 // the clash waits in the knot instead of in a card of its own. With someone who left, it's yours to
 // settle alone.
@@ -153,7 +212,9 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
     patchTask,
     setInboxDone,
     setInviteResponse,
-    settleClash
+    settleClash,
+    dismissClash,
+    doneWithClash
   } = useStore()
   const confirm = (d: Decision, item?: InboxItem) => {
     confirmDecision(d.id)
@@ -219,7 +280,69 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
 
       if (r.ask === 'clash') {
         const other = decisionById(d.clashes)
-        if (!other) return []
+        const clash = clashOf(d)
+        if (!other || !clash) return []
+        const notAClash = {
+          label: NOT_A_CLASH,
+          run: () => {
+            dismissClash(clash.id)
+            toast(NOT_A_CLASH_DONE)
+          }
+        }
+        const sides: Side[] = [
+          {
+            label: ['Yours', saidAt(d)].filter(Boolean).join(' · '),
+            text: d.title,
+            note: d.why,
+            decision: d,
+            status: 'flag'
+          },
+          {
+            label: `${other.owner === ME.id ? 'Yours' : `${first(other.owner)}’s`} · confirmed${other.when ? ` ${dayOf(other.when)}` : ''}`,
+            text: other.title,
+            note: other.why,
+            decision: other
+          }
+        ]
+        const source: Source = {
+          ...duet(),
+          what: d.tool ? 'caught this in' : 'caught this',
+          tool: d.tool
+        }
+
+        // Both decisions are yours: the new one replaces the earlier one, or you keep the earlier one.
+        if (other.owner === ME.id)
+          return [
+            {
+              id: r.id,
+              row: r,
+              face: ME.id,
+              source,
+              title: clashTitle(d, other),
+              sides,
+              answers: [
+                {
+                  label: 'Use the new one',
+                  primary: true,
+                  icon: 'done',
+                  run: () => {
+                    settleClash(d.id, 'mine')
+                    toast('The new one replaces the earlier one')
+                  }
+                },
+                {
+                  label: 'Keep the earlier one',
+                  icon: 'no',
+                  run: () => {
+                    settleClash(d.id, 'theirs')
+                    toast('Kept the earlier one')
+                  }
+                }
+              ],
+              quiet: notAClash
+            }
+          ]
+
         const name = first(other.owner)
         // Someone who left can't read why you kept yours, or talk it over.
         const here = stillHere(other.owner)
@@ -228,23 +351,9 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
             id: r.id,
             row: r,
             face: other.owner,
-            source: { ...duet(), what: d.tool ? 'caught this in' : 'caught this', tool: d.tool },
+            source,
             title: clashTitle(d, other),
-            sides: [
-              {
-                label: ['Yours', saidAt(d)].filter(Boolean).join(' · '),
-                text: d.title,
-                note: d.why,
-                decision: d,
-                status: 'flag'
-              },
-              {
-                label: `${name}’s · confirmed${other.when ? ` ${dayOf(other.when)}` : ''}`,
-                text: other.title,
-                note: other.why,
-                decision: other
-              }
-            ],
+            sides,
             answers: [
               {
                 label: `Use ${name}’s`,
@@ -273,7 +382,7 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
                 run: () => void change(() => clashKnot(d, other), 'Knot created for today')
               },
               // Your Duet brings you both into one conversation in Chats, with each decision and why.
-              ...(here
+              ...(canTalkOver(d, other)
                 ? [
                     {
                       label: `Ask ${name} why`,
@@ -282,7 +391,73 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
                     }
                   ]
                 : [])
-            ]
+            ],
+            quiet: notAClash
+          }
+        ]
+      }
+
+      // A teammate's decision goes against one of yours. It's theirs to settle, so yours are to talk
+      // it over, to say you've seen it, or to say it isn't a clash.
+      if (r.ask === 'clashed') {
+        const mine = decisionById(d.clashes)
+        const clash = clashOf(d)
+        if (!mine || !clash) return []
+        const name = first(d.owner)
+        const kept = clash.answer === 'kept_mine'
+        return [
+          {
+            id: r.id,
+            row: r,
+            face: d.owner,
+            source: kept
+              ? { face: d.owner, who: name, what: 'kept their decision' }
+              : clash.asked
+                ? { face: d.owner, who: name, what: 'asked you why' }
+                : { ...duet(), what: 'caught this' },
+            title: clashTitle(d, mine),
+            sides: [
+              {
+                label: `${name}’s${d.when ? ` · ${dayOf(d.when)}` : ''}`,
+                text: d.title,
+                note: d.why,
+                decision: d,
+                status: 'flag',
+                under:
+                  kept && clash.answerNote ? `Why ${name} kept it: ${clash.answerNote}` : undefined
+              },
+              {
+                label: `Yours · confirmed${mine.when ? ` ${dayOf(mine.when)}` : ''}`,
+                text: mine.title,
+                note: mine.why,
+                decision: mine
+              }
+            ],
+            answers: [
+              ...(canTalkOver(d, mine)
+                ? [
+                    {
+                      label: clash.asked ? `Reply to ${name}` : `Talk with ${name}`,
+                      primary: true,
+                      icon: 'talk' as const,
+                      run: () => void talkOver(d, mine)
+                    }
+                  ]
+                : []),
+              {
+                label: 'Got it',
+                primary: !canTalkOver(d, mine),
+                icon: 'done',
+                run: () => doneWithClash(clash.id)
+              }
+            ],
+            quiet: {
+              label: NOT_A_CLASH,
+              run: () => {
+                dismissClash(clash.id)
+                toast(NOT_A_CLASH_DONE)
+              }
+            }
           }
         ]
       }

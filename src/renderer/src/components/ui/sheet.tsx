@@ -25,13 +25,13 @@ function SheetPortal({ ...props }: SheetPrimitive.Portal.Props) {
 }
 
 // Like DialogOverlay: the dim holds its faded-out end while the sheet finishes sliding away. A drawer that opens as an
-// overlay takes the dialogs' lighter dim (globals.css, data-look).
+// overlay takes the dialogs' lighter dim (globals.css, data-look), and eases between the two when it switches.
 function SheetOverlay({ className, ...props }: SheetPrimitive.Backdrop.Props) {
   return (
     <SheetPrimitive.Backdrop
       data-slot="sheet-overlay"
       className={cn(
-        'fixed inset-0 z-50 bg-black/50 data-closed:animate-out data-closed:fade-out-0 data-closed:fill-mode-forwards data-open:animate-in data-open:fade-in-0',
+        'fixed inset-0 z-50 bg-black/50 transition-colors data-closed:animate-out data-closed:fade-out-0 data-closed:fill-mode-forwards data-open:animate-in data-open:fade-in-0',
         className
       )}
       {...props}
@@ -79,6 +79,16 @@ function useRememberedLook(key: string | undefined, initial: SheetLook) {
   return [look, setLook] as const
 }
 
+// Switching between drawer and overlay fades the sheet out where it is and back in where it lands, so nothing slides
+// or grows across the window on the way. The sheet has no CSS transitions of its own (transition-none): its open and
+// close durations would otherwise slide its place and size from one look to the other.
+const FADE_OUT = { duration: 120, easing: 'ease-in' }
+const FADE_IN = { duration: 180, easing: 'ease-out' }
+
+function prefersReducedMotion() {
+  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+}
+
 // The buttons in a drawer's top corner, the same size and inset as Settings' close button.
 const CORNER_BUTTON =
   'flex size-8 items-center justify-center rounded-settings-close text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&_svg]:size-4'
@@ -121,6 +131,43 @@ function SheetContent({
     setWidth(w)
     setSaved(w)
   }
+  // The fade out holds the sheet invisible until the new look is drawn, then the fade in takes over before the
+  // browser paints, so the sheet never shows in its new place at full strength first.
+  const fading = React.useRef<Animation | null>(null)
+  const landing = React.useRef(false)
+  const mounted = React.useRef(true)
+  React.useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  const switchLook = (next: SheetLook) => {
+    if (next === look || fading.current) return
+    if (!node || prefersReducedMotion() || typeof node.animate !== 'function') {
+      setLook(next)
+      return
+    }
+    const out = node.animate([{ opacity: 1 }, { opacity: 0 }], { ...FADE_OUT, fill: 'forwards' })
+    fading.current = out
+    out.finished.then(
+      () => {
+        if (!mounted.current) return
+        landing.current = true
+        setLook(next)
+      },
+      () => {
+        fading.current = null
+      }
+    )
+  }
+  React.useLayoutEffect(() => {
+    if (!landing.current || !node) return
+    landing.current = false
+    node.animate([{ opacity: 0 }, { opacity: 1 }], FADE_IN)
+    fading.current?.cancel()
+    fading.current = null
+  }, [look, node])
   const SwitchIcon = overlay ? PanelRightIcon : AppWindowIcon
   const switchLabel = overlay ? 'Open as a drawer' : 'Open as an overlay'
   return (
@@ -130,7 +177,7 @@ function SheetContent({
         data-slot="sheet-content"
         data-look={look}
         className={cn(
-          'fixed z-50 flex flex-col gap-4 bg-background shadow-sm transition ease-in-out data-closed:animate-out data-closed:duration-300 data-open:animate-in data-open:duration-500',
+          'fixed z-50 flex flex-col gap-4 bg-background shadow-sm transition-none data-closed:animate-out data-closed:duration-300 data-open:animate-in data-open:duration-500',
           !overlay &&
             side === 'right' &&
             'inset-y-0 right-0 h-full w-3/4 border-l data-closed:slide-out-to-right data-open:slide-in-from-right sm:max-w-sm',
@@ -162,7 +209,7 @@ function SheetContent({
             style={side === 'right' ? { right: measured - 4 } : { left: measured - 4 }}
           />
         )}
-        <SetSheetLookContext.Provider value={canOverlay ? setLook : () => {}}>
+        <SetSheetLookContext.Provider value={canOverlay ? switchLook : () => {}}>
           <SheetLookContext.Provider value={look}>{children}</SheetLookContext.Provider>
         </SetSheetLookContext.Provider>
         {showCloseButton && (
@@ -178,7 +225,7 @@ function SheetContent({
                       type="button"
                       className={CORNER_BUTTON}
                       aria-label={switchLabel}
-                      onClick={() => setLook(overlay ? 'drawer' : 'overlay')}
+                      onClick={() => switchLook(overlay ? 'drawer' : 'overlay')}
                     />
                   }
                 >
