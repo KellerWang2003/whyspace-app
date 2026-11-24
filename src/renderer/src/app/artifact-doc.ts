@@ -90,7 +90,8 @@ export function useVersionText(
 
 // Whether a doc can be typed in (Keller, Nov 24): text kept in Whyspace, with no link or file. Every save is a new
 // version. An uploaded .md file stays as it was uploaded.
-export const canEdit = (a: Pick<Item, 'text' | 'file' | 'url'>) => a.text != null && !a.url && !a.file
+export const canEdit = (a: Pick<Item, 'text' | 'file' | 'url'>) =>
+  a.text != null && !a.url && !a.file
 
 // What a version added, for its reader (Keller, Nov 24): a remark plugin that marks each block, list item and table
 // row with a line the version before didn't have, as data-added. What it took out isn't shown.
@@ -139,6 +140,9 @@ const AI_TOOLS: Record<string, ArtifactSource> = {
   'Claude Code': 'Claude',
   ChatGPT: 'ChatGPT'
 }
+
+// An AI tool's mark among an artifact's logos ("Claude Code" shows Claude's).
+export const markOfTool = (tool: string): string => AI_TOOLS[tool] ?? tool
 
 // The logos in an artifact's corner (Keller, Nov 23): where it lives, and for a doc kept in Whyspace, every AI tool
 // that worked on it too, so one Claude and ChatGPT both wrote in shows both. Three at most. The tools come from the

@@ -116,7 +116,7 @@ export function DocReader({
     <article className="flex flex-col pt-4 pb-16">
       {version && (
         <div className="mb-6 flex items-center gap-3 rounded-tray bg-tray py-2 pr-2 pl-3">
-          <VersionFace version={version} ring="bg-tray" />
+          <VersionFace version={version} on="tray" />
           <p className="min-w-0 flex-1 truncate text-sm">
             v{version.number} · {savedByOf(version)} · {versionWhen(version.at)}
           </p>
@@ -148,19 +148,20 @@ export function DocReader({
   )
 }
 
-// Who saved a version: their face, with the AI tool's logo on a small paper disc at its corner when a tool saved it.
-// `ring` is the surface it sits on.
+// Who saved a version: their face, with the AI tool's logo on a small disc at its corner when a tool saved it.
+// `on` is the surface it sits on: a face with no photo takes the other fill, so its circle shows on either.
 export function VersionFace({
   version: v,
   live = false,
-  ring = 'bg-paper',
+  on = 'paper',
   className
 }: {
   version: Pick<DocVersion, 'by' | 'tool'>
   live?: boolean
-  ring?: string
+  on?: 'paper' | 'tray'
   className?: string
 }) {
+  const fill = on === 'tray' ? 'bg-paper' : 'bg-muted'
   return (
     <span className={cn('relative flex shrink-0', className)}>
       {v.by ? (
@@ -168,17 +169,18 @@ export function VersionFace({
           id={v.by}
           className={cn(
             'size-6',
+            on === 'tray' && '[&_[data-slot=avatar-fallback]]:bg-paper',
             live && 'ring-2 ring-foreground ring-offset-1 ring-offset-tray'
           )}
         />
       ) : (
-        <span className="size-6 rounded-full bg-muted" />
+        <span className={cn('size-6 rounded-full', fill)} />
       )}
       {v.tool && (
         <span
           className={cn(
             'absolute -right-1 -bottom-1 flex size-3.5 items-center justify-center rounded-full',
-            ring
+            on === 'tray' ? 'bg-tray' : 'bg-paper'
           )}
         >
           <ToolLogo tool={v.tool} className="size-2.5" />

@@ -35,7 +35,8 @@ export function DocEditor({
   className
 }: {
   text: string
-  onText: (text: string) => void
+  /** The whole text as Markdown, and whether it's back to how it opened. */
+  onText: (text: string, asOpened: boolean) => void
   className?: string
 }) {
   // The latest handler, so the editor made once always calls the current one.
@@ -43,13 +44,27 @@ export function DocEditor({
   useEffect(() => {
     handler.current = onText
   }, [onText])
+  // The text as it opened. Tiptap tidies a doc as it loads (a table gets its missing cells), which counts as a change;
+  // until someone clicks in, that only moves this line, so opening a doc never starts a new version.
+  const opened = useRef<string | undefined>(undefined)
+  const touched = useRef(false)
   const editor = useEditor({
     extensions: EXTENSIONS,
     content: text,
     contentType: 'markdown',
     immediatelyRender: true,
     editorProps: { attributes: { 'aria-label': 'Doc', class: 'outline-none' } },
-    onUpdate: ({ editor: e }) => handler.current(e.getMarkdown())
+    onCreate: ({ editor: e }) => {
+      opened.current = e.getMarkdown()
+    },
+    onFocus: () => {
+      touched.current = true
+    },
+    onUpdate: ({ editor: e }) => {
+      const markdown = e.getMarkdown()
+      if (!touched.current && !e.isFocused) opened.current = markdown
+      else handler.current(markdown, markdown === opened.current)
+    }
   })
   return (
     <div data-doc-editor className={cn('type-body leading-6 text-foreground/85', className)}>

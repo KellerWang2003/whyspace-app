@@ -182,6 +182,7 @@
   /* An artifact's overlay (components/app/artifact-drawer.tsx): the side panel with its versions is a tray set in from
      the overlay's corner by the corner buttons' inset, so its corner is the overlay's minus that gap, and its rows' corners
      the panel's minus its padding. */
+  --artifact-overlay-preview-h: 340px;
   --artifact-panel-w: 340px;
   --artifact-panel-inset: var(--settings-close-inset);
   --artifact-panel-radius: calc(var(--dialog-radius) - var(--artifact-panel-inset));
@@ -873,9 +874,10 @@ html[data-resizing] * {
 [data-doc-editor] li { @apply my-1 pl-0.5; }
 [data-doc-editor] li > :is(ul, ol) { @apply mt-1 mb-0; }
 [data-doc-editor] ul[data-type="taskList"] { @apply list-none pl-0; }
-[data-doc-editor] li[data-type="taskItem"] { @apply flex items-start gap-2.5 pl-0; }
-[data-doc-editor] li[data-type="taskItem"] > label { @apply mt-0.5 flex shrink-0; }
-[data-doc-editor] li[data-type="taskItem"] > div { @apply min-w-0 flex-1; }
+[data-doc-editor] ul[data-type="taskList"] > li { @apply flex items-start gap-2.5 pl-0; }
+[data-doc-editor] ul[data-type="taskList"] > li > label { @apply mt-0.5 flex shrink-0; }
+[data-doc-editor] ul[data-type="taskList"] > li > div { @apply min-w-0 flex-1; }
+[data-doc-editor] ul[data-type="taskList"] > li > div > p { @apply mb-0; }
 [data-doc-editor] input[type="checkbox"] { @apply m-0 size-4 cursor-pointer; accent-color: var(--color-forest); }
 [data-doc-editor] a { @apply text-foreground underline decoration-border underline-offset-3; }
 [data-doc-editor] strong { @apply font-semibold text-foreground; }

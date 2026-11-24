@@ -39,6 +39,27 @@ function SheetOverlay({ className, ...props }: SheetPrimitive.Backdrop.Props) {
   )
 }
 
+// Where the page beside the nav is (components/app/app-shell.tsx), while something covers it, kept up as the window or
+// the nav changes size.
+function usePageRect(active: boolean) {
+  const [rect, setRect] = React.useState<DOMRect>()
+  React.useLayoutEffect(() => {
+    if (!active) return
+    const page = document.querySelector<HTMLElement>('[data-slot="sidebar-inset"]')
+    if (!page) return
+    const measure = () => setRect(page.getBoundingClientRect())
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(page)
+    window.addEventListener('resize', measure)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [active])
+  return active ? rect : undefined
+}
+
 /** How a drawer opens: from the side, or as an overlay in the middle of the window, like Notion's side and center peek. */
 export type SheetLook = 'drawer' | 'overlay'
 
@@ -86,7 +107,9 @@ const FADE_OUT = { duration: 120, easing: 'ease-in' }
 const FADE_IN = { duration: 180, easing: 'ease-out' }
 
 function prefersReducedMotion() {
-  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  return (
+    typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  )
 }
 
 // The buttons in a drawer's top corner, the same size and inset as Settings' close button.
@@ -103,6 +126,7 @@ function SheetContent({
   canOverlay = side === 'right',
   look: fixedLook,
   wide = false,
+  full = false,
   style,
   ...props
 }: SheetPrimitive.Popup.Props & {
@@ -118,6 +142,8 @@ function SheetContent({
   look?: SheetLook
   /** As an overlay, as wide as Settings instead of the narrower peek: room for a side panel beside the column. */
   wide?: boolean
+  /** As an overlay, over the whole page beside the nav instead, with no dim (an artifact's full screen, Keller, Nov 24). */
+  full?: boolean
 }) {
   const [node, setNode] = React.useState<HTMLDivElement | null>(null)
   const [measured, setMeasured] = React.useState(0)
@@ -133,6 +159,7 @@ function SheetContent({
   const look: SheetLook = fixedLook ?? (canOverlay ? chosen : 'drawer')
   const switchable = canOverlay && !fixedLook
   const overlay = look === 'overlay'
+  const page = usePageRect(overlay && full)
   const resizable = !overlay && (side === 'left' || side === 'right')
   const onWidth = (w: number) => {
     setWidth(w)
@@ -179,7 +206,7 @@ function SheetContent({
   const switchLabel = overlay ? 'Open as a drawer' : 'Open as an overlay'
   return (
     <SheetPortal>
-      <SheetOverlay data-look={look} />
+      {!page && <SheetOverlay data-look={look} />}
       <SheetPrimitive.Popup
         data-slot="sheet-content"
         data-look={look}
@@ -199,9 +226,17 @@ function SheetContent({
           // drawer's own classes so its size wins over the drawer's width.
           overlay &&
             'top-1/2 left-1/2 h-(--peek-h) max-w-none -translate-x-1/2 -translate-y-1/2 rounded-dialog border-0 shadow-none outline-none data-closed:duration-200 data-closed:fade-out-0 data-closed:zoom-out-95 data-open:duration-200 data-open:fade-in-0 data-open:zoom-in-95 sm:max-w-none',
-          overlay && (wide ? 'w-(--settings-w)' : 'w-(--peek-w)')
+          overlay && (wide ? 'w-(--settings-w)' : 'w-(--peek-w)'),
+          // Full screen: the page's own place and corners, beside the nav.
+          page && 'h-auto w-auto translate-x-0 translate-y-0 rounded-sheet'
         )}
-        style={resizable && width > 0 ? { width, maxWidth: 'calc(100vw - 3rem)', ...style } : style}
+        style={
+          page
+            ? { top: page.top, left: page.left, width: page.width, height: page.height, ...style }
+            : resizable && width > 0
+              ? { width, maxWidth: 'calc(100vw - 3rem)', ...style }
+              : style
+        }
         ref={setNode}
         {...props}
       >
