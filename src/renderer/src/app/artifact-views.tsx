@@ -67,14 +67,17 @@ function AddTile({ onClick, className }: { onClick: () => void; className?: stri
   )
 }
 
+// `inPlace` (the Library's full view): opening an artifact keeps you where you are instead of following its link.
 export function HomeArtifacts({
   projectId,
   selectedId,
-  search = ''
+  search = '',
+  inPlace = false
 }: {
   projectId: string
   selectedId?: string
   search?: string
+  inPlace?: boolean
 }) {
   const threads = useThreads(projectId)
   const archived = useArchived(projectId)
@@ -83,8 +86,9 @@ export function HomeArtifacts({
   const [adding, setAdding] = useState<{ thread?: string } | null>(null)
   const [threading, setThreading] = useState(false)
   const query = search.trim().toLowerCase()
-  const selected = all.find((a) => a.id === selectedId)
-  const close = () => navigate(`/p/${projectId}/artifacts`)
+  const [picked, setPicked] = useState<string | null>(null)
+  const selected = all.find((a) => a.id === (inPlace ? picked : selectedId))
+  const close = () => (inPlace ? setPicked(null) : navigate(`/p/${projectId}/artifacts`))
   // Artifacts on the project itself, in no thread (Keller, Nov 23: a project starts without threads), get the
   // first shelf. Archived threads keep their shelf, last, while they still hold artifacts.
   const loose = all.some((a) => !a.part) ? [threadOf(projectId, '')] : []
@@ -135,7 +139,9 @@ export function HomeArtifacts({
             thread={t}
             items={all.filter((a) => a.part === t.part && artifactMatches(a, query))}
             canAdd={!query && !t.archived && (!!t.part || !threads.length)}
-            onOpen={(a) => navigate(`/p/${projectId}/artifacts/${a.id}`)}
+            onOpen={(a) =>
+              inPlace ? setPicked(a.id) : navigate(`/p/${projectId}/artifacts/${a.id}`)
+            }
             onAdd={() => setAdding({ thread: t.part })}
             onDrop={(e) => drop(all, t.part, e)}
           />
@@ -260,12 +266,14 @@ export function ThreadArtifacts({
   projectId,
   thread,
   selectedId,
-  search = ''
+  search = '',
+  inPlace = false
 }: {
   projectId: string
   thread: Thread
   selectedId?: string
   search?: string
+  inPlace?: boolean
 }) {
   const tasks = useTasks()
   const threads = useThreads(projectId)
@@ -283,8 +291,9 @@ export function ThreadArtifacts({
     .sort(
       (a, b) => Number(pending(b)) - Number(pending(a)) || (b.at ?? '').localeCompare(a.at ?? '')
     )
-  const selected = mine.find((a) => a.id === selectedId)
-  const close = () => navigate(base)
+  const [picked, setPicked] = useState<string | null>(null)
+  const selected = mine.find((a) => a.id === (inPlace ? picked : selectedId))
+  const close = () => (inPlace ? setPicked(null) : navigate(base))
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
@@ -316,7 +325,7 @@ export function ThreadArtifacts({
             key={a.id}
             artifact={a}
             draggable
-            onOpen={() => navigate(`${base}/${a.id}`)}
+            onOpen={() => (inPlace ? setPicked(a.id) : navigate(`${base}/${a.id}`))}
           />
         ))}
         {!query && <AddTile onClick={() => setAdding(true)} className="w-56" />}
