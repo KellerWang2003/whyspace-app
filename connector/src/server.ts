@@ -38,6 +38,14 @@ const linkIn =
 const withLink = linkIn('decisions')
 const withDocLink = linkIn('artifacts')
 
+// A doc an AI tool wrote in its own chat (a Claude artifact, a ChatGPT canvas) is kept as its text, never as a link:
+// the link only opens for the person who chatted, so their team could neither read nor edit it (Keller, Nov 24).
+const CHAT_HOSTS = ['claude.ai', 'chatgpt.com', 'chat.openai.com']
+export const isChatLink = (link: string) => {
+  const host = /^https:\/\/([^/?#:]+)/i.exec(link)?.[1]?.toLowerCase() ?? ''
+  return CHAT_HOSTS.some((h) => host === h || host.endsWith(`.${h}`))
+}
+
 // A project goes out with the link to its Home in Whyspace.
 type Project = { id: string } & ProjectSaid & Record<string, unknown>
 const withProjectLink = (project: Project): Project & { url: string } => ({
@@ -468,6 +476,7 @@ export const mcp = createMcpHandler(
           const text = args.text || null
           const link = args.link?.trim() || null
           if (!text === !link) throw new Refusal('refused', PROBLEMS.textOrLink)
+          if (link && isChatLink(link)) throw new Refusal('refused', PROBLEMS.chatLink)
           const saved = await call<{ saved: 'new' | 'exists'; artifact: Artifact }>(
             token,
             'connector_save_artifact',

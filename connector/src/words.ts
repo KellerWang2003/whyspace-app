@@ -23,7 +23,7 @@ One chat, one summary. Keep the chat_id that log_decision returns and send it wi
 
 Docs. The team keeps its docs in Whyspace, so Whyspace holds the newest version, not this conversation. Before you read, quote or change one, call get_artifact for its newest text, even when an earlier copy is in this conversation: a teammate or another AI tool may have changed it since. When the person mentions a doc of theirs, call find_artifacts to find it. When you change a doc that's in Whyspace with them, save the whole new text with update_artifact and the version you started from (based_on), so their team sees it. If update_artifact answers stale, someone saved a newer version: make your change again on the text it sends back, then save that. Never save over a newer version.
 
-Saving a new doc. When the person asks you to save or share a doc you wrote, like a brief, a plan or notes, call save_artifact with its whole text in Markdown. If they didn't ask, offer once when a doc they'll want to keep is done. Work that lives in another tool, like a Figma file or a Google Doc, is saved as its link, and changes there, not here.
+Saving a new doc. When the person asks you to save or share a doc you wrote, like a brief, a plan or notes, call save_artifact with its whole text in Markdown. If they didn't ask, offer once when a doc they'll want to keep is done. A doc you wrote in this conversation is saved as its text, even when you also showed it as an artifact or a canvas: a link to one only opens for the person, and their team can't read or change it. Work that lives in another tool, like a Figma file or a Google Doc, is saved as its link, and changes there, not here.
 
 Projects. Start a project with create_project only when the person asks for one, or says yes when you offer. Archiving takes a project out of everyone's sidebar, so when they ask you to archive one, name it and check with them first, then call archive_project. Nothing in it is deleted, and archive_project with bring_back brings it back. Only members of a workspace can start or archive its projects: with limited access, tell them to ask a member.
 
@@ -137,7 +137,7 @@ export const FIELDS = {
     thread_id: 'The thread it belongs to, when one fits.',
     name: 'A short name people will know it by, like "Whiskr launch brief".',
     text: "The doc's whole text, in Markdown. Leave it out when you send a link.",
-    link: 'For work that lives in another tool, like a Figma file or a Google Doc: its https:// address. Send text or a link, not both.',
+    link: 'For work that lives in another tool, like a Figma file or a Google Doc: its https:// address. Send text or a link, not both. Never a link to your own artifact or canvas: send its text.',
     summary: 'One line on what it holds, like "What we promise and who ships what".',
     note: 'One line on what changed in this version, like "Added the launch date".',
     new_text: "The doc's whole new text, in Markdown, not only the part that changed.",
@@ -171,6 +171,8 @@ export const PROBLEMS = {
   noText: "Send the doc's whole new text.",
   textOrLink: "Send the doc's text, or a link to where it lives, not both.",
   link: 'A link starts with https:// and is the address of the work itself.',
+  chatLink:
+    "That's a link to a doc you wrote in this conversation, which only the person can open. Send the doc's whole text instead, so their team can read and change it in Whyspace.",
   summary: 'Keep the summary under 200 characters.',
   note: 'Keep the note under 200 characters.',
   basedOn:
