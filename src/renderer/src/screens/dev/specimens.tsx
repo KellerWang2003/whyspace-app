@@ -881,7 +881,7 @@ function Overlays({ project }: { project: Project }) {
                   className="flex w-56 flex-col gap-0.5 rounded-xl bg-sidebar p-2 text-sm"
                 >
                   <span className="mb-1 flex h-7 items-center px-2.5 text-xs text-muted-foreground">
-                    Pinned
+                    Pinned projects
                   </span>
                   {any ? (
                     <span className="flex h-(--nav-row-h) items-center gap-2.5 rounded-lg px-2.5">
