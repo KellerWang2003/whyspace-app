@@ -1849,6 +1849,17 @@ export async function disconnectTool(clientId: string): Promise<void> {
   fail(error)
 }
 
+// Ends your other connections to a tool you just allowed again, so it has one: the one it uses now.
+// Claude and ChatGPT register themselves anew each time they connect, and Supabase keeps allowing
+// the old registration, so Settings › Connectors would list the tool twice. `keep` is the client
+// just allowed. Only for the tools a maker vouches for, by name (lib/tools.ts): an app on each of
+// your computers is a connection of its own.
+export async function replaceToolConnections(name: string, keep: string): Promise<void> {
+  if (!keep) return
+  const older = (await connectedTools()).filter((t) => t.name === name && t.client_id !== keep)
+  await Promise.all(older.map((t) => disconnectTool(t.client_id)))
+}
+
 // Your sessions with AI tools and when each last logged, as one string: the news. Today asks for it
 // to tell whether a tool logged something since everything was last loaded (app/tools-model.ts).
 type ChatStamp = Pick<Tables<'tool_chats'>, 'id' | 'last_logged_at' | 'reviewed_at'>
@@ -1874,6 +1885,9 @@ export async function toolChatNews(): Promise<{ news: string; loaded: boolean }>
 
 // What an AI tool asks for when it sends someone to the allow page (screens/allow-tool.tsx).
 export type ToolRequest = {
+  // The tool's client in Supabase's sign-in server. Claude and ChatGPT register a new one each time
+  // they connect (replaceToolConnections).
+  clientId: string
   // The name the tool registered under. Anyone can register under any name, so lib/tools.ts goes
   // by `backTo` to say who is asking.
   name: string
@@ -1889,7 +1903,11 @@ export async function toolRequest(id: string): Promise<ToolRequest | { goTo: str
   const { data, error } = await supabase.auth.oauth.getAuthorizationDetails(id)
   if (error) throw error
   if (!('authorization_id' in data)) return { goTo: data.redirect_url }
-  return { name: data.client?.name ?? '', backTo: data.redirect_uri }
+  return {
+    clientId: data.client?.id ?? '',
+    name: data.client?.name ?? '',
+    backTo: data.redirect_uri
+  }
 }
 
 // Allows or refuses the request, and returns where the tool is waiting for the answer. Supabase
