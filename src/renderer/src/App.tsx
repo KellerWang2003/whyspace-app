@@ -16,6 +16,7 @@ import { loadFaces, resetFaces } from '@/app/duet-face'
 import { ProjectPage } from '@/app/project'
 import { CouldNotLoad, NoAccess, NotSetUp, Opening, WentWrong } from '@/app/rare-states'
 import { Today } from '@/app/today'
+import { checkSavedDecisions } from '@/lib/clash-check'
 import { errorText } from '@/lib/data'
 import { OPENED } from '@/lib/links'
 import { navigate, useRoute } from '@/lib/router'
@@ -257,7 +258,9 @@ function Workspace(): React.JSX.Element {
   // arrives live. Your chats with your Duet change only when you write in them, so they load once.
   // Both hold every workspace you're in, and the screens show the chats of the one that's showing.
   // Both are dropped when someone else signs in, with what the overlay saved.
+  // From here on, Whyspace checks each decision you save for clashes, in the background.
   useEffect(() => {
+    checkSavedDecisions()
     const stop = subscribeData(() => {
       void loadChats()
       void loadFaces(ME.id)

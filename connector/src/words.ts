@@ -1,12 +1,13 @@
 // What an AI tool reads about Whyspace: when to log, when to ask, and what each tool is for. This is
 // the capture model, so change it with care: decisions are logged as the person chats, and the tool
-// asks only when a decision has no why or goes against a confirmed one. Docs work the same way:
-// Whyspace holds the newest version, so a tool reads it from here before it uses a doc, and saves
-// each change back on top of the version it read.
+// asks only when a decision has no why or Whyspace says it clashes with a confirmed one. Whyspace is
+// the one judge of clashes: it checks each decision as it's logged, and the tool passes its answer
+// on. Docs work the same way: Whyspace holds the newest version, so a tool reads it from here
+// before it uses a doc, and saves each change back on top of the version it read.
 
 // Some tools only keep the start of this, so the first paragraph (under 512 characters) has to
 // stand without the rest.
-export const INSTRUCTIONS = `Whyspace remembers what this person's team decided and why, and keeps the newest version of their docs. Use it as you chat, without being asked. When they decide something about a project, call log_decision right away, then say in one short line what you logged. Ask only when a decision has no why, or when log_decision returns a confirmed decision it goes against. Call find_decisions before you advise on a project, and follow what the team confirmed. Call get_artifact before you use one of their docs.
+export const INSTRUCTIONS = `Whyspace remembers what this person's team decided and why, and keeps the newest version of their docs. Use it as you chat, without being asked. When they decide something about a project, call log_decision right away, then say in one short line what you logged. Ask only when a decision has no why, or when log_decision says it clashes with a confirmed decision. Call find_decisions before you advise on a project, and follow what the team confirmed. Call get_artifact before you use one of their docs.
 
 More on each part:
 
@@ -16,7 +17,7 @@ How to log one. The title states the choice in one short sentence, like "Use blu
 
 What logging does. The decision is saved as a guess, "Decided by" the person, and their teammates can see it. Only the person confirms it, in Whyspace. You can't confirm or delete anything.
 
-When it goes against a confirmed decision. log_decision returns the confirmed decisions that share its words. Read them. If the new decision goes against one, stop and tell the person what the team confirmed, who confirmed it and why. Then ask what they want: follow the confirmed decision (call log_decision again with decision_id and the new title), keep theirs and log the clash (call log_decision again with decision_id and clashes_with), or talk to their teammate first (leave it as it is). Don't pick for them.
+When it clashes with a confirmed decision. Whyspace checks every decision you log against everything the team confirmed, and log_decision returns a clash when it goes against one. Whyspace is the judge: don't raise a clash yourself, and don't wave one away. When it returns one, stop and tell the person what the team confirmed, who decided it and why, and how the two clash. Then ask what they want and call answer_clash: use_theirs (follow the confirmed decision), use_mine (keep theirs, and both teammates see the clash in Whyspace), ask_why (ask the teammate first: Whyspace brings the two of them into a chat) or not_a_clash (the two don't really conflict). Don't pick for them.
 
 One chat, one summary. Keep the chat_id that log_decision returns and send it with every later log_decision, save_artifact and update_artifact in this conversation.
 
@@ -24,7 +25,7 @@ Docs. The team keeps its docs in Whyspace, so Whyspace holds the newest version,
 
 Saving a new doc. When the person asks you to save or share a doc you wrote, like a brief, a plan or notes, call save_artifact with its whole text in Markdown. If they didn't ask, offer once when a doc they'll want to keep is done. Work that lives in another tool, like a Figma file or a Google Doc, is saved as its link, and changes there, not here.
 
-Marks. Confirmed: the team agreed. From precedent: a guess that builds on a confirmed decision. Guess: not confirmed yet. Open: a question nobody has answered. Clash: it goes against a confirmed decision. Treat only Confirmed as settled.
+Marks. Confirmed: the team agreed. From precedent: a guess that builds on a confirmed decision. Guess: not confirmed yet. Open: a question nobody has answered. Clash: it goes against a confirmed decision, and stays open until the two people settle it in Whyspace. Treat only Confirmed as settled.
 
 Words. Say "decisions", never "calls". A thread is a part of a project. An artifact is a doc, a design, a repo or a file the team keeps in Whyspace or links to from there.`
 
@@ -47,7 +48,12 @@ export const TOOLS = {
   log_decision: {
     title: 'Log a decision',
     description:
-      'Saves a decision the person just made in this chat, as a guess "Decided by" them. Call it right away when they decide something about one of their projects, without asking first. It returns the confirmed decisions that share its words: if the new decision goes against one of them, stop and ask the person what to do. Call it again with decision_id to add the why, change the wording, say what it builds on, or log a clash. It never confirms or deletes.'
+      'Saves a decision the person just made in this chat, as a guess "Decided by" them. Call it right away when they decide something about one of their projects, without asking first. Whyspace checks it against every decision the team confirmed. When it goes against one, the answer has a clash: stop, tell the person, and call answer_clash with what they choose. Call it again with decision_id to add the why, change the wording or say what it builds on. It never confirms or deletes.'
+  },
+  answer_clash: {
+    title: 'Answer a clash',
+    description:
+      "Saves what the person chose after log_decision returned a clash. Ask them first, and never choose for them. use_theirs: they follow the confirmed decision. Send new_title to reword their decision so it follows it, or leave it out to drop their decision, which they can bring back in Whyspace. Nothing shows as a clash. use_mine: they keep theirs. Send their reason. Both teammates see the clash in Whyspace until they settle it there. ask_why: they want to ask the teammate first. Whyspace brings the two of them into a chat with both decisions, and both see the clash. not_a_clash: the two decisions don't really conflict. Nothing shows as a clash."
   },
   find_artifacts: {
     title: 'Find docs',
@@ -89,10 +95,16 @@ export const FIELDS = {
     chat_title: 'A short name for this conversation, like "Promo video plan".',
     decision_id:
       'A decision you logged earlier in this conversation and are changing, while it is still a guess.',
-    clashes_with:
-      'The confirmed decision this one goes against, when the person chose to keep theirs. It gets the Clash mark and both teammates see it.',
-    clash_note: 'One sentence on how the two decisions clash.',
     builds_on: 'Up to five earlier decisions this one follows from.'
+  },
+  answer: {
+    decision_id: 'The decision log_decision returned the clash for.',
+    answer: 'What the person chose: use_theirs, use_mine, ask_why or not_a_clash.',
+    reason:
+      "With use_mine: the person's own reason for keeping theirs, in a sentence. Never make one up.",
+    new_title:
+      'With use_theirs: their decision reworded so it follows the confirmed one, like "Use blue for the end card". Leave it out to drop their decision instead.',
+    new_why: 'With new_title: the reason for the reworded decision, when the person gave one.'
   },
   artifact: {
     artifact_id: 'The doc, from find_artifacts or save_artifact.',
@@ -122,7 +134,8 @@ export const PROBLEMS = {
   why: 'Keep the why under 2,000 characters.',
   quote: 'Keep the quote under 500 characters: only the sentence where they decided.',
   chatTitle: 'Keep the name under 120 characters.',
-  clashNote: 'Keep the note under 500 characters.',
+  answer: 'Answer use_theirs, use_mine, ask_why or not_a_clash.',
+  reason: 'Keep the reason under 500 characters.',
   buildsOn: 'A decision builds on five earlier ones at most.',
   noProject: 'Say which project it belongs to. Call list_projects, then send that project_id.',
   noName: 'A doc needs a name.',
@@ -138,20 +151,41 @@ export const PROBLEMS = {
   version: 'A version is a whole number, like 2.'
 } as const
 
+/** A clash as the tool reads it: how the two clash, and whether the person still has to answer. */
+export type ClashSaid = {
+  /** True while Whyspace waits for the person's answer. Once it's recorded there, it's false. */
+  waiting: boolean
+  /** Both decisions are the person's own. */
+  same_person: boolean
+}
+
+// What to say and ask when Whyspace found a clash.
+function clashSteps(clash: ClashSaid): string[] {
+  if (!clash.waiting)
+    return [
+      'It shows as a clash in Whyspace, where both teammates see it until they settle it. There is nothing more to ask.'
+    ]
+  if (clash.same_person)
+    return [
+      'Stop. Whyspace found that this goes against a decision this person confirmed themselves (clash.with). Tell them now, with how the two clash (clash.why).',
+      "Then ask which one stands, and call answer_clash with this decision_id: use_mine when the new one replaces the earlier one, use_theirs when the earlier one stands, or not_a_clash when the two don't really conflict. Don't pick for them."
+    ]
+  return [
+    'Stop. Whyspace found that this goes against a decision the team confirmed (clash.with). Tell the person now: what the team confirmed, who decided it and why, and how the two clash (clash.why).',
+    "Then ask what they want, and call answer_clash with this decision_id: use_theirs to follow the confirmed decision, use_mine to keep theirs, ask_why to ask the teammate first, or not_a_clash when the two don't really conflict. Don't pick for them."
+  ]
+}
+
 /** What to do next, sent back with every logged decision. */
 export function nextSteps(logged: {
   saved: string
   needs_why: boolean
-  related: number
-  clash: boolean
+  clash?: ClashSaid
 }): string[] {
   const steps: string[] = []
-  if (logged.clash) steps.push('It shows as a clash in Whyspace now, where both teammates see it.')
-  if (logged.related > 0)
-    steps.push(
-      'Read related_confirmed now. If this decision goes against one of them, stop and tell the person what the team confirmed, who confirmed it and why. Ask whether to follow the confirmed decision, keep theirs and log the clash, or talk to their teammate first.'
-    )
-  if (logged.needs_why)
+  if (logged.clash) steps.push(...clashSteps(logged.clash))
+  // One question at a time: the why can wait until the clash has its answer.
+  if (logged.needs_why && !logged.clash?.waiting)
     steps.push(
       'It has no why yet. Ask the person for the reason once, then call log_decision again with this decision_id and the why.'
     )
@@ -161,6 +195,60 @@ export function nextSteps(logged: {
       : 'Tell the person in one short line what you changed.'
   )
   steps.push('Send this chat_id with every later log_decision in this conversation.')
+  return steps
+}
+
+/** What happened to a clash once the person answered it (connector_answer_clash). */
+export type Answered = 'changed' | 'withdrawn' | 'kept' | 'replaced' | 'asked' | 'dismissed'
+
+/** What to do next, sent back with every answered clash. */
+export function answerSteps(answered: {
+  did: Answered
+  /** The teammate whose confirmed decision it went against. */
+  teammate?: string
+  needs_why: boolean
+  /** The reworded decision goes against another confirmed one. */
+  clash?: ClashSaid
+}): string[] {
+  const them = answered.teammate || 'their teammate'
+  const steps: string[] = []
+  switch (answered.did) {
+    case 'changed':
+      steps.push(
+        'Tell the person in one short line that their decision now follows the confirmed one. Nothing shows as a clash.'
+      )
+      break
+    case 'withdrawn':
+      steps.push(
+        'Tell the person in one short line that you dropped their decision, so the confirmed one stands. Nothing shows as a clash, and they can bring it back in Whyspace.'
+      )
+      break
+    case 'kept':
+      steps.push(
+        `Tell the person in one short line that the clash now shows in Whyspace to them and ${them}, and stays open until the two of them settle it there.`
+      )
+      break
+    case 'replaced':
+      steps.push(
+        'Tell the person in one short line that their new decision replaces the earlier one once they confirm it in Whyspace.'
+      )
+      break
+    case 'asked':
+      steps.push(
+        `Tell the person in one short line that Whyspace opened a chat with ${them} about it, with its chat_url, and that the clash shows to both of them until they settle it. Don't write to ${them} for them.`
+      )
+      break
+    case 'dismissed':
+      steps.push(
+        "Tell the person in one short line that nothing shows as a clash. Whyspace won't raise these two again unless one of them changes."
+      )
+      break
+  }
+  if (answered.clash) steps.push(...clashSteps(answered.clash))
+  else if (answered.needs_why && answered.did !== 'withdrawn')
+    steps.push(
+      'It has no why yet. Ask the person for the reason once, then call log_decision again with this decision_id and the why.'
+    )
   return steps
 }
 

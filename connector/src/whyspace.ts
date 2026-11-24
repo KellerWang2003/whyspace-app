@@ -1,7 +1,8 @@
-// Everything the connector asks of Whyspace's database. Each call goes to one of the
+// Everything the connector asks of Whyspace. Each call goes to one of the database's
 // connector_... functions with the member's own token, so the database's access rules decide what
 // comes back (supabase/migrations: connector_for_ai_tools). The connector never filters by who may
-// see what, and it has no other way in.
+// see what, and it has no other way in. The clash check and the "connected" email go to an Edge
+// Function, with the same token.
 import { createClient, type JWK } from '@supabase/supabase-js'
 import { AUTH_SERVER, SUPABASE_KEY, SUPABASE_URL, configProblem } from './env.js'
 
@@ -68,6 +69,83 @@ export async function call<T>(
     .abortSignal(AbortSignal.timeout(12_000))
   if (error) throw refusalOf(fn, status, error)
   return data as T
+}
+
+// The clash check -------------------------------------------------------------------------------
+
+/** The confirmed decision a new one goes against. */
+export type ClashWith = {
+  id: string
+  title: string
+  why?: string
+  thread?: string
+  /** Who decided it, and the day it was confirmed. */
+  by?: string
+  on?: string
+}
+
+/** A clash Whyspace found. */
+export type ClashFound = {
+  /** How the two clash, in one sentence. */
+  why: string
+  /** True while Whyspace waits for the member's answer, and only they see it. */
+  held: boolean
+  with: ClashWith
+  /** Both decisions are the member's own. */
+  same_person: boolean
+}
+
+// A check reads every confirmed decision in the project, so it takes a few seconds. It gets what
+// is left of the tool's turn (Vercel stops a request at 30 seconds), and at least this much.
+const TURN_MS = 26_000
+const LEAST_MS = 3_000
+
+/**
+ * Asks Whyspace whether a decision this tool just logged goes against a confirmed one. Whyspace
+ * is the one judge of clashes: the check runs in its own duet function, with the tool's token, so
+ * the database's access rules decide what it reads.
+ *
+ * Null when it goes against nothing, and also when the check couldn't run (the workspace's owner
+ * switched AI off, or the function didn't answer in time). The decision is logged either way, and
+ * Whyspace checks it again when the member confirms it there.
+ */
+export async function checkClash(
+  token: string,
+  decisionId: string,
+  startedAt: number
+): Promise<ClashFound | null> {
+  const left = TURN_MS - (Date.now() - startedAt)
+  if (left < LEAST_MS) return null
+  try {
+    const response = await fetch(`${SUPABASE_URL}/functions/v1/duet`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        apikey: SUPABASE_KEY,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ job: 'clash', decision_id: decisionId }),
+      signal: AbortSignal.timeout(left)
+    })
+    if (!response.ok) {
+      console.error('whyspace: the clash check answered', response.status)
+      return null
+    }
+    const said = (await response.json()) as { check?: unknown; clash?: Partial<ClashFound> | null }
+    const clash = said.check === 'clash' ? said.clash : null
+    if (!clash || typeof clash.why !== 'string' || !clash.why) return null
+    const other = clash.with
+    if (!other || typeof other.id !== 'string' || typeof other.title !== 'string') return null
+    return {
+      why: clash.why,
+      held: clash.held === true,
+      with: other,
+      same_person: !!clash.same_person
+    }
+  } catch (e) {
+    console.error('whyspace: the clash check could not be asked', e)
+    return null
+  }
 }
 
 // Who is asking ---------------------------------------------------------------------------------
