@@ -1,7 +1,16 @@
-import { ME, decisionById, useDataVersion, type Decision, type DuetLine } from '@/lib/workspace'
+import {
+  ME,
+  PEOPLE,
+  PROJECTS,
+  decisionById,
+  useDataVersion,
+  type Decision,
+  type DuetLine
+} from '@/lib/workspace'
 import { useStore } from '@/lib/store'
-import { sureOf, duetOf, type Sure } from './duet'
+import { SURE_LABEL, sureOf, duetOf, type Sure } from './duet'
 import { chatById, chatOfLine, useChats, type Chat, type ChatMsg } from './chats-model'
+import type { DoneSort } from './decided-state'
 import { first } from './duet-state'
 
 // Done for you (Keller, Nov 23): everything your Duet did for you, by where it happened. A touch point is a place
@@ -144,6 +153,60 @@ export function useDoneForYou(): Done[] {
     })
   }
   return out.sort((a, b) => b.at.localeCompare(a.at))
+}
+
+// The ways to sort it (Keller, Nov 24). Each sort brings its own headings: the day, how sure your Duet was, who asked,
+// or the project. Inside a heading, newest first. Kinds of place aren't a sort: the tabs split by those.
+export const DONE_SORTS: { value: DoneSort; label: string }[] = [
+  { value: 'newest', label: 'Newest' },
+  { value: 'oldest', label: 'Oldest' },
+  { value: 'doubt', label: 'Least sure' },
+  { value: 'who', label: 'Who asked' },
+  { value: 'project', label: 'Project' }
+]
+
+export type DoneGroup = { key: string; title: string; list: Done[] }
+
+const DAYS = [
+  { key: 'today', title: 'Today' },
+  { key: 'yesterday', title: 'Yesterday' },
+  { key: 'earlier', title: 'Earlier' }
+]
+const DOUBT = (['unsure', 'fairly', 'sure'] as const).map((k) => ({ key: k, title: SURE_LABEL[k] }))
+const byTitle = (a: { title: string }, b: { title: string }) => a.title.localeCompare(b.title)
+
+// `items` come newest first, as useDoneForYou gives them.
+export function groupDone(items: Done[], sort: DoneSort): DoneGroup[] {
+  const into = (heads: { key: string; title: string }[], keyOf: (x: Done) => string) =>
+    heads
+      .map((h) => ({ ...h, list: items.filter((x) => keyOf(x) === h.key) }))
+      .filter((g) => g.list.length)
+  const keys = (keyOf: (x: Done) => string) => [...new Set(items.map(keyOf))]
+  switch (sort) {
+    case 'oldest':
+      return into(DAYS, (x) => x.day)
+        .reverse()
+        .map((g) => ({ ...g, list: [...g.list].reverse() }))
+    case 'doubt':
+      return into(DOUBT, (x) => x.sure)
+    case 'who': {
+      // People by name; what your Duet took into your own work comes last, as yours.
+      const people = keys((x) => x.who)
+        .filter((id) => id !== ME.id)
+        .map((id) => ({ key: id, title: PEOPLE[id]?.name ?? 'Someone' }))
+        .sort(byTitle)
+      return into([...people, { key: ME.id, title: 'You' }], (x) => x.who)
+    }
+    case 'project':
+      return into(
+        keys((x) => x.project)
+          .map((id) => ({ key: id, title: PROJECTS.find((p) => p.id === id)?.name ?? 'A project' }))
+          .sort(byTitle),
+        (x) => x.project
+      )
+    default:
+      return into(DAYS, (x) => x.day)
+  }
 }
 
 // Chats' Replied for you: only answers in a chat in Whyspace (Slack's stay in Done for you).
