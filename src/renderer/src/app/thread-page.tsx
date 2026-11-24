@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils'
 import { useTasks } from '@/lib/work'
 import { ThreadArtifacts, artifactMatches } from './artifact-views'
 import { DecisionList, DecisionsFooter, decisionMatches } from './decision-list'
+import { ArchivedProjectNote } from './archived-project-note'
 import { PageWithSide, SIDE_CARD, SideCard } from './project-side'
 import { ComingUp } from './coming-up'
 import { WhosOnWhatSection } from './people-cards'
@@ -115,6 +116,7 @@ export function ThreadPage({
                 />
               </div>
             </header>
+            <ArchivedProjectNote project={project} />
             {archivedNote}
             {tab === 'decisions' ? (
               <DecisionList
@@ -160,6 +162,7 @@ export function ThreadPage({
         </header>
         <Intent projectId={project.id} thread={thread} />
       </div>
+      <ArchivedProjectNote project={project} />
       {archivedNote}
       <ThreadNeeds project={project} thread={thread} />
       <section aria-labelledby="knots" className="flex flex-col gap-3">

@@ -34,6 +34,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { PersonAvatar } from '@/components/app/person'
 import { ProjectCover } from '@/components/app/project-cover'
 import { useCoverPicker } from './cover-picker'
+import { archiveProject, bringBackProject } from './project-archive'
 import { AI_TOOLS as TOOL_LOGOS, ToolLogo } from '@/components/app/tool-logo'
 import { addProjectMember, removeProjectMember } from '@/lib/data'
 import { PROJECT_TABS } from '@/lib/project-tabs'
@@ -66,6 +67,7 @@ const toolsOf = (person: string) =>
 
 export function ProjectSettings({ project, tab: asked }: { project: Project; tab?: string }) {
   const tab = PROJECT_TABS.some(([key]) => key === asked) ? asked : 'general'
+  const member = !useStore().current?.limited
   const timeline = TIMELINE[project.id] ?? []
   const [name, setName] = useState(project.name)
   const [brief, setBrief] = useState(project.brief)
@@ -77,15 +79,6 @@ export function ProjectSettings({ project, tab: asked }: { project: Project; tab
       'Saved',
       'Your changes didn’t save. Try again.'
     )
-  const archive = (archived: boolean) => {
-    void saveProject(
-      project.id,
-      { archived_at: archived ? new Date().toISOString() : null },
-      archived ? `${project.name} archived` : `${project.name} is back`,
-      `That didn’t save. Try again.`
-    )
-    if (archived) navigate('/projects')
-  }
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-6 sm:p-8">
       <div className="space-y-1">
@@ -144,21 +137,26 @@ export function ProjectSettings({ project, tab: asked }: { project: Project; tab
               <Button onClick={save} disabled={!changed}>
                 Save changes
               </Button>
-              {project.archived ? (
-                <Button variant="outline" onClick={() => archive(false)}>
-                  <ArchiveRestore />
-                  Bring back
-                </Button>
-              ) : (
-                <Button
-                  variant="ghost"
-                  className="text-muted-foreground"
-                  onClick={() => archive(true)}
-                >
-                  <Archive />
-                  Archive
-                </Button>
-              )}
+              {/* Only members of the workspace archive a project or bring it back. */}
+              {member &&
+                (project.archived ? (
+                  <Button
+                    variant="outline"
+                    onClick={() => bringBackProject(project.id, project.name)}
+                  >
+                    <ArchiveRestore />
+                    Bring back
+                  </Button>
+                ) : (
+                  <Button
+                    variant="ghost"
+                    className="text-muted-foreground"
+                    onClick={() => archiveProject(project.id, project.name)}
+                  >
+                    <Archive />
+                    Archive
+                  </Button>
+                ))}
             </Field>
           </FieldGroup>
         </FieldSet>
