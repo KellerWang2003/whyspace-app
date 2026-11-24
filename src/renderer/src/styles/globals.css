@@ -455,9 +455,11 @@
   * {
     @apply border-border outline-ring/50;
   }
-  /* A focus mark sits inside its element's edge, so a parent that scrolls or clips can't cut it off. Rings do the
-     same with focus-visible:ring-inset. */
+  /* Keyboard focus has one look (Keller, Nov 24): a 2px ring in --ring, inside the element's edge so a parent that
+     scrolls or clips can't cut it off. Anything without its own focus style gets it here; a component that turns the
+     browser's outline off (outline-none) puts it back with focus-ring. Fields keep their own focus (a leaf border). */
   :focus-visible {
+    outline: 2px solid var(--ring);
     outline-offset: -2px;
   }
   body {
@@ -519,6 +521,14 @@ html[data-resizing] * {
 @media (prefers-reduced-motion: reduce) {
   .pill-trace { background: #f2b705; animation: pill-trace-still 1.2s ease-out 1; }
   @keyframes pill-trace-still { from { opacity: 1; } to { opacity: 0; } }
+}
+
+/* The one focus look, for components that turn the browser's outline off (see :focus-visible above). */
+@utility focus-ring {
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
 }
 
 /* High-fi: the layers. Unlayered, so they win over the components' own utilities. Light by rule (Keller):
@@ -830,7 +840,7 @@ html[data-resizing] * {
 :root [data-slot="table-head"] { height: 2.25rem; color: var(--muted-foreground); font-weight: 500; font-size: 0.75rem; border-radius: 0 !important; }
 :root [data-slot="table-body"] [data-slot="table-row"] { border: 0; }
 :root [data-slot="table-body"] [data-slot="table-cell"] { padding-block: 0.875rem; background: var(--background); border-bottom: 1px solid var(--hifi-hairline); }
-:root [data-slot="table-body"] [data-slot="table-row"]:is(:hover, :focus-visible, [data-state="selected"]) [data-slot="table-cell"] { background: color-mix(in oklab, var(--foreground) 3%, var(--background)); }
+:root [data-slot="table-body"] [data-slot="table-row"]:is(:hover, [data-state="selected"]) [data-slot="table-cell"] { background: color-mix(in oklab, var(--foreground) 3%, var(--background)); }
 :root [data-slot="table-body"] [data-slot="table-row"]:last-child [data-slot="table-cell"] { border-bottom: 0; }
 :root [data-slot="table-body"] [data-slot="table-row"]:first-child [data-slot="table-cell"]:first-child { border-top-left-radius: var(--tray-inner-radius); }
 :root [data-slot="table-body"] [data-slot="table-row"]:first-child [data-slot="table-cell"]:last-child { border-top-right-radius: var(--tray-inner-radius); }

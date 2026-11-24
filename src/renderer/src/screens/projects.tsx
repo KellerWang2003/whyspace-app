@@ -35,7 +35,7 @@ export function ProjectCard({ project }: { project: Project }) {
         <a
           href={ask}
           aria-label={`Open ${project.name}`}
-          className="block overflow-hidden bg-muted focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
+          className="block overflow-hidden bg-muted focus-ring"
         >
           <ProjectCover id={project.id} name={project.name} />
         </a>

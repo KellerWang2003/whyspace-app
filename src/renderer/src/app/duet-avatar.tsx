@@ -236,7 +236,7 @@ export function DuetFaceMaker({ className }: { className?: string }) {
                     aria-label={`${label}: ${v}`}
                     onClick={() => setDuetFace(ME.id, { [key]: v })}
                     className={cn(
-                      'flex size-8 cursor-pointer items-center justify-center rounded-full outline-none transition focus-visible:ring-2 focus-visible:ring-ring',
+                      'flex size-8 cursor-pointer items-center justify-center rounded-full outline-none transition focus-ring',
                       on ? 'ring-2 ring-foreground/60' : 'hover:ring-2 hover:ring-foreground/15'
                     )}
                   >

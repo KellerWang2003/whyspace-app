@@ -58,7 +58,7 @@ export function ContentBar({
               {c.to && !last ? (
                 <a
                   href={`#${c.to}`}
-                  className="flex min-w-0 items-center gap-1.5 rounded-md px-1 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  className="flex min-w-0 items-center gap-1.5 rounded-md px-1 text-muted-foreground outline-none hover:text-foreground focus-ring"
                 >
                   {inner}
                 </a>
