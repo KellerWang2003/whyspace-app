@@ -34,7 +34,7 @@ export function ProjectIconPicker({
             aria-label={c}
             onClick={() => onChange({ ...value, color: c })}
             className={cn(
-              'size-6 rounded-full ring-offset-2 ring-offset-popover outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              'size-6 rounded-full ring-offset-2 ring-offset-popover outline-none focus-ring',
               value.color === c && 'ring-2 ring-foreground/70'
             )}
             style={
@@ -55,7 +55,7 @@ export function ProjectIconPicker({
             aria-label={k}
             onClick={() => onChange({ ...value, icon: k })}
             className={cn(
-              'flex size-8 items-center justify-center rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+              'flex size-8 items-center justify-center rounded-lg outline-none focus-ring',
               value.icon === k
                 ? 'bg-foreground/[0.08] text-foreground'
                 : 'text-muted-foreground hover:bg-foreground/[0.05]'
@@ -105,7 +105,7 @@ export function ProjectIconButton({ id, className }: { id: string; className?: s
         <button
           type="button"
           aria-label="Change icon"
-          className="shrink-0 rounded-xl outline-none transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring"
+          className="shrink-0 rounded-xl outline-none transition-transform hover:scale-105 focus-ring"
         >
           <MarkTile id={id} name={name} icon={icon} look="tile" className={className} />
         </button>
@@ -134,7 +134,7 @@ export function NewProjectIconButton({
         <button
           type="button"
           aria-label="Choose icon"
-          className="shrink-0 rounded-xl outline-none transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring"
+          className="shrink-0 rounded-xl outline-none transition-transform hover:scale-105 focus-ring"
         >
           <MarkTile id="new" name={name || 'P'} icon={value} look="tile" className={className} />
         </button>

@@ -8,6 +8,7 @@ import { ToolLogo } from '@/components/app/tool-logo'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTasks } from '@/lib/work'
 import { cn } from '@/lib/utils'
+import { hostingOf } from '@/lib/artifact-sources'
 import type { ArtifactSource } from '@/lib/workspace'
 import {
   accentOf,
@@ -20,7 +21,7 @@ import {
   statusOfArtifact,
   type ArtifactStatus
 } from '@/app/artifact-model'
-import { hasText, isDoc, logosOf } from '@/app/artifact-doc'
+import { hasText, isDoc, logosOf, markOfTool } from '@/app/artifact-doc'
 import { peekSinceOf } from '@/app/caught-model'
 import type { Item } from '@/app/work'
 
@@ -30,6 +31,20 @@ import type { Item } from '@/app/work'
 //   where it lives, and one status line. On hover: copy its link, open it in its tool. Clicking opens its drawer.
 // - ArtifactRow, the same facts in one line for lists; in a narrow column the status goes under the name.
 // - ArtifactChip, the logo and the name, for a mention inside a sentence or under an answer of your Duet's.
+
+// One logo per card (Keller, Nov 24): it shows once, on the picture or after the name. The caption under the name
+// leaves out "From Claude" for a doc an AI tool saved, since the logo and the status line already say it, and the
+// status line drops a tool's logo the card shows already.
+const captionOnCard = (a: Item): string | undefined => {
+  const caption = captionOf(a)
+  return hostingOf(a) === 'hosted' && /^From /.test(caption) ? undefined : caption
+}
+function withoutShownTool(status: ArtifactStatus, a: Item): ArtifactStatus {
+  if (status.kind === 'update' || !status.tool) return status
+  return logosOf(a).includes(markOfTool(status.tool) as ArtifactSource)
+    ? { ...status, tool: undefined }
+    : status
+}
 
 // The status line, worked out for this artifact unless a page passes one in (the Components page shows every state).
 export function useArtifactStatus(a: Item, status?: ArtifactStatus): ArtifactStatus {
@@ -251,7 +266,7 @@ function CornerButton({
               e.stopPropagation()
               onClick()
             }}
-            className="pointer-events-auto flex size-(--artifact-badge) items-center justify-center rounded-picture bg-paper text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&_svg]:size-3.5"
+            className="pointer-events-auto flex size-(--artifact-badge) items-center justify-center rounded-picture bg-paper text-muted-foreground outline-none transition-colors hover:text-foreground focus-ring [&_svg]:size-3.5"
           />
         }
       >
@@ -294,7 +309,7 @@ export function ArtifactTile({
         type="button"
         onClick={onOpen}
         aria-label={a.name}
-        className="absolute inset-0 rounded-card outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="absolute inset-0 rounded-card outline-none focus-ring"
       />
       <ArtifactPreview artifact={a} className="pointer-events-none h-(--artifact-preview-h)">
         {/* Who's in it now sits in the corner opposite the logo, and gives way to the buttons on hover. */}
@@ -322,25 +337,42 @@ export function ArtifactTile({
       </ArtifactPreview>
       <div className="pointer-events-none flex min-w-0 flex-col px-2 pt-2.5 pb-1.5">
         <span className="truncate text-sm font-medium">{a.name}</span>
-        <span className="truncate text-xs text-muted-foreground">{captionOf(a)}</span>
-        <ArtifactStatusLine status={line} spread className="mt-2 h-5" />
+        {captionOnCard(a) && (
+          <span className="truncate text-xs text-muted-foreground">{captionOnCard(a)}</span>
+        )}
+        <ArtifactStatusLine status={withoutShownTool(line, a)} spread className="mt-2 h-5" />
       </div>
     </div>
   )
 }
 
-// A small picture for a row: the drawing itself, or the logo for pasted text, which is too small to read there.
+// A doc's page, too small to read in a row: a paper page with a title and a few lines (Keller, Nov 24).
+function DocThumbPage() {
+  return (
+    <span
+      aria-hidden
+      className="absolute inset-x-2.5 top-(--thumb-page-inset) -bottom-1 flex flex-col gap-1 rounded-t-thumb-page border bg-paper px-1.5 pt-1.5"
+    >
+      <span className="h-0.5 w-2/3 rounded-full bg-muted-foreground/60" />
+      <span className="h-px w-full bg-muted-foreground/30" />
+      <span className="h-px w-4/5 bg-muted-foreground/30" />
+      <span className="h-px w-full bg-muted-foreground/30" />
+    </span>
+  )
+}
+
+// A small picture for a row: the drawing itself, or a page for text, which is too small to read there.
 export function ArtifactThumb({ artifact: a, className }: { artifact: Item; className?: string }) {
   return (
     <span
       data-artifact-tray
       className={cn(
-        'relative flex h-10 w-14 shrink-0 items-center justify-center overflow-hidden rounded-picture bg-tray',
+        'relative flex h-10 w-14 shrink-0 items-center justify-center overflow-hidden rounded-picture border bg-tray',
         className
       )}
     >
       {hasText(a) ? (
-        <SourceLogos sources={logosOf(a)} className="size-4" />
+        <DocThumbPage />
       ) : (
         <ArtifactPicture artifact={a} accent={accentOf(a)} className="rounded-none" />
       )}
@@ -371,7 +403,7 @@ export function ArtifactRow({
       type="button"
       onClick={onOpen}
       className={cn(
-        '@container/row flex w-full min-w-0 items-center gap-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+        '@container/row flex w-full min-w-0 items-center gap-3 text-left outline-none focus-ring',
         framed
           ? 'rounded-artifact-row border bg-paper p-(--artifact-card-pad) pr-3 transition-colors hover:border-foreground/15'
           : 'rounded-card-inner px-2 py-1.5 hover:bg-muted',
@@ -385,10 +417,12 @@ export function ArtifactRow({
             <span className="truncate text-sm font-medium">{a.name}</span>
             <SourceLogos sources={logosOf(a)} className="size-3.5" />
           </span>
-          <span className="truncate text-xs text-muted-foreground">{captionOf(a)}</span>
+          {captionOnCard(a) && (
+            <span className="truncate text-xs text-muted-foreground">{captionOnCard(a)}</span>
+          )}
         </span>
         <ArtifactStatusLine
-          status={status}
+          status={withoutShownTool(status, a)}
           reason={reason}
           className="@md/row:max-w-1/2 @md/row:shrink-0 @md/row:justify-end"
         />
@@ -415,7 +449,7 @@ export function ArtifactChip({
       onClick={onOpen}
       title={a.name}
       className={cn(
-        'inline-flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-full border bg-paper px-2.5 align-middle text-sm outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+        'inline-flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-full border bg-paper px-2.5 align-middle text-sm outline-none transition-colors hover:bg-muted focus-ring',
         className
       )}
     >

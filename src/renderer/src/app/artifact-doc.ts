@@ -88,6 +88,48 @@ export function useVersionText(
   }
 }
 
+// Whether a doc can be typed in (Keller, Nov 24): text kept in Whyspace, with no link or file. Every save is a new
+// version. An uploaded .md file stays as it was uploaded.
+export const canEdit = (a: Pick<Item, 'text' | 'file' | 'url'>) =>
+  a.text != null && !a.url && !a.file
+
+// What a version added, for its reader (Keller, Nov 24): a remark plugin that marks each block, list item and table
+// row with a line the version before didn't have, as data-added. What it took out isn't shown.
+type MdNode = {
+  type: string
+  children?: MdNode[]
+  position?: { start: { offset?: number }; end: { offset?: number } }
+  data?: { hProperties?: Record<string, unknown> }
+}
+export function markAdded(previous: string) {
+  const before = new Set(
+    previous
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+  )
+  return () => (tree: MdNode, file: { value: unknown }) => {
+    const text = String(file.value)
+    const added = (n: MdNode) => {
+      const start = n.position?.start.offset
+      const end = n.position?.end.offset
+      if (start == null || end == null) return false
+      return text
+        .slice(start, end)
+        .split('\n')
+        .some((l) => l.trim() && !before.has(l.trim()))
+    }
+    const mark = (n: MdNode) => {
+      n.data = { ...n.data, hProperties: { ...n.data?.hProperties, dataAdded: '' } }
+    }
+    for (const n of tree.children ?? []) {
+      // A list or a table marks only its new items or rows.
+      if (n.type === 'list' || n.type === 'table') n.children?.forEach((c) => added(c) && mark(c))
+      else if (added(n)) mark(n)
+    }
+  }
+}
+
 // Whether a doc's text starts with its own title, so the reader doesn't say the name twice.
 export const startsWithTitle = (text: string) => /^\s*#\s/.test(text)
 
@@ -98,6 +140,9 @@ const AI_TOOLS: Record<string, ArtifactSource> = {
   'Claude Code': 'Claude',
   ChatGPT: 'ChatGPT'
 }
+
+// An AI tool's mark among an artifact's logos ("Claude Code" shows Claude's).
+export const markOfTool = (tool: string): string => AI_TOOLS[tool] ?? tool
 
 // The logos in an artifact's corner (Keller, Nov 23): where it lives, and for a doc kept in Whyspace, every AI tool
 // that worked on it too, so one Claude and ChatGPT both wrote in shows both. Three at most. The tools come from the

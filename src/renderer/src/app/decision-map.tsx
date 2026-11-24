@@ -971,7 +971,7 @@ export function DecisionMap({
               onBlur={() => setHover((h) => (h === n.id ? null : h))}
               onClick={() => open(n.d)}
               className={cn(
-                'group absolute flex -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center gap-2 px-3 text-left outline-none transition-opacity duration-150 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                'group absolute flex -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center gap-2 px-3 text-left outline-none transition-opacity duration-150 focus-ring',
                 dim ? 'opacity-20' : faded ? 'opacity-55' : 'opacity-100'
               )}
               style={{

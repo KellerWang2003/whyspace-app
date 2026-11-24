@@ -893,10 +893,10 @@ function Overlays({ project }: { project: Project }) {
           </Specimen>
           <Specimen
             name="Pinned, focused and dragged"
-            note="Keyboard focus on the open project is a hairline inside its paper row; on any other row it looks like hover. Drag a row to reorder: it fades where it is held."
+            note="Keyboard focus is the app's one focus ring, inside the row. Drag a row to reorder: it fades where it is held."
           >
             <div className="flex w-56 flex-col gap-0.5 rounded-xl bg-sidebar p-2 text-sm">
-              <span className="flex h-(--nav-row-h) items-center gap-2.5 rounded-lg bg-background px-2.5 inset-ring inset-ring-border">
+              <span className="flex h-(--nav-row-h) items-center gap-2.5 rounded-lg bg-background px-2.5 outline-2 -outline-offset-2 outline-ring">
                 <ProjectMark project={project.id} look="tile" className="size-5" />
                 {project.name}
               </span>

@@ -225,6 +225,26 @@ export function ColorSection() {
           ))}
         </div>
       </Group>
+      <Group
+        title="Focus"
+        note="One look for everything you can click: 2px in --ring, inside the edge (focus-ring). Fields keep a leaf border."
+      >
+        <div className="flex flex-wrap items-center gap-4">
+          {[
+            ['Button', 'h-9 rounded-md bg-primary px-4 text-sm text-primary-foreground'],
+            ['Tab', 'h-9 rounded-lg px-2 text-sm'],
+            ['Row', 'h-9 w-44 rounded-lg bg-background px-2.5 text-sm'],
+            ['Card', 'h-24 w-40 rounded-card border bg-paper p-3 text-sm']
+          ].map(([label, look]) => (
+            <span
+              key={label}
+              className={cn('flex items-center outline-2 -outline-offset-2 outline-ring', look)}
+            >
+              {label}
+            </span>
+          ))}
+        </div>
+      </Group>
     </>
   )
 }

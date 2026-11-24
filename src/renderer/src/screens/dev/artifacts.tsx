@@ -8,7 +8,7 @@ import {
   ArtifactTile
 } from '@/components/app/artifact-card'
 import { DocBody, DocReader } from '@/components/app/artifact-doc'
-import { ArtifactDrawer } from '@/components/app/artifact-drawer'
+import { ArtifactDrawer, NewerBanner } from '@/components/app/artifact-drawer'
 import { PersonAvatar } from '@/components/app/person'
 import { SOURCES, SourceLogo, SourceLogos } from '@/components/app/source-logo'
 import { StatusIcon } from '@/components/app/status-badge'
@@ -386,8 +386,8 @@ export function ArtifactsSection() {
         </div>
       </Group>
       <Group
-        title="Drawer"
-        note="From the right, with the overlay switch beside its X. The tray says who is on it and what changed since you looked; the decisions behind it wait at the foot. A doc shows whole in the preview, and Open turns the drawer into the overlay to read it. A doc's tray starts with who saved its newest version; See all versions opens the reader with its version menu, and an older version says so above it."
+        title="Overlay"
+        note="An artifact always opens as an overlay, or full screen over the page beside the nav. The top row has its breadcrumbs, then ⋯ (Copy link, Download, Move to thread, Edit link, Remove), the versions panel, full screen and the X. A doc kept in Whyspace is typed in right there, and each sitting saves as one new version. The panel lists every version by day, with a dot on the ones since you looked, and the decisions behind it as its second tab. Anything else shows its picture, the way into its tool, who is on it and what changed, with its decisions folded at the foot."
       >
         <Row className="gap-x-3">
           {docs.map((d) => (
@@ -422,7 +422,20 @@ export function ArtifactsSection() {
                 artifact={both}
                 version={both.versions?.[1]}
                 onNewest={() => toast('Opens the newest')}
+                onRestore={() => toast('Saves it as the newest')}
               />
+            </Page>
+          </Specimen>
+          <Specimen name="Saved over while typing">
+            <Page className="h-48 w-96">
+              <div className="pt-4">
+                <NewerBanner
+                  version={both.versions?.[0]}
+                  number={both.versions?.[0]?.number ?? 3}
+                  onTheirs={() => toast('Drops what you typed')}
+                  onMine={() => toast('Saves yours on top')}
+                />
+              </div>
             </Page>
           </Specimen>
           <Specimen name="Loading">

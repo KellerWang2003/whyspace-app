@@ -179,6 +179,18 @@
      paper page, and its drawer shows it whole and readable, in a taller preview you can scroll. */
   --artifact-doc-zoom: 0.5;
   --artifact-drawer-doc-h: 320px;
+  /* An artifact's overlay (components/app/artifact-drawer.tsx): the side panel with its versions is a tray set in from
+     the overlay's corner by the corner buttons' inset, so its corner is the overlay's minus that gap, and its rows' corners
+     the panel's minus its padding. */
+  --artifact-overlay-preview-h: 340px;
+  --artifact-panel-w: 340px;
+  --artifact-panel-inset: var(--settings-close-inset);
+  --artifact-panel-radius: calc(var(--dialog-radius) - var(--artifact-panel-inset));
+  --artifact-panel-pad: 6px;
+  --artifact-panel-row-radius: calc(var(--artifact-panel-radius) - var(--artifact-panel-pad));
+  /* A row's small picture of a doc: a page set in from the picture's top, its corners the picture's minus that gap. */
+  --thumb-page-inset: 6px;
+  --thumb-page-radius: calc(var(--picture-radius) - var(--thumb-page-inset));
   --drawer-bar-h: calc(2 * var(--settings-close-inset) + 2rem);
   --drawer-corner-w: calc(var(--settings-close-inset) + 4.5rem);
   /* Needs you on Today (app/needs-focus.tsx): every card in the stack is at least this tall, so nothing below it
@@ -268,6 +280,11 @@
   --radius-composer-inner: var(--composer-inner-radius);
   --radius-dialog: var(--dialog-radius);
   --radius-settings-close: var(--settings-close-radius);
+  --radius-menu: var(--menu-radius);
+  --radius-menu-item: var(--menu-item-radius);
+  --radius-artifact-panel: var(--artifact-panel-radius);
+  --radius-artifact-panel-row: var(--artifact-panel-row-radius);
+  --radius-thumb-page: var(--thumb-page-radius);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -438,9 +455,11 @@
   * {
     @apply border-border outline-ring/50;
   }
-  /* A focus mark sits inside its element's edge, so a parent that scrolls or clips can't cut it off. Rings do the
-     same with focus-visible:ring-inset. */
+  /* Keyboard focus has one look (Keller, Nov 24): a 2px ring in --ring, inside the element's edge so a parent that
+     scrolls or clips can't cut it off. Anything without its own focus style gets it here; a component that turns the
+     browser's outline off (outline-none) puts it back with focus-ring. Fields keep their own focus (a leaf border). */
   :focus-visible {
+    outline: 2px solid var(--ring);
     outline-offset: -2px;
   }
   body {
@@ -502,6 +521,14 @@ html[data-resizing] * {
 @media (prefers-reduced-motion: reduce) {
   .pill-trace { background: #f2b705; animation: pill-trace-still 1.2s ease-out 1; }
   @keyframes pill-trace-still { from { opacity: 1; } to { opacity: 0; } }
+}
+
+/* The one focus look, for components that turn the browser's outline off (see :focus-visible above). */
+@utility focus-ring {
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
 }
 
 /* High-fi: the layers. Unlayered, so they win over the components' own utilities. Light by rule (Keller):
@@ -813,7 +840,7 @@ html[data-resizing] * {
 :root [data-slot="table-head"] { height: 2.25rem; color: var(--muted-foreground); font-weight: 500; font-size: 0.75rem; border-radius: 0 !important; }
 :root [data-slot="table-body"] [data-slot="table-row"] { border: 0; }
 :root [data-slot="table-body"] [data-slot="table-cell"] { padding-block: 0.875rem; background: var(--background); border-bottom: 1px solid var(--hifi-hairline); }
-:root [data-slot="table-body"] [data-slot="table-row"]:is(:hover, :focus-visible, [data-state="selected"]) [data-slot="table-cell"] { background: color-mix(in oklab, var(--foreground) 3%, var(--background)); }
+:root [data-slot="table-body"] [data-slot="table-row"]:is(:hover, [data-state="selected"]) [data-slot="table-cell"] { background: color-mix(in oklab, var(--foreground) 3%, var(--background)); }
 :root [data-slot="table-body"] [data-slot="table-row"]:last-child [data-slot="table-cell"] { border-bottom: 0; }
 :root [data-slot="table-body"] [data-slot="table-row"]:first-child [data-slot="table-cell"]:first-child { border-top-left-radius: var(--tray-inner-radius); }
 :root [data-slot="table-body"] [data-slot="table-row"]:first-child [data-slot="table-cell"]:last-child { border-top-right-radius: var(--tray-inner-radius); }
@@ -847,3 +874,39 @@ html[data-resizing] * {
 /* The page's top moves the desktop app's window too (components/app/app-shell.tsx). Everything you can click on the
    page stays clickable over it. */
 :root [data-slot="sidebar-inset"] :is(button, a, input, textarea, select, label, summary, [role="button"], [role="tab"], [role="checkbox"], [contenteditable="true"], [tabindex]:not([tabindex="-1"])) { -webkit-app-region: no-drag; app-region: no-drag; }
+
+/* A doc open to type in (components/app/doc-editor.tsx): laid out like the reader (components/app/markdown.tsx), from
+   the editor's own elements. */
+[data-doc-editor] .ProseMirror { min-height: 12rem; }
+[data-doc-editor] h1 { @apply mb-3 type-title text-foreground; }
+[data-doc-editor] h2 { @apply mt-7 mb-2 type-subhead text-foreground; }
+[data-doc-editor] :is(h3, h4) { @apply mt-5 mb-1.5 type-section text-foreground; }
+[data-doc-editor] .ProseMirror > :first-child { @apply mt-0; }
+[data-doc-editor] p { @apply mb-3; }
+[data-doc-editor] :is(li, th, td) > p { @apply mb-0; }
+[data-doc-editor] ul { @apply mb-3 list-disc pl-5 marker:text-muted-foreground; }
+[data-doc-editor] ol { @apply mb-3 list-decimal pl-5 marker:text-muted-foreground; }
+[data-doc-editor] li { @apply my-1 pl-0.5; }
+[data-doc-editor] li > :is(ul, ol) { @apply mt-1 mb-0; }
+[data-doc-editor] ul[data-type="taskList"] { @apply list-none pl-0; }
+[data-doc-editor] ul[data-type="taskList"] > li { @apply flex items-start gap-2.5 pl-0; }
+[data-doc-editor] ul[data-type="taskList"] > li > label { @apply mt-0.5 flex shrink-0; }
+[data-doc-editor] ul[data-type="taskList"] > li > div { @apply min-w-0 flex-1; }
+[data-doc-editor] ul[data-type="taskList"] > li > div > p { @apply mb-0; }
+[data-doc-editor] input[type="checkbox"] { @apply m-0 size-4 cursor-pointer; accent-color: var(--color-forest); }
+[data-doc-editor] a { @apply text-foreground underline decoration-border underline-offset-3; }
+[data-doc-editor] strong { @apply font-semibold text-foreground; }
+[data-doc-editor] blockquote { @apply mb-3 border-l-2 pl-3.5 text-muted-foreground; }
+[data-doc-editor] hr { @apply my-6 border-border; }
+[data-doc-editor] code { @apply rounded-md bg-muted px-1 py-0.5 font-mono text-foreground; }
+[data-doc-editor] pre { @apply mb-3 overflow-x-auto rounded-card-inner bg-muted p-3 font-mono; }
+[data-doc-editor] pre > code { @apply bg-transparent p-0; }
+[data-doc-editor] .tableWrapper { @apply mb-3 overflow-x-auto; }
+[data-doc-editor] table { @apply w-full border-collapse text-left; }
+[data-doc-editor] th { @apply border-b py-1.5 pr-3 type-caption font-medium text-muted-foreground; }
+[data-doc-editor] td { @apply border-b py-2 pr-3 align-top; }
+[data-doc-editor] .selectedCell { @apply bg-muted; }
+
+/* What an older version of a doc added (components/app/artifact-doc.tsx, DocReader): shaded in the tray's gray. */
+[data-doc-changes] [data-added] { background: var(--tray-fill); border-radius: var(--picture-radius); }
+[data-doc-changes] :is(p, h1, h2, h3, h4, blockquote, pre)[data-added] { margin-inline: calc(var(--spacing) * -2); padding-inline: calc(var(--spacing) * 2); }

@@ -99,7 +99,7 @@ export function MainNav() {
           <button
             type="button"
             onClick={() => setSearchOpen(true)}
-            className="flex h-(--nav-row-h) shrink-0 items-center gap-2.5 rounded-lg bg-background/60 px-2.5 text-sm text-muted-foreground outline-none hover:bg-background focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sidebar-ring"
+            className="flex h-(--nav-row-h) shrink-0 items-center gap-2.5 rounded-lg bg-background/60 px-2.5 text-sm text-muted-foreground outline-none hover:bg-background focus-ring"
           >
             <Search className="size-4" />
             <span className="flex-1 text-left">Search</span>
@@ -134,7 +134,7 @@ export function MainNav() {
                   type="button"
                   onClick={() => setNewProjectOpen(true)}
                   aria-label="New project"
-                  className="ml-auto flex size-6 items-center justify-center rounded-md outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sidebar-ring"
+                  className="ml-auto flex size-6 items-center justify-center rounded-md outline-none hover:bg-foreground/5 hover:text-foreground focus-ring"
                 >
                   <Plus className="size-3.5" />
                 </button>
@@ -182,7 +182,7 @@ export function MainNav() {
                 render={
                   <button
                     type="button"
-                    className="flex h-11 w-full shrink-0 items-center gap-2.5 rounded-lg px-2 text-left outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sidebar-ring data-popup-open:bg-foreground/5"
+                    className="flex h-11 w-full shrink-0 items-center gap-2.5 rounded-lg px-2 text-left outline-none hover:bg-foreground/5 focus-ring data-popup-open:bg-foreground/5"
                   />
                 }
               >
@@ -209,10 +209,10 @@ export function MainNav() {
 }
 
 // The open page is a paper row, like the open tab used to be a paper tile. Hover is a faint gray.
-// Keyboard focus looks like hover (Keller, Nov 23: the green ring read as a broken selected state, and the
-// scrolling list cut it off); on the open page's paper row it's a hairline inside the row.
+// Keyboard focus is the app's one focus ring (focus-ring, Keller, Nov 24), drawn inside the row so the scrolling list
+// can't cut it off.
 const NAV_ROW =
-  'group/row relative flex h-(--nav-row-h) w-full shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-left text-sm text-sidebar-foreground outline-none hover:bg-foreground/5 focus-visible:bg-foreground/5 aria-[current=page]:bg-background aria-[current=page]:hover:bg-background aria-[current=page]:focus-visible:inset-ring aria-[current=page]:focus-visible:inset-ring-border'
+  'group/row relative flex h-(--nav-row-h) w-full shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-left text-sm text-sidebar-foreground outline-none hover:bg-foreground/5 focus-ring aria-[current=page]:bg-background aria-[current=page]:hover:bg-background'
 
 // `count`: only Chats shows one (Keller, Nov 21); no other row in the nav carries a number. Nothing shows at 0.
 function NavRow({
@@ -338,7 +338,7 @@ function ProjectGroup({
           type="button"
           onClick={() => setCreating(true)}
           aria-label={`New thread in ${name}`}
-          className="flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sidebar-ring"
+          className="flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-ring"
         >
           <Plus className="size-3.5" />
         </button>
@@ -369,7 +369,7 @@ export function ProjectMenu({
             <button
               type="button"
               aria-label={`${name} options`}
-              className="flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sidebar-ring"
+              className="flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-ring"
             >
               <MoreHorizontal className="size-3.5" />
             </button>
