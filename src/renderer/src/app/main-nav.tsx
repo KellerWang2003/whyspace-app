@@ -101,7 +101,7 @@ export function MainNav() {
           <button
             type="button"
             onClick={() => setSearchOpen(true)}
-            className="flex h-(--nav-row-h) shrink-0 items-center gap-2.5 rounded-lg bg-background/60 px-2.5 text-sm text-muted-foreground outline-none hover:bg-background focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+            className="flex h-(--nav-row-h) shrink-0 items-center gap-2.5 rounded-lg bg-background/60 px-2.5 text-sm text-muted-foreground outline-none hover:bg-background focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sidebar-ring"
           >
             <Search className="size-4" />
             <span className="flex-1 text-left">Search</span>
@@ -136,7 +136,7 @@ export function MainNav() {
                   type="button"
                   onClick={() => setNewProjectOpen(true)}
                   aria-label="New project"
-                  className="ml-auto flex size-6 items-center justify-center rounded-md outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+                  className="ml-auto flex size-6 items-center justify-center rounded-md outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sidebar-ring"
                 >
                   <Plus className="size-3.5" />
                 </button>
@@ -184,7 +184,7 @@ export function MainNav() {
                 render={
                   <button
                     type="button"
-                    className="flex h-11 w-full shrink-0 items-center gap-2.5 rounded-lg px-2 text-left outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-foreground/5"
+                    className="flex h-11 w-full shrink-0 items-center gap-2.5 rounded-lg px-2 text-left outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sidebar-ring data-popup-open:bg-foreground/5"
                   />
                 }
               >
@@ -340,7 +340,7 @@ function ProjectGroup({
           type="button"
           onClick={() => setCreating(true)}
           aria-label={`New thread in ${name}`}
-          className="flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+          className="flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sidebar-ring"
         >
           <Plus className="size-3.5" />
         </button>
@@ -371,7 +371,7 @@ export function ProjectMenu({
             <button
               type="button"
               aria-label={`${name} options`}
-              className="flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+              className="flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sidebar-ring"
             >
               <MoreHorizontal className="size-3.5" />
             </button>

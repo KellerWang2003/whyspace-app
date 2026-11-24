@@ -81,7 +81,7 @@ function useRememberedLook(key: string | undefined, initial: SheetLook) {
 
 // The buttons in a drawer's top corner, the same size and inset as Settings' close button.
 const CORNER_BUTTON =
-  'flex size-8 items-center justify-center rounded-settings-close text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4'
+  'flex size-8 items-center justify-center rounded-settings-close text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&_svg]:size-4'
 
 function SheetContent({
   className,
