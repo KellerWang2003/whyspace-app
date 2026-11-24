@@ -18,6 +18,7 @@ const overlay: OverlayApi = {
   onState: (listener) => hear<OverlayState>('overlay:state', listener),
   open: () => ipcRenderer.send('overlay:open'),
   fold: () => ipcRenderer.send('overlay:fold'),
+  out: (next) => ipcRenderer.send('overlay:out', next),
   size: (view, width, height) => ipcRenderer.send('overlay:size', view, width, height),
   drag: (phase) => ipcRenderer.send('overlay:drag', phase),
   status: (status) => ipcRenderer.send('overlay:status', status),

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import type { OverlayMode, OverlayState, OverlayView } from '../../../preload/overlay'
+import type { OverlayMode, OverlayRect, OverlayState, OverlayView } from '../../../preload/overlay'
 import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -43,6 +43,9 @@ import {
 //   waits. A click opens the panel; dragging moves it along the screen's side edges.
 // - The panel: the same One at a time panel as #/overlay, for one thread. Esc, its X or a click elsewhere
 //   folds it. Links in it open in Whyspace's window.
+// The panel unfolds out of the pill, from the edge the pill sits on, and folds back into it (under the menu bar,
+// it drops from the mark). The window only moves while nothing shows: when the main process changes what shows
+// (`next`), the page plays the pill or the panel out, then says so (overlay.out), and the window moves.
 // Folded or hidden, it keeps the overlay current: it loads what you can see like the app does, then again
 // every minute, when the computer wakes, and after either window saves something. It sends the count to the
 // menu bar, and a clash nobody has shown you yet sets off the clash rule (useClashRule).
@@ -166,15 +169,18 @@ function Overlay({
   const count = rows.length
   const clash = rows.some(isClash)
 
-  // The thread the panel shows. It's picked each time the panel opens; a clash picks its own thread, and
-  // its card shows first.
+  // The thread the panel shows. It's picked each time the panel starts to open; a clash picks its own thread,
+  // and its card shows first.
   const [where, setWhere] = useState<Where | undefined>(() => openingWhere(rows))
   const [first, setFirst] = useState<string | undefined>(undefined)
   const [next, setNext] = useState<Opening | undefined>(undefined)
-  const [view, setView] = useState<OverlayView>(state.view)
-  if (state.view !== view) {
-    setView(state.view)
-    if (state.view === 'panel') {
+  // The panel is up while it's open, and while it gets ready to open: out of sight, so the window opens at
+  // its size.
+  const panelUp = state.view === 'panel' || state.next === 'panel'
+  const [wasUp, setWasUp] = useState(panelUp)
+  if (panelUp !== wasUp) {
+    setWasUp(panelUp)
+    if (panelUp) {
       setWhere(next?.where ?? openingWhere(rows))
       setFirst(next?.first)
     }
@@ -185,6 +191,22 @@ function Overlay({
     rememberWhere(w)
   }
 
+  // Changing over: once what shows has played out, and the panel on its way has measured itself, the
+  // window can move. Each change is its own, so a late word from an earlier one doesn't count.
+  const change = `${state.view}>${state.next ?? ''}`
+  const [played, setPlayed] = useState('')
+  const [measured, setMeasured] = useState('')
+  const playedOut = useCallback(() => setPlayed(change), [change])
+  const measuredNow = useCallback(() => setMeasured(change), [change])
+  useEffect(() => {
+    const to = state.next
+    if (!to) return
+    if (state.view !== 'hidden' && played !== change) return
+    if (to === 'panel' && state.view !== 'panel' && measured !== change) return
+    // Once its last picture is on screen.
+    return afterFrames(1, () => overlay.out(to))
+  }, [change, played, measured, state.view, state.next])
+
   // What the pill shows: the projects where something waits, in order, else the thread the panel showed last.
   const waiting = [...new Set(rows.map((r) => r.project))]
   const fallback = where?.project ?? wheresNow()[0]?.project.id
@@ -194,20 +216,46 @@ function Overlay({
     overlay.status({ signedIn: true, count, clash })
   }, [count, clash])
 
-  useClashRule(rows, view, state.mode, setNext, load === 'ready')
+  useClashRule(rows, state.view, state.mode, setNext, load === 'ready')
 
-  if (view === 'pill') return <Pill projects={projects} count={count} clash={clash} />
-  if (view !== 'panel') return null
   return (
-    <Panel
-      where={where}
-      first={first}
-      onWhere={pick}
-      state={load}
-      failed={typeof load === 'object' ? load.error : undefined}
-      onRetry={onRetry}
-    />
+    <>
+      {state.view === 'pill' && (
+        <Pill
+          projects={projects}
+          count={count}
+          clash={clash}
+          leaving={!!state.next}
+          onOut={playedOut}
+        />
+      )}
+      {panelUp && (
+        <Panel
+          where={where}
+          first={first}
+          onWhere={pick}
+          state={load}
+          failed={typeof load === 'object' ? load.error : undefined}
+          onRetry={onRetry}
+          motion={state.view !== 'panel' ? 'ready' : state.next ? 'fold' : 'unfold'}
+          fold={state.fold}
+          onOut={playedOut}
+          onMeasured={measuredNow}
+        />
+      )}
+    </>
   )
+}
+
+// Runs `then` once the page has drawn `frames` more frames. Returns a way to call it off.
+function afterFrames(frames: number, then: () => void): () => void {
+  let left = frames
+  let id = requestAnimationFrame(function step() {
+    left -= 1
+    if (left > 0) id = requestAnimationFrame(step)
+    else then()
+  })
+  return () => cancelAnimationFrame(id)
 }
 
 // The clash rule (Keller, Nov 23): a clash nobody has shown you yet opens the panel on it when the overlay
@@ -283,8 +331,21 @@ function noteAlerted(ids: string[]): void {
   }
 }
 
-// The folded pill. A click opens the panel; dragging it moves it, and it settles on the nearer side edge.
-function Pill({ projects, count, clash }: { projects: string[]; count: number; clash: boolean }) {
+// The folded pill. A click opens the panel; dragging it moves it, and it settles on the nearer side edge. It
+// fades in as it shows, and out as the panel opens or it goes (`leaving`).
+function Pill({
+  projects,
+  count,
+  clash,
+  leaving,
+  onOut
+}: {
+  projects: string[]
+  count: number
+  clash: boolean
+  leaving: boolean
+  onOut: () => void
+}) {
   const ref = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     const el = ref.current
@@ -306,8 +367,12 @@ function Pill({ projects, count, clash }: { projects: string[]; count: number; c
       clash={clash}
       aria-label={`Open Whyspace. ${label}`}
       title={label}
+      data-motion={leaving ? 'pill-out' : 'pill-in'}
+      onAnimationEnd={(e) => {
+        if (leaving && e.target === e.currentTarget) onOut()
+      }}
       onPointerDown={(e) => {
-        if (e.button !== 0) return
+        if (e.button !== 0 || leaving) return
         e.currentTarget.setPointerCapture(e.pointerId)
         press.current = { x: e.screenX, y: e.screenY, moved: false }
       }}
@@ -344,15 +409,25 @@ function Pill({ projects, count, clash }: { projects: string[]; count: number; c
 const themePx = (name: string) =>
   parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0
 
-// The open panel, sized to what it holds. Esc folds it, unless a menu is open or you're typing (they take
-// Esc first).
+// The panel's fold as clip insets: the right and bottom ones from the far edges, so they hold while the panel
+// changes height.
+const foldInset = (f: OverlayRect) =>
+  `${f.y}px calc(100% - ${f.x + f.width}px) calc(100% - ${f.y + f.height}px) ${f.x}px`
+
+// The open panel, sized to what it holds. Before it opens it's measured out of sight (`ready`), then it unfolds
+// out of the fold and folds back into it (globals.css). Esc folds it, unless a menu is open or you're typing
+// (they take Esc first).
 function Panel({
   where,
   first,
   onWhere,
   state,
   failed,
-  onRetry
+  onRetry,
+  motion,
+  fold,
+  onOut,
+  onMeasured
 }: {
   where?: Where
   first?: string
@@ -360,10 +435,18 @@ function Panel({
   state: Load
   failed?: string
   onRetry: () => void
+  motion: 'ready' | 'unfold' | 'fold'
+  fold?: OverlayRect
+  onOut: () => void
+  onMeasured: () => void
 }) {
-  const tellHeight = useCallback((height: number) => {
-    overlay.size('panel', themePx('--overlay-w'), Math.min(height, themePx('--overlay-max-h')))
-  }, [])
+  const tellHeight = useCallback(
+    (height: number) => {
+      overlay.size('panel', themePx('--overlay-w'), Math.min(height, themePx('--overlay-max-h')))
+      onMeasured()
+    },
+    [onMeasured]
+  )
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -384,22 +467,31 @@ function Panel({
   const openApp = () => overlay.openApp()
   return (
     <>
-      <OverlayPanel
-        key={state === 'ready' && where ? `${where.project}/${where.part}` : 'state'}
-        where={state === 'ready' ? where : undefined}
-        first={first}
-        onWhere={onWhere}
-        onOpenApp={openApp}
-        onClose={close}
-        onHeight={tellHeight}
-        className="max-h-svh max-w-none"
+      <div
+        data-motion={motion === 'ready' ? undefined : motion}
+        style={fold ? ({ '--fold': foldInset(fold) } as CSSProperties) : undefined}
+        className={motion === 'ready' ? 'invisible fixed top-0 left-0' : 'absolute top-0 left-0'}
+        onAnimationEnd={(e) => {
+          if (motion === 'fold' && e.target === e.currentTarget) onOut()
+        }}
       >
-        {state === 'loading' ? (
-          <OverlayLoading />
-        ) : typeof state === 'object' ? (
-          <OverlayFailed error={failed} onRetry={onRetry} />
-        ) : undefined}
-      </OverlayPanel>
+        <OverlayPanel
+          key={state === 'ready' && where ? `${where.project}/${where.part}` : 'state'}
+          where={state === 'ready' ? where : undefined}
+          first={first}
+          onWhere={onWhere}
+          onOpenApp={openApp}
+          onClose={close}
+          onHeight={tellHeight}
+          className="max-h-svh max-w-none"
+        >
+          {state === 'loading' ? (
+            <OverlayLoading />
+          ) : typeof state === 'object' ? (
+            <OverlayFailed error={failed} onRetry={onRetry} />
+          ) : undefined}
+        </OverlayPanel>
+      </div>
       <Toaster position="bottom-center" />
     </>
   )
