@@ -340,6 +340,8 @@ export type DryResult =
       // The ones the first read listed, counted from 1.
       listed: number[]
       reason?: string
+      // What the judge made of the listed ones before it decided, in its own words.
+      basis?: string
     }
 
 export async function dryRun(
@@ -357,7 +359,8 @@ export async function dryRun(
       check: v.outcome,
       ...(v.outcome === 'clash' && { with: Number(v.against.id), why: v.why }),
       ...(v.outcome === 'failed' && { reason: v.reason }),
-      listed: judged.listed.map((c) => Number(c.id))
+      listed: judged.listed.map((c) => Number(c.id)),
+      ...(judged.basis && { basis: judged.basis })
     }
   } catch (e) {
     if (parts.isOff(e)) return { check: 'off' }
