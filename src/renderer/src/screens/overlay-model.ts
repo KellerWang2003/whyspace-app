@@ -1,20 +1,42 @@
 import { useSyncExternalStore } from 'react'
+import { clashOf, forgetSeenClashes, sawClash, seenClash } from '@/app/needs-model'
 import type { Row } from '@/app/today-model'
 import { threadsNow } from '@/app/threads'
 import type { Mark } from '@/lib/marks'
-import { MY_PROJECTS } from '@/lib/workspace'
+import { MY_PROJECTS, decisionById, type Clash } from '@/lib/workspace'
 
 // Where the overlay saves, and what it saved there this session. No components here.
 
 // A project and one of its threads, by their ids.
 export type Where = { project: string; part: string }
 
-// What the overlay shows of what needs you: a clash of yours, or a guess of yours to give a reason.
+// What the overlay shows of what needs you: a clash you haven't seen yet, whether the decision that
+// clashes is yours or goes against yours, or a guess of yours to give a reason.
 export type OverlayRow = Extract<Row, { kind: 'decide' }>
+// The thread a row shows in: the thread of your decision. A teammate's decision that goes against
+// yours shows where yours lives.
+export const partOfRow = (r: OverlayRow): string =>
+  (r.ask === 'clashed' && decisionById(r.decision.clashes)?.part) || r.decision.part
+
+// Each person sees a clash in the overlay once: until they've seen it, here or in Needs you. One
+// the overlay showed since Whyspace opened stays until it's answered, so it doesn't leave mid-read.
+const shown = new Set<string>()
+export const showedClash = (clash: Clash | undefined): void => {
+  if (!clash) return
+  shown.add(clash.id)
+  sawClash(clash)
+}
+const clashShows = (r: OverlayRow): boolean => {
+  const clash = clashOf(r.decision)
+  return !!clash && (shown.has(clash.id) || !seenClash(clash))
+}
+
 export const isOverlayRow = (r: Row): r is OverlayRow =>
-  r.kind === 'decide' && (r.ask === 'clash' || r.ask === 'confirm') && !!r.decision.part
+  r.kind === 'decide' &&
+  (r.ask === 'confirm' || ((r.ask === 'clash' || r.ask === 'clashed') && clashShows(r))) &&
+  !!partOfRow(r)
 export const isHere = (r: OverlayRow, where: Where) =>
-  r.project === where.project && r.decision.part === where.part
+  r.project === where.project && partOfRow(r) === where.part
 
 // Every thread the overlay can save to: your projects, each with its threads, in the team's order.
 export const wheresNow = () =>
@@ -31,8 +53,8 @@ export const whereOf = (project?: string, part?: string): Where | undefined =>
 // Where it opens without a link to a thread: the thread of the first thing that needs you, else your
 // first thread.
 export function firstWhere(rows: Row[]): Where | undefined {
-  const first = rows.filter(isOverlayRow).find((r) => whereOf(r.project, r.decision.part))
-  if (first) return { project: first.project, part: first.decision.part }
+  const first = rows.filter(isOverlayRow).find((r) => whereOf(r.project, partOfRow(r)))
+  if (first) return { project: first.project, part: partOfRow(first) }
   const p = wheresNow()[0]
   return p && { project: p.project.id, part: p.threads[0].part }
 }
@@ -63,4 +85,8 @@ export const logSaved = (entry: SavedEntry) =>
   set([entry, ...saved.filter((e) => e.id !== entry.id)])
 export const unlogSaved = (id: string) => set(saved.filter((e) => e.id !== id))
 // Nothing saved by one person shows for the next one who signs in.
-export const resetOverlay = () => set([])
+export const resetOverlay = () => {
+  shown.clear()
+  forgetSeenClashes()
+  set([])
+}

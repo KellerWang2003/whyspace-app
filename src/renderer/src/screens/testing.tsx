@@ -29,6 +29,7 @@ import { platform } from '@/lib/platform'
 import { useStore } from '@/lib/store'
 import { CONNECTOR_URL } from '@/lib/tools'
 import { useStatusOf } from '@/lib/work'
+import { ClashPairs } from '@/screens/test-clashes'
 import { DuetQuestions } from '@/screens/test-duet'
 import {
   CLASHES,
@@ -45,8 +46,10 @@ import {
 } from '@/lib/workspace'
 
 // The testing page (#/test), only in `npm run dev`. It checks the connector and capture, the way the
-// Components screen checks components, and asks your Duet its test questions (test-duet.tsx). It
-// reads through lib/data.ts like every screen, so the access rules apply and nothing is mocked.
+// Components screen checks components. It reads through lib/data.ts like every screen, so the access
+// rules apply and nothing is mocked.
+// Each AI feature adds a section of its own, in a file of its own: your Duet's test questions are
+// in test-duet.tsx, and the clash check's test pairs in test-clashes.tsx.
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 const IN_WHYSPACE = 'Logged in Whyspace'
@@ -134,6 +137,7 @@ export default function Testing() {
           )}
         </section>
         <DuetQuestions />
+        <ClashPairs />
       </div>
     </AppShell>
   )

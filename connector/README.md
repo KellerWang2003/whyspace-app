@@ -4,9 +4,18 @@ Lets AI tools like Claude and ChatGPT read what your team decided, log new decis
 
 ## What it offers
 
-Eight tools. For decisions: `list_projects`, `find_decisions`, `get_decision` and `log_decision`. For docs and the rest of a project's artifacts: `find_artifacts`, `get_artifact`, `save_artifact` and `update_artifact`. Nothing confirms or deletes.
+Nine tools. For decisions: `list_projects`, `find_decisions`, `get_decision`, `log_decision` and `answer_clash`. For docs and the rest of a project's artifacts: `find_artifacts`, `get_artifact`, `save_artifact` and `update_artifact`. Nothing confirms or deletes.
 
-A logged decision is saved as a guess, "Decided by" the member, until they confirm it in Whyspace. Every `log_decision` answer carries the confirmed decisions that share its words and what to do about them, so the tool can stop and ask about a clash. The connector sends that back itself. It never depends on the tool remembering to look.
+A logged decision is saved as a guess, "Decided by" the member, until they confirm it in Whyspace.
+
+Whyspace is the one judge of clashes. While a decision is logged, the connector asks Whyspace's `duet` function to check it against every confirmed decision in the project, and the answer goes back with `log_decision`: the confirmed decision it goes against, how the two clash in one sentence, and what to do next. The tool never judges a clash itself, and it never depends on the tool remembering to look. The tool stops, tells the person, and saves what they choose with `answer_clash`:
+
+- `use_theirs`: they follow the confirmed decision. Their decision is reworded to follow it (`new_title`), or dropped. Nothing shows as a clash.
+- `use_mine`: they keep theirs, with their reason. The decision gets the ▲ Clash mark, and both people see it in Whyspace until they settle it there.
+- `ask_why`: they want to ask their teammate first. Whyspace brings the two of them into a chat with both decisions, and both see the clash.
+- `not_a_clash`: the two don't really conflict. Nothing shows as a clash, it counts as a wrong alarm, and Whyspace doesn't raise the pair again unless one of the decisions changes.
+
+Until the person answers, only they see the clash: it waits under Needs you in Whyspace too, in case the chat ends first. When the check can't run (the workspace's owner switched AI off, or it didn't answer in time), the decision is logged without it, and Whyspace checks it again when the member confirms it.
 
 Whyspace holds the newest version of every doc kept there, whichever tool or person saved it. A doc that lives only in a chat is saved as a copy, with its whole Markdown; work that has a home of its own, like a Figma file or a Google Doc, is saved as a link. Every change to a copy is a new version, saved with who saved it, through which tool and a short note, so the team sees each one in the doc's drawer.
 
@@ -16,11 +25,11 @@ An AI tool always works from the newest version. `get_artifact` gives it the doc
 
 - `api/mcp.ts` is the address. It checks the token, then hands the request to the tools.
 - `api/resource.ts` tells a tool where to sign in: Supabase's sign-in server.
-- `src/server.ts` has the eight tools.
+- `src/server.ts` has the nine tools.
 - `src/words.ts` has everything an AI tool reads: when to log, when to ask, when to fetch a doc and how to save it, and what each tool is for. This is the capture model, so change it with care.
-- `src/whyspace.ts` has every call to the database.
+- `src/whyspace.ts` has every call to Whyspace: the database's functions, and the clash check.
 
-The connector holds no key that can read anything by itself. Each call goes to one of the database's `connector_...` functions with the token the member's tool sent, so the database's access rules decide what comes back. A tool's token can call those functions and nothing else in the database (`supabase/migrations`, `connector_for_ai_tools` and `connector_request_check`).
+The connector holds no key that can read anything by itself. Each call goes to one of the database's `connector_...` functions with the token the member's tool sent, so the database's access rules decide what comes back. A tool's token can call those functions and nothing else in the database (`supabase/migrations`, `connector_for_ai_tools` and `connector_request_check`). The clash check runs in the Edge Function `supabase/functions/duet`, which takes the tool's token for that one job and reads through the same `connector_...` functions (`whyspace_judges_clashes`).
 
 ## How a tool connects
 
@@ -54,6 +63,8 @@ Vercel builds this folder as its own project, with Root Directory `connector` an
 The Vercel project, `whyspace-connector`, isn't linked to GitHub on purpose: a push never changes what AI tools talk to. Deploy it by hand from a commit that passed the checks above.
 
 Supabase's sign-in server has to be on for tools to connect: Authentication › OAuth Server, with the Authorization Path `/oauth/consent` and dynamic client registration allowed. The Site URL (Authentication › URL Configuration) stays `https://app.whyspace.app`.
+
+The clash check needs the Edge Function `duet` deployed, with its migrations in. Until it is there, decisions are logged without a check.
 
 The email comes from the Edge Function `tool-connected`. It is deployed with JWT verification off, because it checks the tool's token itself, the way the connector does. It sends through Resend, so it needs the `RESEND_API_KEY` secret (Supabase › Edge Functions › Secrets). Until that is there it answers 503, marks nothing as sent, and the email goes out the next time the tool says hello.
 

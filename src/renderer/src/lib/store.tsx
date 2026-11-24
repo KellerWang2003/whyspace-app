@@ -6,7 +6,9 @@ import {
   answerMeeting,
   confirmDecision,
   confirmDecisions,
+  dismissClash,
   markNotice,
+  seeClash,
   setKnotAssignees,
   unconfirmDecision,
   unconfirmDecisions,
@@ -49,6 +51,11 @@ type Store = {
   // How you settled a clash of yours. "theirs" withdraws your decision; "mine" keeps it, with your reason.
   clashes: Record<string, ClashChoice>
   settleClash: (id: string, choice: 'theirs' | 'mine', reason?: string) => void
+  // Clashes you just closed, by clash id, while that saves. "Not a clash" closes it for both
+  // people as a wrong alarm. "Got it" only takes its card out of your Needs you.
+  closedClashes: Record<string, 'dismissed' | 'done'>
+  dismissClash: (clashId: string) => void
+  doneWithClash: (clashId: string) => void
   replies: Record<string, Reply[]>
   addReply: (decisionId: string, reply: Reply) => void
   // Notices to bring back in the overlay when you open the file they touch. Nothing sets one
@@ -148,6 +155,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [taskPatches, setTaskPatches] = useState<Record<string, Partial<Task>>>({})
   const [confirmed, setConfirmed] = useState<Record<string, boolean>>({})
   const [clashes, setClashes] = useState<Record<string, ClashChoice>>({})
+  const [closedClashes, setClosedClashes] = useState<Record<string, 'dismissed' | 'done'>>({})
   const [replies, setReplies] = useState<Record<string, Reply[]>>({})
   const [reminders, setReminders] = useState<Record<string, boolean>>({})
   const [sheet, setSheet] = useState<{ id: string; at: string } | null>(null)
@@ -237,6 +245,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         () => answerClash(clash.id, choice === 'theirs' ? 'took_theirs' : 'kept_mine', reason)
       )
     },
+    closedClashes,
+    dismissClash: (clashId) =>
+      void optimistic(
+        () => setClosedClashes((all) => ({ ...all, [clashId]: 'dismissed' })),
+        () => setClosedClashes((all) => without(all, clashId)),
+        () => dismissClash(clashId)
+      ),
+    doneWithClash: (clashId) =>
+      void optimistic(
+        () => setClosedClashes((all) => ({ ...all, [clashId]: 'done' })),
+        () => setClosedClashes((all) => without(all, clashId)),
+        () => seeClash(clashId, true)
+      ),
     replies,
     addReply: (id, reply) =>
       void optimistic(

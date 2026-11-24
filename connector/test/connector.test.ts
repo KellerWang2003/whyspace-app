@@ -18,7 +18,7 @@ const supabase = await startSupabase()
 configure(supabase)
 const { default: connector } = await import('../api/mcp.js')
 const { default: resource } = await import('../api/resource.js')
-const { INSTRUCTIONS, PROBLEMS } = await import('../src/words.js')
+const { INSTRUCTIONS, PROBLEMS, TOOLS } = await import('../src/words.js')
 
 const PROJECT = randomUUID()
 const THREAD = randomUUID()
@@ -44,11 +44,38 @@ supabase.answer('connector_find_decisions', () => ({
 supabase.answer('connector_decision', (args) => decision(String(args.p_decision_id)))
 supabase.answer('connector_log_decision', (args) => ({
   saved: args.p_decision_id ? 'updated' : 'new',
-  decision: decision(DECISION, { mark: args.p_clashes_with ? 'Clash' : 'Guess' }),
+  decision: decision(DECISION, { title: args.p_title }),
   chat_id: CHAT,
   needs_why: !args.p_why,
-  related_confirmed: args.p_clashes_with ? [] : [decision(CONFIRMED, { mark: 'Confirmed' })]
+  // The database still sends the confirmed decisions that share its words. Whyspace judges now,
+  // so the connector doesn't pass them on.
+  related_confirmed: [decision(CONFIRMED, { mark: 'Confirmed' })]
 }))
+
+// What Whyspace's check answers when a decision goes against the confirmed blue.
+const BLUE = {
+  id: CONFIRMED,
+  title: 'Change the brand color from red to blue',
+  why: "Cats can't see red.",
+  thread: 'Brand',
+  by: 'Trevor Lee',
+  on: '2026-11-13'
+}
+const clashes = (more: Record<string, unknown> = {}): { body: unknown } => ({
+  body: {
+    check: 'clash',
+    fresh: true,
+    clash: {
+      id: randomUUID(),
+      why: 'The end card would be teal, but the brand color changed to blue.',
+      held: true,
+      with: BLUE,
+      same_person: false,
+      ...more
+    }
+  }
+})
+const clear = (): { body: unknown } => ({ body: { check: 'clear' } })
 
 const DOC = randomUUID()
 const LINK = randomUUID()
@@ -249,7 +276,7 @@ describe('who gets in', () => {
 })
 
 describe('the tools', () => {
-  it('offers list, find, get and log, the same for docs, and nothing that confirms or deletes', async () => {
+  it('offers list, find, get, log and answering a clash, the same for docs, and nothing that confirms or deletes', async () => {
     const listed = await ask(connector, supabase.token(), 'tools/list')
     const tools: { name: string; annotations: Record<string, boolean> }[] = listed.body.result.tools
     assert.deepEqual(
@@ -259,6 +286,7 @@ describe('the tools', () => {
         'find_decisions',
         'get_decision',
         'log_decision',
+        'answer_clash',
         'find_artifacts',
         'get_artifact',
         'save_artifact',
@@ -341,7 +369,7 @@ describe('the tools', () => {
     })
   })
 
-  it('logs a decision and always sends back what to check', async () => {
+  it('logs a decision, has Whyspace check it, and says what to do next', async () => {
     const token = supabase.token()
     const logged = await callTool(connector, token, 'log_decision', {
       project_id: PROJECT,
@@ -362,22 +390,145 @@ describe('the tools', () => {
       p_clash_note: null,
       p_builds_on: null
     })
+    // The check is asked for with the tool's own token, for the decision that was just logged.
+    assert.deepEqual(
+      supabase.checks.filter((check) => check.token === token),
+      [{ token, body: { job: 'clash', decision_id: DECISION } }]
+    )
     assert.equal(logged.value.saved, 'new')
     assert.equal(logged.value.chat_id, CHAT)
     assert.equal(logged.value.needs_why, true)
-    assert.equal(logged.value.related_confirmed[0].id, CONFIRMED)
-    assert.match(logged.value.related_confirmed[0].url, /\/decisions\//)
+    assert.match(logged.value.decision.url, /\/decisions\//)
+    // It goes against nothing: no clash, and no list of look-alikes for the tool to judge.
+    assert.equal('clash' in logged.value, false)
+    assert.equal('related_confirmed' in logged.value, false)
     const next: string[] = logged.value.next
-    assert.equal(next.length, 4)
-    assert.match(next[0], /^Read related_confirmed now\..*stop and tell the person/)
-    assert.match(next[1], /no why yet/)
-    assert.match(next[2], /guess until they confirm it in Whyspace/)
-    assert.match(next[3], /chat_id/)
+    assert.equal(next.length, 3)
+    assert.match(next[0], /no why yet/)
+    assert.match(next[1], /guess until they confirm it in Whyspace/)
+    assert.match(next[2], /chat_id/)
   })
 
-  it('changes a decision it logged, and logs a clash when the member keeps theirs', async () => {
+  it('passes on a clash Whyspace found, and asks the person the four answers', async () => {
     const token = supabase.token()
-    const clash = await callTool(connector, token, 'log_decision', {
+    supabase.check = () => clashes()
+    const logged = await callTool(connector, token, 'log_decision', {
+      project_id: PROJECT,
+      title: 'Use teal for the end card'
+    })
+    supabase.check = clear
+    assert.equal(logged.failed, false)
+    assert.equal(logged.value.saved, 'new')
+    assert.deepEqual(logged.value.clash, {
+      why: 'The end card would be teal, but the brand color changed to blue.',
+      with: {
+        id: CONFIRMED,
+        project_id: PROJECT,
+        title: 'Change the brand color from red to blue',
+        why: "Cats can't see red.",
+        thread: 'Brand',
+        decided_by: 'Trevor Lee',
+        confirmed_on: '2026-11-13',
+        url: `https://app.whyspace.app/#/p/${PROJECT}/decisions/${CONFIRMED}`
+      },
+      same_person: false,
+      waiting: true
+    })
+    const next: string[] = logged.value.next
+    assert.match(next[0], /^Stop\. Whyspace found .*Tell the person now/)
+    for (const answer of ['use_theirs', 'use_mine', 'ask_why', 'not_a_clash'])
+      assert.ok(next[1].includes(answer), answer)
+    assert.match(next[1], /Don't pick for them\.$/)
+    // One question at a time: the why waits until the clash has its answer.
+    assert.equal(
+      next.some((step) => /no why yet/.test(step)),
+      false
+    )
+    assert.match(next[2], /guess until they confirm it in Whyspace/)
+  })
+
+  it("asks which one stands when both decisions are the person's own", async () => {
+    const token = supabase.token()
+    supabase.check = () => clashes({ same_person: true })
+    const logged = await callTool(connector, token, 'log_decision', {
+      project_id: PROJECT,
+      title: 'Use teal for the end card',
+      why: 'Teal pops.'
+    })
+    supabase.check = clear
+    assert.equal(logged.value.clash.same_person, true)
+    const next: string[] = logged.value.next
+    assert.match(next[0], /confirmed themselves/)
+    assert.match(next[1], /use_mine when the new one replaces the earlier one/)
+    assert.equal(next[1].includes('ask_why'), false)
+  })
+
+  it("doesn't ask again about a clash that already shows in Whyspace", async () => {
+    const token = supabase.token()
+    supabase.check = () => clashes({ held: false, answer: 'kept_mine' })
+    const logged = await callTool(connector, token, 'log_decision', {
+      decision_id: DECISION,
+      title: 'Use teal for the end card',
+      why: 'Teal pops on a dark feed.'
+    })
+    supabase.check = clear
+    assert.equal(logged.value.clash.waiting, false)
+    assert.deepEqual(logged.value.next, [
+      'It shows as a clash in Whyspace, where both teammates see it until they settle it. There is nothing more to ask.',
+      'Tell the person in one short line what you changed.',
+      'Send this chat_id with every later log_decision in this conversation.'
+    ])
+  })
+
+  it('still logs the decision when the check is off, fails or never answers', async (t) => {
+    const errors = t.mock.method(console, 'error', () => {})
+    const token = supabase.token()
+    const log = async (): Promise<Record<string, unknown>> => {
+      const logged = await callTool(connector, token, 'log_decision', {
+        project_id: PROJECT,
+        title: 'Use teal for the end card',
+        why: 'Teal pops.'
+      })
+      assert.equal(logged.failed, false)
+      assert.equal(logged.value.saved, 'new')
+      assert.equal('clash' in logged.value, false)
+      return logged.value
+    }
+    // The workspace's owner switched AI off, or the check couldn't finish.
+    for (const check of ['off', 'failed']) {
+      supabase.check = () => ({ body: { check } })
+      await log()
+    }
+    assert.equal(errors.mock.callCount(), 0)
+    // The function isn't there, or it broke.
+    for (const status of [404, 500, 502]) {
+      supabase.check = () => ({ status, body: { error: 'Something went wrong.' } })
+      await log()
+    }
+    assert.equal(errors.mock.callCount(), 3)
+    // It says clash without saying with what: not something to pass on.
+    supabase.check = () => ({ body: { check: 'clash', clash: { why: 'They clash.' } } })
+    await log()
+    supabase.check = clear
+    // It can't be reached at all.
+    const real = globalThis.fetch
+    const away = t.mock.method(
+      globalThis,
+      'fetch',
+      (input: string | URL | Request, init?: RequestInit) =>
+        String(input instanceof Request ? input.url : input).includes('/functions/v1/duet')
+          ? Promise.reject(new TypeError('fetch failed'))
+          : real(input, init)
+    )
+    await log()
+    away.mock.restore()
+    assert.equal(errors.mock.callCount(), 4)
+  })
+
+  it("changes a decision it logged, and can't log a clash by itself any more", async () => {
+    const token = supabase.token()
+    // A tool that still has the old tools sends clashes_with. It's left out: Whyspace judges.
+    const changed = await callTool(connector, token, 'log_decision', {
       title: 'Use rose for the end card',
       why: 'It reads better on the dark promo.',
       thread_id: THREAD,
@@ -388,7 +539,7 @@ describe('the tools', () => {
       clash_note: 'The team confirmed blue.',
       builds_on: []
     })
-    assert.equal(clash.failed, false)
+    assert.equal(changed.failed, false)
     assert.deepEqual(supabase.callsTo('connector_log_decision', token)[0].args, {
       p_project_id: null,
       p_title: 'Use rose for the end card',
@@ -398,16 +549,140 @@ describe('the tools', () => {
       p_chat_id: CHAT,
       p_chat_title: 'Promo video plan',
       p_decision_id: DECISION,
-      p_clashes_with: CONFIRMED,
-      p_clash_note: 'The team confirmed blue.',
+      p_clashes_with: null,
+      p_clash_note: null,
       p_builds_on: null
     })
-    assert.equal(clash.value.saved, 'updated')
-    assert.deepEqual(clash.value.next, [
-      'It shows as a clash in Whyspace now, where both teammates see it.',
+    assert.equal(changed.value.saved, 'updated')
+    // A changed decision is checked again.
+    assert.equal(supabase.checks.filter((check) => check.token === token).length, 1)
+    assert.deepEqual(changed.value.next, [
       'Tell the person in one short line what you changed.',
       'Send this chat_id with every later log_decision in this conversation.'
     ])
+    const fields = Object.keys(
+      (await ask(connector, token, 'tools/list')).body.result.tools.find(
+        (tool: { name: string }) => tool.name === 'log_decision'
+      ).inputSchema.properties
+    )
+    assert.equal(fields.includes('clashes_with'), false)
+    assert.equal(fields.includes('clash_note'), false)
+    assert.doesNotMatch(TOOLS.log_decision.description, /clashes_with|related_confirmed/)
+    assert.doesNotMatch(INSTRUCTIONS, /clashes_with|related_confirmed|share its words/)
+  })
+
+  it("saves each of the person's four answers to a clash, and says what to tell them", async () => {
+    const answered = (
+      did: string,
+      more: Record<string, unknown> = {}
+    ): Record<string, unknown> => ({
+      did,
+      decision: decision(DECISION, { title: 'Use teal for the end card', why: 'Teal pops.' }),
+      with: decision(CONFIRMED, {
+        title: 'Change the brand color from red to blue',
+        mark: 'Confirmed',
+        decided_by: 'Trevor Lee'
+      }),
+      same_person: false,
+      ...more
+    })
+    const did: Record<string, string> = {
+      use_mine: 'kept',
+      ask_why: 'asked',
+      not_a_clash: 'dismissed'
+    }
+    supabase.answer('connector_answer_clash', (args) =>
+      args.p_answer === 'use_theirs'
+        ? answered(args.p_title ? 'changed' : 'withdrawn', {
+            decision: decision(DECISION, { title: args.p_title ?? 'Use teal for the end card' })
+          })
+        : answered(did[String(args.p_answer)], args.p_answer === 'ask_why' ? { chat_id: CHAT } : {})
+    )
+    const token = supabase.token()
+    const answer = (args: Record<string, unknown>): ReturnType<typeof callTool> =>
+      callTool(connector, token, 'answer_clash', { decision_id: DECISION, ...args })
+
+    // Use mine: the clash is recorded, with their reason.
+    const kept = await answer({
+      answer: 'use_mine',
+      reason: 'Teal reads better on a dark feed.',
+      new_title: 'Ignored here'
+    })
+    assert.equal(kept.failed, false)
+    assert.deepEqual(supabase.callsTo('connector_answer_clash', token)[0].args, {
+      p_decision_id: DECISION,
+      p_answer: 'use_mine',
+      p_reason: 'Teal reads better on a dark feed.',
+      p_title: null,
+      p_why: null
+    })
+    assert.equal(kept.value.did, 'kept')
+    assert.match(kept.value.decision.url, /\/decisions\//)
+    assert.match(kept.value.with.url, /\/decisions\//)
+    assert.deepEqual(kept.value.next, [
+      'Tell the person in one short line that the clash now shows in Whyspace to them and Trevor, and stays open until the two of them settle it there.'
+    ])
+
+    // Ask them why: Whyspace opens the chat, and the tool hands over its link.
+    const asked = await answer({ answer: 'ask_why' })
+    assert.equal(asked.value.did, 'asked')
+    assert.equal(asked.value.chat_url, `https://app.whyspace.app/#/chats/${CHAT}`)
+    assert.match(
+      asked.value.next[0],
+      /opened a chat with Trevor.*chat_url.*Don't write to Trevor for them\./
+    )
+
+    // Not a clash: nothing is recorded.
+    const dismissed = await answer({ answer: 'not_a_clash' })
+    assert.equal(dismissed.value.did, 'dismissed')
+    assert.match(dismissed.value.next[0], /nothing shows as a clash/)
+
+    // Use theirs, with nothing to reword: their decision is dropped.
+    const before = supabase.checks.length
+    const dropped = await answer({ answer: 'use_theirs', reason: 'Ignored here' })
+    assert.deepEqual(supabase.callsTo('connector_answer_clash', token).at(-1)?.args, {
+      p_decision_id: DECISION,
+      p_answer: 'use_theirs',
+      p_reason: null,
+      p_title: null,
+      p_why: null
+    })
+    assert.equal(dropped.value.did, 'withdrawn')
+    assert.match(dropped.value.next[0], /dropped their decision.*bring it back in Whyspace/)
+    assert.equal(dropped.value.next.length, 1)
+    assert.equal(supabase.checks.length, before, 'none of these needs another check')
+
+    // Use theirs, reworded: the new wording is checked, and it can clash with something else.
+    supabase.check = () => clashes({ why: 'It names blue, but the end card is black and white.' })
+    const changed = await answer({
+      answer: 'use_theirs',
+      new_title: 'Use blue for the end card',
+      new_why: 'It matches the brand.'
+    })
+    supabase.check = clear
+    assert.deepEqual(supabase.callsTo('connector_answer_clash', token).at(-1)?.args, {
+      p_decision_id: DECISION,
+      p_answer: 'use_theirs',
+      p_reason: null,
+      p_title: 'Use blue for the end card',
+      p_why: 'It matches the brand.'
+    })
+    assert.equal(changed.value.did, 'changed')
+    assert.deepEqual(supabase.checks.at(-1), {
+      token,
+      body: { job: 'clash', decision_id: DECISION }
+    })
+    assert.equal(changed.value.clash.waiting, true)
+    assert.match(changed.value.next[0], /now follows the confirmed one/)
+    assert.match(changed.value.next[1], /^Stop\. Whyspace found/)
+
+    // Whyspace's own words come back when there is nothing to answer.
+    supabase.answer('connector_answer_clash', () => {
+      throw new DatabaseSays(400, '22023', 'That decision has no clash waiting for an answer.')
+    })
+    const none = await answer({ answer: 'use_mine' })
+    assert.equal(none.failed, true)
+    assert.equal(none.text, 'That decision has no clash waiting for an answer.')
   })
 
   it('takes null for what a tool leaves out', async () => {
@@ -571,6 +846,19 @@ describe('the tools', () => {
         'log_decision',
         { project_id: PROJECT, title: 'Ship', builds_on: Array.from({ length: 6 }, randomUUID) },
         PROBLEMS.buildsOn
+      ],
+      ['answer_clash', { decision_id: DECISION, answer: 'keep both' }, PROBLEMS.answer],
+      ['answer_clash', { decision_id: DECISION }, PROBLEMS.answer],
+      ['answer_clash', { decision_id: 'the teal one', answer: 'use_mine' }, PROBLEMS.id],
+      [
+        'answer_clash',
+        { decision_id: DECISION, answer: 'use_mine', reason: 'r'.repeat(501) },
+        PROBLEMS.reason
+      ],
+      [
+        'answer_clash',
+        { decision_id: DECISION, answer: 'use_theirs', new_title: 't'.repeat(201) },
+        PROBLEMS.title
       ],
       ['get_artifact', { artifact_id: DOC, version: 1.5 }, PROBLEMS.version],
       ['save_artifact', { project_id: PROJECT, name: '', text: 'Hi.' }, PROBLEMS.noName],

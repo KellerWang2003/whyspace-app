@@ -1,0 +1,131 @@
+// The clash check, as a job of the duet function: POST { job: 'clash', decision_id }.
+//
+// Whyspace is the one judge of clashes. The app asks after a decision is made, confirmed or
+// changed in Whyspace. The connector asks right after an AI tool logs one, with the tool's own
+// token, so the tool can tell its person in the same breath. Either way the check runs as
+// whoever asked: the database's access rules decide what it reads, and no secret key is used.
+//
+//   -> { check: 'clear' }    it goes against nothing
+//   -> { check: 'clash', fresh, clash: { id, why, held, answer?, with, same_person } }
+//   -> { check: 'off' }      the workspace's owner switched AI off
+//   -> { check: 'failed' }   it couldn't finish: nothing is recorded, and the next save tries again
+//
+// POST { job: 'clash', dry: true, workspace_id, decision, standing } runs the same two reads on
+// what the caller sends and saves nothing but what it cost. The test pairs on the testing page
+// (#/test) run this way.
+//
+// The steps are in check.ts, the two reads in judge.ts and their prompts in prompt.ts.
+
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0'
+import { AiOff, claude, memberLedger, type Ledger } from '../../_shared/claude.ts'
+import { isUuid, refusal, reply } from '../../_shared/http.ts'
+import type { Call, Job } from '../job.ts'
+import { check, CHECK_MS, dryOf, dryRun, type Parts, type Rpc } from './check.ts'
+import { meaningOf } from './meaning.ts'
+
+const JOB = 'clash'
+
+declare const EdgeRuntime: { waitUntil(work: Promise<unknown>): void } | undefined
+
+// An AI tool's token only reaches the database's connector_* functions, so each of the check's
+// functions has a twin there that first makes sure the member still allows the tool.
+const rpcOf =
+  (db: SupabaseClient, tool: boolean): Rpc =>
+  async <T>(fn: string, args: Record<string, unknown>) => {
+    const { data, error } = await db.rpc(tool ? `connector_${fn}` : fn, args)
+    return {
+      data: (data ?? null) as T | null,
+      error: error ? { code: error.code, message: error.message } : null
+    }
+  }
+
+// What a tool's check cost, logged to its member's workspace.
+const toolLedger = (db: SupabaseClient, workspaceId: string): Ledger => ({
+  // The check read the owner's switch before it got here (clash_read), and stopped if it's off.
+  aiOn: () => Promise.resolve(true),
+  log: async (row) => {
+    const { data, error } = await db.rpc('connector_log_ai_usage', {
+      p_workspace_id: workspaceId,
+      p_job: row.job,
+      p_model: row.model,
+      p_prompt_version: row.promptVersion,
+      p_input_tokens: row.input,
+      p_cache_write_tokens: row.cacheWrite,
+      p_cache_read_tokens: row.cacheRead,
+      p_output_tokens: row.output,
+      p_requests: row.requests,
+      p_cost_usd: row.costUsd,
+      p_outcome: row.outcome,
+      p_run_id: row.run
+    })
+    if (error) console.error("clash: a tool's check could not be logged", error)
+    return error ? null : ((data as string | null) ?? null)
+  }
+})
+
+function partsOf(call: Call): Parts {
+  const tool = !!call.clientId
+  // The request's time starts here, and every read in it shares it.
+  const endsAt = Date.now() + CHECK_MS
+  return {
+    rpc: rpcOf(call.db, tool),
+    tool,
+    timeLeft: () => endsAt - Date.now(),
+    asker: ({ workspaceId, run }) => {
+      const ledger = tool ? toolLedger(call.db, workspaceId) : memberLedger(call.db, workspaceId)
+      return async (q, ms) => {
+        const answer = await claude(
+          {
+            job: JOB,
+            promptVersion: q.promptVersion,
+            model: q.model,
+            system: q.system,
+            prompt: q.prompt,
+            schema: q.schema,
+            effort: q.effort,
+            maxTokens: q.maxTokens,
+            run,
+            deadlineMs: ms
+          },
+          ledger
+        )
+        return { data: answer.data, stop: answer.stop }
+      }
+    },
+    isOff: (e) => e instanceof AiOff,
+    meaningOf,
+    later: (work) => {
+      const done = work().catch((e) => console.error('clash: work after the answer failed', e))
+      if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(done)
+    },
+    newId: () => crypto.randomUUID()
+  }
+}
+
+export const clash: Job = {
+  // The connector asks for an AI tool, with the tool's token. The database's connector_clash_*
+  // functions make sure the member still allows the tool.
+  tools: true,
+  async run(call: Call): Promise<Response> {
+    const parts = partsOf(call)
+
+    if (call.body.dry === true) {
+      if (parts.tool) return reply(403, { error: 'An AI tool only checks a decision it logged.' })
+      const dry = dryOf(call.body, isUuid)
+      if (!dry) return reply(400, { error: 'Send a decision and the confirmed ones to read.' })
+      // Only someone in the workspace tests on its AI. The access rules answer that.
+      const mine = await call.db
+        .from('workspaces')
+        .select('id')
+        .eq('id', dry.workspaceId)
+        .maybeSingle()
+      if (!mine.data) return reply(403, { error: 'Only people in a workspace use its AI.' })
+      return reply(200, await dryRun(dry, parts))
+    }
+
+    if (!isUuid(call.body.decision_id)) return reply(400, { error: 'Send the decision to check.' })
+    const result = await check(call.body.decision_id, parts)
+    if (result.check === 'refused') return refusal(result.error, 'duet/clash')
+    return reply(200, result)
+  }
+}

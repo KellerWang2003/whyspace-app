@@ -22,11 +22,16 @@ export function useTasks() {
 }
 
 export function useNeedsYou(projectId: string) {
-  const { confirmed, clashes } = useStore()
+  const { confirmed, clashes, closedClashes } = useStore()
   const statusOf = useStatusOf()
-  // A decision from precedent already stands on a confirmed one, so it waits on nobody; a settled clash neither.
+  // A decision from precedent already stands on a confirmed one, so it waits on nobody; nor does a
+  // clash you settled or just closed.
   return needsYou(projectId, useTasks(), confirmed).filter(
-    (r) => r.kind !== 'decide' || (statusOf(r.decision) !== 'prec' && !clashes[r.decision.id])
+    (r) =>
+      r.kind !== 'decide' ||
+      (statusOf(r.decision) !== 'prec' &&
+        !clashes[r.decision.id] &&
+        !(r.decision.clashId && closedClashes[r.decision.clashId]))
   )
 }
 
@@ -49,10 +54,13 @@ export const fromPrecedent = (d: Decision, confirmed: Record<string, boolean> = 
   d.status === 'inf' && LINKS.some(([a, b]) => b === d.id && settled(a, confirmed))
 
 export function useStatusOf() {
-  const { confirmed } = useStore()
+  const { confirmed, closedClashes } = useStore()
   return (d: Decision): Status => {
     if (confirmed[d.id] && d.status === 'inf') return 'conf'
     if (fromPrecedent(d, confirmed)) return 'prec'
+    // "Not a clash" takes the ▲ off at once, while it saves: the decision shows its own mark again.
+    if (d.status === 'flag' && d.clashId && closedClashes[d.clashId] === 'dismissed')
+      return d.confirmedAt ? (d.replaces ? 'chg' : 'conf') : 'inf'
     return d.status
   }
 }

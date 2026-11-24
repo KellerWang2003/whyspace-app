@@ -25,6 +25,7 @@ import { cn } from '@/lib/utils'
 import {
   CARD_KIND_LABEL,
   kindOfRow,
+  useSeeClash,
   type Answer,
   type AnswerIcon,
   type CardKind,
@@ -204,6 +205,8 @@ export function NeedsFocus({
 }) {
   const { queue: list, current: it, skip } = queue
   const { openDecision } = useStore()
+  // A clash on top of the stack has been seen, so the overlay doesn't show it again.
+  useSeeClash(it?.row)
   const [typing, setTyping] = useState<{ id: string; answer: number } | null>(null)
   const [text, setText] = useState('')
   const hifiLook = true
@@ -367,6 +370,11 @@ export function NeedsFocus({
                     status={s.status}
                     size="sm"
                     clamp={hifi}
+                    note={
+                      s.under && !compact ? (
+                        <span className={cn(hifi && 'line-clamp-2')}>{s.under}</span>
+                      ) : undefined
+                    }
                     onOpen={() => openDecision(s.decision!.id)}
                   />
                 ) : (
@@ -440,19 +448,37 @@ export function NeedsFocus({
               answers={it.answers}
               compact={compact}
               note={
-                <Button
-                  variant="ghost"
-                  size={size}
-                  className="text-muted-foreground"
-                  onClick={() =>
-                    finish(() => {
-                      skip(it)
-                      stop()
-                    })
-                  }
-                >
-                  Skip
-                </Button>
+                <span className="flex items-center gap-1">
+                  {it.quiet && (
+                    <Button
+                      variant="ghost"
+                      size={size}
+                      className="text-muted-foreground"
+                      onClick={() => {
+                        const quiet = it.quiet
+                        finish(() => {
+                          quiet?.run()
+                          stop()
+                        })
+                      }}
+                    >
+                      {it.quiet.label}
+                    </Button>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size={size}
+                    className="text-muted-foreground"
+                    onClick={() =>
+                      finish(() => {
+                        skip(it)
+                        stop()
+                      })
+                    }
+                  >
+                    Skip
+                  </Button>
+                </span>
               }
               pick={(a, i) =>
                 a.input

@@ -36,6 +36,7 @@ import {
   decisionById,
   stillHere,
   useDataVersion,
+  type Clash,
   type Decision,
   type Evidence
 } from '@/lib/workspace'
@@ -46,6 +47,8 @@ import { navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { useReach, useStatusOf } from '@/lib/work'
 import { cn } from '@/lib/utils'
+import { talkOver } from '@/app/chats-model'
+import { NOT_A_CLASH, NOT_A_CLASH_DONE, canTalkOver, clashOf } from '@/app/needs-model'
 import { ThreadTag } from '@/app/thread-ui'
 import { ArtifactRow } from '@/components/app/artifact-card'
 import { itemOf } from '@/app/work'
@@ -179,6 +182,190 @@ const Mentions = ({ children }: { children: ReactNode }) => (
   <div className="flex flex-col items-start gap-2">{children}</div>
 )
 
+const nameOf = (id: string): string => PEOPLE[id]?.name.split(' ')[0] ?? 'Someone'
+// A reason as the end of a sentence: "Teal reads better." -> "Teal reads better".
+const tidy = (why: string): string => why.trim().replace(/[.\s]+$/, '')
+
+// What a decision clashes with: the confirmed decision, the one sentence of why they clash, and
+// how it stands. It's settled here. The person whose decision clashes takes theirs, keeps their
+// own with a reason, or asks them why. The person it goes against can talk it over. Either of
+// the two can say it isn't a clash, and everyone else just reads how it stands.
+// `clash` is the decision's own open clash, unless the Components page hands it a made-up one.
+export function ClashBlock({
+  decision: d,
+  other,
+  clash = clashOf(d),
+  onLeave
+}: {
+  decision: Decision
+  other: Decision
+  clash?: Clash
+  onLeave: (path: string) => void
+}) {
+  const { clashes, settleClash, dismissClash } = useStore()
+  const [reason, setReason] = useState('')
+  // How you just settled it, while that saves. After that the clash itself says.
+  const settled = clashes[d.id]
+  const name = nameOf(other.owner)
+  const mine = d.owner === ME.id
+  const theirs = other.owner === ME.id
+  // Both decisions are yours: this one replaces the earlier one, or you keep the earlier one.
+  const same = mine && theirs
+  const talk = canTalkOver(d, other)
+  const kept = settled ? settled.choice === 'mine' : clash?.answer === 'kept_mine'
+  const keptWhy = settled ? settled.reason : clash?.answerNote
+
+  const notAClash = clash && (mine || theirs) && (
+    <Button
+      type="button"
+      size="sm"
+      variant="ghost"
+      className="text-muted-foreground"
+      onClick={() => {
+        dismissClash(clash.id)
+        toast(NOT_A_CLASH_DONE)
+      }}
+    >
+      {NOT_A_CLASH}
+    </Button>
+  )
+  const takeTheirs = (
+    <Button
+      type="button"
+      size="sm"
+      variant={kept ? 'outline' : 'default'}
+      onClick={() => {
+        settleClash(d.id, 'theirs')
+        toast(`Took ${name}’s decision`)
+      }}
+    >
+      Take {name}’s
+    </Button>
+  )
+  const talkIt = (label: string) =>
+    talk && (
+      <Button
+        type="button"
+        size="sm"
+        variant={mine ? 'ghost' : 'outline'}
+        className={cn(mine && 'text-muted-foreground')}
+        onClick={() => void talkOver(d, other)}
+      >
+        {label}
+      </Button>
+    )
+
+  return (
+    <Block title="Clashes with">
+      <Mentions>
+        <DecisionMention
+          decision={other}
+          onOpen={() => onLeave(`/p/${other.project}/decisions/${other.id}`)}
+        />
+      </Mentions>
+      {clash?.note && <p className="text-sm leading-relaxed">{clash.note}</p>}
+      {other.why && (
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          {theirs ? 'You' : name}: {other.why}
+        </p>
+      )}
+      {settled?.choice === 'theirs' ? (
+        <p className="text-sm text-muted-foreground">
+          {same
+            ? 'You kept the earlier one. This one is withdrawn.'
+            : `You took ${name}’s decision. Yours is withdrawn.`}
+        </p>
+      ) : settled && same ? (
+        <p className="text-sm text-muted-foreground">This one replaces the earlier one.</p>
+      ) : (
+        <>
+          {kept && (
+            <p className="text-sm text-muted-foreground">
+              {mine ? 'You kept yours' : `${nameOf(d.owner)} kept theirs`}
+              {keptWhy ? `: ${tidy(keptWhy)}.` : '.'}
+              {/* Someone who left the workspace doesn't see it anymore. */}
+              {mine &&
+                stillHere(other.owner) &&
+                ` ${name} sees the clash until one of you changes it.`}
+            </p>
+          )}
+          {same ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  settleClash(d.id, 'mine')
+                  toast('This one replaces the earlier one')
+                }}
+              >
+                Use this one
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  settleClash(d.id, 'theirs')
+                  toast('Kept the earlier one')
+                }}
+              >
+                Keep the earlier one
+              </Button>
+              {notAClash}
+            </div>
+          ) : mine && kept ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {takeTheirs}
+              {talkIt(`Talk with ${name}`)}
+              {notAClash}
+            </div>
+          ) : mine ? (
+            <div className="flex flex-col gap-1">
+              <form
+                className="flex flex-wrap items-center gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  settleClash(d.id, 'mine', reason.trim() ? sentence(reason) : undefined)
+                  toast('Kept yours')
+                }}
+              >
+                {takeTheirs}
+                <Input
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  placeholder="Why keep yours?"
+                  aria-label="Why keep yours"
+                  maxLength={500}
+                  className="h-8 w-56 text-sm"
+                />
+                <Button type="submit" size="sm" variant="outline">
+                  Keep mine
+                </Button>
+              </form>
+              {/* The quieter ways out sit under the two answers, in line with them. */}
+              <div className="-ml-3 flex flex-wrap items-center">
+                {talkIt(clash?.asked ? `Talk with ${name}` : `Ask ${name} why`)}
+                {notAClash}
+              </div>
+            </div>
+          ) : (
+            theirs &&
+            (talk || notAClash) && (
+              <div className="flex flex-wrap items-center gap-2">
+                {talkIt(
+                  clash?.asked ? `Reply to ${nameOf(d.owner)}` : `Talk with ${nameOf(d.owner)}`
+                )}
+                {notAClash}
+              </div>
+            )
+          )}
+        </>
+      )}
+    </Block>
+  )
+}
+
 function DecisionBody({
   decision: d,
   onLeave,
@@ -188,13 +375,14 @@ function DecisionBody({
   onLeave: (path: string) => void
   onClose: () => void
 }) {
-  const { replies: added, addReply, confirmed, confirmDecision, clashes, settleClash } = useStore()
+  const { replies: added, addReply, confirmed, confirmDecision, closedClashes } = useStore()
   const statusOf = useStatusOf()
   const status = statusOf(d)
-  // The confirmed decision this one clashes with, and how you settled it, if you did.
-  const clashWith = d.status === 'flag' ? decisionById(d.clashes) : undefined
-  const settled = clashes[d.id]
-  const [reason, setReason] = useState('')
+  // The confirmed decision this one clashes with, until someone says it isn't a clash.
+  const clashWith =
+    d.status === 'flag' && !(d.clashId && closedClashes[d.clashId] === 'dismissed')
+      ? decisionById(d.clashes)
+      : undefined
   const reach = useReach(d.id)
   const [reply, setReply] = useState('')
   // Yours to confirm, decide or give its why: your own, or one whose author left (canConfirm).
@@ -352,65 +540,7 @@ function DecisionBody({
         )}
       </Block>
 
-      {clashWith && (
-        <Block title="Clashes with">
-          <Mentions>
-            <DecisionMention
-              decision={clashWith}
-              onOpen={() => onLeave(`/p/${clashWith.project}/decisions/${clashWith.id}`)}
-            />
-          </Mentions>
-          {clashWith.why && (
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              {PEOPLE[clashWith.owner]?.name.split(' ')[0]}: {clashWith.why}
-            </p>
-          )}
-          {settled?.choice === 'theirs' ? (
-            <p className="text-sm text-muted-foreground">
-              You took {PEOPLE[clashWith.owner]?.name.split(' ')[0]}’s decision. Yours is withdrawn.
-            </p>
-          ) : settled?.choice === 'mine' ? (
-            <p className="text-sm text-muted-foreground">
-              You kept yours{settled.reason ? `: ${settled.reason}` : ''}.
-              {/* Someone who left the workspace doesn't see it anymore. */}
-              {stillHere(clashWith.owner) &&
-                ` ${PEOPLE[clashWith.owner]?.name.split(' ')[0]} sees the clash until one of you changes it.`}
-            </p>
-          ) : (
-            d.owner === ME.id && (
-              <form
-                className="flex flex-wrap items-center gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  settleClash(d.id, 'mine', reason.trim() || undefined)
-                  toast('Kept yours')
-                }}
-              >
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => {
-                    settleClash(d.id, 'theirs')
-                    toast(`Took ${PEOPLE[clashWith.owner]?.name.split(' ')[0]}’s decision`)
-                  }}
-                >
-                  Take {PEOPLE[clashWith.owner]?.name.split(' ')[0]}’s
-                </Button>
-                <Input
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  placeholder="Why keep yours?"
-                  aria-label="Why keep yours"
-                  className="h-8 w-56 text-sm"
-                />
-                <Button type="submit" size="sm" variant="outline">
-                  Keep mine
-                </Button>
-              </form>
-            )
-          )}
-        </Block>
-      )}
+      {clashWith && <ClashBlock decision={d} other={clashWith} onLeave={onLeave} />}
 
       {(replaced || precedents.length > 0) && (
         <Block title={replaced ? 'Replaced' : 'Precedent'}>

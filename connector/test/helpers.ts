@@ -1,6 +1,6 @@
 // What the tests stand the connector on: a made-up Supabase (its signing keys, the connector's
-// database functions and the email function) and a small MCP client. Nothing here leaves the
-// machine.
+// database functions, the email function and the clash check) and a small MCP client. Nothing
+// here leaves the machine.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { generateKeyPairSync, randomUUID, sign, type KeyObject } from 'node:crypto'
 import type { AddressInfo } from 'node:net'
@@ -29,6 +29,9 @@ export class DatabaseSays extends Error {
 
 type Answer = (args: Record<string, unknown>, claims: Record<string, unknown>) => unknown
 
+/** One clash check the connector asked the duet function for. */
+export type Checked = { body: Record<string, unknown>; token: string | undefined }
+
 export type Supabase = {
   url: string
   /** 'gone' drops every connection, 'broken' answers 503. */
@@ -36,6 +39,10 @@ export type Supabase = {
   calls: Called[]
   /** The tokens the email function was asked with. */
   emails: string[]
+  /** The clash checks the duet function was asked for. */
+  checks: Checked[]
+  /** What the duet function answers a clash check: 'clear' until a test says otherwise. */
+  check: (body: Record<string, unknown>) => { status?: number; body: unknown }
   /** How many times the signing keys were read. */
   keysRead: number
   /** A key Supabase doesn't know, for tokens somebody made up. */
@@ -103,6 +110,13 @@ export async function startSupabase(): Promise<Supabase> {
       return send(response, 200, { sent: true })
     }
 
+    if (path === '/functions/v1/duet' && request.method === 'POST') {
+      const body = JSON.parse((await bodyOf(request)) || '{}') as Record<string, unknown>
+      supabase.checks.push({ body, token })
+      const said = supabase.check(body)
+      return send(response, said.status ?? 200, said.body)
+    }
+
     const fn = /^\/rest\/v1\/rpc\/([a-z_]+)$/.exec(path)?.[1]
     if (fn && request.method === 'POST') {
       const text = await bodyOf(request)
@@ -138,6 +152,8 @@ export async function startSupabase(): Promise<Supabase> {
     trouble: null,
     calls: [],
     emails: [],
+    checks: [],
+    check: () => ({ body: { check: 'clear' } }),
     keysRead: 0,
     stranger: generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey,
     token(claims = {}, how = {}) {
