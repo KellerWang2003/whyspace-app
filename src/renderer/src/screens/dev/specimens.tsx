@@ -115,7 +115,7 @@ import { DuetAvatar, DuetFaceMaker } from '@/app/duet-avatar'
 import { PIGMENTS, SHAPES, startFace } from '@/app/duet-face'
 import { DuetSettings, DuetSettingsPage, LEVELS, TeammatesAsk } from '@/app/duet-settings'
 import { EmptyStart } from '@/app/empty-start'
-import { ProjectStart } from '@/app/project-start'
+import { StartCard } from '@/app/project-start'
 import { pigmentOf } from '@/app/hifi-model'
 import { Count } from '@/app/home'
 import { NeedsFocus, Skipped, Suggestions } from '@/app/needs-focus'
@@ -2403,13 +2403,21 @@ export function EmptySection() {
           }
         />
       </Specimen>
-      <Specimen
-        name="ProjectStart"
-        note="Off Home for now; to be redesigned"
-        className="@container block w-full max-w-3xl"
-      >
-        <ProjectStart projectId="dev" name="Whiskr" onClose={() => undefined} />
-      </Specimen>
+      {/* At the bottom right of Home until the project's first decision. */}
+      <Row>
+        <Specimen name="StartCard" note="No AI tool connected yet">
+          <StartCard name="Whiskr" look={{ kind: 'connect' }} />
+        </Specimen>
+        <Specimen name="StartCard" note="Connected">
+          <StartCard name="Whiskr" look={{ kind: 'copy' }} />
+        </Specimen>
+        <Specimen name="StartCard copied" note="For a moment after Copy prompt">
+          <StartCard name="Whiskr" look={{ kind: 'copy' }} copied />
+        </Specimen>
+        <Specimen name="StartCard whole" note="After clicking the prompt">
+          <StartCard name="Whiskr" look={{ kind: 'copy' }} whole />
+        </Specimen>
+      </Row>
       <Specimen name="EmptyStart" note="A project's artifacts" className="block w-full max-w-xl">
         <EmptyStart
           icon={Shapes}

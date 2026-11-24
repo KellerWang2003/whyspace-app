@@ -379,6 +379,11 @@
     black calc(var(--decision-fold-small) * 0.7071 + 0.5px)
   );
 }
+/* A peek at a longer text, like the prompt on a new project's start card (app/project-start.tsx): it fades out
+   toward its foot, so it reads as cut short. */
+@utility peek-fade {
+  mask-image: linear-gradient(to bottom, black 45%, transparent);
+}
 
 @utility type-display {
   font-family: var(--font-serif);
