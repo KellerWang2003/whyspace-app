@@ -627,6 +627,22 @@ export async function checkClash(decisionId: string): Promise<ClashCheck> {
   }
 }
 
+// Latest updates on a project's Home (supabase/functions/duet/updates): your Duet's one or two
+// sentences on what changed there since `since`. Null when AI is off for the workspace or the
+// sentences couldn't be written, so the card writes its own plain one. It never throws.
+export async function summarizeUpdates(projectId: string, since: string): Promise<string | null> {
+  try {
+    const said = await callFunction<{ text?: unknown }>('duet', {
+      job: 'updates',
+      project_id: projectId,
+      since
+    })
+    return typeof said?.text === 'string' && said.text.trim() ? said.text.trim() : null
+  } catch {
+    return null
+  }
+}
+
 // One made-up pair, read by the same two reads and saved nowhere (the testing page).
 export type DryClash =
   // The workspace's owner switched AI off.
