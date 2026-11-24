@@ -201,33 +201,45 @@ export function StartCard({
       className={cn('w-74 rounded-tray bg-tray p-(--tray-pad)', className)}
     >
       <div className="flex flex-col gap-4 rounded-tray-inner bg-background p-4">
-        <div className="flex items-center justify-between gap-2">
-          <h2 id={title} className="type-label text-muted-foreground">
-            Quick start
-          </h2>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="-my-1 -mr-1 shrink-0 text-muted-foreground"
-            aria-label="Close"
-            onClick={onClose}
-          >
-            <X />
-          </Button>
+        {/* The small title sits close to the line it introduces. The X keeps its row as tall as the title, with its
+            mark on the text's edge. */}
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <h2 id={title} className="type-label text-muted-foreground">
+              Quick start
+            </h2>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="-my-2 -mr-2 shrink-0 text-muted-foreground"
+              aria-label="Close"
+              onClick={onClose}
+            >
+              <X />
+            </Button>
+          </div>
+          {/* The logos stay on the line of the word before them, with the comma after them. */}
+          <p className="type-heading text-balance">
+            {look.kind === 'connect' ? (
+              <>
+                Connect your AI{' '}
+                <span className="whitespace-nowrap">
+                  tool
+                  <ToolCycle />,
+                </span>{' '}
+                then copy this prompt into your existing project there
+              </>
+            ) : (
+              <>
+                Copy this prompt into your existing project in your AI{' '}
+                <span className="whitespace-nowrap">
+                  tool
+                  <ToolCycle />
+                </span>
+              </>
+            )}
+          </p>
         </div>
-        <p className="type-heading text-balance">
-          {look.kind === 'connect' ? (
-            <>
-              Connect your AI tool
-              <ToolCycle />, then copy this prompt into your existing project there
-            </>
-          ) : (
-            <>
-              Copy this prompt into your existing project in your AI tool
-              <ToolCycle />
-            </>
-          )}
-        </p>
         <Peek text={prompt} open={wholeFirst} />
         {look.kind === 'connect' ? (
           <Button size="sm" className="w-full" onClick={onConnect}>
