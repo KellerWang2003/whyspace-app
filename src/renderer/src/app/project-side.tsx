@@ -60,56 +60,46 @@ export function SideColumn({ children }: { children: ReactNode }) {
 }
 
 // A project or thread page with the side column. `children` is the page's main content, filling the width on the left.
-// `foot`: floats over the foot of the page, across both columns (a new project's start, app/project-start.tsx,
-// Keller, Nov 23). What's under it can still scroll up clear of it.
+// `corner`: a small card floating at the page's bottom right, over the foot of the side column (a new project's
+// start, app/project-start.tsx, Keller, Nov 24). The side column, and the whole page once it's narrow, leave room
+// under their last item, so what's under the card can still scroll up clear of it.
 export function PageWithSide({
   side,
-  foot,
+  corner,
   children
 }: {
   side: ReactNode
-  foot?: ReactNode
+  corner?: ReactNode
   children: ReactNode
 }) {
-  // The room to leave under each column's last item for the foot that floats over it.
-  const [footH, setFootH] = useState(0)
+  // The room to leave for the card: its height, or 0 while it shows nothing.
+  const [room, setRoom] = useState(0)
   const measure = (el: HTMLElement | null) => {
     if (!el) return
-    const ro = new ResizeObserver(() => setFootH(el.offsetHeight))
+    const ro = new ResizeObserver(() => setRoom(el.offsetHeight))
     ro.observe(el)
     return () => ro.disconnect()
   }
-  const room = foot ? footH : 0
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto @5xl/page:flex-row @5xl/page:overflow-hidden">
         <div className="min-w-0 shrink-0 @5xl/page:flex-1 @5xl/page:shrink @5xl/page:overflow-y-auto">
           {/* The thread cards and knots size themselves to this column, not the window. */}
-          <div className={cn('@container gap-8', PROJECT_COLUMN, foot && '@5xl/page:pb-0')}>
-            {children}
-            {foot && (
-              <div
-                aria-hidden
-                className="hidden shrink-0 @5xl/page:block"
-                style={{ height: room }}
-              />
-            )}
-          </div>
+          <div className={cn('@container gap-8', PROJECT_COLUMN)}>{children}</div>
         </div>
         <SideColumn>
           {side}
-          {foot && (
+          {room > 0 && (
             <div aria-hidden className="hidden shrink-0 @5xl/page:block" style={{ height: room }} />
           )}
         </SideColumn>
-        {foot && <div aria-hidden className="shrink-0 @5xl/page:hidden" style={{ height: room }} />}
+        {room > 0 && (
+          <div aria-hidden className="shrink-0 @5xl/page:hidden" style={{ height: room }} />
+        )}
       </div>
-      {foot && (
-        <div
-          ref={measure}
-          className="pointer-events-none absolute inset-x-0 bottom-0 px-6 pb-6 sm:px-12 @5xl/page:pr-5 *:pointer-events-auto"
-        >
-          {foot}
+      {corner && (
+        <div ref={measure} className="absolute right-5 bottom-5 z-10">
+          {corner}
         </div>
       )}
     </div>

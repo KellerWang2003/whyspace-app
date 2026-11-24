@@ -12,6 +12,7 @@ import { ComingUp } from './coming-up'
 import { LatestUpdates } from './latest-updates'
 import { WhosOnWhatSection } from './people-cards'
 import { ProjectSearch } from './project-search'
+import { ProjectStart } from './project-start'
 import { TaskList, taskMatches } from './task-list'
 import { ThreadToolbarSlot } from './thread-toolbar'
 import { useAllTasks, useArtifacts } from './work'
@@ -43,6 +44,8 @@ export function ProjectHome({
   if (tab === 'home')
     return (
       <PageWithSide
+        // A new project's start floats at the bottom right until its first decision (Keller, Nov 24).
+        corner={<ProjectStart key={project.id} project={project} />}
         side={
           <>
             <ComingUp project={project} limit={6} className={SIDE_CARD} />
