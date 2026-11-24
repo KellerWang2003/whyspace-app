@@ -36,8 +36,9 @@ export function createOverlayWindow(
     fullscreenable: false,
     skipTaskbar: true,
     alwaysOnTop: true,
-    // macOS draws the window's shadow around the pill or the panel, which keeps it apart from what's under it.
-    hasShadow: true,
+    // No shadow, as everywhere in Whyspace: the pill and the panel draw their own faint ring. On a see-through
+    // window, macOS's shadow also traces a dark rim around them.
+    hasShadow: false,
     // A click on the folded pill opens it, even while another app is in front.
     acceptFirstMouse: true,
     hiddenInMissionControl: true,
@@ -104,6 +105,26 @@ export function panelBesidePill(size: Size, top: number | null): Rectangle {
     ),
     width: size.width,
     height
+  }
+}
+
+// Where the open panel unfolds from and folds back into, in its own window. Floating: the pill's place, which the
+// panel opens beside on the same edge, so the panel grows out of the pill and folds back into it.
+export function foldIntoPill(panel: Rectangle, pill: Size): Rectangle {
+  const p = pillBounds(pill)
+  return { x: p.x - panel.x, y: p.y - panel.y, width: p.width, height: p.height }
+}
+
+// Menu bar: a slit on the panel's edge nearest the mark, under it, so the panel drops from the mark and folds
+// back up into it. Above it when a taskbar at the bottom puts the panel above the mark.
+export function foldIntoTray(panel: Rectangle, tray: Rectangle | null): Rectangle {
+  const width = FIRST_SIZE.pill.width
+  const at = tray && tray.width > 0 ? tray.x + tray.width / 2 - panel.x : panel.width - width / 2
+  return {
+    x: clamp(at - width / 2, 0, panel.width - width),
+    y: tray && tray.width > 0 && tray.y > panel.y ? panel.height : 0,
+    width,
+    height: 0
   }
 }
 

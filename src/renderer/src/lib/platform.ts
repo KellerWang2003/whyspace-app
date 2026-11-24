@@ -16,6 +16,7 @@ const NO_OVERLAY: OverlayApi = {
   onState: () => () => undefined,
   open: () => undefined,
   fold: () => undefined,
+  out: () => undefined,
   size: () => undefined,
   drag: () => undefined,
   status: () => undefined,

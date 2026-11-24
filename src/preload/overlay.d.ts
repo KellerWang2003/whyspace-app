@@ -11,11 +11,20 @@ export type OverlayView = 'pill' | 'panel' | 'hidden'
 export type OverlayState = {
   mode: OverlayMode
   view: OverlayView
+  // While it changes view, the view it's changing to. The page plays what shows out first (the pill fades, the
+  // panel folds away) and calls out(); only then does the window move and resize, so nothing jumps.
+  next?: OverlayView
+  // Where the open panel unfolds from and folds back into, in the panel's own window: the pill's place on its
+  // edge when Floating, a slit under the mark in the menu bar.
+  fold?: OverlayRect
   // ⌘⇧Y opens and closes the panel. False when another app already uses it.
   shortcut: boolean
   // The edge the pill sits on.
   side: 'left' | 'right'
 }
+
+// A rectangle in pixels, from the top left.
+export type OverlayRect = { x: number; y: number; width: number; height: number }
 
 // What the overlay window tells the main process after each load: whether someone is signed in, how many
 // things wait, and whether one is a clash. The menu bar shows the count, or ▲ for a clash.
@@ -45,6 +54,8 @@ export type OverlayApi = {
   // The overlay window: open or fold the panel, its size, dragging the pill, what waits, and a clash.
   open(): void
   fold(): void
+  // What showed has played out, on its way to `next` (OverlayState): the window can move now.
+  out(next: OverlayView): void
   size(view: 'pill' | 'panel', width: number, height: number): void
   drag(phase: 'start' | 'move' | 'end'): void
   status(status: OverlayStatus): void
