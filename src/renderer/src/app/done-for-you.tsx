@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import {
+  ArrowUpDown,
   BookOpen,
   CalendarDays,
   ChevronRight,
@@ -13,6 +14,14 @@ import {
   X
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   Sheet,
@@ -30,6 +39,7 @@ import { PanelExpandButton } from '@/components/app/panel-expand'
 import { PanelTabsHeader } from '@/components/app/panel-tabs-header'
 import { PanelToggle } from '@/components/app/panel-toggle'
 import { PersonAvatar } from '@/components/app/person'
+import { ProjectMark } from '@/components/app/project-mark'
 import { DecisionCard } from '@/components/decisions/decision-card'
 import { MarkIcon, StatusIcon } from '@/components/app/status-badge'
 import { SourceLogo } from '@/components/app/source-logo'
@@ -45,16 +55,19 @@ import { decisionsOf } from './card-model'
 import { chatFor, useChats } from './chats-model'
 import { whenOf } from './caught-model'
 import { ContentBar } from './content-bar'
-import { setDone, useDone, type DoneTab } from './decided-state'
+import { setDone, useDone, type DoneSort, type DoneTab } from './decided-state'
 import { SURE_LABEL } from './duet'
 import { PIGMENT_HEX, useDuetFace } from './duet-face'
 import { first } from './duet-state'
 import {
+  DONE_SORTS,
   TOUCHES,
+  groupDone,
   talkedAbout,
   useDoneForYou,
   useRepliedForYou,
   type Done,
+  type DoneGroup,
   type Touch
 } from './done-model'
 import { useMarkSeen, useNewCount } from './duet-seen'
@@ -68,7 +81,8 @@ import { useArtifacts } from './work'
 // and, under it, your Duet's answer on the painted strand of its replies in a chat, with its face; a chat's row leads
 // with the face of whoever asked. Only doubt is flagged, at the far right: nothing when sure, "Fairly sure", "Not sure".
 // The row opens where it happened; the trail icon opens Because, everything behind the answer in one drawer. The
-// expand button lets it fill the page, one roomy column by day.
+// expand button lets it fill the page, one roomy column by day. The sort icon beside it (Keller, Nov 24) regroups the
+// list: by day, how sure your Duet was, who asked or the project.
 
 const TABS: { value: DoneTab; label: string }[] = [{ value: 'all', label: 'All' }, ...TOUCHES]
 const ofTab = (items: Done[], tab: DoneTab) =>
@@ -97,6 +111,87 @@ export function DoneButton() {
   )
 }
 
+// How the list is sorted, beside the expand button (Keller, Nov 24: picked the icon of three ways). A dot on the icon
+// says it isn't newest first; each sort brings its own headings.
+export function DoneSortButton({
+  sort,
+  onSort
+}: {
+  sort: DoneSort
+  onSort: (sort: DoneSort) => void
+}) {
+  const label = DONE_SORTS.find((s) => s.value === sort)?.label
+  return (
+    <DropdownMenu>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="relative text-muted-foreground"
+                  aria-label={`Sort: ${label}`}
+                />
+              }
+            />
+          }
+        >
+          <ArrowUpDown />
+          {sort !== 'newest' && (
+            <span className="absolute top-1 right-1 size-1.5 rounded-full bg-foreground" />
+          )}
+        </TooltipTrigger>
+        <TooltipContent side="bottom">Sort</TooltipContent>
+      </Tooltip>
+      {/* Back to the icon only from the keyboard: after a click, focus would ring it and open its tooltip. */}
+      <DropdownMenuContent align="end" className="w-44" finalFocus={(type) => type === 'keyboard'}>
+        <DropdownMenuLabel className="text-xs text-muted-foreground">Sort by</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={sort} onValueChange={(v) => onSort(v as DoneSort)}>
+          {DONE_SORTS.map((s) => (
+            <DropdownMenuRadioItem key={s.value} value={s.value}>
+              {s.label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+// A group's heading: the day, the doubt, the person, or the project with its mark.
+function GroupTitle({ g, sort }: { g: DoneGroup; sort: DoneSort }) {
+  if (sort !== 'project') return g.title
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <ProjectMark project={g.key} className="size-3.5" />
+      <span className="truncate">{g.title}</span>
+    </span>
+  )
+}
+
+// A group: its heading and count over a tray of paper rows, like While you were away on Home (Keller picked the trays
+// over Chats' day dividers and the knot table's one tray, Nov 24).
+function GroupTray({ g, sort, children }: { g: DoneGroup; sort: DoneSort; children: ReactNode }) {
+  return (
+    <section aria-label={g.title} className="flex flex-col gap-1.5">
+      <h3 className="flex items-center gap-1.5 type-label text-muted-foreground">
+        <GroupTitle g={g} sort={sort} />
+        <span className="tabular-nums">{g.list.length}</span>
+      </h3>
+      <ul data-rows className="flex flex-col">
+        {children}
+      </ul>
+    </section>
+  )
+}
+
+// A row's button fills its paper row in the tray, so the focus ring follows the row's corners. Pointing at it
+// underlines the question, as on Home.
+const ROW_BUTTON =
+  'group/row -mx-4.5 -my-4 flex items-start rounded-[inherit] px-4.5 py-4 text-left outline-none focus-ring'
+
 // What opens when you click a row: the chat, with the decision beside it; the decision, for one taken into your
 // work; and Because, for an answer somewhere Whyspace can't open (Slack, Figma).
 function useOpenDone() {
@@ -111,15 +206,10 @@ function useOpenDone() {
 // ---- The panel ---------------------------------------------------------------------------------------------------
 
 export function DonePanel() {
-  const { tab } = useDone()
+  const { tab, sort } = useDone()
   const items = useDoneForYou()
   const fresh = useMarkSeen('done', items)
-  const shown = ofTab(items, tab)
-  const days = [
-    { title: 'Today', list: shown.filter((x) => x.day === 'today') },
-    { title: 'Yesterday', list: shown.filter((x) => x.day === 'yesterday') },
-    { title: 'Earlier', list: shown.filter((x) => x.day === 'earlier') }
-  ].filter((d) => d.list.length)
+  const groups = groupDone(ofTab(items, tab), sort)
   return (
     <DockedPanel id="done" label="Done for you" className="w-(--panel-w)">
       <PanelTabsHeader
@@ -128,20 +218,24 @@ export function DonePanel() {
         onValue={(t) => setDone({ tab: t })}
         onClose={() => setDone({ open: false })}
         closeLabel="Close Done for you"
-        actions={<PanelExpandButton label="Done for you" onClick={() => setDone({ full: true })} />}
+        actions={
+          <>
+            <DoneSortButton sort={sort} onSort={(sort) => setDone({ sort })} />
+            <PanelExpandButton label="Done for you" onClick={() => setDone({ full: true })} />
+          </>
+        }
       />
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-6">
-        {days.length ? (
-          days.map((d) => (
-            <section key={d.title} aria-label={d.title} className="flex flex-col">
-              <h3 className="pt-6 pb-2 type-caption text-muted-foreground">{d.title}</h3>
-              <ul className="flex flex-col gap-1">
-                {d.list.map((x) => (
-                  <DoneRow key={x.id} x={x} fresh={fresh(x)} />
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-4 pb-6">
+        {groups.length ? (
+          <div className="flex flex-col gap-6">
+            {groups.map((g) => (
+              <GroupTray key={g.key} g={g} sort={sort}>
+                {g.list.map((x) => (
+                  <DoneRow key={x.id} x={x} fresh={fresh(x)} doubt={sort !== 'doubt'} />
                 ))}
-              </ul>
-            </section>
-          ))
+              </GroupTray>
+            ))}
+          </div>
         ) : (
           <DoneEmpty tab={tab} />
         )}
@@ -253,32 +347,32 @@ function TrailButton({ x }: { x: Done }) {
 }
 
 // One row: the question and when on top, the answer under it with the doubt flag at the far right; the trail icon
-// sits at the top right, over the row's own button.
-function DoneRow({ x, fresh }: { x: Done; fresh: boolean }) {
+// sits at the top right, over the row's own button. `doubt`: false when the heading already says how sure.
+function DoneRow({ x, fresh, doubt = true }: { x: Done; fresh: boolean; doubt?: boolean }) {
   const open = useOpenDone()
   return (
     <li className="relative flex flex-col">
-      <button
-        type="button"
-        onClick={() => open(x)}
-        className="-mx-2 flex items-start gap-3 rounded-card-inner px-2 py-3 text-left outline-none hover:bg-muted/50 focus-ring"
-      >
+      <button type="button" onClick={() => open(x)} className={cn(ROW_BUTTON, 'gap-3')}>
         <DoneLead x={x} />
         <span className="flex min-w-0 flex-1 flex-col gap-2">
           <span className="flex items-baseline gap-3 pr-7">
-            <span className="min-w-0 flex-1 truncate text-sm">{x.question}</span>
+            <span className="min-w-0 flex-1 truncate text-sm group-hover/row:underline">
+              {x.question}
+            </span>
             {fresh && <NewDot />}
             <span className="shrink-0 type-caption text-muted-foreground">{whenOf(x)}</span>
           </span>
           <span className="flex min-w-0 items-center gap-3">
             <DuetSaid text={x.answer} decision={x.decision} />
-            <span className="ml-auto flex shrink-0 items-center">
-              <DoubtFlag x={x} />
-            </span>
+            {doubt && (
+              <span className="ml-auto flex shrink-0 items-center">
+                <DoubtFlag x={x} />
+              </span>
+            )}
           </span>
         </span>
       </button>
-      <span className="absolute top-2.5 -right-1">
+      <span className="absolute top-3.5 right-3">
         <TrailButton x={x} />
       </span>
     </li>
@@ -290,7 +384,7 @@ function DoneRow({ x, fresh }: { x: Done; fresh: boolean }) {
 // The panel's expand button: Done for you takes the Duet page, with the same tabs. Its shrink button puts
 // it back at the side, and the X closes it.
 export function DoneFull() {
-  const { tab } = useDone()
+  const { tab, sort } = useDone()
   const items = useDoneForYou()
   const fresh = useMarkSeen('done', items)
   const shown = ofTab(items, tab)
@@ -300,6 +394,7 @@ export function DoneFull() {
         crumbs={[]}
         actions={
           <>
+            <DoneSortButton sort={sort} onSort={(sort) => setDone({ sort })} />
             <PanelExpandButton
               expanded
               label="Done for you"
@@ -345,7 +440,11 @@ export function DoneFull() {
               })}
             </TabsList>
           </Tabs>
-          {shown.length ? <DoneFeed items={shown} fresh={fresh} /> : <DoneEmpty tab={tab} />}
+          {shown.length ? (
+            <DoneFeed items={shown} fresh={fresh} sort={sort} />
+          ) : (
+            <DoneEmpty tab={tab} />
+          )}
         </div>
       </div>
       <BecauseSheet items={items} />
@@ -353,53 +452,51 @@ export function DoneFull() {
   )
 }
 
-const byDay = (items: Done[]) =>
-  [
-    { title: 'Today', list: items.filter((x) => x.day === 'today') },
-    { title: 'Yesterday', list: items.filter((x) => x.day === 'yesterday') },
-    { title: 'Earlier', list: items.filter((x) => x.day === 'earlier') }
-  ].filter((d) => d.list.length)
 // The full view (Keller, Nov 23: not a table, the answers get the room): one roomy column by day, like reading the
-// conversations back. Who asked and when sit small above the question; doubt stays flush right.
-function DoneFeed({ items, fresh }: { items: Done[]; fresh: (x: Done) => boolean }) {
+// conversations back, or under the headings of the panel's sort, in the same trays. Who asked and when sit small
+// above the question; doubt stays flush right.
+function DoneFeed({
+  items,
+  fresh,
+  sort = 'newest'
+}: {
+  items: Done[]
+  fresh: (x: Done) => boolean
+  sort?: DoneSort
+}) {
   const open = useOpenDone()
   return (
-    <div className="flex max-w-3xl flex-col">
-      {byDay(items).map((d) => (
-        <section key={d.title} className="flex flex-col">
-          <h3 className="pt-6 pb-2 type-caption text-muted-foreground">{d.title}</h3>
-          <ul className="flex flex-col gap-2">
-            {d.list.map((x) => (
-              <li key={x.id} className="relative flex flex-col">
-                <button
-                  type="button"
-                  onClick={() => open(x)}
-                  className="-mx-3 flex items-start gap-3.5 rounded-card-inner px-3 py-4 text-left outline-none hover:bg-muted/50 focus-ring"
-                >
-                  <DoneLead x={x} className="size-8" />
-                  <span className="flex min-w-0 flex-1 flex-col gap-2.5">
-                    <span className="flex flex-col gap-0.5 pr-8">
-                      <span className="flex items-center gap-2 type-caption text-muted-foreground">
-                        {askerOf(x)} · {whenOf(x)}
-                        {fresh(x) && <NewDot />}
-                      </span>
-                      <span className="text-base">{x.question}</span>
+    <div className="flex max-w-3xl flex-col gap-6">
+      {groupDone(items, sort).map((g) => (
+        <GroupTray key={g.key} g={g} sort={sort}>
+          {g.list.map((x) => (
+            <li key={x.id} className="relative flex flex-col">
+              <button type="button" onClick={() => open(x)} className={cn(ROW_BUTTON, 'gap-3.5')}>
+                <DoneLead x={x} className="size-8" />
+                <span className="flex min-w-0 flex-1 flex-col gap-2.5">
+                  <span className="flex flex-col gap-0.5 pr-8">
+                    <span className="flex items-center gap-2 type-caption text-muted-foreground">
+                      {askerOf(x)} · {whenOf(x)}
+                      {fresh(x) && <NewDot />}
                     </span>
-                    <span className="flex items-start gap-3">
-                      <DuetSaid text={x.answer} decision={x.decision} wrap />
+                    <span className="text-base group-hover/row:underline">{x.question}</span>
+                  </span>
+                  <span className="flex items-start gap-3">
+                    <DuetSaid text={x.answer} decision={x.decision} wrap />
+                    {sort !== 'doubt' && (
                       <span className="ml-auto flex shrink-0 items-center pt-1.5">
                         <DoubtFlag x={x} />
                       </span>
-                    </span>
+                    )}
                   </span>
-                </button>
-                <span className="absolute top-3 right-0">
-                  <TrailButton x={x} />
                 </span>
-              </li>
-            ))}
-          </ul>
-        </section>
+              </button>
+              <span className="absolute top-3 right-3">
+                <TrailButton x={x} />
+              </span>
+            </li>
+          ))}
+        </GroupTray>
       ))}
     </div>
   )

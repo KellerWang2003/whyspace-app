@@ -130,7 +130,8 @@ import { TaskList } from '@/app/task-list'
 import { ThreadIcon, ThreadTag } from '@/app/thread-ui'
 import { ContentBar, LibraryButton } from '@/app/content-bar'
 import { AiOff, DuetBar, WRITTEN_BY } from '@/app/duet-page'
-import { DonePanel, DoubtFlag, DuetSaid } from '@/app/done-for-you'
+import { DonePanel, DoneSortButton, DoubtFlag, DuetSaid } from '@/app/done-for-you'
+import { DONE_SORTS } from '@/app/done-model'
 import { RepliedCard } from '@/app/chats'
 import { intentOf, summaryOf, useThreads, type Thread } from '@/app/threads'
 import { ProjectBar } from '@/app/project-header'
@@ -970,10 +971,24 @@ function Overlays({ project }: { project: Project }) {
           </Specimen>
           <Specimen
             name="Done for you"
-            note="Docked beside your Duet chats, like the Library. A tab per place it answers; the expand button fills the page, the trail icon opens Because"
+            note="Docked beside your Duet chats, like the Library. A tab per place it answers; each group is a tray of rows under its name and count, like While you were away. The expand button fills the page, the trail icon opens Because"
           >
             <div className="flex h-96 overflow-hidden rounded-xl border bg-background">
               <DonePanel />
+            </div>
+          </Specimen>
+          <Specimen
+            name="Sort Done for you"
+            note="Beside the expand button: newest first, then sorted, with a dot. Each sort brings its own headings"
+          >
+            <div className="flex items-center gap-2">
+              {(['newest', 'doubt'] as const).map((sort) => (
+                <DoneSortButton
+                  key={sort}
+                  sort={sort}
+                  onSort={(s) => toast(DONE_SORTS.find((x) => x.value === s)?.label ?? s)}
+                />
+              ))}
             </div>
           </Specimen>
           <Specimen
