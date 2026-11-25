@@ -13,6 +13,8 @@
 --   meetings, milestones, a decision's details, the AI chats decisions came
 --   from, chats, Duet, notices for Today, who is working on what, summaries
 --   and saved views.
+-- Parts 3 to 5: the owner, when each decision was logged, and the versions
+--   and archived decisions a decision's History shows.
 --
 -- Nobody here has an account yet. The last statement prints an invite code for
 -- Keller; join with it in the app to claim Keller's profile.
@@ -217,19 +219,19 @@ begin
   insert into public.decisions (project_id, thread_id, title, why, state, author_id, decided_at)
   values (whiskr, w_marketing, 'Make the promo video 15 seconds',
     'Cats lose interest fast.',
-    'inferred', keller, day0 - interval '2 days' + interval '15 hours')
+    'confirmed', keller, day0 - interval '2 days' + interval '15 hours')
   returning id into d_short;
 
   insert into public.decisions (project_id, thread_id, title, why, state, author_id, decided_at)
   values (whiskr, w_marketing, 'Use blue for the promo title card',
     'It follows the brand color change, since cats see blue best.',
-    'inferred', keller, day0 - interval '1 day' + interval '16 hours')
+    'confirmed', keller, day0 - interval '1 day' + interval '16 hours')
   returning id into d_bluecard;
 
   insert into public.decisions (project_id, thread_id, title, why, state, author_id, decided_at)
   values (whiskr, w_marketing, 'Make the end card red, like the old logo',
     'People know the red logo from the posters.',
-    'inferred', keller, now() - interval '3 hours')
+    'confirmed', keller, now() - interval '3 hours')
   returning id into d_redcard;
 
   -- Recall decisions --------------------------------------------------------
@@ -273,7 +275,7 @@ begin
   insert into public.decisions (project_id, thread_id, title, why, state, author_id, decided_at)
   values (recall, r_concept, 'Attach a source page to every answer explanation',
     'In our first evaluation, 2 of 15 questions had no supporting passage, and students couldn''t check them.',
-    'inferred', jordan, day0 - interval '8 days' + interval '22 hours')
+    'confirmed', jordan, day0 - interval '8 days' + interval '22 hours')
   returning id into d_cite;
 
   insert into public.decisions (project_id, thread_id, title, why, state, author_id, decided_at)
@@ -869,21 +871,21 @@ begin
   update public.decisions set decide_by = v_today + 4 where id = d_split;
   alter table public.decisions enable trigger decisions_touch;
 
-  -- Three new guesses: one caught in a group chat, two from Keller's chat with ChatGPT.
-  -- An AI tool can log a guess without its why.
+  -- Three new decisions: one caught in a group chat, two from Keller's chat with ChatGPT.
+  -- An AI tool can log a decision without its why.
   insert into public.decisions (project_id, thread_id, title, why, state, author_id, decided_at, created_at)
-  values (whiskr, w_brand, 'Make the posters blue, like the brand', null, 'inferred', keller,
+  values (whiskr, w_brand, 'Make the posters blue, like the brand', null, 'confirmed', keller,
     pg_temp.seed_at(v_today, 0, '09:52'), pg_temp.seed_at(v_today, 0, '09:52'))
   returning id into d_posters;
 
   insert into public.decisions (project_id, thread_id, title, why, state, author_id, decided_at, created_at, logged_by_tool, tool_chat_id)
   values (recall, r_prototype, 'Open the source page beside the question',
-    'Students can check an answer without losing their place.', 'inferred', keller,
+    'Students can check an answer without losing their place.', 'confirmed', keller,
     pg_temp.seed_at(v_today, -1, '20:40'), pg_temp.seed_at(v_today, -1, '20:40'), 'ChatGPT', tc_feedback)
   returning id into d_beside;
 
   insert into public.decisions (project_id, thread_id, title, why, state, author_id, decided_at, created_at, logged_by_tool, tool_chat_id)
-  values (recall, r_prototype, 'Keep each explanation to three sentences', null, 'inferred', keller,
+  values (recall, r_prototype, 'Keep each explanation to three sentences', null, 'confirmed', keller,
     pg_temp.seed_at(v_today, -1, '20:55'), pg_temp.seed_at(v_today, -1, '20:55'), 'ChatGPT', tc_feedback)
   returning id into d_three;
 
@@ -1186,9 +1188,9 @@ begin
     d_bluecard, 'fairly', pg_temp.seed_at(v_today, 0, '10:12'))
   returning id into du2;
 
-  insert into public.duet_actions (project_id, owner_id, teammate_id, kind, summary, question, decision_id, thread_id, happened_at)
-  values (whiskr, keller, trevor, 'asked', 'how long the promo video will be', 'How long will the promo video be?',
-    d_short, w_marketing, pg_temp.seed_at(v_today, 0, '11:05'))
+  insert into public.duet_actions (project_id, owner_id, teammate_id, kind, summary, question, decision_id, sure, happened_at)
+  values (whiskr, keller, trevor, 'answered', 'the promo video is 15 seconds', 'How long will the promo video be?',
+    d_short, 'sure', pg_temp.seed_at(v_today, 0, '11:05'))
   returning id into du3;
 
   insert into public.duet_actions (project_id, owner_id, teammate_id, kind, summary, question, thread_id, happened_at)
@@ -1281,7 +1283,7 @@ begin
   perform pg_temp.seed_message(c_kelly, keller, 'The app should open on a cat clip too, like the promo video.', pg_temp.seed_at(v_today, 0, '11:30:20'),
     p_by_duet => true, p_reply_to => q, p_from => d_pounce, p_sure => 'unsure', p_cards => array[d_pounce]);
 
-  -- Keller and Trevor: an answer, a question waiting for Keller, and the clash.
+  -- Keller and Trevor: two answers, and the clash.
   insert into public.chats (kind, created_by, created_at) values ('dm', trevor, pg_temp.seed_at(v_today, -20, '11:00')) returning id into c_trevor;
   insert into public.chat_members (chat_id, profile_id, joined_at, last_read_at) values
     (c_trevor, keller, pg_temp.seed_at(v_today, -20, '11:00'), pg_temp.seed_at(v_today, 0, '09:05:20')),
@@ -1289,9 +1291,9 @@ begin
   q := pg_temp.seed_message(c_trevor, keller, 'Why is the brand blue now?', pg_temp.seed_at(v_today, 0, '09:05'));
   perform pg_temp.seed_message(c_trevor, trevor, 'The brand is blue because cats can''t see red.', pg_temp.seed_at(v_today, 0, '09:05:20'),
     p_by_duet => true, p_reply_to => q, p_from => d_blue, p_sure => 'sure', p_cards => array[d_blue]);
-  q := pg_temp.seed_message(c_trevor, trevor, 'How long will the promo video be?', pg_temp.seed_at(v_today, 0, '11:05'), p_ask => du3);
-  perform pg_temp.seed_message(c_trevor, keller, 'No decision of Keller’s covers this yet, so I passed it to Keller.', pg_temp.seed_at(v_today, 0, '11:05:20'),
-    p_by_duet => true, p_reply_to => q);
+  q := pg_temp.seed_message(c_trevor, trevor, 'How long will the promo video be?', pg_temp.seed_at(v_today, 0, '11:05'));
+  perform pg_temp.seed_message(c_trevor, keller, 'The promo video is 15 seconds, because cats lose interest fast.', pg_temp.seed_at(v_today, 0, '11:05:20'),
+    p_by_duet => true, p_reply_to => q, p_from => d_short, p_sure => 'sure', p_cards => array[d_short]);
   perform pg_temp.seed_message(c_trevor, keller, 'Keller’s decision clashes with Trevor’s, so I brought you both in.',
     least(v_clash_at + interval '1 minute', now() - interval '1 minute'),
     p_by_duet => true, p_clash => v_clash, p_cards => array[d_redcard, d_blue]);
@@ -1334,16 +1336,16 @@ begin
   v_at := pg_temp.seed_at(v_today, 0, '13:10');
   insert into public.duet_chats (profile_id, created_at, updated_at) values (keller, v_at, v_at + interval '200 seconds') returning id into v_chat;
   perform pg_temp.seed_duet_turn(v_chat, 'Draft this week’s marketing update',
-    'The promo video starts with a real cat clip. The blue title card and the 15 second length are still your guesses, so I left them out until you confirm them.',
+    'The promo video is 15 seconds. It starts with a real cat clip and opens on a blue title card, in the brand color.',
     v_at, array[d_pounce, d_bluecard, d_short]);
   perform pg_temp.seed_duet_turn(v_chat, 'Make it shorter for Slack',
-    'Promo video update: it opens on a real cat clip. The title card and the length come once I confirm them.',
+    'Promo video update: 15 seconds, opening on a real cat clip and a blue title card.',
     v_at + interval '3 minutes');
 
   v_at := pg_temp.seed_at(v_today, 0, '12:20');
   insert into public.duet_chats (profile_id, created_at, updated_at) values (keller, v_at, v_at + interval '200 seconds') returning id into v_chat;
   perform pg_temp.seed_duet_turn(v_chat, 'Do the posters need to change?',
-    'Yes. Trevor changed the brand color from red to blue and said cats see the posters too. Your guess to make the posters blue isn’t confirmed yet.',
+    'Yes. Trevor changed the brand color from red to blue and said cats see the posters too. You decided this morning to make the posters blue.',
     v_at, array[d_blue, d_posters]);
   perform pg_temp.seed_duet_turn(v_chat, 'And the end card?',
     'Your end card is still red, like the old logo, so it clashes with Trevor’s decision. You can talk it over with Trevor from Today.',
@@ -1352,7 +1354,7 @@ begin
   v_at := pg_temp.seed_at(v_today, 0, '11:15');
   insert into public.duet_chats (profile_id, created_at, updated_at) values (keller, v_at, v_at + interval '20 seconds') returning id into v_chat;
   perform pg_temp.seed_duet_turn(v_chat, 'How long should the promo video be?',
-    'Your guess is 15 seconds, because cats lose interest fast. It isn’t confirmed yet, so I’m holding Trevor’s question about the length until you confirm it.',
+    'You decided on 15 seconds, because cats lose interest fast. I told Trevor when he asked.',
     v_at, array[d_short]);
 
   v_at := pg_temp.seed_at(v_today, 0, '08:45');
@@ -1364,7 +1366,7 @@ begin
   v_at := pg_temp.seed_at(v_today, -1, '21:10');
   insert into public.duet_chats (profile_id, created_at, updated_at) values (keller, v_at, v_at + interval '200 seconds') returning id into v_chat;
   perform pg_temp.seed_duet_turn(v_chat, 'Catch me up on Recall',
-    'We switched to a real AI loop: one working upload-to-feedback flow, because studio feedback asked us to test real model mistakes. Jordan’s guess to attach a source page to every answer explanation isn’t confirmed yet.',
+    'We switched to a real AI loop: one working upload-to-feedback flow, because studio feedback asked us to test real model mistakes. Jordan also decided to attach a source page to every answer explanation.',
     v_at, array[d_flow, d_cite]);
   perform pg_temp.seed_duet_turn(v_chat, 'What’s still open there?',
     'One decision, and it’s yours: how to split the demo and evaluation story for the final crit.',
@@ -1420,11 +1422,11 @@ begin
 
   insert into public.notices (project_id, recipient_id, sender_id, by_whyspace, kind, summary, body, source, touches, decision_id, created_at)
   values (whiskr, christine, keller, true, 'change', 'This week: the brand changed to blue, and the app got a moving dot',
-    'Keller still needs to confirm the video length. The posters are still red.', 'Weekly digest', 'Marketing, which you follow',
+    'Keller made the promo video 15 seconds. The posters are still red.', 'Weekly digest', 'Marketing, which you follow',
     d_short, pg_temp.seed_at(v_today, 0, '08:00'))
   returning id into n;
   insert into public.notice_artifacts (notice_id, project_id, artifact_id, context, position) values
-    (n, whiskr, w7, 'Promo video plan · length not confirmed', 0);
+    (n, whiskr, w7, 'Promo video plan · 15 seconds', 0);
 
   insert into public.notices (project_id, recipient_id, sender_id, by_whyspace, kind, summary, body, source, touches, decision_id, read_at, created_at)
   values (whiskr, keller, trevor, true, 'change', 'Make things move to get cats'' attention',
@@ -1443,15 +1445,6 @@ begin
   insert into public.notice_artifacts (notice_id, project_id, artifact_id, context, position) values
     (n, whiskr, w3, 'Luna pounces · 0:42', 0),
     (n, whiskr, w5, 'Whiskr prototype', 1);
-
-  insert into public.notices (project_id, recipient_id, sender_id, by_whyspace, kind, need, summary, body, source, touches, decision_id, created_at)
-  select whiskr, keller, keller, true, 'review', 'decide', 'Confirm the promo video is 15 seconds',
-    'Claude guessed why from your chat. Confirm or fix it.', 'Your chat with Claude', 'Your promo video plan',
-    d_short, least(decided_at + interval '2 minutes', now() - interval '1 minute')
-  from public.decisions where id = d_short
-  returning id into n;
-  insert into public.notice_artifacts (notice_id, project_id, artifact_id, context, position) values
-    (n, whiskr, w7, 'Promo video plan', 0);
 
   insert into public.notices (project_id, recipient_id, sender_id, by_whyspace, kind, need, summary, body, source, touches, decision_id, created_at)
   values (whiskr, keller, christine, false, 'review', 'decide', 'Does the Instagram plan still work for Austin?',
@@ -1517,7 +1510,7 @@ begin
     (recall, r_prototype, null, 'standing', 'One working loop before the prototype is due. Keller does the interaction and Jordan the generation.', v_at),
     (recall, r_crit, null, 'standing', 'The crit shows the demo, the failures and what changed.', v_at),
     (whiskr, null, null, 'week', 'The brand color is now blue, but the posters are still red. Keller planned a 15-second promo video.', v_at),
-    (whiskr, null, keller, 'week', 'Confirm the promo video length. Your posters are still red.', v_at),
+    (whiskr, null, keller, 'week', 'You made the promo video 15 seconds. Your posters are still red.', v_at),
     (whiskr, null, trevor, 'week', 'The app is blue now. Keller''s posters are still red.', v_at),
     (whiskr, null, kelly, 'week', 'The app is blue and the dot purrs. Keller planned the promo video.', v_at),
     (recall, null, null, 'week', 'We switched to a real AI loop. Two questions lacked sources.', v_at);
@@ -1527,7 +1520,7 @@ begin
   insert into public.saved_views (profile_id, project_id, page, name, filters, locked, position) values
     (keller, whiskr, 'decisions', 'All',
       '{"thread": "all", "state": "all", "update": false, "week": false, "layout": "list", "group": "thread"}', true, 0),
-    (keller, whiskr, 'decisions', 'To confirm',
+    (keller, whiskr, 'decisions', 'Open questions',
       '{"thread": "all", "state": "empty", "update": false, "week": false, "layout": "list", "group": "thread"}', false, 1),
     (keller, whiskr, 'decisions', 'Needs update',
       '{"thread": "all", "state": "all", "update": true, "week": false, "layout": "list", "group": "thread"}', false, 2),
@@ -1556,5 +1549,79 @@ where name = 'Litterbox Labs' and owner_id is null;
 -- Part 4: each decision was logged when it was decided (as it would be from Whyspace or an AI tool at the time),
 -- not when the seed ran, so Home's Latest updates shows the week's decisions, not every decision ever made.
 update public.decisions set created_at = decided_at where created_at > decided_at;
+-- V1 of each decision was saved when it was logged, through the AI tool that logged it.
+update public.decision_versions v set saved_at = d.created_at, tool = d.logged_by_tool
+from public.decisions d
+where v.decision_id = d.id and v.number = 1 and v.kind = 'logged'
+  and (v.saved_at is distinct from d.created_at or v.tool is distinct from d.logged_by_tool);
+
+-- Part 5: logged means decided (Nov 25). Every decision is decided or open, and each change is a
+-- version. Keller reworded his promo video opening through Claude once he found Luna's clip, Kelly
+-- added to the why of his title card in Whyspace, and Jordan changed Sam's classmate test before Sam
+-- brought his first version back. Jordan's source page decision was logged as a guess, back when an AI
+-- tool's decisions waited to be confirmed. Two decisions are archived.
+do $$
+declare
+  whiskr uuid := (select id from public.projects where name = 'Whiskr');
+  recall uuid := (select id from public.projects where name = 'Recall');
+  w_marketing uuid := (select id from public.threads where project_id = (select id from public.projects where name = 'Whiskr') and name = 'Marketing');
+  r_prototype uuid := (select id from public.threads where project_id = (select id from public.projects where name = 'Recall') and name = 'Prototype');
+  christine uuid := (select id from public.profiles where email = 'christine@whiskr.example');
+  kelly uuid := (select id from public.profiles where email = 'kelly@whiskr.example');
+  jordan uuid := (select id from public.profiles where email = 'jordan.kim@studio.example');
+  sam uuid := (select id from public.profiles where email = 'sam.rivera@studio.example');
+  v_d public.decisions;
+begin
+  if whiskr is null or recall is null
+     or exists (select 1 from public.decision_versions v where v.project_id in (whiskr, recall) and v.number > 1) then
+    return;
+  end if;
+
+  alter table public.decisions disable trigger decisions_version;
+  alter table public.decisions disable trigger decisions_versions_kept;
+  alter table public.decisions disable trigger decisions_touch;
+
+  select * into v_d from public.decisions where project_id = whiskr and title = 'Start the promo video with a real cat clip';
+  update public.decision_versions
+  set title = 'Start the promo video with a cat clip', why = 'A cat chasing the screen explains the app in a second.'
+  where decision_id = v_d.id and number = 1;
+  insert into public.decision_versions (decision_id, project_id, number, title, why, state, kind, saved_by, tool, saved_at)
+  values (v_d.id, v_d.project_id, 2, v_d.title, v_d.why, v_d.state, 'edited', v_d.author_id, 'Claude', v_d.created_at + interval '2 hours');
+  update public.decisions set version = 2 where id = v_d.id;
+
+  select * into v_d from public.decisions where project_id = whiskr and title = 'Use blue for the promo title card';
+  update public.decision_versions set why = 'Cats see blue best.' where decision_id = v_d.id and number = 1;
+  insert into public.decision_versions (decision_id, project_id, number, title, why, state, kind, saved_by, tool, saved_at)
+  values (v_d.id, v_d.project_id, 2, v_d.title, v_d.why, v_d.state, 'edited', kelly, null,
+    least(v_d.created_at + interval '3 hours', now() - interval '1 hour'));
+  update public.decisions set version = 2 where id = v_d.id;
+
+  select * into v_d from public.decisions where project_id = recall and title = 'Test with four classmates before the final crit';
+  insert into public.decision_versions (decision_id, project_id, number, title, why, state, kind, restored_from, saved_by, tool, saved_at) values
+    (v_d.id, v_d.project_id, 2, 'Test with six classmates before the final crit', 'More people, more mistakes to learn from.',
+      v_d.state, 'edited', null, jordan, null, v_d.created_at + interval '1 day'),
+    (v_d.id, v_d.project_id, 3, v_d.title, v_d.why, v_d.state, 'restored', 1, sam, null, v_d.created_at + interval '1 day 2 hours');
+  update public.decisions set version = 3 where id = v_d.id;
+
+  update public.decision_versions v set was_guess = true
+  from public.decisions d
+  where v.decision_id = d.id and v.number = 1 and d.project_id = recall and d.title = 'Attach a source page to every answer explanation';
+
+  alter table public.decisions enable trigger decisions_touch;
+  alter table public.decisions enable trigger decisions_versions_kept;
+  alter table public.decisions enable trigger decisions_version;
+
+  -- Archived: the studio shoot, once the video opened on Luna's clip at home, and students writing their
+  -- own questions, once the prototype became one working loop.
+  insert into public.decisions (project_id, thread_id, title, why, state, author_id, decided_at, created_at, withdrawn_at, withdrawn_by)
+  select whiskr, w_marketing, 'Shoot the promo video in a studio', 'Clean light shows the app clearly.', 'confirmed', kelly,
+    d.decided_at - interval '4 days', d.decided_at - interval '4 days', d.decided_at + interval '1 hour', christine
+  from public.decisions d where d.project_id = whiskr and d.title = 'Start the promo video with a real cat clip';
+  insert into public.decisions (project_id, thread_id, title, why, state, author_id, decided_at, created_at, withdrawn_at, withdrawn_by)
+  select recall, r_prototype, 'Let students write their own practice questions', 'They know what they got wrong.', 'confirmed', jordan,
+    d.decided_at - interval '2 days', d.decided_at - interval '2 days', d.decided_at + interval '2 hours', sam
+  from public.decisions d where d.project_id = recall and d.title = 'Build one working upload-to-feedback flow';
+end;
+$$;
 
 select keller_invite_code from seed_output;

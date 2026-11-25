@@ -6,6 +6,7 @@ import {
   ChevronRight,
   FileText,
   FlaskConical,
+  Layers,
   MessageCircleCheck,
   MessageSquare,
   Play,
@@ -41,7 +42,7 @@ import { PanelToggle } from '@/components/app/panel-toggle'
 import { PersonAvatar } from '@/components/app/person'
 import { ProjectMark } from '@/components/app/project-mark'
 import { DecisionCard } from '@/components/decisions/decision-card'
-import { MarkIcon, StatusIcon } from '@/components/app/status-badge'
+import { StatusIcon } from '@/components/app/status-badge'
 import { SourceLogo } from '@/components/app/source-logo'
 import { ToolLogo } from '@/components/app/tool-logo'
 import { Illo } from '@/components/brand/illo/pieces'
@@ -49,7 +50,7 @@ import { clockLabel, dayLabel } from '@/lib/format'
 import { navigate } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
-import { useStatusOf, useTasks } from '@/lib/work'
+import { useTasks } from '@/lib/work'
 import { ME, PEOPLE, type Decision, type Evidence } from '@/lib/workspace'
 import { decisionsOf } from './card-model'
 import { chatFor, useChats } from './chats-model'
@@ -266,7 +267,7 @@ export function DoneLead({ x, className }: { x: Done; className?: string }) {
       )}
     >
       {x.place === 'work' ? (
-        <MarkIcon mark="ringed" className="size-3.5" />
+        <Layers className="size-4" />
       ) : x.place === 'doc' ? (
         <FileText className="size-4" />
       ) : (
@@ -573,9 +574,9 @@ function shortVersion(x: Done, d?: Decision): string {
   const whose = d.owner === ME.id ? 'your' : `${first(d.owner)}’s`
   const title = `“${d.title.replace(/[.!?]$/, '')}”`
   if (x.kind === 'passed')
-    return `You confirmed ${title}, so I passed it on to ${first(x.who)} word for word.`
+    return `${whose === 'your' ? 'You' : first(d.owner)} decided ${title}, so I passed it on to ${first(x.who)} word for word.`
   if (x.kind === 'precedent')
-    return `Your work needed the same call as ${whose} decision ${title}, so I took it in.`
+    return `Your work faced the same choice as ${whose} decision ${title}, so I took it in.`
   if (x.sure === 'sure') return `It’s straight from ${whose} decision ${title}.`
   if (x.sure === 'fairly')
     return `${whose === 'your' ? 'Your' : whose} decision ${title} covers a similar case, so I applied it.`
@@ -627,7 +628,6 @@ function BecauseSheet({ items }: { items: Done[] }) {
 // `inline`: shown in the page beside the list (the full view) instead of in its drawer.
 function Because({ x, inline = false }: { x: Done; inline?: boolean }) {
   const { openDecision } = useStore()
-  const statusOf = useStatusOf()
   const chats = useChats()
   const tasks = useTasks()
   const artifacts = useArtifacts(x.project)
@@ -642,7 +642,7 @@ function Because({ x, inline = false }: { x: Done; inline?: boolean }) {
     : []
   const talks = d ? talkedAbout(d, chats) : []
   const close = () => setDone({ because: undefined })
-  const status = d ? statusOf(d) : undefined
+  const status = d?.status
   const asker = x.touch === 'chats' ? (PEOPLE[x.who]?.name ?? 'Someone') : undefined
   return (
     <>

@@ -23,7 +23,6 @@ import {
   MY_PROJECTS,
   PEOPLE,
   SESSIONS,
-  canConfirm,
   useDataVersion,
   type InboxItem,
   type InboxKind,
@@ -32,7 +31,6 @@ import {
 import { navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
-import { useStatusOf } from '@/lib/work'
 import { ArtifactChip } from '@/components/app/artifact-card'
 import { fmtDay } from '@/components/app/calendar/events'
 import { ComingUp } from './coming-up'
@@ -246,17 +244,9 @@ function ItemPeek({
   onClose: () => void
   onTask: (id: string) => void
 }) {
-  const {
-    inboxState,
-    setInboxRead,
-    setInboxDone,
-    setInviteResponse,
-    openDecision,
-    patchTask,
-    confirmDecision
-  } = useStore()
+  const { inboxState, setInboxRead, setInboxDone, setInviteResponse, openDecision, patchTask } =
+    useStore()
   const tasks = useAllTasks()
-  const statusOf = useStatusOf()
   const decision = useDecision(item?.decision)
   const task = tasks.find((t) => t.id === item?.task)
   const session = SESSIONS.find((s) => s.id === item?.meeting?.sessionId)
@@ -422,26 +412,6 @@ function ItemPeek({
                   onClose()
                   openDecision(decision.id)
                 }}
-                action={
-                  (statusOf(decision) === 'inf' || statusOf(decision) === 'prec') &&
-                  canConfirm(decision) && (
-                    <Button
-                      size="xs"
-                      onClick={() => {
-                        if (!decision.why) {
-                          onClose()
-                          return openDecision(decision.id)
-                        }
-                        confirmDecision(decision.id)
-                        setInboxDone(item.id, true)
-                        toast('Decision confirmed')
-                        onClose()
-                      }}
-                    >
-                      Confirm
-                    </Button>
-                  )
-                }
               />
             )}
             {(item.relatedArtifacts.length > 0 || decision) && (

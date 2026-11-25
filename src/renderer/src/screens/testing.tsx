@@ -28,13 +28,11 @@ import { formatDate, formatWhen } from '@/lib/format'
 import { platform } from '@/lib/platform'
 import { useStore } from '@/lib/store'
 import { CONNECTOR_URL } from '@/lib/tools'
-import { useStatusOf } from '@/lib/work'
 import { ClashPairs } from '@/screens/test-clashes'
 import { DuetQuestions } from '@/screens/test-duet'
 import {
   CLASHES,
   DECISIONS,
-  ME,
   TOOL_CHATS,
   WORKSPACE,
   firstName,
@@ -239,20 +237,19 @@ function Checked({
   )
 }
 
-// Counts for the week-one test: decisions logged per tool, how many had no why, how many were
-// confirmed, and possible clashes.
+// Counts for the week-one test: decisions logged per tool, how many had no why, how many someone
+// edited since (a second version), and possible clashes.
 function WeekCounts({ now }: { now: number }) {
-  const statusOf = useStatusOf()
   const since = new Date(now - WEEK_MS).toISOString()
   const week = DECISIONS.filter((d) => d.loggedAt >= since)
-  const confirmed = (d: Decision) => ['conf', 'chg'].includes(statusOf(d)) || !!d.confirmedBy
+  const edited = (d: Decision) => d.version > 1
   const tools = [...new Set(week.map((d) => d.loggedByTool ?? IN_WHYSPACE))].sort(
     (a, b) => Number(a === IN_WHYSPACE) - Number(b === IN_WHYSPACE) || a.localeCompare(b)
   )
   const count = (list: Decision[]) => ({
     logged: list.length,
     noWhy: list.filter((d) => !d.why).length,
-    confirmed: list.filter(confirmed).length
+    edited: list.filter(edited).length
   })
   const clashes = CLASHES.filter((c) => c.at >= since)
   const total = count(week)
@@ -278,7 +275,7 @@ function WeekCounts({ now }: { now: number }) {
               <TableHead>Tool</TableHead>
               <TableHead className="text-right">Logged</TableHead>
               <TableHead className="text-right">No why</TableHead>
-              <TableHead className="text-right">Confirmed</TableHead>
+              <TableHead className="text-right">Edited</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -294,7 +291,7 @@ function WeekCounts({ now }: { now: number }) {
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{c.logged}</TableCell>
                   <TableCell className="text-right tabular-nums">{c.noWhy}</TableCell>
-                  <TableCell className="text-right tabular-nums">{c.confirmed}</TableCell>
+                  <TableCell className="text-right tabular-nums">{c.edited}</TableCell>
                 </TableRow>
               )
             })}
@@ -305,7 +302,7 @@ function WeekCounts({ now }: { now: number }) {
                 <TableCell>All</TableCell>
                 <TableCell className="text-right tabular-nums">{total.logged}</TableCell>
                 <TableCell className="text-right tabular-nums">{total.noWhy}</TableCell>
-                <TableCell className="text-right tabular-nums">{total.confirmed}</TableCell>
+                <TableCell className="text-right tabular-nums">{total.edited}</TableCell>
               </TableRow>
             </TableFooter>
           )}
@@ -316,22 +313,22 @@ function WeekCounts({ now }: { now: number }) {
 }
 
 // One logged decision: its mark, where it lives, the tool and the chat that logged it, its why, and
-// "Decided by" until it's "Confirmed by". Confirming happens where members do it: on the summary
-// card on Today, or in the decision's window, which the title opens.
+// who decided it, with its version once someone edited it. Editing happens in the decision's window,
+// which the title opens.
 function LoggedRow({ decision: d, now }: { decision: Decision; now: number }) {
-  const { openDecision, confirmed } = useStore()
-  const statusOf = useStatusOf()
-  const status = statusOf(d)
+  const { openDecision } = useStore()
+  const status = d.status
   const thread = threadById(d.part)?.name
   // Only your own chats load, so a teammate's decision shows its tool alone.
   const chat = d.chat ? TOOL_CHATS.find((c) => c.id === d.chat)?.title : undefined
-  const confirmedBy = d.confirmedBy ?? (confirmed[d.id] ? ME.id : undefined)
-  const by =
+  const by = [
     d.status === 'open'
       ? `Asked by ${firstName(d.owner)}`
-      : confirmedBy
-        ? `Confirmed by ${firstName(confirmedBy)}`
-        : `Decided by ${firstName(d.owner)}`
+      : `Decided by ${firstName(d.decidedBy ?? d.owner)}`,
+    d.version > 1 ? `V${d.version}` : ''
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
   return (
     <li className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:gap-4">

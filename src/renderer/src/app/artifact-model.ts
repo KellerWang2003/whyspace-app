@@ -7,6 +7,7 @@ import { linkTo } from '@/lib/router'
 import {
   ACTIVITY,
   DECISIONS,
+  DECISION_VERSIONS,
   ME,
   firstName,
   reachOf,
@@ -178,7 +179,7 @@ export function lookedWords(since: string, now = new Date()): string {
 const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine']
 
 // What changed since you looked, in one or two plain sentences. Whyspace writes it from what changed (who changed it,
-// what it's on now, decisions behind it logged or confirmed since) until the Duet's AI can say more.
+// what it's on now, decisions behind it decided or edited since) until the Duet's AI can say more.
 export function summaryOf(
   a: Item,
   follows: Decision[],
@@ -213,11 +214,12 @@ export function summaryOf(
   }
   const news = follows
     .flatMap((d) => {
-      const confirmer = d.confirmedBy ?? d.owner
-      if (d.confirmedAt && d.confirmedAt > since && confirmer !== ME.id)
-        return [{ d, at: d.confirmedAt, by: confirmer, verb: 'confirmed' }]
-      if (d.loggedAt > since && d.owner !== ME.id)
-        return [{ d, at: d.loggedAt, by: d.owner, verb: 'logged' }]
+      // Edited since by someone else: the newest version is the news.
+      const v = DECISION_VERSIONS[d.id]?.[0]
+      if (v && v.number > 1 && v.at > since && v.by && v.by !== ME.id)
+        return [{ d, at: v.at, by: v.by, verb: v.kind === 'decided' ? 'decided' : 'edited' }]
+      if (d.loggedAt > since && d.owner !== ME.id && d.status === 'decided')
+        return [{ d, at: d.loggedAt, by: d.owner, verb: 'decided' }]
       return []
     })
     .sort((x, y) => y.at.localeCompare(x.at))
@@ -226,7 +228,7 @@ export function summaryOf(
     lines.push(`${firstName(by) || 'Someone'} ${verb} “${d.title}”, a decision behind it.`)
   } else if (news.length > 1) {
     lines.push(
-      `${COUNT[news.length] ?? news.length} decisions behind it were logged or confirmed since, the latest “${news[0].d.title}”.`
+      `${COUNT[news.length] ?? news.length} decisions behind it changed since, the latest “${news[0].d.title}”.`
     )
   }
   return lines.length ? lines.join(' ') : undefined

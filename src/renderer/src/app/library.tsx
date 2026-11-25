@@ -142,12 +142,7 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
                     onClick={() => openDecision(d.id)}
                     className="flex w-full flex-col gap-1 rounded-card-inner px-3 py-2.5 text-left outline-none hover:bg-muted focus-ring"
                   >
-                    <span
-                      className={cn(
-                        'flex items-center gap-1.5 text-xs text-muted-foreground',
-                        d.status === 'flag' && 'text-rose-ink'
-                      )}
-                    >
+                    <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
                       <StatusIcon status={d.status} className="size-3 shrink-0" />
                       {stateLabel(d.status)}
                     </span>

@@ -25,7 +25,6 @@ import {
   projectName,
   useDataVersion
 } from '@/lib/workspace'
-import { useStore } from '@/lib/store'
 import { duetOf, sureOf, type DuetLine, type Sure } from './duet'
 import { UNDO_MS } from './work'
 
@@ -50,11 +49,10 @@ export type Handled = {
 }
 
 // What your Duet did and what waits on you, in one project or all of them. A question is handled
-// once you answered it, or once you confirmed the decision that answers it. A question from
-// someone who left its project stops waiting on you, since the answer can't go to them anymore.
+// once you answered it, or once the decision that answers it is decided. A question from someone
+// who left its project stops waiting on you, since the answer can't go to them anymore.
 export function useDuetActivity(projectId?: string): { asked: DuetLine[]; handled: Handled[] } {
   useDataVersion()
-  const { confirmed } = useStore()
   const asked: DuetLine[] = []
   const handled: Handled[] = []
   for (const l of duetOf(ME.id)) {
@@ -64,11 +62,8 @@ export function useDuetActivity(projectId?: string): { asked: DuetLine[]; handle
     else if (l.kind === 'precedent') handled.push({ ...l, text: `took ${l.text}`, sure: sureOf(l) })
     else if (l.answer)
       handled.push({ ...l, text: `told ${first(l.who)}: ${l.answer}`, byYou: true })
-    // You confirmed the decision that answers it, so your Duet passed it on word for word.
-    else if (
-      l.decision &&
-      (confirmed[l.decision] || ['conf', 'chg'].includes(decisionById(l.decision)?.status ?? ''))
-    )
+    // The decision that answers it is decided, so your Duet passed it on word for word.
+    else if (l.decision && decisionById(l.decision)?.status === 'decided')
       handled.push({
         ...l,
         text: `told ${first(l.who)}: ${decisionById(l.decision)?.title ?? l.text}`,
@@ -80,8 +75,8 @@ export function useDuetActivity(projectId?: string): { asked: DuetLine[]; handle
   return { asked, handled: handled.sort((a, b) => b.at.localeCompare(a.at)) }
 }
 
-// How your Duet treats a teammate's question (your settings): answer from your confirmed decisions,
-// draft a reply for you to send, or pass every question straight to you.
+// How your Duet treats a teammate's question (your settings): answer from your decisions, draft a
+// reply for you to send, or pass every question straight to you.
 export type Level = 'answer' | 'draft' | 'off'
 export const levelNow = (): Level => SETTINGS?.duet_level ?? 'answer'
 

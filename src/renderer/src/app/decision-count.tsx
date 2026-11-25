@@ -1,9 +1,10 @@
 import { DECISIONS, type Decision } from '@/lib/workspace'
-import { useConfirmed } from '@/lib/work'
+import { useDecisionCount } from '@/lib/work'
 import { cn } from '@/lib/utils'
+import { decisionCount } from './card-model'
 
-// "n of m confirmed" next to a thread or a piece of work. `short` drops the word for tight rows.
-export function ConfirmedCount({
+// "5 decisions" next to a thread or a piece of work. `short` drops the word for tight rows.
+export function DecisionCount({
   decisions,
   short,
   className
@@ -12,12 +13,11 @@ export function ConfirmedCount({
   short?: boolean
   className?: string
 }) {
-  const { n, m } = useConfirmed(decisions)
-  if (!m) return null
+  const n = useDecisionCount(decisions)
+  if (!n) return null
   return (
     <span className={cn('shrink-0 text-xs text-muted-foreground tabular-nums', className)}>
-      {n} of {m}
-      {short ? '' : ' confirmed'}
+      {short ? n : decisionCount(n)}
     </span>
   )
 }
@@ -34,7 +34,7 @@ export function ThreadCount({
   className?: string
 }) {
   return (
-    <ConfirmedCount
+    <DecisionCount
       decisions={DECISIONS.filter((d) => d.project === projectId && d.part === part)}
       short={short}
       className={className}

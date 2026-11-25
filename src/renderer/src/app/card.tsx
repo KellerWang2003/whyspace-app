@@ -1,18 +1,15 @@
 import { useState } from 'react'
-import { toast } from 'sonner'
-import { Check } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import { PersonAvatar } from '@/components/app/person'
 import { MarkIcon, StatusIcon } from '@/components/app/status-badge'
-import { canConfirm, type Artifact, type Decision } from '@/lib/workspace'
+import { answeredBy, type Artifact, type Decision } from '@/lib/workspace'
 import { markOf } from '@/lib/marks'
 import { useStore } from '@/lib/store'
-import { useConfirmed, useStatusOf, useWithdrawn } from '@/lib/work'
+import { useGoesAgainst, useWithdrawn } from '@/lib/work'
 import { cn } from '@/lib/utils'
 import { ThreadChip } from './hifi-kit'
 import { pigmentOf } from './hifi-model'
 import { threadOf } from './threads'
-import { cardText, tailOf } from './card-model'
+import { cardText, decisionCount, tailOf } from './card-model'
 
 // One card per piece of work: the decisions in it, a mark on each, who stands behind it, one why.
 // The tile shows the marks in a row; the sheet shows the whole card; Copy as text gives the same
@@ -26,11 +23,9 @@ export function MarksRow({
   decisions: Decision[]
   className?: string
 }) {
-  const statusOf = useStatusOf()
   const withdrawn = useWithdrawn()
   const decisions = all.filter((d) => !withdrawn(d))
-  const { n, m } = useConfirmed(decisions)
-  if (!m) return null
+  if (!decisions.length) return null
   return (
     <span
       className={cn(
@@ -40,16 +35,16 @@ export function MarksRow({
     >
       <span className="flex items-center gap-0.5">
         {decisions.map((d) => (
-          <MarkIcon key={d.id} mark={markOf(statusOf(d))} className="size-3" />
+          <MarkIcon key={d.id} mark={markOf(d.status)} className="size-3" />
         ))}
       </span>
-      {n} of {m} confirmed
+      {decisionCount(decisions.length)}
     </span>
   )
 }
 
-// One decision on a card: its mark, its title (opens it) with the why after it, the face of who stands behind it, and
-// Confirm on a guess that's yours to confirm. The card lists them, and so does an artifact's drawer.
+// One decision on a card: its mark, its title (opens it) with the why after it, and the face of who decided it.
+// The card lists them, and so does an artifact's drawer.
 export function DecisionRow({
   decision: d,
   className
@@ -57,13 +52,11 @@ export function DecisionRow({
   decision: Decision
   className?: string
 }) {
-  const { openDecision, confirmDecision } = useStore()
-  const statusOf = useStatusOf()
-  const status = statusOf(d)
-  const guess = status === 'inf' || status === 'open'
+  const { openDecision } = useStore()
+  const goesAgainst = useGoesAgainst()
   return (
     <li className={cn('flex items-start gap-2.5 leading-5', className)}>
-      <StatusIcon status={status} className="mt-[3px] size-3.5 shrink-0" />
+      <StatusIcon status={d.status} className="mt-[3px] size-3.5 shrink-0" />
       <span className="min-w-0 flex-1">
         <button
           type="button"
@@ -72,29 +65,16 @@ export function DecisionRow({
         >
           {d.title}
         </button>{' '}
-        <span className="text-muted-foreground">{tailOf(d, status)}</span>
+        <span className="text-muted-foreground">{tailOf(d, goesAgainst(d))}</span>
       </span>
-      {status !== 'open' && (
-        <PersonAvatar id={d.owner} agent={guess && !!d.tool} className="mt-0.5 size-5" />
-      )}
-      {status === 'inf' && canConfirm(d) && (
-        <Button
-          size="xs"
-          onClick={() => {
-            confirmDecision(d.id)
-            toast('Decision confirmed')
-          }}
-        >
-          <Check />
-          Confirm
-        </Button>
+      {d.status !== 'open' && (
+        <PersonAvatar id={answeredBy(d) ?? d.owner} className="mt-0.5 size-5" />
       )}
     </li>
   )
 }
 
-// The whole card: one line per decision, the why after it, the face of who stands behind it.
-// A guess of yours can be confirmed here; it carries your face from then on.
+// The whole card: one line per decision, the why after it, the face of who decided it.
 // High-fi (Keller's pick, Nov 11): a paper card with a faint ring, its header washed in the thread's pigment.
 // `title` names the work in the header (the design system); in a work's own panel the header just says Decisions.
 export function DecisionCard({
@@ -109,14 +89,14 @@ export function DecisionCard({
   className?: string
 }) {
   const hifi = true
-  const statusOf = useStatusOf()
   const withdrawn = useWithdrawn()
+  const goesAgainst = useGoesAgainst()
   const decisions = all.filter((d) => !withdrawn(d))
-  const { n, m } = useConfirmed(decisions)
+  const m = decisions.length
   const [copied, setCopied] = useState(false)
   const copy = () => {
     try {
-      void navigator.clipboard?.writeText(cardText(artifact, decisions, statusOf, n))
+      void navigator.clipboard?.writeText(cardText(artifact, decisions, goesAgainst))
     } catch {
       /* clipboard blocked */
     }
@@ -145,9 +125,7 @@ export function DecisionCard({
             <h3 className="type-heading truncate">{title ?? 'Decisions'}</h3>
           </div>
           {m > 0 && (
-            <span className="text-xs text-muted-foreground tabular-nums">
-              {n} of {m} confirmed
-            </span>
+            <span className="text-xs text-muted-foreground tabular-nums">{decisionCount(m)}</span>
           )}
           {m > 0 && (
             <button
@@ -172,9 +150,7 @@ export function DecisionCard({
       <div className="flex items-center gap-2">
         <h3 className="type-label text-muted-foreground">Decisions</h3>
         {m > 0 && (
-          <span className="text-xs text-muted-foreground tabular-nums">
-            {n} of {m} confirmed
-          </span>
+          <span className="text-xs text-muted-foreground tabular-nums">{decisionCount(m)}</span>
         )}
         {m > 0 && (
           <button

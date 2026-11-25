@@ -6,13 +6,13 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { PersonAvatar } from '@/components/app/person'
 import { StatusIcon } from '@/components/app/status-badge'
 import { TaskSheet } from '@/components/app/tasks'
-import { stateLabel } from '@/lib/marks'
 import { useStore } from '@/lib/store'
-import { useStatusOf } from '@/lib/work'
 import { cn } from '@/lib/utils'
 import {
   DECISIONS,
+  DECISION_VERSIONS,
   ME,
+  PEOPLE,
   useDataVersion,
   type Decision,
   type Project,
@@ -34,8 +34,9 @@ import { useAllTasks, useArtifacts, type Item } from './work'
 // Latest updates (Keller, Nov 23 and 24): the first thing on a project's Home is what changed since you were last here.
 // Your Duet's one or two sentences lead, and there's always one, even with nothing new (app/updates-summary.ts). Under
 // them, the artifacts that changed scroll sideways, one line each (name, how long ago). The single changes (decisions
-// logged or confirmed, knots tied) fold into one quiet line that counts them, "5 decisions added", and opens them in
-// place. Dismissing it means "I've caught up": it empties until something changes again, then shows only what's new
+// added, open questions decided, decisions edited, knots tied) fold into one quiet line that counts them, "5 decisions
+// added", and opens them in place, each saying who did it: "You decided", "Maya edited". Archiving tells nobody, so
+// it isn't here. Dismissing it means "I've caught up": it empties until something changes again, then shows only what's new
 // since. Dismissing is remembered per project, on this computer only.
 
 const KEY = 'whyspace.updates-dismissed'
@@ -99,8 +100,17 @@ export function shortAgo(iso: string, now = new Date()): string {
   return `${Math.round(days / 7)} w`
 }
 
+// added: logged since (a decision, or an open question). decided: an open question answered since. edited: someone
+// changed what it says since, or brought back an earlier version. `by` is who.
 export type Change =
-  | { kind: 'decision'; id: string; at: string; decision: Decision; confirmed: boolean }
+  | {
+      kind: 'decision'
+      id: string
+      at: string
+      decision: Decision
+      how: 'added' | 'decided' | 'edited'
+      by: string
+    }
   | { kind: 'tied'; id: string; at: string; task: Task }
 
 export type Updates = {
@@ -121,15 +131,31 @@ export function updatesOf(
   const changes: Change[] = []
   for (const d of DECISIONS) {
     if (d.project !== projectId) continue
-    const logged = after(d.loggedAt, since) ? d.loggedAt : undefined
-    // Confirmed by someone else since: the confirming is the news, even for a decision logged before.
-    const confirmed =
-      after(d.confirmedAt, since) && (d.confirmedBy ?? d.owner) !== ME.id
-        ? d.confirmedAt
-        : undefined
-    const at = [logged, confirmed].filter(Boolean).sort().pop()
-    if (at)
-      changes.push({ kind: 'decision', id: d.id, at, decision: d, confirmed: at === confirmed })
+    const v = DECISION_VERSIONS[d.id]?.[0]
+    const changed = !!v && v.number > 1 && after(v.at, since)
+    // New since: that's the news, as it is now. Unless someone else changed it after: then it's
+    // their change, so nobody reads as deciding words a teammate wrote.
+    if (after(d.loggedAt, since) && !(changed && v.by && v.by !== d.owner)) {
+      changes.push({
+        kind: 'decision',
+        id: d.id,
+        at: d.loggedAt,
+        decision: d,
+        how: 'added',
+        by: d.owner
+      })
+      continue
+    }
+    // Older and changed since, or changed by someone else since: its newest version is the news.
+    if (v && changed)
+      changes.push({
+        kind: 'decision',
+        id: d.id,
+        at: v.at,
+        decision: d,
+        how: v.kind === 'decided' ? 'decided' : 'edited',
+        by: v.by ?? ''
+      })
   }
   for (const t of tasks) {
     if (t.project === projectId && t.status === 'done' && after(t.tiedAt, since))
@@ -198,22 +224,20 @@ export function LatestUpdates({ project }: { project: Project }) {
   )
 }
 
-// "5 decisions added", "2 decisions added and 1 confirmed", "1 knot tied": the single changes, counted.
+// "5 decisions added", "2 decisions added and 1 edited", "1 knot tied": the single changes, counted.
 function countsOf(changes: Change[]): string {
-  const added = changes.filter((c) => c.kind === 'decision' && !c.confirmed).length
-  const confirmed = changes.filter((c) => c.kind === 'decision' && c.confirmed).length
+  const count = (how: 'added' | 'decided' | 'edited') =>
+    changes.filter((c) => c.kind === 'decision' && c.how === how).length
   const tied = changes.filter((c) => c.kind === 'tied').length
-  const decisions = (n: number) => `${n} ${n === 1 ? 'decision' : 'decisions'}`
-  return [
-    added && confirmed
-      ? `${decisions(added)} added and ${confirmed} confirmed`
-      : added
-        ? `${decisions(added)} added`
-        : confirmed
-          ? `${decisions(confirmed)} confirmed`
-          : '',
-    tied ? `${tied} ${tied === 1 ? 'knot' : 'knots'} tied` : ''
-  ]
+  const parts = (['added', 'decided', 'edited'] as const)
+    .map((how) => [count(how), how] as const)
+    .filter(([n]) => n > 0)
+    .map(([n, how], i) =>
+      i === 0 ? `${n} ${n === 1 ? 'decision' : 'decisions'} ${how}` : `${n} ${how}`
+    )
+  const decisions =
+    parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]
+  return [decisions, tied ? `${tied} ${tied === 1 ? 'knot' : 'knots'} tied` : '']
     .filter(Boolean)
     .join(' · ')
 }
@@ -450,7 +474,16 @@ function Edge({ side, onClick }: { side: 'left' | 'right'; onClick: () => void }
   )
 }
 
-// One change, quiet: its mark and word, what it is, its thread, how long ago.
+// "You decided", "Maya edited", "Trevor asked", "Kelly tied": who did what, for a change's row.
+function didWhat(c: Change): string {
+  const by = c.kind === 'decision' ? c.by : c.task.owner || c.task.createdBy || ''
+  const who = by === ME.id ? 'You' : (PEOPLE[by]?.name.split(' ')[0] ?? 'Someone')
+  if (c.kind === 'tied') return `${who} tied`
+  if (c.how === 'edited') return `${who} edited`
+  return c.how === 'added' && c.decision.status === 'open' ? `${who} asked` : `${who} decided`
+}
+
+// One change, quiet: its mark, who did what, what it is, its thread, how long ago.
 function ChangeRow({
   projectId,
   change: c,
@@ -462,10 +495,9 @@ function ChangeRow({
   onOpen: () => void
   now?: Date
 }) {
-  const statusOf = useStatusOf()
   const part = c.kind === 'decision' ? c.decision.part : c.task.part
   const thread = threadOf(projectId, part)
-  const status = c.kind === 'decision' ? statusOf(c.decision) : undefined
+  const status = c.kind === 'decision' ? c.decision.status : undefined
   return (
     <button
       type="button"
@@ -479,7 +511,7 @@ function ChangeRow({
           <CircleCheck className="size-3.5 shrink-0 stroke-[1.5]" />
         )}
       </span>
-      <span className="w-24 shrink-0">{status ? stateLabel(status) : 'Tied'}</span>
+      <span className="w-28 shrink-0 truncate">{didWhat(c)}</span>
       <span className="min-w-0 flex-1 truncate text-foreground/80">
         {c.kind === 'decision' ? c.decision.title : c.task.title}
       </span>

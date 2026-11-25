@@ -1,15 +1,12 @@
-import { MarkIcon } from '@/components/app/status-badge'
 import { cn } from '@/lib/utils'
 import { SURE_LABEL, type Sure } from './duet'
 
-// How sure your Duet was, drawn three ways while we pick one (#/playground/sure).
-// meter: three short segments, as many filled as it was sure. words: the level in plain words, with
-// "Not sure" in ink. marks: the decision marks (● ◉ ○).
-export type SureLook = 'meter' | 'words' | 'marks'
+// How sure your Duet was. meter: three short segments, as many filled as it was sure. words: the level in
+// plain words, with "Not sure" in ink. (The decision marks were a third look until they became two, Nov 25.)
+export type SureLook = 'meter' | 'words'
 export const SURE_LOOK: SureLook = 'meter'
 
 const FILLED: Record<Sure, number> = { sure: 3, fairly: 2, unsure: 1 }
-const MARK = { sure: 'filled', fairly: 'ringed', unsure: 'empty' } as const
 
 export function SureMark({
   sure,
@@ -31,13 +28,6 @@ export function SureMark({
         )}
       >
         {label}
-      </span>
-    )
-  }
-  if (look === 'marks') {
-    return (
-      <span role="img" aria-label={label} className={cn('inline-flex shrink-0', className)}>
-        <MarkIcon mark={MARK[sure]} className="size-3.5 text-muted-foreground" />
       </span>
     )
   }

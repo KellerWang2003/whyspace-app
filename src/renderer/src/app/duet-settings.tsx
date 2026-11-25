@@ -12,7 +12,7 @@ export const LEVELS: { value: Level; label: string; detail: string }[] = [
   {
     value: 'answer',
     label: 'Answer from my decisions',
-    detail: 'Answers from what you’ve confirmed. Anything else waits for you.'
+    detail: 'Answers from what you decided. Anything else waits for you.'
   },
   {
     value: 'draft',

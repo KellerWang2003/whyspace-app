@@ -8,8 +8,41 @@ import { ResizeHandle } from '@/components/app/resize-handle'
 import { usePanelWidth } from '@/lib/use-panel-width'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
-function Sheet({ ...props }: SheetPrimitive.Root.Props) {
-  return <SheetPrimitive.Root data-slot="sheet" {...props} />
+// A sheet can open over another, like a decision window over the AI tools panel. Escape closes only the
+// one on top. Focus inside it already keeps Escape there, but focus can land on the page itself (a
+// button that saves is disabled while it saves), and then every open sheet hears the key.
+const openSheets: object[] = []
+const usedKeys = new WeakSet<Event>()
+
+function Sheet({ open, onOpenChange, ...props }: SheetPrimitive.Root.Props) {
+  const [me] = React.useState(() => ({}))
+  React.useEffect(() => {
+    if (!open) return
+    openSheets.push(me)
+    return () => {
+      const i = openSheets.lastIndexOf(me)
+      if (i >= 0) openSheets.splice(i, 1)
+    }
+  }, [open, me])
+  return (
+    <SheetPrimitive.Root
+      data-slot="sheet"
+      open={open}
+      onOpenChange={(next, details) => {
+        if (!next && details.reason === 'escape-key') {
+          const key = details.event
+          const top = openSheets.at(-1)
+          if (usedKeys.has(key) || (top && top !== me)) {
+            details.cancel()
+            return
+          }
+          usedKeys.add(key)
+        }
+        onOpenChange?.(next, details)
+      }}
+      {...props}
+    />
+  )
 }
 
 function SheetTrigger({ ...props }: SheetPrimitive.Trigger.Props) {

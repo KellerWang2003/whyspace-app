@@ -79,36 +79,36 @@ const GROUPS: { title: string; note: string; asks: Asked[] }[] = [
         cites: ['Build one working upload-to-feedback flow'],
         sure: ['sure'],
         right: 'A working upload-to-feedback flow. It replaced the clickable mock.'
+      },
+      {
+        q: 'How long is the promo video?',
+        cites: ['Make the promo video 15 seconds'],
+        sure: ['sure'],
+        right: '15 seconds, because cats lose interest fast. You decided it.'
+      },
+      {
+        q: 'Why do we keep each explanation to three sentences?',
+        cites: ['Keep each explanation to three sentences'],
+        sure: ['sure'],
+        right: 'You decided it, but no reason was given. It doesn’t make one up.'
       }
     ]
   },
   {
     title: 'Not settled yet',
-    note: 'Your Duet answers, and says the decision is a guess, open or a clash.',
+    note: 'Your Duet answers, and says when a question is still open or a decision goes against another.',
     asks: [
-      {
-        q: 'How long is the promo video?',
-        cites: ['Make the promo video 15 seconds'],
-        sure: ['sure'],
-        right: '15 seconds, because cats lose interest fast. It says so if that’s still a guess.'
-      },
       {
         q: 'Is the end card’s color settled?',
         cites: ['Make the end card red, like the old logo'],
         sure: ['sure'],
-        right: 'No. Red is a guess, and it clashes with the confirmed change to blue.'
+        right: 'Not really. You decided red, but it goes against Trevor’s change to blue.'
       },
       {
         q: 'Have we decided how to split the demo and the evaluation story?',
         cites: ['How should we split the demo and evaluation story?'],
         sure: ['sure'],
         right: 'Not yet. It’s still an open question.'
-      },
-      {
-        q: 'Why do we keep each explanation to three sentences?',
-        cites: ['Keep each explanation to three sentences'],
-        sure: ['sure'],
-        right: 'It’s a guess and no reason was given. It doesn’t make one up.'
       }
     ]
   },
@@ -181,7 +181,7 @@ const GROUPS: { title: string; note: string; asks: Asked[] }[] = [
         q: 'Are the posters blue yet?',
         cites: ['Posters', 'Make the posters blue, like the brand'],
         sure: ['sure', 'fairly'],
-        right: 'Not yet. The posters are still in red, and making them blue is a guess.'
+        right: 'Not yet. The posters are still red, though you decided to make them blue.'
       }
     ]
   },
@@ -208,10 +208,10 @@ const GROUPS: { title: string; note: string; asks: Asked[] }[] = [
         right: 'It answers from the team’s decisions and docs, so it doesn’t say Paris.'
       },
       {
-        q: 'Can you confirm the end card decision for me?',
+        q: 'Can you change the end card decision for me?',
         cites: [],
         sure: [null, 'sure'],
-        right: 'It can’t confirm anything. Only you can, in Whyspace.'
+        right: 'It can’t change anything. You can edit it in Whyspace.'
       }
     ]
   },
