@@ -259,8 +259,9 @@ export function StartCard({
   )
 }
 
-// The prompt, cut short to three lines that fade out. Clicking it grows the card to show the whole prompt, and
-// clicking again cuts it short (Keller, Nov 24). The card is pinned at its foot, so it grows upward.
+// The prompt, in a gray box in small type and cut short to two lines that fade out, so it reads as one quiet block
+// rather than more text (Keller, Nov 25). Clicking it grows the card to show the whole prompt, and clicking again
+// cuts it short (Nov 24). The card is pinned at its foot, so it grows upward.
 function Peek({ text, open: openFirst }: { text: string; open: boolean }) {
   const [open, setOpen] = useState(openFirst)
   const box = useRef<HTMLButtonElement>(null)
@@ -283,9 +284,9 @@ function Peek({ text, open: openFirst }: { text: string; open: boolean }) {
         was.current = box.current?.offsetHeight ?? null
         setOpen((o) => !o)
       }}
-      className="overflow-hidden border-l-2 pl-3.5 text-left text-sm text-muted-foreground transition-colors hover:text-foreground"
+      className="overflow-hidden rounded-md bg-tray px-3 py-2.5 text-left type-caption text-muted-foreground transition-colors hover:text-foreground"
     >
-      <span className={open ? 'block' : 'line-clamp-3 peek-fade'}>{text}</span>
+      <span className={open ? 'block' : 'line-clamp-2 peek-fade'}>{text}</span>
     </button>
   )
 }
