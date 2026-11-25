@@ -2412,7 +2412,7 @@ export function EmptySection() {
         <Specimen name="StartCard" note="No AI tool connected yet">
           <StartCard name="Whiskr" look={{ kind: 'connect' }} />
         </Specimen>
-        <Specimen name="StartCard" note="Connected">
+        <Specimen name="StartCard" note="Connected. The logos change every 3 seconds">
           <StartCard name="Whiskr" look={{ kind: 'copy' }} />
         </Specimen>
         <Specimen name="StartCard copied" note="For a moment after Copy prompt">
