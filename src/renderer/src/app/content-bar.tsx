@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode } from 'react'
-import { ChevronRight, Library } from 'lucide-react'
+import { ChevronRight, PanelRight } from 'lucide-react'
 import { PanelToggle } from '@/components/app/panel-toggle'
 import { ProjectMark } from '@/components/app/project-mark'
 import { cn } from '@/lib/utils'
@@ -87,15 +87,16 @@ export function ContentBar({
   )
 }
 
-// The Library button: secondary, so it reads as part of the page (Keller, Nov 21), and a sidebar icon while open.
+// The Decisions and artifacts button (the Library in code, named on Nov 29): secondary, so it reads as part of the
+// page (Keller, Nov 21), and a sidebar icon while open.
 export function LibraryButton() {
   const { open } = useLibrary()
   return (
     <PanelToggle
       open={open}
       onOpenChange={(open) => setLibrary({ open })}
-      icon={<Library />}
-      label="Library"
+      icon={<PanelRight />}
+      label="Decisions and artifacts"
     />
   )
 }

@@ -3,14 +3,15 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 // A side panel's expand button, beside its X (Keller, Nov 23): the panel takes the whole content section as a fuller
-// view, and the shrink button in that view's top bar puts it back at the side. Done for you and the Library use it.
+// view, and the shrink button in that view's top bar puts it back at the side. Done for you and the Decisions and
+// artifacts panel use it.
 export function PanelExpandButton({
   expanded = false,
   label,
   onClick
 }: {
   expanded?: boolean
-  // What it acts on, for screen readers: "Done for you", "the Library".
+  // What it acts on, for screen readers: "Done for you", "decisions and artifacts".
   label: string
   onClick: () => void
 }) {

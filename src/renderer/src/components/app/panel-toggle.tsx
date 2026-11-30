@@ -3,10 +3,10 @@ import { PanelRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
-// The button at the right of a page's top bar that opens a panel docked at the page's right: the Library, Decided
-// for you, a chat's Context (Keller, Nov 23). Closed, it's the panel's name, so you know what opens. Open, the panel
-// says its own name, so the button shrinks to a sidebar icon (the bar on the right, like the panel) that closes it,
-// like the X in the panel's own header (Keller kept both).
+// The button at the right of a page's top bar that opens a panel docked at the page's right: Decisions and
+// artifacts, Decided for you, a chat's Context (Keller, Nov 23). Closed, it's the panel's name, so you know what
+// opens. Open, the panel says its own name, so the button shrinks to a sidebar icon (the bar on the right, like the
+// panel) that closes it, like the X in the panel's own header (Keller kept both).
 export function PanelToggle({
   open,
   onOpenChange,

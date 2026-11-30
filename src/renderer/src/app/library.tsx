@@ -28,7 +28,9 @@ import { useArtifacts } from './work'
 import { ContentBar, type BarCrumb } from './content-bar'
 import { setLibrary, useLibrary, type LibraryTab } from './library-state'
 
-// The Library (Keller, Nov 20 to 21, IA refresh): a page's decisions and artifacts, one level below the page.
+// The Library, which people see as "Decisions and artifacts" (Keller, Nov 20 to 21, IA refresh; named for what it
+// holds on Nov 29, since "Library" read as Figma's shared components and as Claude's project files): a page's
+// decisions and artifacts, one level below the page.
 // People rarely go to them as pages, so they left the nav and sit here: the Library button at the right of the
 // page's top bar opens it, docked at the page's right for the project or thread you're on. It takes room from the
 // page and never covers it, so it isn't a drawer (Keller: it must dock, never overlap). Its expand button lets it fill
@@ -86,7 +88,7 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
   const query = found.trim().toLowerCase()
   const { decisions, artifacts } = useLibraryLists(project, thread, query)
   return (
-    <DockedPanel id="library" label="Library" className="w-(--panel-w)">
+    <DockedPanel id="library" label="Decisions and artifacts" className="w-(--panel-w)">
       {/* Its tabs are its header, like Chat's Context panel (Keller, Nov 21). The page's top bar says where you are,
           so there's no title. Search opens a field in the row below. */}
       <PanelTabsHeader
@@ -94,14 +96,14 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
         value={tab}
         onValue={(t) => setLibrary({ tab: t })}
         onClose={() => setLibrary({ open: false })}
-        closeLabel="Close Library"
+        closeLabel="Close decisions and artifacts"
         actions={
           <>
             <Button
               variant="ghost"
               size="icon-sm"
               className={cn('text-muted-foreground', searching && 'text-foreground')}
-              aria-label="Search the Library"
+              aria-label="Search decisions and artifacts"
               aria-pressed={searching}
               onClick={() => {
                 setSearching(!searching)
@@ -110,7 +112,10 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
             >
               <Search />
             </Button>
-            <PanelExpandButton label="the Library" onClick={() => setLibrary({ full: true })} />
+            <PanelExpandButton
+              label="decisions and artifacts"
+              onClick={() => setLibrary({ full: true })}
+            />
           </>
         }
       />
@@ -213,9 +218,9 @@ function Meta({ thread, who, when }: { thread?: Thread; who?: string; when?: str
 
 // ---- Expanded: the Library fills the page ------------------------------------------------------------------------
 
-// The Library at full size (Keller, Nov 23, like Done for you): the page's top bar says where you are and "Library",
-// with the shrink button and the X at its right. Under the title, its tabs with counts and a search, then the full
-// lists. A decision or an artifact opens over it, so you stay in the Library.
+// The Library at full size (Keller, Nov 23, like Done for you): the page's top bar says where you are and the
+// panel's name, with the shrink button and the X at its right. Under the title, its tabs with counts and a search,
+// then the full lists. A decision or an artifact opens over it, so you stay where you are.
 export function LibraryFull({ project, thread }: { project: Project; thread?: Thread }) {
   const { tab } = useLibrary()
   const [found, setFound] = useState('')
@@ -246,14 +251,14 @@ export function LibraryFull({ project, thread }: { project: Project; thread?: Th
           <>
             <PanelExpandButton
               expanded
-              label="the Library"
+              label="decisions and artifacts"
               onClick={() => setLibrary({ full: false })}
             />
             <Button
               variant="ghost"
               size="icon-sm"
               className="text-muted-foreground"
-              aria-label="Close Library"
+              aria-label="Close decisions and artifacts"
               onClick={() => setLibrary({ open: false })}
             >
               <X />
@@ -261,11 +266,11 @@ export function LibraryFull({ project, thread }: { project: Project; thread?: Th
           </>
         }
       >
-        <span className="truncate px-1">Library</span>
+        <span className="truncate px-1">Decisions and artifacts</span>
       </ContentBar>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-6 sm:p-10">
-          <h1 className="type-title">Library</h1>
+          <h1 className="type-title">Decisions and artifacts</h1>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <Tabs value={tab} onValueChange={(t) => setLibrary({ tab: t as LibraryTab })}>
               <TabsList variant="line" className="-ml-2">
