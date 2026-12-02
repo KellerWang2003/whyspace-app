@@ -42,6 +42,9 @@ export function errorText(e: unknown): string {
   return SOMETHING_WRONG
 }
 
+const CONTEXT_DOC_COLUMNS =
+  'id, project_id, thread_id, body, number, by_whyspace, written_by, written_at, covers_at, writing_until' as const
+
 // Everything the app shows, in one go. Every query is scoped by the access rules:
 // the workspaces you're in and who else is in them, the projects you're in (every project,
 // for a member of the workspace) and what's in those projects. Chats and your chats with your
@@ -136,6 +139,11 @@ export async function loadWorkspaceRows() {
       .from('artifact_versions')
       .select('id, artifact_id, project_id, number, note, saved_by, tool, created_at')
       .order('number', { ascending: false }),
+    // What each artifact was built from: other artifacts in its project, in the order they were added.
+    supabase
+      .from('artifact_sources')
+      .select('artifact_id, source_id, project_id, added_by, created_at')
+      .order('created_at'),
     supabase
       .from('meetings')
       .select('id, project_id, title, agenda, starts_at, ends_at, repeats, host_id')
@@ -164,6 +172,9 @@ export async function loadWorkspaceRows() {
       .from('summaries')
       .select('id, project_id, thread_id, profile_id, kind, body, written_at')
       .order('written_at'),
+    // The context doc at the top of each thread and of each project's Home: its newest version. The older ones
+    // load when someone opens its History (loadContextVersions, below).
+    supabase.from('context_docs').select(CONTEXT_DOC_COLUMNS),
     supabase
       .from('saved_views')
       .select('id, project_id, page, name, filters, sort_key, sort_desc, locked, position')
@@ -208,6 +219,7 @@ export async function loadWorkspaceRows() {
     knotLinks,
     artifacts,
     artifactVersions,
+    artifactSources,
     meetings,
     attendees,
     milestones,
@@ -216,6 +228,7 @@ export async function loadWorkspaceRows() {
     skipped,
     activity,
     summaries,
+    contextDocs,
     savedViews,
     settings,
     toolChats,
@@ -249,6 +262,7 @@ export async function loadWorkspaceRows() {
     knotLinks: knotLinks.data ?? [],
     artifacts: artifacts.data ?? [],
     artifactVersions: artifactVersions.data ?? [],
+    artifactSources: artifactSources.data ?? [],
     meetings: meetings.data ?? [],
     attendees: attendees.data ?? [],
     milestones: milestones.data ?? [],
@@ -257,6 +271,7 @@ export async function loadWorkspaceRows() {
     skipped: skipped.data ?? [],
     activity: activity.data ?? [],
     summaries: summaries.data ?? [],
+    contextDocs: contextDocs.data ?? [],
     savedViews: savedViews.data ?? [],
     settings: settings.data ?? [],
     toolChats: toolChats.data ?? [],
@@ -675,6 +690,130 @@ export async function dryClash(input: {
   }
 }
 
+// ---- Context docs -------------------------------------------------------------
+//
+// The short doc for each project and each thread (app/context-card.tsx, in Decisions and artifacts): what the work
+// is for, where it stands and what's still open. Whyspace writes it (supabase/functions/duet/context) and anyone in the
+// project can edit it. Every version is kept.
+
+// The context docs again, on their own: after Whyspace wrote one, nothing else needs loading (app/context-docs.ts).
+export async function loadContextDocs(): Promise<WorkspaceRows['contextDocs']> {
+  const { data, error } = await supabase.from('context_docs').select(CONTEXT_DOC_COLUMNS)
+  fail(error)
+  return data ?? []
+}
+
+// Every version of a context doc, newest first, for its History.
+export type ContextVersionRow = Pick<
+  Tables<'context_versions'>,
+  'id' | 'number' | 'body' | 'by_whyspace' | 'written_by' | 'restored_from' | 'note' | 'written_at'
+>
+export async function loadContextVersions(docId: string): Promise<ContextVersionRow[]> {
+  const { data, error } = await supabase
+    .from('context_versions')
+    .select('id, number, body, by_whyspace, written_by, restored_from, note, written_at')
+    .eq('doc_id', docId)
+    .order('number', { ascending: false })
+  fail(error)
+  return data ?? []
+}
+
+// Someone else saved a version of the doc while you were editing, so yours wasn't saved over theirs. Saving it again
+// from the newest version keeps yours (Keep mine), and theirs stays in History.
+export class NewerContext extends Error {}
+
+// Saves a person's words as the newest version of a thread's context doc, or of a project's (no thread). `basedOn`
+// is the version they started from: when another person saved one since, nothing is saved and it throws
+// NewerContext. A version Whyspace wrote meanwhile doesn't stop it: the person's words win, and Whyspace adds what
+// changed again on its next rewrite. `restoredFrom` brings an older version back as the newest. It answers the new
+// version's number, or the newest one's when the words are the same.
+export async function saveContext(input: {
+  projectId: string
+  threadId: string | null
+  body: string
+  basedOn: number
+  restoredFrom?: number
+}): Promise<number> {
+  const { data, error } = await supabase.rpc('save_context', {
+    p_project_id: input.projectId,
+    // The project's own doc has no thread. The generated types can't say an argument without a default takes null.
+    p_thread_id: input.threadId as string,
+    p_body: input.body,
+    p_based_on: input.basedOn,
+    ...(input.restoredFrom != null && { p_restored_from: input.restoredFrom })
+  })
+  if (error?.code === 'PT409') throw new NewerContext(error.message)
+  fail(error)
+  return data!
+}
+
+// What Whyspace said when asked to write a context doc: a new version, or why it didn't write one. fresh: the doc
+// already covers every change. empty: nothing to write about yet. busy: another rewrite of it is under way. same: it
+// kept the doc word for word. edited: someone saved a version while it wrote, and theirs stays. off: the owner turned
+// AI off for the workspace. archived: the project or thread is archived. failed: it couldn't write one.
+export type ContextRefresh =
+  | { written: true; number: number }
+  | {
+      written: false
+      why: 'fresh' | 'empty' | 'busy' | 'same' | 'edited' | 'off' | 'archived' | 'failed'
+    }
+const REFRESH_WHY = ['fresh', 'empty', 'busy', 'same', 'edited'] as const
+
+// Asks Whyspace to write a thread's context doc, or a project's (no thread), or to write it again now that the work
+// changed. It never throws.
+export async function refreshContext(
+  projectId: string,
+  threadId: string | null
+): Promise<ContextRefresh> {
+  try {
+    const said = await callFunction<{ written?: unknown; number?: unknown; why?: unknown }>(
+      'duet',
+      { job: 'context', project_id: projectId, thread_id: threadId }
+    )
+    if (said?.written === true && typeof said.number === 'number')
+      return { written: true, number: said.number }
+    const why = REFRESH_WHY.find((w) => w === said?.why)
+    return { written: false, why: why ?? 'failed' }
+  } catch (e) {
+    if (e instanceof Refused && e.status === 403) return { written: false, why: 'off' }
+    if (e instanceof Refused && e.status === 409) return { written: false, why: 'archived' }
+    return { written: false, why: 'failed' }
+  }
+}
+
+// A context doc written from the seed's real decisions, docs and knots, and saved nowhere (the testing page). `doc`
+// stands in for the doc as it is now, written by you or by Whyspace, and `since` for the moment it covers, so a check
+// can see what a rewrite keeps.
+export type DryContext = { text: string; prompt: string; note: string; version: string }
+export async function dryContext(input: {
+  projectId: string
+  threadId: string | null
+  doc?: { body: string; byPerson: boolean }
+  since?: string
+}): Promise<DryContext | { empty: true }> {
+  try {
+    const said = await callFunction<Partial<DryContext> & { why?: string }>('duet', {
+      job: 'context',
+      dry: true,
+      project_id: input.projectId,
+      thread_id: input.threadId,
+      ...(input.doc && { doc: { body: input.doc.body, by_person: input.doc.byPerson } }),
+      ...(input.since && { since: input.since })
+    })
+    if (said?.why === 'empty') return { empty: true }
+    return {
+      text: said?.text ?? '',
+      prompt: said?.prompt ?? '',
+      note: said?.note ?? '',
+      version: said?.version ?? ''
+    }
+  } catch (e) {
+    // The function itself isn't on this Supabase project.
+    if (isGone(e)) throw new Error('The duet function isn’t deployed here yet.', { cause: e })
+    throw e
+  }
+}
+
 // ---- Knots --------------------------------------------------------------------
 
 export type KnotPatch = Partial<{
@@ -813,6 +952,29 @@ export async function updateArtifact(
   patch: Partial<{ name: string; url: string | null; location: string | null; source: string }>
 ): Promise<void> {
   const { error } = await supabase.from('artifacts').update(patch).eq('id', id)
+  fail(error)
+}
+
+// Says an artifact was built from another one in its project, or takes that away. A plain link: both stay where they
+// are. Saying it twice is fine.
+export async function addBuiltFrom(
+  projectId: string,
+  artifactId: string,
+  sourceId: string
+): Promise<void> {
+  const { error } = await supabase
+    .from('artifact_sources')
+    .insert({ project_id: projectId, artifact_id: artifactId, source_id: sourceId })
+  if (error?.code === '23505') return
+  fail(error)
+}
+
+export async function removeBuiltFrom(artifactId: string, sourceId: string): Promise<void> {
+  const { error } = await supabase
+    .from('artifact_sources')
+    .delete()
+    .eq('artifact_id', artifactId)
+    .eq('source_id', sourceId)
   fail(error)
 }
 

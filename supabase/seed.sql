@@ -15,6 +15,8 @@
 --   and saved views.
 -- Parts 3 to 5: the owner, when each decision was logged, and the versions
 --   and archived decisions a decision's History shows.
+-- Part 6: the context doc at the top of each thread and project, and what
+--   two artifacts were built from.
 --
 -- Nobody here has an account yet. The last statement prints an invite code for
 -- Keller; join with it in the app to claim Keller's profile.
@@ -1623,5 +1625,134 @@ begin
   from public.decisions d where d.project_id = recall and d.title = 'Build one working upload-to-feedback flow';
 end;
 $$;
+
+-- Part 6: context docs and Built from (Nov 25). Each thread and each project opens with the short doc
+-- Whyspace wrote from its decisions, docs and knots. The Brand thread's has three versions: Christine's
+-- line in the second is kept in the third. Two artifacts say what they were built from. Every doc covers
+-- everything above, so none is due for a rewrite when the app first opens. The four empty projects have
+-- none: there's nothing to write about yet.
+create function pg_temp.seed_context(p_project uuid, p_thread text, p_body text, p_by uuid) returns void
+language plpgsql
+as $$
+declare
+  v_thread uuid;
+  v_doc uuid;
+begin
+  if p_thread is not null then
+    select id into v_thread from public.threads where project_id = p_project and name = p_thread;
+  end if;
+  insert into public.context_docs (project_id, thread_id, body, number, by_whyspace, written_by, written_at, covers_at)
+  values (p_project, v_thread, p_body, 1, true, p_by, now() - interval '20 minutes', clock_timestamp())
+  returning id into v_doc;
+  insert into public.context_versions (doc_id, project_id, number, body, by_whyspace, written_by, note, covers_at, written_at)
+  values (v_doc, p_project, 1, p_body, true, p_by, 'First version', clock_timestamp(), now() - interval '20 minutes');
+end;
+$$;
+
+do $$
+declare
+  ws uuid;
+  whiskr uuid;
+  recall uuid;
+  keller uuid;
+  christine uuid;
+  kelly uuid;
+  v_brand uuid;
+  v_doc uuid;
+  v_first text;
+  v_mine text;
+  v_now text;
+begin
+  select id into ws from public.workspaces where name = 'Litterbox Labs';
+  select id into whiskr from public.projects where workspace_id = ws and name = 'Whiskr';
+  select id into recall from public.projects where workspace_id = ws and name = 'Recall';
+  if whiskr is null or recall is null or not exists (select 1 from public.artifacts where project_id = whiskr) then
+    raise notice 'Run parts 1 and 2 first.';
+    return;
+  end if;
+  if exists (select 1 from public.context_docs where project_id in (whiskr, recall)) then
+    raise notice 'Part 6 is already in. Nothing to do.';
+    return;
+  end if;
+
+  select id into keller from public.profiles where email = 'keller@whiskr.example';
+  select id into christine from public.profiles where email = 'christine@whiskr.example';
+  select id into kelly from public.profiles where email = 'kelly@whiskr.example';
+
+  -- Built from: a plain link from an artifact to what it was built from, in the same project.
+  insert into public.artifact_sources (project_id, artifact_id, source_id, added_by, created_at)
+  select a.project_id, a.id, s.id, x.who, now() - interval '2 days'
+  from (values
+    (whiskr, 'Whiskr prototype', 'App design', kelly),
+    (whiskr, 'Promo video', 'Promo video plan', keller),
+    (recall, 'Recall · working prototype', 'ai-studio/recall', keller)
+  ) as x(project, artifact, source, who)
+  join public.artifacts a on a.project_id = x.project and a.name = x.artifact
+  join public.artifacts s on s.project_id = x.project and s.name = x.source;
+
+  -- Whiskr
+  perform pg_temp.seed_context(whiskr, null,
+    E'Whiskr is a swipe app for cat playdates.\n\n'
+    'Research found that cats notice movement and can''t see red, so the brand changed from red to blue and the swipe card got a moving dot that purrs. Brand is blue, with the swipe dot in the logo. App has the full-screen swipe card, and Kelly is finishing the moving dot. Marketing plans an Austin launch on Instagram with a 15-second promo video.\n\n'
+    'Still open: the posters and the promo''s end card are still red, and Christine reviews both before launch.',
+    keller);
+  perform pg_temp.seed_context(whiskr, 'Research',
+    E'Finding out what makes a cat look at a screen.\n\n'
+    'The team tests indoor cats in apartments, at their owners'' homes rather than in a studio. Cats notice movement first, so things on screen should move. Cat research sums up what cats see and hear, and Trevor reviewed the three test videos.',
+    keller);
+  perform pg_temp.seed_context(whiskr, 'App',
+    E'Making the swipe card something a cat will actually use.\n\n'
+    'The swipe card comes before profiles and fills the whole screen. A moving dot shows cats where to swipe, and it purrs. The app is blue now, and the Whiskr prototype is built from the app design.\n\n'
+    'Kelly is still adding the moving dot to the swipe card.',
+    keller);
+  perform pg_temp.seed_context(whiskr, 'Marketing',
+    E'Getting cat owners to download Whiskr.\n\n'
+    'Whiskr launches in Austin first and reaches cat owners on Instagram. The promo video is 15 seconds, starts with a real cat clip and has a blue title card, as Keller''s promo video plan sets out. Its end card is red, like the old logo, which goes against the brand''s switch to blue.\n\n'
+    'The posters are still red, and Keller is changing them to blue. Christine reviews the posters and the video before launch.',
+    keller);
+
+  -- Whiskr's Brand thread: Whyspace's first version, Christine's edit, and Whyspace's rewrite that keeps her line.
+  select id into v_brand from public.threads where project_id = whiskr and name = 'Brand';
+  v_first := E'A look for Whiskr that cats can see and owners like.\n\nThe brand color is red, and Trevor is adding the swipe dot to the logo.';
+  v_mine := E'A look for Whiskr that cats can see and owners like. Owners should find it warm, not cute.\n\nThe brand color is red, and Trevor is adding the swipe dot to the logo.';
+  v_now := E'A look for Whiskr that cats can see and owners like. Owners should find it warm, not cute.\n\n'
+    'The brand color changed from red to blue, because cats can''t see red, and the logo now has the swipe dot. The brand guidelines are on v3, and the posters should be blue like the brand.';
+  insert into public.context_docs (project_id, thread_id, body, number, by_whyspace, written_by, written_at, covers_at)
+  values (whiskr, v_brand, v_now, 3, true, keller, now() - interval '20 minutes', clock_timestamp())
+  returning id into v_doc;
+  insert into public.context_versions (doc_id, project_id, number, body, by_whyspace, written_by, note, covers_at, written_at) values
+    (v_doc, whiskr, 1, v_first, true, keller, 'First version', now() - interval '5 days', now() - interval '5 days'),
+    (v_doc, whiskr, 2, v_mine, false, christine, null, now() - interval '5 days', now() - interval '3 days'),
+    (v_doc, whiskr, 3, v_now, true, keller, 'After 2 new decisions', clock_timestamp(), now() - interval '20 minutes');
+
+  -- Recall
+  perform pg_temp.seed_context(recall, null,
+    E'Recall turns course PDFs into cited practice questions.\n\n'
+    'Interviews showed that students review one lecture at a time, so Concept settled on five cited questions from one course PDF. Prototype is building the real upload-to-feedback loop: Keller has the screens and citations, Jordan the evaluation. Final crit will show the demo with its failures.\n\n'
+    'Still open: how to split the demo and the evaluation story. Sam is scheduling four classmate tests.',
+    keller);
+  perform pg_temp.seed_context(recall, 'Interviews',
+    E'Learning how students really review a lecture.\n\n'
+    'Jordan interviewed six classmates. The team focuses on students reviewing one lecture at a time, and interviews them the week before midterms. The interviews and their themes are in the classmate interviews and research themes docs.\n\n'
+    'Sam still has to schedule four classmate tests.',
+    keller);
+  perform pg_temp.seed_context(recall, 'Concept',
+    E'Deciding what Recall makes from one course PDF.\n\n'
+    'Recall makes five practice questions from one of the course''s own PDFs, not textbook chapters, and every answer explanation shows its source page. The concept exploration shows the PDF-to-practice loop the team picked.',
+    keller);
+  perform pg_temp.seed_context(recall, 'Prototype',
+    E'Getting one real upload-to-feedback loop working before the crit.\n\n'
+    'After a clickable mock with prewritten questions, the team is building one working upload-to-feedback flow. The source page opens beside the question, and each explanation stays at three sentences. The working prototype is built from the ai-studio/recall repo, and four classmates test it before the final crit.\n\n'
+    'Keller is connecting the upload, quiz and feedback screens and designing a citation that opens the right PDF page. Jordan is evaluating the questions on three course PDFs.',
+    keller);
+  perform pg_temp.seed_context(recall, 'Final crit',
+    E'Showing what Recall does, where it fails and what changed.\n\n'
+    'The crit shows the model''s failures alongside the working demo, as the critique outline sets out.\n\n'
+    'Still open: how to split the demo and the evaluation story. Jordan is outlining it and dividing the presentation roles.',
+    keller);
+end;
+$$;
+
+drop function pg_temp.seed_context(uuid, text, text, uuid);
 
 select keller_invite_code from seed_output;

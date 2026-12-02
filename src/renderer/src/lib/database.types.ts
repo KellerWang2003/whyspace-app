@@ -158,6 +158,52 @@ export type Database = {
           },
         ]
       }
+      artifact_sources: {
+        Row: {
+          added_by: string | null
+          artifact_id: string
+          created_at: string
+          project_id: string
+          source_id: string
+        }
+        Insert: {
+          added_by?: string | null
+          artifact_id: string
+          created_at?: string
+          project_id: string
+          source_id: string
+        }
+        Update: {
+          added_by?: string | null
+          artifact_id?: string
+          created_at?: string
+          project_id?: string
+          source_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "artifact_sources_added_by_fkey"
+            columns: ["added_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "artifact_sources_artifact_fkey"
+            columns: ["artifact_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "artifacts"
+            referencedColumns: ["id", "project_id"]
+          },
+          {
+            foreignKeyName: "artifact_sources_source_fkey"
+            columns: ["source_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "artifacts"
+            referencedColumns: ["id", "project_id"]
+          },
+        ]
+      }
       artifact_versions: {
         Row: {
           artifact_id: string
@@ -811,6 +857,134 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "decisions"
             referencedColumns: ["id", "project_id"]
+          },
+        ]
+      }
+      context_docs: {
+        Row: {
+          body: string | null
+          by_whyspace: boolean
+          covers_at: string
+          created_at: string
+          id: string
+          number: number
+          project_id: string
+          thread_id: string | null
+          writing_until: string | null
+          written_at: string | null
+          written_by: string | null
+        }
+        Insert: {
+          body?: string | null
+          by_whyspace?: boolean
+          covers_at?: string
+          created_at?: string
+          id?: string
+          number?: number
+          project_id: string
+          thread_id?: string | null
+          writing_until?: string | null
+          written_at?: string | null
+          written_by?: string | null
+        }
+        Update: {
+          body?: string | null
+          by_whyspace?: boolean
+          covers_at?: string
+          created_at?: string
+          id?: string
+          number?: number
+          project_id?: string
+          thread_id?: string | null
+          writing_until?: string | null
+          written_at?: string | null
+          written_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "context_docs_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "context_docs_thread_fkey"
+            columns: ["thread_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "threads"
+            referencedColumns: ["id", "project_id"]
+          },
+          {
+            foreignKeyName: "context_docs_written_by_fkey"
+            columns: ["written_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      context_versions: {
+        Row: {
+          body: string
+          by_whyspace: boolean
+          covers_at: string
+          doc_id: string
+          id: string
+          note: string | null
+          number: number
+          project_id: string
+          restored_from: number | null
+          written_at: string
+          written_by: string | null
+        }
+        Insert: {
+          body: string
+          by_whyspace?: boolean
+          covers_at?: string
+          doc_id: string
+          id?: string
+          note?: string | null
+          number: number
+          project_id: string
+          restored_from?: number | null
+          written_at?: string
+          written_by?: string | null
+        }
+        Update: {
+          body?: string
+          by_whyspace?: boolean
+          covers_at?: string
+          doc_id?: string
+          id?: string
+          note?: string | null
+          number?: number
+          project_id?: string
+          restored_from?: number | null
+          written_at?: string
+          written_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "context_versions_doc_id_fkey"
+            columns: ["doc_id"]
+            isOneToOne: false
+            referencedRelation: "context_docs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "context_versions_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "context_versions_written_by_fkey"
+            columns: ["written_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -2823,6 +2997,21 @@ export type Database = {
         }
         Returns: string
       }
+      context_claim: {
+        Args: { p_project_id: string; p_thread_id?: string }
+        Returns: Json
+      }
+      context_release: { Args: { p_doc_id: string }; Returns: undefined }
+      context_written: {
+        Args: {
+          p_based_on: number
+          p_body: string
+          p_covers_at: string
+          p_doc_id: string
+          p_note?: string
+        }
+        Returns: number
+      }
       create_project: {
         Args: {
           p_brief?: string
@@ -2946,6 +3135,16 @@ export type Database = {
       }
       restore_decision_version: {
         Args: { p_based_on: number; p_decision_id: string; p_number: number }
+        Returns: number
+      }
+      save_context: {
+        Args: {
+          p_based_on?: number
+          p_body: string
+          p_project_id: string
+          p_restored_from?: number
+          p_thread_id: string
+        }
         Returns: number
       }
       search_all: {

@@ -46,6 +46,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { ArtifactPreview } from '@/components/app/artifact-card'
+import { BuiltFromLine, BuiltFromMenu, useBuiltFromOptions } from '@/components/app/built-from'
 import { DocReader, VersionFace } from '@/components/app/artifact-doc'
 import { DocEditor } from '@/components/app/doc-editor'
 import { PersonAvatar } from '@/components/app/person'
@@ -88,7 +89,8 @@ import { projectNameOf, type Item } from '@/app/work'
 //   The decisions behind it are the panel's second tab.
 // - Anything else (a Figma file, a repo, an upload) shows its picture, the way into its tool, who is on it now and
 //   what changed since you looked, with the decisions behind it folded at the foot.
-// ⋯ holds Copy link, Download, Move to thread, Edit link and Remove.
+// - Under its name, what it was built from, each a link that opens it where it lives (components/app/built-from.tsx).
+// ⋯ holds Copy link, Download, Move to thread, Built from, Edit link and Remove.
 
 // The top row's buttons, the size and inset of Settings' close button.
 const BAR_BUTTON =
@@ -228,6 +230,7 @@ export function ArtifactDrawerBody({
   const draft = useDocDraft(a, editable)
   const decisions = stateOf(a, tasks).follows.filter((d) => !withdrawn(d))
   const movable = !!onMove && threads.length > 0
+  const sources = useBuiltFromOptions(a)
 
   const show = (n?: number) => {
     // Leaving what you typed saves it first, as its own version.
@@ -266,7 +269,7 @@ export function ArtifactDrawerBody({
               Copy link
             </DropdownMenuItem>
             {doc && <DownloadItem artifact={a} version={older} draft={draft.text} />}
-            {(movable || a.url) && <DropdownMenuSeparator />}
+            {(movable || sources.length > 0 || a.url) && <DropdownMenuSeparator />}
             {movable && (
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>
@@ -286,6 +289,7 @@ export function ArtifactDrawerBody({
                 </DropdownMenuSubContent>
               </DropdownMenuSub>
             )}
+            {sources.length > 0 && <BuiltFromMenu artifact={a} options={sources} />}
             {a.url && (
               <DropdownMenuItem onClick={() => setEditing(true)}>
                 <Pencil />
@@ -338,7 +342,9 @@ export function ArtifactDrawerBody({
                   version={older}
                   onNewest={older && (() => setShown(undefined))}
                   onRestore={older && editable ? restore : undefined}
-                />
+                >
+                  <BuiltFromLine artifact={a} className="mb-4" />
+                </DocReader>
               ) : (
                 <article className="flex flex-col pt-4 pb-16">
                   {draft.conflict != null && (
@@ -350,6 +356,7 @@ export function ArtifactDrawerBody({
                     />
                   )}
                   {!/^\s*#\s/.test(draft.text) && <h1 className="mb-3 type-title">{a.name}</h1>}
+                  <BuiltFromLine artifact={a} className="mb-4" />
                   <DocEditor key={draft.key} text={draft.text} onText={draft.onText} />
                 </article>
               )}
@@ -732,7 +739,10 @@ function ArtifactPanel({
                         className="absolute top-5 left-0.5 size-1.5 rounded-full bg-foreground"
                       />
                     )}
-                    <VersionFace version={v} on={v.number === shown && !editing ? 'paper' : 'tray'} />
+                    <VersionFace
+                      version={v}
+                      on={v.number === shown && !editing ? 'paper' : 'tray'}
+                    />
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span
                         className={cn(
@@ -788,6 +798,7 @@ function LinkBody({ artifact: a }: { artifact: Item }) {
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <h2 className="type-title">{a.name}</h2>
           <p className="truncate text-xs text-muted-foreground">{captionOf(a)}</p>
+          <BuiltFromLine artifact={a} className="mt-1" />
         </div>
         {open && (
           <Button size="sm" className="mt-1 shrink-0" onClick={() => openInTool(a)}>

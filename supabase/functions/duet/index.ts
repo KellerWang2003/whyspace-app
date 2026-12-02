@@ -12,6 +12,8 @@
 //          project and says whether it goes against one. See clash/index.ts.
 //   updates  Latest updates. Sums up in one or two sentences what changed in a project since the
 //          person was last there, for the top of its Home. See updates/job.ts.
+//   context  Context docs. Writes the short doc at the top of a thread or a project's Home, and
+//          writes it again after the work changes, keeping people's edits. See context/job.ts.
 //
 // Everything a job reads and writes goes through the caller's own sign-in, so the database's access
 // rules decide what Claude is given. The function has no secret key for the database.
@@ -38,6 +40,7 @@ import {
 } from '../_shared/http.ts'
 import { ask } from './ask/job.ts'
 import { clash } from './clash/index.ts'
+import { context } from './context/job.ts'
 import { updates } from './updates/job.ts'
 import type { Job } from './job.ts'
 
@@ -45,6 +48,7 @@ import type { Job } from './job.ts'
 const JOBS: Record<string, Job> = {
   ask,
   clash,
+  context,
   updates
 }
 

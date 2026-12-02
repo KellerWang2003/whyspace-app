@@ -29,6 +29,7 @@ import { platform } from '@/lib/platform'
 import { useStore } from '@/lib/store'
 import { CONNECTOR_URL } from '@/lib/tools'
 import { ClashPairs } from '@/screens/test-clashes'
+import { ContextChecks } from '@/screens/test-context'
 import { DuetQuestions } from '@/screens/test-duet'
 import {
   CLASHES,
@@ -136,6 +137,7 @@ export default function Testing() {
         </section>
         <DuetQuestions />
         <ClashPairs />
+        <ContextChecks />
       </div>
     </AppShell>
   )
