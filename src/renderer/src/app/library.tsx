@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Search, X } from 'lucide-react'
+import { navigate } from '@/lib/router'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -37,7 +38,7 @@ import { setLibrary, useLibrary, type LibraryTab } from './library-state'
 // page and never covers it, so it isn't a drawer (Keller: it must dock, never overlap). Its expand button lets it fill
 // the page with the full lists (Keller, Nov 23), the one way to see everything (Nov 24: no "See all" beside it).
 // Under its tabs, on top of its lists, sits the context doc for where you are (Keller, Dec 2): the project's on Home,
-// the thread's in a thread (app/context-card.tsx), at full size too. It steps aside while you search.
+// the thread's in a thread (app/context-card.tsx), cut to four lines at full size too. It steps aside while you search.
 
 const LIBRARY_TABS: { value: LibraryTab; label: string }[] = [
   { value: 'decisions', label: 'Decisions' },
@@ -226,8 +227,9 @@ function Meta({ thread, who, when }: { thread?: Thread; who?: string; when?: str
 // ---- Expanded: the Library fills the page ------------------------------------------------------------------------
 
 // The Library at full size (Keller, Nov 23, like Done for you): the page's top bar says where you are and the
-// panel's name, with the shrink button and the X at its right. Under the title, its tabs with counts and a search,
-// then the full lists. A decision or an artifact opens over it, so you stay where you are.
+// panel's name, with the shrink button and the X at its right. On the left, the project and its threads to switch
+// between; beside them its tabs with counts and a search, then the context doc and the full lists. A decision or an
+// artifact opens over it, so you stay where you are.
 export function LibraryFull({ project, thread }: { project: Project; thread?: Thread }) {
   const { tab } = useLibrary()
   const [found, setFound] = useState('')
@@ -276,65 +278,164 @@ export function LibraryFull({ project, thread }: { project: Project; thread?: Th
         <span className="truncate px-1">Decisions and artifacts</span>
       </ContentBar>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-6 sm:p-10">
-          <h1 className="type-title">Decisions and artifacts</h1>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <Tabs value={tab} onValueChange={(t) => setLibrary({ tab: t as LibraryTab })}>
-              <TabsList variant="line" className="-ml-2">
-                {LIBRARY_TABS.map((t) => (
-                  <TabsTrigger key={t.value} value={t.value}>
-                    {t.label}
-                    <span className="text-muted-foreground tabular-nums">{counts[t.value]}</span>
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </Tabs>
-            <div className="relative ml-auto w-full max-w-64">
-              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={found}
-                onChange={(e) => setFound(e.target.value)}
-                placeholder={tab === 'decisions' ? 'Search decisions' : 'Search artifacts'}
-                aria-label={tab === 'decisions' ? 'Search decisions' : 'Search artifacts'}
-                className="pl-8"
-              />
+        {/* The project and its threads sit in a column on the left, so you switch between them without leaving
+            (Keller, Dec 2, picked A). Picking one opens that page with the view still expanded. */}
+        <div className="mx-auto flex w-full max-w-7xl gap-8 p-6 sm:p-10">
+          <ScopeList project={project} thread={thread} tab={tab} />
+          <div className="flex min-w-0 flex-1 flex-col gap-5">
+            {/* The top bar already names the page, so the tabs are its heading, in the serif heading
+                size (Keller, Dec 2, picked C). The h1 stays for screen readers. */}
+            <h1 className="sr-only">Decisions and artifacts</h1>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <Tabs value={tab} onValueChange={(t) => setLibrary({ tab: t as LibraryTab })}>
+                <TabsList variant="line" className="-ml-2 h-auto! gap-2">
+                  {LIBRARY_TABS.map((t) => (
+                    <TabsTrigger
+                      key={t.value}
+                      value={t.value}
+                      className="type-heading! gap-2 pb-1.5 text-muted-foreground data-active:text-foreground"
+                    >
+                      {t.label}
+                      <span className="font-sans text-base text-muted-foreground tabular-nums">
+                        {counts[t.value]}
+                      </span>
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </Tabs>
+              <div className="relative ml-auto w-full max-w-64">
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={found}
+                  onChange={(e) => setFound(e.target.value)}
+                  placeholder={tab === 'decisions' ? 'Search decisions' : 'Search artifacts'}
+                  aria-label={tab === 'decisions' ? 'Search decisions' : 'Search artifacts'}
+                  className="pl-8"
+                />
+              </div>
             </div>
+            {/* The context doc sits under the tabs, cut to four lines like in the panel, so the lists stay in
+                view (Keller, Dec 2). */}
+            {!query && (
+              <ContextCard
+                key={`context-${thread?.id ?? project.id}`}
+                project={project}
+                thread={thread}
+                compact
+              />
+            )}
+            {/* The same lists as the Decisions and Artifacts pages, with their views, filters and map, so the
+                expand button is the one way to see everything (Keller, Nov 24: no "See all" beside it). */}
+            {tab === 'decisions' ? (
+              <DecisionList
+                key={thread?.id ?? project.id}
+                projectId={project.id}
+                decisions={DECISIONS.filter(
+                  (d) => d.project === project.id && (!thread || d.part === thread.part)
+                )}
+                thread={thread}
+                search={found}
+                inPlace
+              />
+            ) : thread ? (
+              <ThreadArtifacts
+                key={thread.id}
+                projectId={project.id}
+                thread={thread}
+                search={found}
+                inPlace
+              />
+            ) : (
+              <HomeArtifacts key={project.id} projectId={project.id} search={found} inPlace />
+            )}
           </div>
-          {/* The context doc sits under the tabs, like in the panel (Keller, Dec 2, picked B). */}
-          {!query && (
-            <ContextCard
-              key={`context-${thread?.id ?? project.id}`}
-              project={project}
-              thread={thread}
-            />
-          )}
-          {/* The same lists as the Decisions and Artifacts pages, with their views, filters and map, so the
-              expand button is the one way to see everything (Keller, Nov 24: no "See all" beside it). */}
-          {tab === 'decisions' ? (
-            <DecisionList
-              key={thread?.id ?? project.id}
-              projectId={project.id}
-              decisions={DECISIONS.filter(
-                (d) => d.project === project.id && (!thread || d.part === thread.part)
-              )}
-              thread={thread}
-              search={found}
-              inPlace
-            />
-          ) : thread ? (
-            <ThreadArtifacts
-              key={thread.id}
-              projectId={project.id}
-              thread={thread}
-              search={found}
-              inPlace
-            />
-          ) : (
-            <HomeArtifacts key={project.id} projectId={project.id} search={found} inPlace />
-          )}
         </div>
       </div>
       {tab === 'decisions' && <DecisionsFooter />}
     </div>
+  )
+}
+
+// The column on the left of the full view: the whole project, then each live thread, with how many decisions or
+// artifacts it holds for the tab you're on. An archived thread you opened shows at the end, so you can see where
+// you are. Narrow windows leave it out; the top bar's crumbs still go back to the project.
+function ScopeList({
+  project,
+  thread,
+  tab
+}: {
+  project: Project
+  thread?: Thread
+  tab: LibraryTab
+}) {
+  const live = useThreads(project.id)
+  const artifacts = useArtifacts(project.id)
+  const threads = thread && !live.some((t) => t.id === thread.id) ? [...live, thread] : live
+  const count = (part?: string) =>
+    tab === 'decisions'
+      ? DECISIONS.filter((d) => d.project === project.id && (!part || d.part === part)).length
+      : artifacts.filter((a) => !part || a.part === part).length
+  return (
+    <nav
+      aria-label="Project and threads"
+      className="sticky top-0 hidden w-52 shrink-0 self-start pt-1 lg:block"
+    >
+      <ul className="flex flex-col gap-0.5">
+        <ScopeRow
+          label="Whole project"
+          icon={<ProjectMark project={project.id} look="tile" className="size-4" />}
+          active={!thread}
+          count={count()}
+          onClick={() => navigate(`/p/${project.id}/home`)}
+        />
+        {threads.length > 0 && (
+          <li aria-hidden className="px-2.5 pt-4 pb-1 text-xs text-muted-foreground">
+            Threads
+          </li>
+        )}
+        {threads.map((t) => (
+          <ScopeRow
+            key={t.id}
+            label={t.name}
+            icon={<ThreadIcon thread={t} className="size-4" style={{ color: pigmentOf(t) }} />}
+            active={thread?.id === t.id}
+            count={count(t.part)}
+            onClick={() => navigate(`/p/${project.id}/t/${t.id}`)}
+          />
+        ))}
+      </ul>
+    </nav>
+  )
+}
+
+function ScopeRow({
+  label,
+  icon,
+  active,
+  count,
+  onClick
+}: {
+  label: string
+  icon: ReactNode
+  active: boolean
+  count: number
+  onClick: () => void
+}) {
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={onClick}
+        aria-current={active ? 'page' : undefined}
+        className={cn(
+          'flex w-full items-center gap-2.5 rounded-card-inner px-2.5 py-1.5 text-left text-sm outline-none hover:bg-muted focus-ring',
+          active ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'
+        )}
+      >
+        {icon}
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
+      </button>
+    </li>
   )
 }
