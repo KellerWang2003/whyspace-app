@@ -50,7 +50,8 @@ function Conversation({ ask }: { ask: DuetLine }) {
   // The chat it was asked in, once your chats are here.
   useChats()
   const chat = chatOfLine(ask)
-  const [text, setText] = useState('')
+  // A reply your Duet drafted starts in the box, yours to change.
+  const [text, setText] = useState(ask.answer ? '' : (ask.draft ?? ''))
   // What you sent, shown at once while it saves; then the saved answer.
   const [sending, setSending] = useState<string | null>(null)
   const name = first(ask.who)
@@ -74,18 +75,22 @@ function Conversation({ ask }: { ask: DuetLine }) {
   const told = found?.status === 'decided'
   const offer = found?.status === 'open' ? found : undefined
   const sent = ask.answer ?? sending ?? (found && told ? sentence(found.title) : undefined)
+  const draftFrom = ask.draft ? decisionById(ask.draftFrom) : undefined
   const held = offer
     ? 'Your Bobbin held this. Your open question answers it once you decide it.'
     : told
       ? 'Your Bobbin passed on your decision that answers it.'
-      : level === 'off'
-        ? `Your Bobbin is off, so ${name}’s question came straight to you.`
-        : level === 'draft'
-          ? 'Your Bobbin had nothing to draft from. No decision of yours covers this yet.'
-          : 'Your Bobbin held this. No decision of yours covers it yet.'
+      : ask.draft
+        ? 'Your Bobbin drafted your reply from your decision.'
+        : level === 'off'
+          ? `Your Bobbin is off, so ${name}’s question came straight to you.`
+          : level === 'draft'
+            ? 'Your Bobbin had nothing to draft from. No decision of yours covers this yet.'
+            : 'Your Bobbin held this. No decision of yours covers it yet.'
   const savedDecision = decisionById(ask.saved)
-  // An answer that came from your decision is one already; a typed one can become one, once it's saved.
-  const canSave = !!ask.answer && !savedDecision && !told
+  // An answer that came from your decision is one already, and so is a draft sent as it was; a typed
+  // one can become one, once it's saved.
+  const canSave = !!ask.answer && !savedDecision && !told && ask.answer !== ask.draft
 
   return (
     <DialogContent className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
@@ -111,6 +116,7 @@ function Conversation({ ask }: { ask: DuetLine }) {
         </Bubble>
         <DuetNote>
           <p className="leading-4">{held}</p>
+          {draftFrom && !sent && <DecisionCard d={draftFrom} />}
           {offer && !sent && (
             <Slip
               decision={offer}

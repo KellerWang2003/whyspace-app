@@ -1467,6 +1467,8 @@ export type Database = {
           answer: string | null
           answered_at: string | null
           decision_id: string | null
+          draft: string | null
+          draft_from: string | null
           happened_at: string
           id: string
           kind: Database["public"]["Enums"]["duet_action_kind"]
@@ -1480,12 +1482,15 @@ export type Database = {
           teammate_id: string | null
           thread_id: string | null
           touches_decision_id: string | null
+          usage_id: string | null
           where_said: string | null
         }
         Insert: {
           answer?: string | null
           answered_at?: string | null
           decision_id?: string | null
+          draft?: string | null
+          draft_from?: string | null
           happened_at?: string
           id?: string
           kind: Database["public"]["Enums"]["duet_action_kind"]
@@ -1499,12 +1504,15 @@ export type Database = {
           teammate_id?: string | null
           thread_id?: string | null
           touches_decision_id?: string | null
+          usage_id?: string | null
           where_said?: string | null
         }
         Update: {
           answer?: string | null
           answered_at?: string | null
           decision_id?: string | null
+          draft?: string | null
+          draft_from?: string | null
           happened_at?: string
           id?: string
           kind?: Database["public"]["Enums"]["duet_action_kind"]
@@ -1518,12 +1526,20 @@ export type Database = {
           teammate_id?: string | null
           thread_id?: string | null
           touches_decision_id?: string | null
+          usage_id?: string | null
           where_said?: string | null
         }
         Relationships: [
           {
             foreignKeyName: "duet_actions_decision_fkey"
             columns: ["decision_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "decisions"
+            referencedColumns: ["id", "project_id"]
+          },
+          {
+            foreignKeyName: "duet_actions_draft_from_fkey"
+            columns: ["draft_from", "project_id"]
             isOneToOne: false
             referencedRelation: "decisions"
             referencedColumns: ["id", "project_id"]
@@ -1569,6 +1585,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "decisions"
             referencedColumns: ["id", "project_id"]
+          },
+          {
+            foreignKeyName: "duet_actions_usage_id_fkey"
+            columns: ["usage_id"]
+            isOneToOne: false
+            referencedRelation: "ai_usage"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -3036,6 +3059,20 @@ export type Database = {
       dismiss_clash: { Args: { p_clash_id: string }; Returns: undefined }
       duet_doc: { Args: { p_artifact_id: string }; Returns: Json }
       duet_record: { Args: { p_workspace_id: string }; Returns: Json }
+      duet_reply_read: { Args: { p_message_id: string }; Returns: Json }
+      duet_reply_saved: {
+        Args: {
+          p_about?: string
+          p_decisions?: string[]
+          p_message_id: string
+          p_outcome: string
+          p_project_id?: string
+          p_sure?: Database["public"]["Enums"]["duet_sure"]
+          p_text?: string
+          p_usage_id?: string
+        }
+        Returns: Json
+      }
       duet_save_answer: {
         Args: {
           p_answer: string

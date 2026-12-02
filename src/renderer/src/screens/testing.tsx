@@ -31,6 +31,7 @@ import { CONNECTOR_URL } from '@/lib/tools'
 import { ClashPairs } from '@/screens/test-clashes'
 import { ContextChecks } from '@/screens/test-context'
 import { DuetQuestions } from '@/screens/test-duet'
+import { ReplyChats } from '@/screens/test-replies'
 import {
   CLASHES,
   DECISIONS,
@@ -136,6 +137,7 @@ export default function Testing() {
           )}
         </section>
         <DuetQuestions />
+        <ReplyChats />
         <ClashPairs />
         <ContextChecks />
       </div>

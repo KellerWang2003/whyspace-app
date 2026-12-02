@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import {
   addChatMembers,
   answerDuetQuestion,
+  askForReply,
   deleteChatMessage,
   editChatMessage,
   errorText,
@@ -589,6 +590,10 @@ export async function sendChat(
   }
   // The message is in the chat either way; a question that couldn't be marked answered keeps waiting.
   if (ok && ask) await answerDuetQuestion(ask, words).catch((e) => toast.error(errorText(e)))
+  // To one person (a DM, or a group message that names someone with @): if they haven't seen it in a
+  // few seconds and it asks them about the work, their Duet may answer from their decisions. The
+  // server decides, and what it says arrives like any message. An answer to a question asks nothing.
+  if (ok && !ask && (chat.kind === 'dm' || /@\w/.test(words))) void askForReply(mine.id)
   const sent = () => ({ sending: sendingWithout(chat.id, mine.id) })
   // An answered question also leaves Today, which the workspace knows.
   await Promise.all([load(sent), ask ? loadWorkspace().catch(() => undefined) : undefined])

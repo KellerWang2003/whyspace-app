@@ -107,7 +107,7 @@ import {
 } from '@/components/decisions/decision-card'
 import { decisionsOf } from '@/app/card-model'
 import { CaughtForYou, CaughtList } from '@/app/caught'
-import { ChatRow, Message } from '@/app/chats'
+import { ChatRow, DraftReply, Message, Offer } from '@/app/chats'
 import { foldReplies, useChats, type Chat, type ChatMsg } from '@/app/chats-model'
 import { DecisionCount, ThreadCount } from '@/app/decision-count'
 import { DuetAvatar, DuetFaceMaker } from '@/app/duet-avatar'
@@ -2026,6 +2026,22 @@ function Messages({ project }: { project: Project }) {
         ) : (
           <NoData />
         )}
+      </Group>
+      <Group
+        title="Your Bobbin’s draft"
+        note="At the bottom of the chat, only for you, when your Bobbin is set to Draft for me. Send quotes the question; here it only shows Sending…"
+      >
+        <div className="flex max-w-2xl flex-col">
+          <Offer text={`I drafted your reply to ${first(teammate.id)}.`}>
+            <DraftReply
+              draft={`${sentence(title)}${decision.why ? ` ${sentence(decision.why)}` : ''}`}
+              from={decision.id}
+              to={first(teammate.id)}
+              onOpen={() => {}}
+              onSend={() => new Promise((done) => setTimeout(() => done(false), 1500))}
+            />
+          </Offer>
+        </div>
       </Group>
       <Group title="Your message" note="Hover it for Quote and ⋯. Edit changes it in place">
         <div className="flex max-w-2xl flex-col">

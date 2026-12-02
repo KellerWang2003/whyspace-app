@@ -452,6 +452,10 @@ export type DuetLine = {
   // Your own answer to a question, and the decision it was saved as.
   answer?: string
   saved?: string
+  // A reply your Duet drafted for you to send (Draft for me), and the decision it drafted from.
+  // Only you see it, until you send it as your own answer.
+  draft?: string
+  draftFrom?: string
 }
 
 export type SavedViewRow = WorkspaceRows['savedViews'][number]
@@ -1353,7 +1357,9 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
       save: a.save_as ?? undefined,
       sure: a.sure ?? undefined,
       answer: a.answer ?? undefined,
-      saved: a.saved_decision_id ?? undefined
+      saved: a.saved_decision_id ?? undefined,
+      draft: a.draft ?? undefined,
+      draftFrom: a.draft_from ?? undefined
     }
   })
 
