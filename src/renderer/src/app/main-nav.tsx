@@ -47,7 +47,7 @@ import { archiveProject, bringBackProject } from './project-archive'
 
 // The main nav (Keller, Nov 21, IA refresh): one wide column with words instead of the rail and its panel.
 // Search sits on top (⌘K), then Today, Duet and Chats, then your projects. A project's row is its Home; its threads
-// are tabs on the project's page (app/project-header.tsx).
+// are a menu in the project's bar (app/project-header.tsx).
 // Decisions and artifacts are no longer pages here: they live in each page's Library (app/library.tsx).
 // The nav is the same on every page. The Duet tab's and Chats' own lists sit inside their pages (app/list-column.tsx).
 
@@ -300,7 +300,7 @@ function usePinDrag(ids: string[]) {
   }
 }
 
-// A project: its row opens Home and stays open on any of its threads, which are tabs on the project's page now
+// A project: its row opens Home and stays open on any of its threads, which are a menu in the project's bar now
 // (app/project-header.tsx), not rows here (Keller, Nov 21). On hover, + starts a thread and ⋯ holds its settings.
 // Drag the row to move it among your pinned projects.
 function ProjectGroup({
@@ -350,7 +350,7 @@ function ProjectGroup({
   )
 }
 
-// A project's options: Settings (its tabs are on its page), pin, copy link, archive. The nav's row and Home's title share it; `trigger`
+// A project's options: Settings (its tabs are on its page), pin, copy link, archive. The nav's row and Home's bar share it; `trigger`
 // replaces the row's small ⋯, and `side` where the menu opens. Archive is for members of the workspace, and an archived
 // project's Home offers Bring back in its place (app/project-archive.ts).
 export function ProjectMenu({

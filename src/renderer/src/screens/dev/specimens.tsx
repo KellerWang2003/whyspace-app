@@ -714,20 +714,25 @@ function PanelToggleSpecimen() {
   )
 }
 
-// The project's bar in each state. Its tabs are links to the project's real pages. With the nav hidden in the desktop
-// app the bar starts after the window's buttons; the web app has none, so that state only shows in the desktop app.
+// The project's bar in each state. Its links and menus go to the project's real pages. With the nav hidden in the
+// desktop app the bar starts after the window's buttons; the web app has none, so that only shows in the desktop app.
 function ProjectBarSpecimens({ project, threads }: { project: Project; threads: Thread[] }) {
-  const open = threads[0]
-  // Enough threads to overflow the bar: copies of the pilot's, with a real one last and open so it scrolls into view.
+  const open = threads.find((t) => t.intent) ?? threads[0]
+  // A long menu: copies of the pilot's threads, with a real one last.
   const many = [
     ...Array.from({ length: 3 }, (_, i) =>
       threads.map((t) => ({ ...t, id: `${t.id}-copy-${i}`, name: `${t.name} ${i + 2}` }))
     ).flat(),
     ...threads
   ]
-  const states: [string, ReactNode][] = [
-    ['All open', <ProjectBar key="all" project={project} />],
-    ['A thread open', open && <ProjectBar key="thread" project={project} thread={open} />],
+  const states: [string, ReactNode, string?][] = [
+    ['All threads', <ProjectBar key="all" project={project} />, 'Home'],
+    ['A thread', open && <ProjectBar key="thread" project={project} thread={open} />],
+    [
+      'No intent yet',
+      open && <ProjectBar key="bare" project={project} thread={{ ...open, intent: undefined }} />,
+      'Click it to write one'
+    ],
     [
       'Many threads',
       <ProjectBar
@@ -735,18 +740,15 @@ function ProjectBarSpecimens({ project, threads }: { project: Project; threads: 
         project={project}
         threads={many}
         thread={threads[threads.length - 1]}
-      />
+      />,
+      'Open the menu to see them all'
     ],
-    ['No threads', <ProjectBar key="none" project={project} threads={[]} />],
-    [
-      'A thread open, nav hidden',
-      open && <ProjectBar key="hidden" project={project} thread={open} named />
-    ]
+    ['No threads', <ProjectBar key="none" project={project} threads={[]} />]
   ]
   return (
     <SidebarProvider className="min-h-0 flex-col gap-8">
-      {states.map(([name, body]) => (
-        <Specimen key={name} name={name}>
+      {states.map(([name, body, note]) => (
+        <Specimen key={name} name={name} note={note}>
           <div className="w-xl max-w-full rounded-xl border bg-background">{body}</div>
         </Specimen>
       ))}
@@ -1027,7 +1029,7 @@ function Overlays({ project }: { project: Project }) {
       </Group>
       <Group
         title="Project bar"
-        note="Home and each thread: the project's name, then All and one tab per thread, + and Decisions and artifacts"
+        note="Home and each thread: the project, then the thread as a menu, with the ⋯ and Decisions and artifacts at the right"
       >
         <ProjectBarSpecimens project={project} threads={threads} />
       </Group>
@@ -2302,15 +2304,15 @@ export function OverlaySection() {
 
 /* ---------- Table ---------- */
 
+// As in a thread: the project's knots with its Thread filter on. Picking another thread here stays on this page.
 function KnotTable({ project }: { project: Project }) {
   const threads = useThreads(project.id)
   const thread = threads.find((t) => t.name === 'Marketing') ?? threads[0]
-  const knots = useTasks().filter(
-    (t) => t.project === project.id && (!thread || t.part === thread.part)
-  )
+  const knots = useTasks().filter((t) => t.project === project.id)
+  const [part, setPart] = useState(thread?.part ?? 'all')
   return (
     <div className="@container">
-      <TaskList projectId={project.id} tasks={knots} thread={thread} />
+      <TaskList projectId={project.id} tasks={knots} part={part} onPart={setPart} />
     </div>
   )
 }

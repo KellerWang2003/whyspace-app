@@ -1,138 +1,277 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Plus } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { toast } from 'sonner'
+import { Check, ChevronDown, ChevronRight, MoreHorizontal, Plus } from 'lucide-react'
 import { Button, buttonVariants } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
+import { ProjectIconButton } from '@/components/app/project-icon-picker'
 import { ProjectMark } from '@/components/app/project-mark'
+import { navigate } from '@/lib/router'
 import { cn } from '@/lib/utils'
 import type { Project } from '@/lib/workspace'
 import { LibraryButton } from './content-bar'
+import { pigmentOf } from './hifi-model'
+import { ProjectMenu } from './main-nav'
 import { GLIDE, useRoomForFloatingTrigger, useRoomForTitleBarButtons } from './title-bar-room'
-import { NewThreadDialog } from './thread-ui'
-import { useHidden, useThreads, type Thread } from './threads'
+import { NewThreadDialog, ThreadIcon, ThreadMenu } from './thread-ui'
+import { intentOf, updateThread, useHidden, useThreads, type Thread } from './threads'
 
-// The top bar of a project's Home and of each of its threads (Keller, Nov 21, IA refresh, mockup A "tabs in the top
-// bar"): "All · Research · Brand · App · Marketing +", Library at the right. The threads are tabs here
-// instead of rows under the project in the nav. The tabs are plain labels: a project's or thread's options sit
-// beside its title in the page (Keller, Nov 21).
-// The project's name isn't in the bar (Keller, Nov 24, option A): the nav's row and Home's title already say it. Only
-// a thread's page shows it while the nav is hidden, since nothing else there names the project then.
+// The top bar of a project's Home and of each of its threads (Keller, Nov 29, breadcrumbs option A2): it says where
+// you are, so the page under it has no title. A thread is Home with its Thread filter on (Keller: "threads dont need
+// sub navs. it should behave the same as in home. but with filters pre-selected"), so only the bar changes:
+// "Whiskr › All threads ⌄" on all of the project, and "Whiskr › Marketing ⌄" in a thread, with what the thread is for
+// after it. The thread's step is a menu of the project's threads. The ⋯ on the right, by Decisions and artifacts, holds
+// the options of what you're looking at: the project's on Home, the thread's in a thread.
 // Like every page's top bar it moves the desktop window and leaves room for the window's buttons while the nav is
-// hidden. `threads` replaces the project's own list, and `named` shows the name anyway (the design system page).
+// hidden. `threads` replaces the project's own list (the design system page).
 export function ProjectBar({
   project,
   thread,
-  threads: given,
-  named
+  threads
 }: {
   project: Project
   thread?: Thread
   threads?: Thread[]
-  named?: boolean
 }) {
   const roomForButtons = useRoomForTitleBarButtons()
   const roomForTrigger = useRoomForFloatingTrigger()
-  const showName = named ?? (!!thread && (roomForButtons || roomForTrigger))
-  // The threads the nav used to list: hidden ones stay out, unless you're on one.
-  const off = useHidden(project.id)
-  const own = useThreads(project.id).filter((t) => !off.includes(t.id) || t.id === thread?.id)
-  const threads = given ?? own
-  const [creating, setCreating] = useState(false)
-  const scroller = useRef<HTMLDivElement>(null)
-  const openId = thread?.id
-  // Keep the open tab in view when the threads don't all fit.
-  useEffect(() => {
-    const row = scroller.current
-    const tab = row?.querySelector<HTMLElement>('[aria-selected="true"]')?.parentElement
-    if (!row || !tab) return
-    // The row is the tabs' offset parent (relative), so offsetLeft is within it.
-    const left = tab.offsetLeft
-    if (left < row.scrollLeft) row.scrollLeft = left
-    else if (left + tab.offsetWidth > row.scrollLeft + row.clientWidth)
-      row.scrollLeft = left + tab.offsetWidth - row.clientWidth
-  }, [openId, threads.length])
-
   return (
     <div
       data-title-bar
       data-page-bar
       className={cn(
-        'flex h-(--content-bar-h) shrink-0 items-stretch gap-2 border-b border-border pr-1 pl-5 text-sm',
+        'flex h-(--content-bar-h) shrink-0 items-center gap-1 border-b border-border pr-1 pl-5 text-sm',
         GLIDE,
         roomForButtons && 'pl-(--titlebar-controls-w)',
         roomForTrigger && 'pl-13'
       )}
     >
-      {/* The project's name isn't a link: All is its Home. */}
-      {showName && (
-        <>
-          <span className="my-auto flex shrink-0 items-center gap-1.5 px-1">
-            <ProjectMark project={project.id} look="tile" className="size-5" />
-            <span className="max-w-40 truncate">{project.name}</span>
-          </span>
-          <span aria-hidden className="my-auto h-4 w-px shrink-0 bg-border" />
-        </>
+      {/* Pulled left by the steps' own padding, so the mark starts where the bar's padding ends. */}
+      <nav aria-label="Breadcrumb" className="-ml-1.5 flex min-w-0 items-center gap-1">
+        <ProjectStep project={project} link={!!thread} />
+        <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+        <ThreadStep project={project} thread={thread} threads={threads} />
+      </nav>
+      {/* It takes the room that's left, and gives it up first when the bar is narrow. */}
+      {thread && (
+        <div className="flex min-w-0 flex-1">
+          <ThreadIntent projectId={project.id} thread={thread} />
+        </div>
       )}
-      {/* The tabs scroll sideways, so this part doesn't move the window (the rest of the bar does). */}
-      <div
-        ref={scroller}
-        role="tablist"
-        aria-label="Threads"
-        data-no-drag
-        className={cn(
-          'relative -mb-px flex min-w-0 items-stretch gap-1 overflow-x-auto [scrollbar-width:none]',
-          // Without the name, All's label lines up where the name's icon starts.
-          !showName && '-ml-2'
-        )}
-      >
-        <Tab href={`#/p/${project.id}/home`} open={!openId}>
-          All
-        </Tab>
-        {threads.map((t) => (
-          <Tab key={t.id} href={`#/p/${project.id}/t/${t.id}`} open={t.id === openId}>
-            {t.name}
-          </Tab>
-        ))}
-      </div>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        className="my-auto -ml-1 shrink-0 text-muted-foreground"
-        aria-label="New thread"
-        title="New thread"
-        onClick={() => setCreating(true)}
-      >
-        <Plus />
-      </Button>
-      <div className="my-auto ml-auto flex shrink-0 items-center gap-2 pl-2">
+      <div className="my-auto ml-auto flex shrink-0 items-center gap-1 pl-2">
+        <Options project={project} thread={thread} />
         <LibraryButton />
       </div>
-      <NewThreadDialog projectId={project.id} open={creating} onOpenChange={setCreating} />
     </div>
   )
 }
 
-// One tab, in the design system's line-tab look (ViewTabs, components/app/view-tabs.tsx): a link in quiet text,
-// underlined on the bar's hairline while open, with the open thread's ⋯ beside its label like a saved view's options.
-function Tab({ href, open, children }: { href: string; open: boolean; children: ReactNode }) {
-  return (
-    // The row hangs 1px over the bar's hairline (-mb-px), so the underline sits on it. A 1px clear top border
-    // balances the 2px underline, keeping the label on the same center line as the project's name and Library.
-    <div
-      className={cn(
-        'flex shrink-0 items-center border-t border-b-2 border-t-transparent',
-        open ? 'border-b-foreground' : 'border-b-transparent'
-      )}
-    >
+// The project's step: its mark and name. On Home the mark changes the project's icon, as it did beside Home's title;
+// in a thread the step is a link back to all of the project.
+function ProjectStep({ project, link }: { project: Project; link: boolean }) {
+  const look = 'flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1'
+  const name = <span className="max-w-40 truncate">{project.name}</span>
+  if (link)
+    return (
       <a
-        href={href}
-        role="tab"
-        aria-selected={open}
+        href={`#/p/${project.id}/home`}
         className={cn(
-          buttonVariants({ variant: 'ghost', size: 'sm' }),
-          !open && 'text-muted-foreground'
+          look,
+          'text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-ring'
         )}
       >
-        {children}
+        <ProjectMark project={project.id} look="tile" className="size-5" />
+        {name}
       </a>
-    </div>
+    )
+  return (
+    <span aria-current="page" className={look}>
+      <ProjectIconButton id={project.id} className="size-5" />
+      {name}
+    </span>
+  )
+}
+
+// The thread's step: "All threads ⌄" on all of the project, or the thread that's on. Its menu has all of the project,
+// then each thread with what it's for, then New thread. Hidden threads stay out, unless you're on one.
+function ThreadStep({
+  project,
+  thread,
+  threads: given
+}: {
+  project: Project
+  thread?: Thread
+  threads?: Thread[]
+}) {
+  const off = useHidden(project.id)
+  const own = useThreads(project.id).filter((t) => !off.includes(t.id) || t.id === thread?.id)
+  const threads = given ?? own
+  const [creating, setCreating] = useState(false)
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <button
+              type="button"
+              className={cn(
+                buttonVariants({ variant: 'ghost', size: 'sm' }),
+                'min-w-0 shrink gap-1.5 px-1.5',
+                !thread && 'text-muted-foreground'
+              )}
+            >
+              {thread && (
+                <ThreadIcon
+                  thread={thread}
+                  className="size-4"
+                  style={{ color: pigmentOf(thread) }}
+                />
+              )}
+              <span className="max-w-48 truncate">{thread ? thread.name : 'All threads'}</span>
+              <ChevronDown className="size-3.5 text-muted-foreground" />
+            </button>
+          }
+        />
+        <DropdownMenuContent align="start" className="w-80">
+          <DropdownMenuItem
+            onClick={() => navigate(`/p/${project.id}/home`)}
+            className="gap-2.5 py-2"
+          >
+            <ProjectMark project={project.id} look="tile" className="size-4" />
+            <span className="min-w-0 flex-1 truncate">All of {project.name}</span>
+            {!thread && <Check className="size-4 text-foreground" />}
+          </DropdownMenuItem>
+          {threads.length > 0 && (
+            <>
+              <DropdownMenuSeparator />
+              <Label>Threads</Label>
+            </>
+          )}
+          {threads.map((t) => (
+            <DropdownMenuItem
+              key={t.id}
+              onClick={() => navigate(`/p/${project.id}/t/${t.id}`)}
+              className="items-start gap-2.5 py-2"
+            >
+              <ThreadIcon thread={t} className="mt-0.5 size-4" style={{ color: pigmentOf(t) }} />
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="truncate">{t.name}</span>
+                {intentOf(t) && (
+                  <span className="truncate text-xs text-muted-foreground">{intentOf(t)}</span>
+                )}
+              </span>
+              {t.id === thread?.id && <Check className="mt-0.5 size-4 text-foreground" />}
+            </DropdownMenuItem>
+          ))}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => setCreating(true)}>
+            <Plus />
+            New thread
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <NewThreadDialog projectId={project.id} open={creating} onOpenChange={setCreating} />
+    </>
+  )
+}
+
+function Label({ children }: { children: ReactNode }) {
+  return (
+    <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+      {children}
+    </DropdownMenuLabel>
+  )
+}
+
+// What the thread is for, in one sentence the team wrote (read by AI tools too), after its name. Click to change it;
+// Enter or leaving the field saves, Escape puts it back.
+function ThreadIntent({ projectId, thread }: { projectId: string; thread: Thread }) {
+  const intent = intentOf(thread)
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState(intent ?? '')
+  const save = () => {
+    const next = draft.trim()
+    if (next !== (intent ?? '')) {
+      updateThread(projectId, thread.id, { intent: next })
+      toast('Intent saved')
+    }
+    setEditing(false)
+  }
+  if (editing)
+    return (
+      <input
+        autoFocus
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            save()
+          }
+          if (e.key === 'Escape') {
+            setDraft(intent ?? '')
+            setEditing(false)
+          }
+        }}
+        aria-label="Intent"
+        placeholder="What is this thread for?"
+        className="min-w-0 flex-1 rounded-md bg-transparent px-1.5 py-1 outline-none placeholder:text-muted-foreground focus-ring"
+      />
+    )
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        setDraft(intent ?? '')
+        setEditing(true)
+      }}
+      title="Edit"
+      className={cn(
+        'min-w-0 truncate rounded-md px-1.5 py-1 text-left text-muted-foreground outline-none hover:bg-muted/60 focus-ring',
+        !intent && 'opacity-70'
+      )}
+    >
+      {intent ?? 'What is this thread for?'}
+    </button>
+  )
+}
+
+// The ⋯ for what you're looking at: the thread's options while one is on (rename, icon, order, archive), the
+// project's on all of it (settings, pin, copy link, archive).
+function Options({ project, thread }: { project: Project; thread?: Thread }) {
+  const trigger = (label: string) => (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      className="shrink-0 text-muted-foreground"
+      aria-label={label}
+    >
+      <MoreHorizontal />
+    </Button>
+  )
+  if (thread)
+    return (
+      <ThreadMenu
+        projectId={project.id}
+        thread={thread}
+        side="bottom"
+        align="end"
+        trigger={trigger(`${thread.name} options`)}
+      />
+    )
+  return (
+    <ProjectMenu
+      id={project.id}
+      name={project.name}
+      side="bottom"
+      trigger={trigger(`${project.name} options`)}
+    />
   )
 }
