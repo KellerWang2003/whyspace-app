@@ -10,7 +10,6 @@ import {
   LayoutList,
   MessageCircle,
   MoreHorizontal,
-  Library,
   MessageCircleCheck,
   PanelLeft,
   PanelRight,
@@ -617,7 +616,7 @@ function Tabbed({ project }: { project: Project }) {
       </Group>
       <Group
         title="Panel header"
-        note="A side panel's tabs are its top row, extra buttons and the X beside them: Chat's Context, the Library"
+        note="A side panel's tabs are its top row, extra buttons and the X beside them: Chat's Context, Decisions and artifacts"
       >
         <PanelHeaderSpecimen />
       </Group>
@@ -632,7 +631,7 @@ function Tabbed({ project }: { project: Project }) {
 }
 export const TabsSection = () => <WithPilot body={Tabbed} />
 
-// Chat's Context panel and the Library share this header. The Library adds search before the X.
+// Chat's Context and the project's Decisions and artifacts share this header. Only the project's has search.
 function PanelHeaderSpecimen() {
   const [tab, setTab] = useState<'decisions' | 'artifacts'>('decisions')
   const [searching, setSearching] = useState(false)
@@ -647,20 +646,20 @@ function PanelHeaderSpecimen() {
           <PanelTabsHeader tabs={tabs} value={tab} onValue={setTab} onClose={() => {}} />
         </div>
       </Specimen>
-      <Specimen name="Library" note="Search opens a field in the row below">
+      <Specimen name="Decisions and artifacts" note="Search opens a field in the row below">
         <div className="w-sm rounded-xl border bg-background">
           <PanelTabsHeader
             tabs={tabs}
             value={tab}
             onValue={setTab}
             onClose={() => {}}
-            closeLabel="Close Library"
+            closeLabel="Close decisions and artifacts"
             actions={
               <Button
                 variant="ghost"
                 size="icon-sm"
                 className={searching ? 'text-foreground' : 'text-muted-foreground'}
-                aria-label="Search the Library"
+                aria-label="Search decisions and artifacts"
                 aria-pressed={searching}
                 onClick={() => setSearching(!searching)}
               >
@@ -695,7 +694,7 @@ function PanelToggleSpecimen() {
     <Row>
       <Specimen name="Closed" note="The panel's name">
         <div className="flex items-center gap-2">
-          {one('library', <Library />, 'Library')}
+          {one('library', <PanelRight />, 'Decisions and artifacts')}
           {one('done', <MessageCircleCheck />, 'Done for you')}
           {one('context', <PanelRight />, 'Context', 'outline')}
         </div>
@@ -710,26 +709,31 @@ function PanelToggleSpecimen() {
         />
       </Specimen>
       <Specimen name="Open" note="The panel says its name, so the button is an icon">
-        {one('open', <Library />, 'Library')}
+        {one('open', <PanelRight />, 'Decisions and artifacts')}
       </Specimen>
     </Row>
   )
 }
 
-// The project's bar in each state. Its tabs are links to the project's real pages. With the nav hidden in the desktop
-// app the bar starts after the window's buttons; the web app has none, so that state only shows in the desktop app.
+// The project's bar in each state. Its links and menus go to the project's real pages. With the nav hidden in the
+// desktop app the bar starts after the window's buttons; the web app has none, so that only shows in the desktop app.
 function ProjectBarSpecimens({ project, threads }: { project: Project; threads: Thread[] }) {
-  const open = threads[0]
-  // Enough threads to overflow the bar: copies of the pilot's, with a real one last and open so it scrolls into view.
+  const open = threads.find((t) => t.intent) ?? threads[0]
+  // A long menu: copies of the pilot's threads, with a real one last.
   const many = [
     ...Array.from({ length: 3 }, (_, i) =>
       threads.map((t) => ({ ...t, id: `${t.id}-copy-${i}`, name: `${t.name} ${i + 2}` }))
     ).flat(),
     ...threads
   ]
-  const states: [string, ReactNode][] = [
-    ['All open', <ProjectBar key="all" project={project} />],
-    ['A thread open', open && <ProjectBar key="thread" project={project} thread={open} />],
+  const states: [string, ReactNode, string?][] = [
+    ['All threads', <ProjectBar key="all" project={project} />, 'Home'],
+    ['A thread', open && <ProjectBar key="thread" project={project} thread={open} />],
+    [
+      'No intent yet',
+      open && <ProjectBar key="bare" project={project} thread={{ ...open, intent: undefined }} />,
+      'Click it to write one'
+    ],
     [
       'Many threads',
       <ProjectBar
@@ -737,18 +741,15 @@ function ProjectBarSpecimens({ project, threads }: { project: Project; threads: 
         project={project}
         threads={many}
         thread={threads[threads.length - 1]}
-      />
+      />,
+      'Open the menu to see them all'
     ],
-    ['No threads', <ProjectBar key="none" project={project} threads={[]} />],
-    [
-      'A thread open, nav hidden',
-      open && <ProjectBar key="hidden" project={project} thread={open} named />
-    ]
+    ['No threads', <ProjectBar key="none" project={project} threads={[]} />]
   ]
   return (
     <SidebarProvider className="min-h-0 flex-col gap-8">
-      {states.map(([name, body]) => (
-        <Specimen key={name} name={name}>
+      {states.map(([name, body, note]) => (
+        <Specimen key={name} name={name} note={note}>
           <div className="w-xl max-w-full rounded-xl border bg-background">{body}</div>
         </Specimen>
       ))}
@@ -949,7 +950,7 @@ function Overlays({ project }: { project: Project }) {
           </Specimen>
           <Specimen
             name="Page bar"
-            note="Settings and the full lists: breadcrumb, hairline, Library"
+            note="Settings and the full lists: breadcrumb, hairline, Decisions and artifacts"
           >
             <SidebarProvider className="min-h-0 w-xl">
               <div className="w-full rounded-xl border bg-background">
@@ -982,7 +983,7 @@ function Overlays({ project }: { project: Project }) {
           </Specimen>
           <Specimen
             name="Done for you"
-            note="Docked beside your Duet chats, like the Library. A tab per place it answers; each group is a tray of rows under its name and count, like While you were away. The expand button fills the page, the trail icon opens Because"
+            note="Docked beside your Duet chats, like the Decisions and artifacts panel. A tab per place it answers; each group is a tray of rows under its name and count, like While you were away. The expand button fills the page, the trail icon opens Because"
           >
             <div className="flex h-96 overflow-hidden rounded-xl border bg-background">
               <DonePanel />
@@ -1029,7 +1030,7 @@ function Overlays({ project }: { project: Project }) {
       </Group>
       <Group
         title="Project bar"
-        note="Home and each thread: the project's name, then All and one tab per thread, + and Library"
+        note="Home and each thread: the project, then the thread as a menu, with the ⋯ and Decisions and artifacts at the right"
       >
         <ProjectBarSpecimens project={project} threads={threads} />
       </Group>
@@ -2327,15 +2328,15 @@ export function OverlaySection() {
 
 /* ---------- Table ---------- */
 
+// As in a thread: the project's knots with its Thread filter on. Picking another thread here stays on this page.
 function KnotTable({ project }: { project: Project }) {
   const threads = useThreads(project.id)
   const thread = threads.find((t) => t.name === 'Marketing') ?? threads[0]
-  const knots = useTasks().filter(
-    (t) => t.project === project.id && (!thread || t.part === thread.part)
-  )
+  const knots = useTasks().filter((t) => t.project === project.id)
+  const [part, setPart] = useState(thread?.part ?? 'all')
   return (
     <div className="@container">
-      <TaskList projectId={project.id} tasks={knots} thread={thread} />
+      <TaskList projectId={project.id} tasks={knots} part={part} onPart={setPart} />
     </div>
   )
 }

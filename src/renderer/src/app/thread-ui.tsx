@@ -513,6 +513,27 @@ export function ThreadMenu({
   )
 }
 
+// An archived thread says so at the top of its page, with Restore beside it (its ⋯ has Restore too).
+export function ArchivedThreadNote({ projectId, thread }: { projectId: string; thread: Thread }) {
+  if (!thread.archived) return null
+  return (
+    <div className="flex items-center gap-3 rounded-lg border border-dashed px-4 py-2.5 text-sm">
+      <Archive className="size-4 text-muted-foreground" />
+      <span className="flex-1">Archived</span>
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => {
+          updateThread(projectId, thread.id, { archived: false })
+          toast(`${thread.name} restored`)
+        }}
+      >
+        Restore
+      </Button>
+    </div>
+  )
+}
+
 // Pick which of a project's threads you see. Hidden ones leave your sidebar and Home's list; their work stays in the rollups.
 export function ShowThreadsMenu({
   projectId,

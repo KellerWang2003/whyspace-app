@@ -306,7 +306,7 @@ export function ArtifactsSection() {
       </Group>
       <Group
         title="Tile"
-        note="Home, a thread and Library. One status line, in this order: on it now, changed since you looked, needs an update, last edited. Hover shows Copy link and Open in its tool."
+        note="Home, a thread and the Decisions and artifacts panel. One status line, in this order: on it now, changed since you looked, needs an update, last edited. Hover shows Copy link and Open in its tool."
       >
         <div className="flex flex-col gap-8">
           <Row className="gap-x-4">

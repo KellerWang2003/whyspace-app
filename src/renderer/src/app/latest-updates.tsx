@@ -28,7 +28,7 @@ import { sinceOf } from './caught-model'
 import { pigmentOf } from './hifi-model'
 import { ThreadIcon } from './thread-ui'
 import { threadOf, useThreads } from './threads'
-import { useUpdatesSentence, type Said } from './updates-summary'
+import { plainSummary, useUpdatesSentence, type Said } from './updates-summary'
 import { useAllTasks, useArtifacts, type Item } from './work'
 
 // Latest updates (Keller, Nov 23 and 24): the first thing on a project's Home is what changed since you were last here.
@@ -37,7 +37,7 @@ import { useAllTasks, useArtifacts, type Item } from './work'
 // added, open questions decided, decisions edited, knots tied) fold into one quiet line that counts them, "5 decisions
 // added", and opens them in place, each saying who did it: "You decided", "Maya edited". Archiving tells nobody, so
 // it isn't here. Dismissing it means "I've caught up": it empties until something changes again, then shows only what's new
-// since. Dismissing is remembered per project, on this computer only.
+// since. Dismissing is remembered per project (and per thread, in a thread), on this computer only.
 
 const KEY = 'whyspace.updates-dismissed'
 const watchers = new Set<() => void>()
@@ -50,10 +50,11 @@ function readDismissed(): Record<string, string> {
   }
 }
 let dismissed = readDismissed()
-function setDismissed(projectId: string, at: string | undefined) {
+// Keyed by project, or by "project/thread" for a thread's own.
+function setDismissed(key: string, at: string | undefined) {
   const next = { ...dismissed }
-  if (at) next[projectId] = at
-  else delete next[projectId]
+  if (at) next[key] = at
+  else delete next[key]
   dismissed = next
   try {
     localStorage.setItem(KEY, JSON.stringify(dismissed))
@@ -66,8 +67,8 @@ const subscribe = (w: () => void) => {
   watchers.add(w)
   return () => watchers.delete(w)
 }
-function useDismissedAt(projectId: string): string | undefined {
-  return useSyncExternalStore(subscribe, () => dismissed[projectId])
+function useDismissedAt(key: string): string | undefined {
+  return useSyncExternalStore(subscribe, () => dismissed[key])
 }
 
 // "Since 14:20", "Since yesterday", "Since Friday" or "Since Nov 12".
@@ -173,6 +174,17 @@ export function updatesOf(
 
 export const hasUpdates = (u: Updates) => u.artifacts.length > 0 || u.changes.length > 0
 
+// One thread's share of a project's news.
+function onlyPart(u: Updates, part: string): Updates {
+  return {
+    ...u,
+    artifacts: u.artifacts.filter((a) => a.part === part),
+    changes: u.changes.filter(
+      (c) => (c.kind === 'decision' ? c.decision.part : c.task.part) === part
+    )
+  }
+}
+
 // For demos (Keller, Nov 23): Whiskr always has something to show. With nothing new since your last visit, it shows
 // its last week of work instead, counted back from its newest change, and your Duet sums that up. Dismissing still
 // empties it, but only until the app opens again. Every other project says there's nothing new.
@@ -188,11 +200,16 @@ function lastWeekOf(projectId: string, empty: Updates, artifacts: Item[], tasks:
 }
 
 // The section on Home. Reads your last visit and what you dismissed, asks for the sentence, then draws
-// LatestUpdatesCard.
-export function LatestUpdates({ project }: { project: Project }) {
+// LatestUpdatesCard. In a thread (`part`, Home with its Thread filter on) it shows only that thread's news, in
+// Whyspace's own words: your Duet's sentences are about the whole project, so it isn't asked there. Dismissing in a
+// thread covers only that thread, so nothing from the others goes unseen; dismissing on Home covers every thread.
+export function LatestUpdates({ project, part }: { project: Project; part?: string }) {
   useDataVersion()
   const demo = project.name === DEMO_PROJECT
-  const stored = useDismissedAt(project.id)
+  const key = part ? `${project.id}/${part}` : project.id
+  const onHome = useDismissedAt(project.id)
+  const here = useDismissedAt(key)
+  const stored = here && (!onHome || here > onHome) ? here : onHome
   // On the demo project, a dismissal lasts until the app opens again.
   const dismissedAt = demo && stored && stored < OPENED ? undefined : stored
   const lastVisit = sinceOf(project.id)
@@ -206,20 +223,27 @@ export function LatestUpdates({ project }: { project: Project }) {
     demo && !dismissedAt && !hasUpdates(fresh)
       ? lastWeekOf(project.id, fresh, artifacts, tasks)
       : fresh
-  const said = useUpdatesSentence(project.id, updates, caughtUp)
+  const shown = part ? onlyPart(updates, part) : updates
+  const said = useUpdatesSentence(
+    project.id,
+    part ? { ...updates, artifacts: [], changes: [] } : updates,
+    caughtUp
+  )
+  const shownSaid: Said =
+    part && hasUpdates(shown) ? { state: 'plain', text: plainSummary(shown) } : said
   const dismiss = () => {
-    const before = dismissed[project.id]
-    setDismissed(project.id, new Date().toISOString())
+    const before = dismissed[key]
+    setDismissed(key, new Date().toISOString())
     toast('All caught up', {
-      action: { label: 'Undo', onClick: () => setDismissed(project.id, before) }
+      action: { label: 'Undo', onClick: () => setDismissed(key, before) }
     })
   }
   return (
     <LatestUpdatesCard
       projectId={project.id}
-      updates={updates}
-      said={said}
-      onDismiss={hasUpdates(updates) ? dismiss : undefined}
+      updates={shown}
+      said={shownSaid}
+      onDismiss={hasUpdates(shown) ? dismiss : undefined}
     />
   )
 }

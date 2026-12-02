@@ -46,15 +46,17 @@ import { useStore } from '@/lib/store'
 import { useSort, type Sort } from '@/lib/use-sort'
 import { cn } from '@/lib/utils'
 import { NewThreadDialog, ThreadTag } from './thread-ui'
-import { useAllThreads, type Thread } from './threads'
+import { useAllThreads } from './threads'
 import { AddTaskDialog } from './new-task'
 import { EmptyStart } from './empty-start'
 import { Illo } from '@/components/brand/illo/pieces'
 import { dueDay } from './work'
 import { todayNumber } from '@/lib/days'
 
-// Tasks. On Home: every thread, with saved views and a Thread column.
-// On a thread page: that thread only, filters but no views. Both put open work first and tuck done away.
+// Knots, with saved views and a Thread column. Open work comes first and done work tucks away.
+// A thread is Home with its Thread filter on (Keller, Nov 29): `part` is the page's own Thread filter, which wins over
+// the view's, and picking another thread in it calls `onPart`, which goes there. Without them (the full Knots list) the
+// Thread filter is the view's, like the others.
 
 const STATUS_ORDER: TaskStatus[] = ['prog', 'todo', 'done']
 type Filters = {
@@ -96,21 +98,23 @@ const SORTS: [SortKey | 'default', string][] = [
 export function TaskList({
   projectId,
   tasks,
-  thread,
+  part,
+  onPart,
   search = ''
 }: {
   projectId: string
   tasks: Task[]
-  thread?: Thread
+  part?: string
+  onPart?: (part: string) => void
   search?: string
 }) {
-  // Home keeps saved views; a thread keeps its filters for this visit only.
   const views = useSavedViews<Filters>({ page: 'knots', projectId }, builtInViews(), BLANK)
-  const [local, setLocal] = useState<Filters>(BLANK)
-  const [localSort, setLocalSort] = useState<Sort<SortKey>>(null)
-  const filters = thread ? local : views.active.filters
-  const setFilters = (f: Partial<Filters>) =>
-    thread ? setLocal((x) => ({ ...x, ...f })) : views.setFilters(f)
+  const filters =
+    part !== undefined ? { ...views.active.filters, thread: part } : views.active.filters
+  const setFilters = (f: Partial<Filters>) => {
+    if (onPart && f.thread !== undefined) onPart(f.thread)
+    else views.setFilters(f)
+  }
   // Archived threads still own their work here; they sort last and show in the filter while they have some.
   const threads = useAllThreads(projectId).filter(
     (t) => !t.archived || tasks.some((x) => x.part === t.part)
@@ -130,14 +134,14 @@ export function TaskList({
       (filters.status === 'all' ||
         (filters.status === 'open' ? t.status !== 'done' : t.status === filters.status)) &&
       (filters.owner === 'all' || assigneesOf(t).includes(filters.owner)) &&
-      (thread || filters.thread === 'all' || t.part === filters.thread) &&
+      (filters.thread === 'all' || t.part === filters.thread) &&
       (filters.due === 'any' || dueDay(t) <= todayNumber() + 7) &&
       taskMatches(t, query)
   )
   // Default order: by thread (in sidebar order), open work first, then by due date.
   const base = [...shown].sort(
     (a, b) =>
-      (thread ? 0 : order(a.part) - order(b.part)) ||
+      order(a.part) - order(b.part) ||
       STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) ||
       dueDay(a) - dueDay(b)
   )
@@ -154,9 +158,7 @@ export function TaskList({
       due: (t) => dueDay(t)
     },
     null,
-    thread
-      ? { sort: localSort, setSort: setLocalSort }
-      : { sort: views.active.sort as Sort<SortKey>, setSort: views.setSort }
+    { sort: views.active.sort as Sort<SortKey>, setSort: views.setSort }
   )
   // Done tasks fold away under the open ones unless you filter for them, so the count on the tab matches.
   const fold = filters.status === 'all' && filters.layout === 'list'
@@ -164,17 +166,18 @@ export function TaskList({
   const done = fold ? sorted.filter((t) => t.status === 'done') : []
   const open = tasks.find((t) => t.id === openId)
   const filtering =
-    (!thread && filters.thread !== 'all') ||
+    filters.thread !== 'all' ||
     filters.status !== 'all' ||
     filters.owner !== 'all' ||
     filters.due !== 'any'
   const seed = views.start
-  const changed = thread
-    ? filtering
-    : JSON.stringify({ ...filters, layout: seed.layout }) !== JSON.stringify(seed)
-  const cols = thread ? 5 : 6
+  const changed = JSON.stringify({ ...filters, layout: seed.layout }) !== JSON.stringify(seed)
+  const cols = 6
+  // In a thread, its own knots decide the empty states.
+  const inThread = part !== undefined && part !== 'all'
+  const own = inThread ? tasks.filter((t) => t.part === part) : tasks
   // Nothing here yet: one empty state instead of an empty table.
-  const empty = !tasks.length && !query
+  const empty = !own.length && !query
 
   const row = (t: Task) => {
     const isDone = t.status === 'done'
@@ -195,11 +198,9 @@ export function TaskList({
             onCheckedChange={(v) => patchTask(t.id, { status: v ? 'done' : 'todo' })}
           />
         </TableCell>
-        {!thread && (
-          <TableCell className="text-xs text-muted-foreground">
-            <ThreadTag projectId={projectId} part={t.part} />
-          </TableCell>
-        )}
+        <TableCell className="text-xs text-muted-foreground">
+          <ThreadTag projectId={projectId} part={t.part} />
+        </TableCell>
         <TableCell
           className={cn(
             'max-w-0 truncate py-3',
@@ -239,7 +240,7 @@ export function TaskList({
                 <Plus />
                 New knot
               </Button>
-              {!thread && (
+              {!inThread && (
                 <Button size="sm" variant="secondary" onClick={() => setThreading(true)}>
                   <Spline />
                   New thread
@@ -251,7 +252,7 @@ export function TaskList({
       ) : (
         <>
           <ThreadToolbar>
-            {!thread && <ViewSegments v={views} renaming={renaming} onRename={setRenaming} />}
+            <ViewSegments v={views} renaming={renaming} onRename={setRenaming} />
             <div className="ml-auto flex items-center gap-2">
               <FilterMenu active={filtering}>
                 <DropdownMenuRadioGroup
@@ -275,24 +276,22 @@ export function TaskList({
                     {filtering && <span className="ml-auto size-1.5 rounded-full bg-foreground" />}
                   </DropdownMenuSubTrigger>
                   <DropdownMenuSubContent className="w-48">
-                    {!thread && (
-                      <DropdownMenuSub>
-                        <DropdownMenuSubTrigger>Thread</DropdownMenuSubTrigger>
-                        <DropdownMenuSubContent>
-                          <DropdownMenuRadioGroup
-                            value={filters.thread}
-                            onValueChange={(x) => setFilters({ thread: x })}
-                          >
-                            <DropdownMenuRadioItem value="all">All threads</DropdownMenuRadioItem>
-                            {threads.map((x) => (
-                              <DropdownMenuRadioItem key={x.id} value={x.part}>
-                                <ThreadTag projectId={projectId} part={x.part} />
-                              </DropdownMenuRadioItem>
-                            ))}
-                          </DropdownMenuRadioGroup>
-                        </DropdownMenuSubContent>
-                      </DropdownMenuSub>
-                    )}
+                    <DropdownMenuSub>
+                      <DropdownMenuSubTrigger>Thread</DropdownMenuSubTrigger>
+                      <DropdownMenuSubContent>
+                        <DropdownMenuRadioGroup
+                          value={filters.thread}
+                          onValueChange={(x) => setFilters({ thread: x })}
+                        >
+                          <DropdownMenuRadioItem value="all">All threads</DropdownMenuRadioItem>
+                          {threads.map((x) => (
+                            <DropdownMenuRadioItem key={x.id} value={x.part}>
+                              <ThreadTag projectId={projectId} part={x.part} />
+                            </DropdownMenuRadioItem>
+                          ))}
+                        </DropdownMenuRadioGroup>
+                      </DropdownMenuSubContent>
+                    </DropdownMenuSub>
                     <DropdownMenuSub>
                       <DropdownMenuSubTrigger>Status</DropdownMenuSubTrigger>
                       <DropdownMenuSubContent>
@@ -337,11 +336,11 @@ export function TaskList({
                       <>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
-                          onClick={() =>
-                            thread
-                              ? setLocal({ ...BLANK, layout: filters.layout })
-                              : views.resetFilters({ layout: filters.layout })
-                          }
+                          onClick={() => {
+                            views.resetFilters({ layout: filters.layout })
+                            // The page's thread is a filter too: clearing it goes to all of the project.
+                            if (inThread) onPart?.('all')
+                          }}
                         >
                           Clear filters
                         </DropdownMenuItem>
@@ -366,7 +365,7 @@ export function TaskList({
                         )
                       }
                     >
-                      {SORTS.filter(([k]) => !thread || k !== 'thread').map(([k, label]) => (
+                      {SORTS.map(([k, label]) => (
                         <DropdownMenuRadioItem key={k} value={k}>
                           {label}
                         </DropdownMenuRadioItem>
@@ -386,12 +385,8 @@ export function TaskList({
                     )}
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
-                {!thread && (
-                  <>
-                    <DropdownMenuSeparator />
-                    <ViewActions v={views} onRename={setRenaming} />
-                  </>
-                )}
+                <DropdownMenuSeparator />
+                <ViewActions v={views} onRename={setRenaming} />
               </FilterMenu>
               {/* Secondary, not the page's main action (Keller, Nov 21): each kind of thing has its own +. */}
               <Button size="sm" variant="secondary" onClick={() => setCreating(true)}>
@@ -406,16 +401,9 @@ export function TaskList({
               <TableHeader className="[&_tr]:border-0 [&_tr]:bg-muted [&_tr]:hover:bg-muted [&_th:first-child]:rounded-l-lg [&_th:last-child]:rounded-r-lg">
                 <TableRow>
                   <TableHead className="w-10 pl-4" />
-                  {!thread && (
-                    <SortableHead
-                      id="thread"
-                      sort={sort}
-                      onSort={toggle}
-                      className="w-28 @4xl:w-36"
-                    >
-                      Thread
-                    </SortableHead>
-                  )}
+                  <SortableHead id="thread" sort={sort} onSort={toggle} className="w-28 @4xl:w-36">
+                    Thread
+                  </SortableHead>
                   <SortableHead id="title" sort={sort} onSort={toggle}>
                     Knot
                   </SortableHead>
@@ -443,7 +431,7 @@ export function TaskList({
                       colSpan={cols}
                       className="py-12 text-center text-sm text-muted-foreground"
                     >
-                      {tasks.length ? 'No matches.' : 'No open knots.'}
+                      {own.length ? 'No matches.' : 'No open knots.'}
                     </TableCell>
                   </TableRow>
                 )}
@@ -484,11 +472,9 @@ export function TaskList({
               onMove={(t, status) => patchTask(t.id, { status })}
               card={(t) => (
                 <>
-                  {!thread && (
-                    <span className="text-xs text-muted-foreground">
-                      <ThreadTag projectId={projectId} part={t.part} />
-                    </span>
-                  )}
+                  <span className="text-xs text-muted-foreground">
+                    <ThreadTag projectId={projectId} part={t.part} />
+                  </span>
                   <span className="font-medium leading-snug">{t.title}</span>
                   <span className="flex items-center gap-2 text-xs text-muted-foreground">
                     <span className="ml-auto">{t.due}</span>
@@ -508,13 +494,11 @@ export function TaskList({
       />
       <AddTaskDialog
         projectId={projectId}
-        thread={thread?.part ?? (filters.thread !== 'all' ? filters.thread : undefined)}
+        thread={filters.thread !== 'all' ? filters.thread : undefined}
         open={creating}
         onOpenChange={setCreating}
       />
-      {!thread && (
-        <NewThreadDialog projectId={projectId} open={threading} onOpenChange={setThreading} />
-      )}
+      <NewThreadDialog projectId={projectId} open={threading} onOpenChange={setThreading} />
     </div>
   )
 }

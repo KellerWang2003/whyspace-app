@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode } from 'react'
-import { ChevronRight, Library } from 'lucide-react'
+import { ChevronRight, PanelRight } from 'lucide-react'
 import { PanelToggle } from '@/components/app/panel-toggle'
 import { ProjectMark } from '@/components/app/project-mark'
 import { cn } from '@/lib/utils'
@@ -87,23 +87,24 @@ export function ContentBar({
   )
 }
 
-// The Library button: secondary, so it reads as part of the page (Keller, Nov 21), and a sidebar icon while open.
+// The Decisions and artifacts button (the Library in code, named on Nov 29): secondary, so it reads as part of the
+// page (Keller, Nov 21), and a sidebar icon while open.
 export function LibraryButton() {
   const { open } = useLibrary()
   return (
     <PanelToggle
       open={open}
       onOpenChange={(open) => setLibrary({ open })}
-      icon={<Library />}
-      label="Library"
+      icon={<PanelRight />}
+      label="Decisions and artifacts"
     />
   )
 }
 
 // A project page in its frame: the top bar, the page, and the Library docked at the right while it's open.
 // `library` is false on pages that are themselves a full list (Decisions, Artifacts, Knots) or settings.
-// Home and a thread's page have the project's bar instead, with its threads as tabs (Keller, Nov 21, mockup A,
-// app/project-header.tsx). Pages with a `crumb` (settings, the full lists) keep the breadcrumb bar.
+// Home and a thread, which is Home with its Thread filter on, have the project's bar instead, with the thread as a menu
+// (Keller, Nov 29, app/project-header.tsx). Pages with a `crumb` (settings, the full lists) keep the breadcrumb bar.
 export function ProjectFrame({
   project,
   thread,
