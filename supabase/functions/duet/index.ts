@@ -14,6 +14,9 @@
 //          person was last there, for the top of its Home. See updates/job.ts.
 //   context  Context docs. Writes the short doc at the top of a thread or a project's Home, and
 //          writes it again after the work changes, keeping people's edits. See context/job.ts.
+//   reply  Your Duet in chats. When a teammate asks someone a question about the work while they're
+//          away, their Duet answers from their decisions, drafts a reply for them, or passes it on,
+//          by their setting. See reply/job.ts.
 //
 // Everything a job reads and writes goes through the caller's own sign-in, so the database's access
 // rules decide what Claude is given. The function has no secret key for the database.
@@ -41,6 +44,7 @@ import {
 import { ask } from './ask/job.ts'
 import { clash } from './clash/index.ts'
 import { context } from './context/job.ts'
+import { replyJob } from './reply/job.ts'
 import { updates } from './updates/job.ts'
 import type { Job } from './job.ts'
 
@@ -49,7 +53,8 @@ const JOBS: Record<string, Job> = {
   ask,
   clash,
   context,
-  updates
+  updates,
+  reply: replyJob
 }
 
 const AI_FAILED = "Whyspace's AI couldn't be reached. Try again in a moment."

@@ -585,6 +585,16 @@ function ChatView({ chat, item }: { chat: Chat; item?: string }) {
     if (!ok && ask) setAnswered((all) => all.filter((x) => x !== ask))
     return ok
   }
+  // Your Duet's draft, as it is or as you changed it: your answer to the question it drafted for.
+  const sendDraft = async (m: ChatMsg, text: string) => {
+    const ask = m.ask
+    if (!ask) return false
+    setAnswered((all) => [...all, ask])
+    const ok = await sendChat(chat, text, m.id, ask)
+    if (!ok) setAnswered((all) => all.filter((x) => x !== ask))
+    else if (opened?.id === m.id) closeOpenedFor()
+    return ok
+  }
 
   return (
     <div className="relative flex min-h-0 flex-1">
@@ -657,6 +667,7 @@ function ChatView({ chat, item }: { chat: Chat; item?: string }) {
               waiting={waiting}
               onTell={(id) => setTelling((all) => [...all, id])}
               onOpen={open}
+              onSendDraft={write ? sendDraft : undefined}
             />
           </div>
         </div>
@@ -1289,25 +1300,44 @@ function Caught({ id, onOpen }: { id: string; onOpen: (to: string) => void }) {
   )
 }
 
-// What only you see, at the bottom of the chat: an open question of yours that answers a question once
-// you decide it, an answer you can save as a decision, and what you and another owner settled.
+// What only you see, at the bottom of the chat: a reply your Duet drafted for you to send, an open
+// question of yours that answers a question once you decide it, an answer you can save as a decision,
+// and what you and another owner settled.
 function Offers({
   chat,
   msgs,
   waiting,
   onTell,
-  onOpen
+  onOpen,
+  onSendDraft
 }: {
   chat: Chat
   msgs: ChatMsg[]
   waiting: ChatMsg[]
   onTell: (decisionId: string) => void
   onOpen: (to: string) => void
+  // Not in a chat you can't write in.
+  onSendDraft?: (question: ChatMsg, text: string) => Promise<boolean>
 }) {
   const { openDecision, clashes } = useStore()
   useDataVersion()
   const lines = duetOf(ME.id)
   const offers: ReactNode[] = []
+  for (const m of waiting) {
+    const l = m.ask ? lines.find((x) => x.id === m.ask) : undefined
+    if (!l?.draft || l.answer || !onSendDraft) continue
+    offers.push(
+      <Offer key={`d-${l.id}`} text={`I drafted your reply to ${first(l.who)}.`}>
+        <DraftReply
+          draft={l.draft}
+          from={l.draftFrom}
+          to={first(l.who)}
+          onOpen={onOpen}
+          onSend={(text) => onSendDraft(m, text)}
+        />
+      </Offer>
+    )
+  }
   for (const m of waiting) {
     const l = m.ask ? lines.find((x) => x.id === m.ask) : undefined
     // One you archived has left every list, so it no longer answers anything.
@@ -1340,7 +1370,8 @@ function Offers({
   for (const m of msgs) {
     const l = m.ask ? lines.find((x) => x.id === m.ask) : undefined
     const answer = l?.answer
-    if (!l || !answer || l.saved) continue
+    // A draft sent as it was came from a decision that already answers it.
+    if (!l || !answer || l.saved || answer === l.draft) continue
     const mine = msgs.filter((x) => x.who === ME.id && !x.duet && x.quote === m.id).pop()
     if (!mine || daysAgo(mine.at) !== 0) continue
     offers.push(
@@ -1374,7 +1405,7 @@ function Offers({
   return <>{offers}</>
 }
 
-function Offer({ text, children }: { text: string; children: ReactNode }) {
+export function Offer({ text, children }: { text: string; children: ReactNode }) {
   return (
     <div className="mt-2 flex gap-3 rounded-lg bg-muted/40 px-2 py-2">
       <PersonAvatar id={ME.id} agent className="size-8" />
@@ -1387,6 +1418,57 @@ function Offer({ text, children }: { text: string; children: ReactNode }) {
         {children}
       </div>
     </div>
+  )
+}
+
+// Your Duet's draft, yours to change, with the decision it drafted from. Sending it quotes the question.
+export function DraftReply({
+  draft,
+  from,
+  to,
+  onOpen,
+  onSend
+}: {
+  draft: string
+  from?: string
+  to: string
+  onOpen: (to: string) => void
+  onSend: (text: string) => Promise<boolean>
+}) {
+  const [text, setText] = useState(draft)
+  const [sending, setSending] = useState(false)
+  const send = async () => {
+    const words = text.trim()
+    if (!words || sending) return
+    setSending(true)
+    // Once it's sent the offer leaves; if it didn't send, the words stay to try again.
+    if (!(await onSend(words))) setSending(false)
+  }
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        void send()
+      }}
+      className="flex w-full max-w-md flex-col gap-2"
+    >
+      <Textarea
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault()
+            void send()
+          }
+        }}
+        aria-label={`Your reply to ${to}`}
+        className="max-h-40 min-h-9 resize-none bg-background text-sm"
+      />
+      {from && <DecisionCard id={from} onOpen={onOpen} />}
+      <Button type="submit" size="sm" className="self-end" disabled={!text.trim() || sending}>
+        {sending ? 'Sending…' : `Send to ${to}`}
+      </Button>
+    </form>
   )
 }
 

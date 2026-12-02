@@ -569,9 +569,11 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
     if (r.kind === 'asked') {
       // A teammate's question no decision of yours covers. Replying opens your conversation with
       // them, where your answer can be saved as a decision. When it touches someone else's decision,
-      // that decision shows beside it.
+      // that decision shows beside it. When your Duet drafted a reply for you (Draft for me), the
+      // draft and the decision it came from show instead, and the draft waits in the chat to send.
       const l = r.line
       const theirs = decisionById(l.touches)
+      const from = l.draft ? decisionById(l.draftFrom) : undefined
       const who = first(l.who)
       return [
         {
@@ -587,11 +589,27 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
           },
           title: l.message ?? sentence(l.text),
           sides: [
-            {
-              label: 'Your decisions',
-              text: 'None covers this yet.',
-              note: 'You can save your answer as one.'
-            },
+            ...(l.draft
+              ? [
+                  { label: 'Your Bobbin’s draft', text: l.draft },
+                  ...(from
+                    ? [
+                        {
+                          label: 'From your decision',
+                          text: from.title,
+                          note: from.why,
+                          decision: from
+                        }
+                      ]
+                    : [])
+                ]
+              : [
+                  {
+                    label: 'Your decisions',
+                    text: 'None covers this yet.',
+                    note: 'You can save your answer as one.'
+                  }
+                ]),
             ...(theirs
               ? [
                   {

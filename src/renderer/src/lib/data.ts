@@ -188,7 +188,7 @@ export async function loadWorkspaceRows() {
     supabase
       .from('duet_actions')
       .select(
-        'id, project_id, owner_id, teammate_id, kind, summary, question, decision_id, thread_id, touches_decision_id, save_as, saved_decision_id, sure, where_said, answer, answered_at, happened_at'
+        'id, project_id, owner_id, teammate_id, kind, summary, question, decision_id, thread_id, touches_decision_id, save_as, saved_decision_id, sure, where_said, answer, answered_at, happened_at, draft, draft_from'
       )
       .order('happened_at')
   ])
@@ -646,6 +646,75 @@ export async function summarizeUpdates(projectId: string, since: string): Promis
     return typeof said?.text === 'string' && said.text.trim() ? said.text.trim() : null
   } catch {
     return null
+  }
+}
+
+// Your Duet in chats (supabase/functions/duet/reply): right after you send a message in a DM, or in
+// a group with one @name in it, the other person's Duet looks at it a few seconds later. If they
+// haven't seen it by then and it asks them something about the work, it answers from their
+// decisions, drafts a reply for them, or passes it on, by their setting. What it says arrives in
+// the chat like any message. It never throws: a Duet that can't look leaves the question to them.
+export async function askForReply(messageId: string): Promise<void> {
+  try {
+    await callFunction('duet', { job: 'reply', message_id: messageId })
+  } catch {
+    // The person answers it themselves.
+  }
+}
+
+// One made-up chat, read by the same reads and saved nowhere (the testing page).
+export type DryReply =
+  // The workspace's owner switched AI off.
+  | { reply: 'off' }
+  | {
+      reply: 'answered' | 'drafted' | 'passed' | 'quiet' | 'failed'
+      // What it wrote, how sure it was, and the decisions it used, counted from 1, the one it
+      // leaned on first.
+      text?: string
+      sure?: 'sure' | 'fairly' | 'unsure'
+      from?: number
+      decisions?: number[]
+      // What was asked or told, as a clause, and the project it's about, counted from 1.
+      about?: string
+      project?: number
+      // The decisions the first read listed, and what it made of the message.
+      listed: number[]
+      read: {
+        kind: 'work' | 'other'
+        answers: number[]
+        sure: 'sure' | 'fairly' | 'unsure' | 'none'
+        about: string
+        project: number
+      } | null
+      reason?: string
+      versions?: { read: string; write: string }
+    }
+export async function dryReply(input: {
+  workspaceId: string
+  test: {
+    kind: 'dm' | 'group'
+    owner: string
+    asker: string
+    people?: string[]
+    level: 'answer' | 'draft'
+    message: string
+    quote?: { who: string; duet?: boolean; body: string }
+    before?: { who: string; duet?: boolean; body: string }[]
+    decisions: { title: string; why?: string; by?: string; project?: string; thread?: string }[]
+    projects?: { name: string; linked?: boolean }[]
+  }
+}): Promise<DryReply> {
+  try {
+    return await callFunction<DryReply>('duet', {
+      job: 'reply',
+      dry: true,
+      workspace_id: input.workspaceId,
+      test: input.test
+    })
+  } catch (e) {
+    // The function itself isn't on this Supabase project.
+    if (isGone(e)) throw new Error('The duet function isn’t deployed here yet.', { cause: e })
+    throw e
   }
 }
 
