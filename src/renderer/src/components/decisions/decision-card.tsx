@@ -4,8 +4,8 @@ import { PersonAvatar } from '@/components/app/person'
 import { ProjectMark } from '@/components/app/project-mark'
 import { StatusIcon } from '@/components/app/status-badge'
 import { stateLabel } from '@/lib/marks'
-import { useGoesAgainst } from '@/lib/work'
-import { ME, PEOPLE, answeredBy, projectName, type Decision, type Status } from '@/lib/workspace'
+import { useStatusOf } from '@/lib/work'
+import { ME, PEOPLE, projectName, type Decision, type Status } from '@/lib/workspace'
 import { cn } from '@/lib/utils'
 import { ThreadIcon } from '@/app/thread-ui'
 import { threadOf } from '@/app/threads'
@@ -17,50 +17,17 @@ import { threadOf } from '@/app/threads'
 // - DecisionMention: a small slip in a sentence, like "Clashes with".
 // - DecisionRow: a plain row in a list, with no fold (lists don't need it).
 
-// Who decided it: whoever logged it and decided it with them, or whoever answered it as an open question.
-const decidersOf = (d: Decision): string[] => {
-  const answerer = answeredBy(d)
-  return answerer ? [answerer] : [...new Set([d.owner, ...(d.deciders ?? [])])]
-}
 // "You", "Trevor", or "You and Trevor" when they decided it together.
 function decidedBy(d: Decision) {
-  const names = decidersOf(d).map((id) =>
+  const ids = [...new Set([d.owner, ...(d.deciders ?? [])])]
+  const names = ids.map((id) =>
     id === ME.id ? 'You' : (PEOPLE[id]?.name.split(' ')[0] ?? 'Someone who left')
   )
   return names.length > 1
     ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
     : (names[0] ?? '')
 }
-const mine = (d: Decision) => decidersOf(d).includes(ME.id)
-
-// The line under a decision that goes against another, until it's settled: "Goes against Keller’s
-// “Open on the app screen”". A clash doesn't change its mark.
-export function GoesAgainst({ d, className }: { d: Decision; className?: string }) {
-  const other = useGoesAgainst()(d)
-  if (!other) return null
-  const whose =
-    other.owner === ME.id ? 'your' : `${PEOPLE[other.owner]?.name.split(' ')[0] ?? 'someone'}’s`
-  return (
-    <span className={cn('min-w-0 truncate text-foreground', className)}>
-      Goes against {whose} “{other.title}”
-    </span>
-  )
-}
-
-// "V2" beside a decision someone changed since it was logged.
-export function VersionTag({ d, className }: { d: Decision; className?: string }) {
-  if (d.version < 2) return null
-  return (
-    <span
-      className={cn(
-        'shrink-0 rounded-md border px-1.5 text-xs leading-5 text-muted-foreground tabular-nums',
-        className
-      )}
-    >
-      V{d.version}
-    </span>
-  )
-}
+const mine = (d: Decision) => d.owner === ME.id || !!d.deciders?.includes(ME.id)
 const shortProject = (id: string) => projectName(id).replace(/\s*\(.*\)$/, '')
 // "Whiskr › Brand", in words, for a line too small for the icons.
 const whereText = (d: Pick<Decision, 'project' | 'part'>) =>
@@ -90,7 +57,7 @@ export function DecisionWhere({ d, className }: { d: Decision; className?: strin
 function Who({ d, face = true }: { d: Decision; face?: boolean }) {
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5">
-      {face && <PersonAvatar id={decidersOf(d)[0] ?? d.owner} className="size-5 shrink-0" />}
+      {face && <PersonAvatar id={d.owner} className="size-5 shrink-0" />}
       <span className={cn('truncate', mine(d) && 'font-medium text-foreground')}>
         {decidedBy(d)}
       </span>
@@ -133,11 +100,11 @@ export function DecisionCard({
   children
 }: {
   decision: Decision
-  // What it shows as, when that isn't its own status, like a decision about to be decided.
+  // What it shows as, when that isn't its own status (useStatusOf).
   status?: Status
   // The line on top. By default where it lives and when; a card that already says where passes its own.
   top?: ReactNode
-  // A button at the foot's right, like Edit.
+  // A button at the foot's right, like Confirm.
   action?: ReactNode
   // A line under the foot, like who is waiting for it.
   note?: ReactNode
@@ -151,7 +118,8 @@ export function DecisionCard({
   // Under the why, like a field to add one.
   children?: ReactNode
 }) {
-  const shown = status ?? d.status
+  const statusOf = useStatusOf()
+  const shown = status ?? statusOf(d)
   const sm = size === 'sm'
   const title = <span className={cn('block', clamp && 'line-clamp-2')}>{d.title}</span>
   return (
@@ -209,10 +177,8 @@ export function DecisionCard({
           <span className="font-medium text-foreground">{stateLabel(shown)}</span>
           <span aria-hidden>·</span>
           <Who d={d} face={!sm} />
-          <VersionTag d={d} />
           {action && <span className="ml-auto flex shrink-0 items-center gap-2">{action}</span>}
         </div>
-        <GoesAgainst d={d} className={cn('block text-xs', sm ? 'mt-1.5' : 'mt-2')} />
         {note && <div className="mt-3 text-xs text-muted-foreground">{note}</div>}
       </div>
       <Flap small={sm} />
@@ -232,7 +198,8 @@ export function DecisionMention({
   onOpen?: () => void
   className?: string
 }) {
-  const shown = status ?? d.status
+  const statusOf = useStatusOf()
+  const shown = status ?? statusOf(d)
   const body = (
     <span className="flex min-w-0 flex-col">
       <span className="flex min-w-0 items-center gap-1.5 text-sm leading-tight font-medium">
@@ -284,7 +251,8 @@ export function DecisionRow({
   selected?: boolean
   className?: string
 }) {
-  const shown = status ?? d.status
+  const statusOf = useStatusOf()
+  const shown = status ?? statusOf(d)
   const look = cn(
     'flex w-full min-w-0 text-left',
     stacked ? 'items-start gap-2.5 px-2 py-1.5' : 'items-center gap-3 px-3 py-2',

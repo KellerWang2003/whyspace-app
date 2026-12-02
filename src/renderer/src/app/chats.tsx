@@ -66,17 +66,19 @@ import { DecisionCard as Slip, DecisionRow } from '@/components/decisions/decisi
 import { PIGMENT, handPath } from '@/components/brand/hand'
 import { Illo } from '@/components/brand/illo/pieces'
 import { clockLabel, dayLabel, daysAgo, listWhen, sentence, toDay } from '@/lib/format'
-import { archiveNow } from '@/lib/decision-actions'
+import { markOf } from '@/lib/marks'
 import { navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { ListHeader, WithList } from './list-column'
+import { useStatusOf } from '@/lib/work'
 import {
   DECISIONS,
   ME,
   MY_PROJECTS,
   PEOPLE,
   WORKSPACE,
+  canConfirm,
   decisionById,
   inProjectNow,
   projectName,
@@ -487,15 +489,16 @@ function relatedOf(chat: Chat, msgs: ChatMsg[], beside: Decision[] = []) {
 
 const column = 'w-full px-3 sm:px-4'
 
-// An open question of yours you just decided to answer a question here: your Duet's reply shows under
-// the question at once, and the saved one takes its place when it's back.
+// A guess of yours you just confirmed to answer a question here: your Duet's reply shows under the
+// question at once, and the saved one takes its place when it's back.
 function useTelling(msgs: ChatMsg[], telling: string[]): ChatMsg[] {
+  const { confirmed } = useStore()
   useDataVersion()
   const lines = duetOf(ME.id)
   return msgs.flatMap((m) => {
     const l = m.ask ? lines.find((x) => x.id === m.ask) : undefined
     const d = l?.decision && telling.includes(l.decision) ? decisionById(l.decision) : undefined
-    if (!d || d.status !== 'decided') return []
+    if (!d || !(confirmed[d.id] || d.status === 'conf' || d.status === 'chg')) return []
     if (msgs.some((x) => x.replyTo === m.id && x.from === d.id)) return []
     return [
       {
@@ -1099,7 +1102,7 @@ export function Message({
         {m.from && decisionById(m.from) && (
           <p className="text-xs text-muted-foreground">{fromLine(m)}</p>
         )}
-        {m.caught && <Caught id={m.caught} onOpen={onOpen} />}
+        {m.caught && <Guess id={m.caught} onOpen={onOpen} />}
         {reply && <DuetReply reply={reply} askedAt={m.at} onChange={onQuote} />}
         {waiting && (
           <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">
@@ -1251,46 +1254,36 @@ function DecisionCard({
   )
 }
 
-// A decision said in a group, caught for whoever said it. It's decided the moment it's caught (Nov 25),
-// so the person who said it can fix its words (Edit, in the decision window) or archive it when it
-// wasn't a decision. Everyone else opens it to read it, or to change it there too.
-function Caught({ id, onOpen }: { id: string; onOpen: (to: string) => void }) {
-  const { openDecision } = useStore()
+// A decision said in a group, caught as a guess for whoever said it. Only they can confirm it, or,
+// once they've left the project, any member (canConfirm). Everyone else sees who it waits for.
+function Guess({ id, onOpen }: { id: string; onOpen: (to: string) => void }) {
+  const { confirmDecision } = useStore()
+  const statusOf = useStatusOf()
   const d = standing(id)
   if (!d) return null
+  const status = statusOf(d)
+  const guess = markOf(status) === 'empty'
+  const yours = guess && (d.owner === ME.id || (status === 'inf' && canConfirm(d)))
   return (
     <Slip
       decision={d}
+      status={status}
       onOpen={() => onOpen(d.id)}
       className="w-full max-w-md"
       action={
-        d.owner === ME.id && (
-          <>
-            <Button
-              size="xs"
-              variant="outline"
-              className="bg-background"
-              onClick={() => openDecision(d.id, { edit: d.why ? 'title' : 'why' })}
-            >
-              Edit
-            </Button>
-            <Button
-              size="xs"
-              variant="outline"
-              className="bg-background"
-              onClick={() => void archiveNow(d)}
-            >
-              Archive
-            </Button>
-          </>
+        yours && (
+          <Button size="xs" onClick={() => confirmDecision(d.id)}>
+            Confirm
+          </Button>
         )
       }
+      note={guess && !yours && inProjectNow(d.project, d.owner) && `Waiting for ${first(d.owner)}`}
     />
   )
 }
 
-// What only you see, at the bottom of the chat: an open question of yours that answers a question once
-// you decide it, an answer you can save as a decision, and what you and another owner settled.
+// What only you see, at the bottom of the chat: a guess of yours that answers a question once you
+// confirm it, an answer you can save as a decision, and what you and another owner settled.
 function Offers({
   chat,
   msgs,
@@ -1304,32 +1297,30 @@ function Offers({
   onTell: (decisionId: string) => void
   onOpen: (to: string) => void
 }) {
-  const { openDecision, clashes } = useStore()
+  const { confirmDecision, clashes } = useStore()
+  const statusOf = useStatusOf()
   useDataVersion()
   const lines = duetOf(ME.id)
   const offers: ReactNode[] = []
   for (const m of waiting) {
     const l = m.ask ? lines.find((x) => x.id === m.ask) : undefined
-    // One you archived has left every list, so it no longer answers anything.
-    const open = standing(l?.decision)
-    if (!l || !open || open.owner !== ME.id || open.status !== 'open') continue
+    // A guess you removed has left every list, so it no longer answers anything.
+    const guess = standing(l?.decision)
+    if (!l || !guess || guess.owner !== ME.id || markOf(statusOf(guess)) !== 'empty') continue
     offers.push(
-      <Offer
-        key={`g-${l.id}`}
-        text={`Your open question answers ${first(l.who)} once you decide it.`}
-      >
+      <Offer key={`g-${l.id}`} text={`Your guess answers ${first(l.who)} once you confirm it.`}>
         <DecisionCard
-          id={open.id}
+          id={guess.id}
           onOpen={onOpen}
           action={
             <Button
               size="xs"
               onClick={() => {
-                onTell(open.id)
-                openDecision(open.id)
+                onTell(guess.id)
+                confirmDecision(guess.id)
               }}
             >
-              Decide
+              Confirm and tell {first(l.who)}
             </Button>
           }
         />
@@ -1851,7 +1842,10 @@ function BesideDecision({
   where?: boolean
   onFocus: () => void
 }) {
-  const { openDecision } = useStore()
+  const { confirmDecision, openDecision } = useStore()
+  const statusOf = useStatusOf()
+  const status = statusOf(d)
+  const guess = markOf(status) === 'empty'
   const ref = useRef<HTMLLIElement>(null)
   useEffect(() => {
     if (focused) ref.current?.scrollIntoView({ block: 'nearest' })
@@ -1860,6 +1854,7 @@ function BesideDecision({
     <li ref={ref} className={cn('rounded-md', focused && 'bg-muted')}>
       <DecisionRow
         decision={d}
+        status={status}
         stacked
         where={!!where}
         selected={focused}
@@ -1871,6 +1866,11 @@ function BesideDecision({
           {d.why && <p className="text-xs leading-relaxed text-muted-foreground">{d.why}</p>}
           {d.tool && <p className="text-xs text-muted-foreground">From {d.tool}</p>}
           <div className="flex gap-2">
+            {guess && (d.owner === ME.id || (status === 'inf' && canConfirm(d))) && (
+              <Button size="xs" onClick={() => confirmDecision(d.id)}>
+                Confirm
+              </Button>
+            )}
             <Button
               size="xs"
               variant="outline"

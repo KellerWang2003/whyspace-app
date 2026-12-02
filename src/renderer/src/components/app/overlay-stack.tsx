@@ -12,8 +12,7 @@ import type { Mark } from '@/lib/marks'
 import { cn } from '@/lib/utils'
 
 // The open overlay, one at a time (Keller picked it Nov 13): the Needs you card from Today, one thing at a
-// time, in the same words. Alerts (a possible misalignment) come first; asks (anything that needs your judgment)
-// after. Since Nov 25, when what's logged became decided, only alerts show here.
+// time, in the same words. Alerts (a possible misalignment) come first; asks (a guess to give a reason) after.
 // Under the card: Saved, the log of this session, folded; then what waits elsewhere, in Today.
 // Whoever shows it turns what needs you into OverlayItems (screens/overlay-items.ts).
 
@@ -274,10 +273,10 @@ function Card({
           className="-mx-4 -mt-3.5 mb-3 rounded-t-overlay-card px-4 py-1.5"
         />
         <p className="font-serif text-[17px] leading-[1.25] text-balance">
-          {/* A clash's title is a sentence about two decisions, so it has no mark of its own (Nov 25: no ▲). */}
-          {!alert && (
-            <MarkIcon mark="empty" className="mr-1.5 inline-block size-3.5 align-[-1px]" />
-          )}
+          <MarkIcon
+            mark={alert ? 'triangle' : 'empty'}
+            className="mr-1.5 inline-block size-3.5 align-[-1px]"
+          />
           {item.title}
         </p>
 

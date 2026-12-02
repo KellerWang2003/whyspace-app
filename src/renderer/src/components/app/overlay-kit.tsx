@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { ProjectMark } from '@/components/app/project-mark'
+import { MarkIcon } from '@/components/app/status-badge'
 import { WhyspaceMark } from '@/components/brand/logo'
 import { ThreadChip } from '@/app/hifi-kit'
 import { cn } from '@/lib/utils'
@@ -52,9 +53,17 @@ export function OverlayWhere({
 
 // The folded pill's inside (Nov 13): upright on the screen's edge. On top, the mark of the project where
 // something waits. When several projects have something, their marks stack, the first two in front, then
-// "+1" for the rest. Under them, how many things wait, a clash among them (Nov 25: no clash mark).
+// "+1" for the rest. Under them, how many things wait, or ▲ while a clash waits, until it's answered.
 // Nothing waiting: the mark alone. With no project to show yet, the Whyspace mark.
-export function OverlayFold({ projects, count }: { projects: string[]; count: number }) {
+export function OverlayFold({
+  projects,
+  count,
+  clash
+}: {
+  projects: string[]
+  count: number
+  clash?: boolean
+}) {
   const shown = projects.slice(0, 2)
   const extra = projects.length - shown.length
   return (
@@ -81,10 +90,14 @@ export function OverlayFold({ projects, count }: { projects: string[]; count: nu
           )}
         </span>
       )}
-      {count > 0 && (
-        <span className="text-sm leading-none font-semibold tabular-nums">
-          {count > 99 ? '99+' : count}
-        </span>
+      {clash ? (
+        <MarkIcon mark="triangle" className="size-4" />
+      ) : (
+        count > 0 && (
+          <span className="text-sm leading-none font-semibold tabular-nums">
+            {count > 99 ? '99+' : count}
+          </span>
+        )
       )}
     </span>
   )
@@ -95,9 +108,10 @@ export function OverlayFold({ projects, count }: { projects: string[]; count: nu
 export function OverlayPill({
   projects,
   count,
+  clash,
   className,
   ...props
-}: ComponentProps<'button'> & { projects: string[]; count: number }) {
+}: ComponentProps<'button'> & { projects: string[]; count: number; clash?: boolean }) {
   return (
     <button
       type="button"
@@ -108,7 +122,7 @@ export function OverlayPill({
       )}
       {...props}
     >
-      <OverlayFold projects={projects} count={count} />
+      <OverlayFold projects={projects} count={count} clash={clash} />
     </button>
   )
 }

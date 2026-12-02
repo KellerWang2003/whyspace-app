@@ -1,13 +1,14 @@
 import {
   DECISIONS,
-  ME,
+  LINKS,
   PEOPLE,
+  decisionById,
   reachOf,
   type Artifact,
   type Decision,
+  type Status,
   type Task
 } from '@/lib/workspace'
-import { formatWhen } from '@/lib/format'
 import { MARK_CHAR, markOf } from '@/lib/marks'
 
 // What a piece of work's card says. The components live in card.tsx; this file has no components
@@ -23,37 +24,34 @@ export const decisionsOf = (a: Artifact, tasks: Task[]) =>
       d.evidence?.some((e) => e.artifact === a.id)
   )
 
-// The line after a decision: who decided it and why, or that it's an open question. A decision that goes
-// against another says so after.
-export function tailOf(d: Decision, goesAgainst?: Decision) {
+// The line after a decision: the why, or where it came from.
+export function tailOf(d: Decision, status: Status) {
   const who = d.by ?? PEOPLE[d.owner]?.name ?? ''
-  const said = d.status === 'open' ? 'open question' : d.why ? `${who}: ${d.why}` : who
-  return goesAgainst
-    ? `${said} · goes against ${first(goesAgainst.owner)}’s “${goesAgainst.title}”`
-    : said
+  if (status === 'conf' || status === 'chg') return d.why ? `${who}: ${d.why}` : who
+  if (status === 'prec') {
+    const from = LINKS.flatMap(([a, b]) => (b === d.id ? [decisionById(a)] : [])).find(Boolean)
+    return from
+      ? `from ${first(from.owner)}’s decision${from.when ? `, ${from.when}` : ''}`
+      : 'from an earlier decision'
+  }
+  if (status === 'flag') {
+    const other = decisionById(d.clashes)
+    return other
+      ? `clashes with ${first(other.owner)}’s “${other.title}”`
+      : 'clashes with another decision'
+  }
+  if (status === 'open') return 'open question'
+  return `${first(d.owner)}’s guess${d.why ? ` · ${d.why}` : ''}`
 }
-
-// "Archived by Maya · Nov 25". Nobody for one archived before Whyspace kept who.
-export const archivedLine = (d: Decision): string =>
-  [
-    d.archivedBy
-      ? `Archived by ${d.archivedBy === ME.id ? 'you' : first(d.archivedBy)}`
-      : 'Archived',
-    d.archivedAt ? formatWhen(d.archivedAt) : ''
-  ]
-    .filter(Boolean)
-    .join(' · ')
-
-// "5 decisions", "1 decision".
-export const decisionCount = (n: number): string => `${n} decision${n === 1 ? '' : 's'}`
 
 export function cardText(
   a: Artifact,
   decisions: Decision[],
-  goesAgainst: (d: Decision) => Decision | undefined
+  statusOf: (d: Decision) => Status,
+  n: number
 ) {
-  const lines = [`Whyspace · ${a.name} · ${decisionCount(decisions.length)}`]
+  const lines = [`Whyspace · ${a.name} · ${n} of ${decisions.length} confirmed`]
   for (const d of decisions)
-    lines.push(`${MARK_CHAR[markOf(d.status)]} ${d.title} — ${tailOf(d, goesAgainst(d))}`)
+    lines.push(`${MARK_CHAR[markOf(statusOf(d))]} ${d.title} — ${tailOf(d, statusOf(d))}`)
   return lines.join('\n')
 }

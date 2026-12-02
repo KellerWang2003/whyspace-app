@@ -1,7 +1,6 @@
 import {
   CLASHES,
   DECISIONS,
-  DECISION_VERSIONS,
   INBOX,
   ME,
   MY_PROJECTS,
@@ -14,34 +13,38 @@ import {
   type Project,
   type Task
 } from '@/lib/workspace'
+import { markOf } from '@/lib/marks'
 import { useStore } from '@/lib/store'
+import { useStatusOf } from '@/lib/work'
 import { todayNumber } from '@/lib/days'
 import { daysAgo } from '@/lib/format'
 import type { DuetLine, Sure } from './duet'
 import { useDuetActivity } from './duet-state'
 import { dueDay, useAllTasks } from './work'
-import { useCameIn, type ToolSession } from './tools-model'
+import { useToConfirm, type ToolSession } from './tools-model'
 
 // Today's lists, from the same rules the rest of the app uses. Needs you is one queue across every
-// project: the clashes and open questions waiting on you, decisions a teammate asked you to look at,
-// questions teammates asked your Duet, invitations, and the work due now. Clashes come first, then
-// whoever is waiting. On Today, what your AI tools logged since you last looked waits together in one
-// card (useTodayStack). The rail badge is the stack's length.
+// project: the decisions waiting on you, questions teammates asked your Duet, invitations, and the
+// work due now. Clashes come first, then whoever is waiting. On Today, the decisions your AI tools
+// logged that only need your yes wait together in one card (useTodayStack). The rail badge is the
+// stack's length.
 
 export type Row =
-  // clash: a decision of yours that goes against an earlier one. clashed: a teammate's decision that goes against one of yours (`decision` is theirs).
+  // waiting: teammates' questions this guess of yours answers. Confirming it answers them too, so they wait here instead of in rows of their own.
+  // clash: a decision of yours that goes against a confirmed one. clashed: a teammate's decision that goes against one of yours (`decision` is theirs).
   | {
       kind: 'decide'
       id: string
       project: string
       decision: Decision
-      ask: 'review' | 'answer' | 'clash' | 'clashed'
+      ask: 'confirm' | 'review' | 'answer' | 'clash' | 'clashed'
       item?: InboxItem
+      waiting?: DuetLine[]
     }
   | { kind: 'asked'; id: string; project: string; line: DuetLine }
   | { kind: 'invite'; id: string; project: string; item: InboxItem }
   | { kind: 'do'; id: string; project: string; task: Task; item?: InboxItem }
-  // From your AI tools: what your AI tools logged since you last looked, by session.
+  // From your AI tools: every decision your AI tools logged that only needs your yes, by session.
   // parts: the cards it stands for, one a decision, so Skip and Put back act on each of them.
   | { kind: 'tools'; id: string; project: string; sessions: ToolSession[]; parts: string[] }
 
@@ -74,27 +77,27 @@ export const useInboxDone = () => {
     tasks.find((t) => t.id === item.task)?.status === 'done'
 }
 
-// A teammate's question to your Duet.
-const waitedOn = (r: Row) => r.kind === 'asked'
-const isClash = (r: Row) => r.kind === 'decide' && (r.ask === 'clash' || r.ask === 'clashed')
+// A teammate's question to your Duet, or a guess of yours someone is waiting on.
+const waitedOn = (r: Row) => r.kind === 'asked' || (r.kind === 'decide' && !!r.waiting?.length)
 
 // Everything that needs you, in order. Today's stack holds the first few (useTodayStack); the
 // overlay shows the ones in the thread it saves to.
 export function useNeedsRows(): Row[] {
-  const { inboxState, current, clashes, closedClashes } = useStore()
+  const { confirmed, inboxState, current, clashes, closedClashes } = useStore()
   const { asked } = useDuetActivity()
   const tasks = useAllTasks()
+  const statusOf = useStatusOf()
   const isDone = useInboxDone()
   if (!current) return []
   const today = todayNumber()
   const rows: Row[] = []
   for (const p of MY_PROJECTS) {
     const items = INBOX.filter((i) => i.project === p.id && !isDone(i))
-    for (const n of needsYou(p.id, tasks)) {
+    for (const n of needsYou(p.id, tasks, confirmed)) {
       if (n.kind === 'decide') {
-        // A settled clash waits on nobody, nor does one you just closed, or one you turned into a knot
-        // ("Create a knot"): it waits in that knot until it's tied.
-        if (clashes[n.decision.id]) continue
+        // A decision from precedent stands on a confirmed one; it waits on nobody. Nor does a settled clash,
+        // one you just closed, or one you turned into a knot ("Create a knot"): it waits in that knot until it's tied.
+        if (statusOf(n.decision) === 'prec' || clashes[n.decision.id]) continue
         if (n.decision.clashId && closedClashes[n.decision.clashId]) continue
         // A knot the decision had before the clash was found isn't that knot.
         const found = CLASHES.find((c) => c.id === n.decision.clashId)?.at
@@ -139,10 +142,18 @@ export function useNeedsRows(): Row[] {
       if (i.meeting && !inboxState[i.id]?.response)
         rows.push({ kind: 'invite', id: `i-${i.id}`, project: p.id, item: i })
   }
-  for (const l of asked) rows.push({ kind: 'asked', id: `q-${l.id}`, project: l.project, line: l })
+  for (const l of asked) {
+    // A question a guess of yours answers waits inside that guess: one answer settles both.
+    const guess = rows.find(
+      (r): r is Extract<Row, { kind: 'decide' }> =>
+        r.kind === 'decide' && r.ask === 'confirm' && r.decision.id === l.decision
+    )
+    if (guess) guess.waiting = [...(guess.waiting ?? []), l]
+    else rows.push({ kind: 'asked', id: `q-${l.id}`, project: l.project, line: l })
+  }
   // Clashes, then whoever is waiting on you, then work due today, decisions, invitations, and the rest of the work.
   const order = (r: Row) =>
-    isClash(r)
+    r.kind === 'decide' && markOf(statusOf(r.decision)) === 'triangle'
       ? 0
       : waitedOn(r)
         ? 1
@@ -186,15 +197,15 @@ export function useTodayRows(): Row[] {
   return hold(HELD, current.id, sorted)
 }
 
-// Today's stack, which the rail badge counts: the same, except that what your AI tools logged since
-// you last looked waits together in one card, "From your AI tools", right after the clashes and
-// whoever is waiting on you. That card is always in the stack while it holds something, whatever
-// else is held back.
+// Today's stack, which the rail badge counts: the same, except that the decisions your AI tools
+// logged that only need your yes wait together in one card, "From your AI tools", right after the
+// clashes and whoever is waiting on you. That card is always in the stack while it holds something,
+// whatever else is held back.
 export const TOOLS_CARD = 'c-tools'
 export function useTodayStack(): Row[] {
   const { current } = useStore()
   const sorted = useNeedsRows()
-  const sessions = useCameIn()
+  const sessions = useToConfirm()
   if (!current) return []
   const inCard = sessions.flatMap((s) => s.decisions.map((d) => d.id))
   const rows = hold(
@@ -212,7 +223,9 @@ export function useTodayStack(): Row[] {
   }
   // Clashes come first in the order, so the card goes after the first row that isn't one of
   // those or waited on.
-  const at = rows.findIndex((r) => !waitedOn(r) && !isClash(r))
+  const at = rows.findIndex(
+    (r) => !waitedOn(r) && !(r.kind === 'decide' && (r.ask === 'clash' || r.ask === 'clashed'))
+  )
   return at < 0 ? [...rows, tools] : [...rows.slice(0, at), tools, ...rows.slice(at)]
 }
 
@@ -253,12 +266,26 @@ const JUST_NOW = () => new Date().toISOString()
 
 // Handled: what you did and what your Duet did for you. Today and yesterday open; earlier folds.
 export function useHandledLines(): Line[] {
-  const { inboxState, current, clashes, taskPatches } = useStore()
+  const { confirmed, inboxState, current, clashes, taskPatches } = useStore()
   const { handled } = useDuetActivity()
   const tasks = useAllTasks()
   const isDone = useInboxDone()
   if (!current) return []
   const lines: Line[] = []
+  // Confirmed in this visit and still saving.
+  for (const id of Object.keys(confirmed)) {
+    const d = decisionById(id)
+    if (d && d.status !== 'conf' && d.status !== 'chg')
+      lines.push({
+        id: `c-${d.id}`,
+        day: 'today',
+        when: 'Just now',
+        at: JUST_NOW(),
+        who: ME.id,
+        text: `You confirmed ${lower(d.title)}`,
+        decision: d.id
+      })
+  }
   for (const [id, c] of Object.entries(clashes)) {
     const d = DECISIONS.find((x) => x.id === id)
     const other = decisionById(d?.clashes)
@@ -279,21 +306,21 @@ export function useHandledLines(): Line[] {
         decision: c.choice === 'theirs' ? other.id : d.id
       })
   }
-  // Open questions you decided, when you decided them.
+  // Decisions you confirmed, when you confirmed them.
   for (const p of MY_PROJECTS) {
-    for (const d of DECISIONS.filter((d) => d.project === p.id)) {
-      const v = DECISION_VERSIONS[d.id]?.find((x) => x.kind === 'decided' && x.by === ME.id)
-      if (v)
+    for (const d of DECISIONS.filter((d) => d.project === p.id))
+      if ((d.status === 'conf' || d.status === 'chg') && d.confirmedBy === ME.id) {
+        const at = d.confirmedAt ?? d.at
         lines.push({
           id: `k-${d.id}`,
-          day: dayOfAt(v.at),
-          when: whenOf(v.at),
-          at: v.at,
+          day: dayOfAt(at),
+          when: whenOf(at),
+          at,
           who: ME.id,
-          text: `You decided ${lower(v.title)}`,
+          text: `You confirmed ${lower(d.title)}`,
           decision: d.id
         })
-    }
+      }
   }
   for (const i of INBOX)
     if (isDone(i)) {

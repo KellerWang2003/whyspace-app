@@ -6,7 +6,7 @@ import { NeedsFocus } from '@/app/needs-focus'
 import { useNeedsItems, useNeedsQueue } from '@/app/needs-model'
 import { ToolsList } from '@/app/needs-tools'
 import { TOOLS_CARD, type Row as NeedsRow } from '@/app/today-model'
-import { TOOLS_PREVIEW, useCameIn, type ToolSession } from '@/app/tools-model'
+import { TOOLS_PREVIEW, useToConfirm, type ToolSession } from '@/app/tools-model'
 import { connectedTools, type ConnectedTool, type ToolSignIn } from '@/lib/data'
 import { PROVIDERS, UNNAMED_TOOL, type Provider } from '@/lib/tools'
 import { ME } from '@/lib/workspace'
@@ -96,7 +96,7 @@ export function ToolsSection() {
       </Group>
       <Group
         title="From your AI tools"
-        note="Today, in Needs you: what your AI tools logged since you last looked. It's decided already, so the card is for looking it over. Up to three show on the card, and past three Review all opens the panel. Edit, Archive, Looks right and Skip act as they do there."
+        note="Today, in Needs you: what your AI tools logged that only needs your yes. Up to three show on the card, and past three Review all opens the panel. Confirm, Remove and Skip act as they do there."
       >
         <ToolsCards />
       </Group>
@@ -190,24 +190,24 @@ function Dialogs() {
 // The card as Today shows it, with everything to confirm and with the first three only, then the
 // panel's list, by session.
 function ToolsCards() {
-  const sessions = useCameIn()
+  const sessions = useToConfirm()
   const n = sessions.reduce((all, s) => all + s.decisions.length, 0)
   if (!n)
     return (
       <p className="type-caption text-muted-foreground">
-        Needs a decision of yours an AI tool logged since you last looked.
+        Needs a decision an AI tool logged that’s yours to confirm.
       </p>
     )
   return (
     <div className="flex max-w-3xl flex-col gap-10">
       {n > TOOLS_PREVIEW && (
-        <Specimen name="NeedsFocus" note={`${n} came in: Review all`} className="block w-full">
+        <Specimen name="NeedsFocus" note={`${n} to confirm: Review all`} className="block w-full">
           <ToolsCard sessions={sessions} />
         </Specimen>
       )}
       <Specimen
         name="NeedsFocus"
-        note={`${Math.min(n, TOOLS_PREVIEW)} came in: Looks right, on the card`}
+        note={`${Math.min(n, TOOLS_PREVIEW)} to confirm: Confirm all, on the card`}
         className="block w-full"
       >
         <ToolsCard sessions={firstFew(sessions)} />

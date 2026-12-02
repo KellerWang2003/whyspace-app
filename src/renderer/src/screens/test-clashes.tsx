@@ -129,7 +129,7 @@ export function ClashPairs() {
           <p className="text-sm text-muted-foreground" role="status">
             {done.length
               ? `${parts.join(', ')}.`
-              : `${CASES.length} made-up decisions, each read against the same ${CONFIRMED.length} decided ones. Nothing is saved.`}
+              : `${CASES.length} made-up decisions, each read against the same ${CONFIRMED.length} confirmed ones. Nothing is saved.`}
           </p>
         </div>
         <Button variant="outline" onClick={() => void run(CASES)} disabled={running}>

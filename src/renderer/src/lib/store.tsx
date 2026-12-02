@@ -4,10 +4,14 @@ import {
   addKnotComment,
   answerClash,
   answerMeeting,
+  confirmDecision,
+  confirmDecisions,
   dismissClash,
   markNotice,
   seeClash,
   setKnotAssignees,
+  unconfirmDecision,
+  unconfirmDecisions,
   updateKnot,
   type KnotPatch
 } from '@/lib/data'
@@ -37,6 +41,13 @@ type Store = {
   // If a save fails, the change comes back off and a toast says why.
   taskPatches: Record<string, Partial<Task>>
   patchTask: (id: string, patch: Partial<Task>) => void
+  confirmed: Record<string, boolean>
+  // Confirming takes the why when the decision has none yet.
+  confirmDecision: (id: string, why?: string) => void
+  unconfirmDecision: (id: string) => void
+  // Several at once, with any why you typed for one of them (Confirm all), and its Undo.
+  confirmDecisions: (ids: string[], whys?: Record<string, string>) => void
+  unconfirmDecisions: (ids: string[]) => void
   // How you settled a clash of yours. "theirs" withdraws your decision; "mine" keeps it, with your reason.
   clashes: Record<string, ClashChoice>
   settleClash: (id: string, choice: 'theirs' | 'mine', reason?: string) => void
@@ -52,11 +63,10 @@ type Store = {
   // has to be saved in the database before it can outlast a reload.
   reminders: Record<string, boolean>
   setReminder: (id: string, on: boolean) => void
-  // The decision window, opened from anywhere. It remembers the page it was opened on, so moving to
-  // another page closes it. `edit` opens it with what the decision says ready to change, in the
-  // title or the why.
-  sheet: { id: string; at: string; edit?: 'title' | 'why' } | null
-  openDecision: (id: string | null, opts?: { edit?: 'title' | 'why' }) => void
+  // The decision sheet, opened from anywhere. It remembers the page it was opened on,
+  // so moving to another page closes it.
+  sheet: { id: string; at: string } | null
+  openDecision: (id: string | null) => void
   inboxState: InboxState
   setInboxRead: (id: string, read: boolean) => void
   setInboxDone: (id: string, done: boolean) => void
@@ -126,6 +136,11 @@ const without = <T,>(all: Record<string, T>, id: string): Record<string, T> => {
   delete next[id]
   return next
 }
+const withoutAll = <T,>(all: Record<string, T>, ids: string[]): Record<string, T> => {
+  const next = { ...all }
+  for (const id of ids) delete next[id]
+  return next
+}
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   // The workspace's name and the list of workspaces come from the loaded data, so the store is
@@ -138,11 +153,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [searchOpen, setSearchOpen] = useState(false)
   const [inboxState, setInboxState] = useState<InboxState>({})
   const [taskPatches, setTaskPatches] = useState<Record<string, Partial<Task>>>({})
+  const [confirmed, setConfirmed] = useState<Record<string, boolean>>({})
   const [clashes, setClashes] = useState<Record<string, ClashChoice>>({})
   const [closedClashes, setClosedClashes] = useState<Record<string, 'dismissed' | 'done'>>({})
   const [replies, setReplies] = useState<Record<string, Reply[]>>({})
   const [reminders, setReminders] = useState<Record<string, boolean>>({})
-  const [sheet, setSheet] = useState<Store['sheet']>(null)
+  const [sheet, setSheet] = useState<{ id: string; at: string } | null>(null)
 
   // Shows a change at once, saves it, then drops the stand-in once the saved data is back.
   async function optimistic(apply: () => void, undo: () => void, work: () => Promise<unknown>) {
@@ -191,6 +207,32 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const store: Store = {
     taskPatches,
     patchTask: changeKnot,
+    confirmed,
+    confirmDecision: (id, why) =>
+      void optimistic(
+        () => setConfirmed((all) => ({ ...all, [id]: true })),
+        () => setConfirmed((all) => without(all, id)),
+        () => confirmDecision(id, why)
+      ),
+    unconfirmDecision: (id) =>
+      void optimistic(
+        () => setConfirmed((all) => without(all, id)),
+        () => undefined,
+        () => unconfirmDecision(id)
+      ),
+    confirmDecisions: (ids, whys) =>
+      void optimistic(
+        () =>
+          setConfirmed((all) => ({ ...all, ...Object.fromEntries(ids.map((id) => [id, true])) })),
+        () => setConfirmed((all) => withoutAll(all, ids)),
+        () => confirmDecisions(ids, whys)
+      ),
+    unconfirmDecisions: (ids) =>
+      void optimistic(
+        () => setConfirmed((all) => withoutAll(all, ids)),
+        () => undefined,
+        () => unconfirmDecisions(ids)
+      ),
     clashes,
     settleClash: (id, choice, reason) => {
       const clash =
@@ -226,8 +268,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     reminders,
     setReminder: (id, on) => setReminders((all) => ({ ...all, [id]: on })),
     sheet,
-    openDecision: (id, opts) =>
-      setSheet(id ? { id, at: window.location.hash, edit: opts?.edit } : null),
+    openDecision: (id) => setSheet(id ? { id, at: window.location.hash } : null),
     inboxState,
     setInboxRead: (id, read) =>
       void optimistic(

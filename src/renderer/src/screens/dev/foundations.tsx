@@ -257,7 +257,7 @@ export function MarksSection() {
   return (
     <>
       <Group title="Shapes" note="Shape first, color backs it">
-        <div className="grid max-w-md grid-cols-2 gap-6">
+        <div className="grid grid-cols-2 gap-6 sm:grid-cols-4">
           {MARKS.map((m) => (
             <div key={m} className="flex flex-col gap-3">
               <span className="flex items-end gap-3">
