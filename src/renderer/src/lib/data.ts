@@ -79,9 +79,16 @@ export async function loadWorkspaceRows() {
     supabase
       .from('decisions')
       .select(
-        'id, project_id, thread_id, title, why, state, author_id, replaces_id, decided_at, created_at, updated_at, confirmed_by, confirmed_at, logged_by_tool, tool_chat_id, decide_by, withdrawn_at'
+        'id, project_id, thread_id, title, why, state, author_id, replaces_id, decided_at, created_at, updated_at, confirmed_by, confirmed_at, logged_by_tool, tool_chat_id, decide_by, withdrawn_at, withdrawn_by, version'
       )
       .order('decided_at'),
+    // Every version of what each decision says, newest first, for its History and Latest updates.
+    supabase
+      .from('decision_versions')
+      .select(
+        'decision_id, number, title, why, state, kind, restored_from, was_guess, saved_by, tool, saved_at'
+      )
+      .order('number', { ascending: false }),
     supabase
       .from('decision_sources')
       .select('id, decision_id, kind, label, tool, quote, url, artifact_id, created_at')
@@ -186,6 +193,7 @@ export async function loadWorkspaceRows() {
     threads,
     hiddenThreads,
     decisions,
+    decisionVersions,
     sources,
     options,
     replies,
@@ -226,6 +234,7 @@ export async function loadWorkspaceRows() {
     threads: threads.data ?? [],
     hiddenThreads: hiddenThreads.data ?? [],
     decisions: decisions.data ?? [],
+    decisionVersions: decisionVersions.data ?? [],
     sources: sources.data ?? [],
     options: options.data ?? [],
     replies: replies.data ?? [],
@@ -327,8 +336,8 @@ async function dropPicture(store: PictureStore, path: string | null | undefined)
 
 // ---- Decisions ----------------------------------------------------------------
 
-// Whyspace checks a decision for clashes each time it's made, confirmed or reworded. The saves
-// below say which one; lib/clash-check.ts listens and runs the check in the background.
+// Whyspace checks a decision for clashes each time it's made, decided, reworded or restored. The
+// saves below say which one; lib/clash-check.ts listens and runs the check in the background.
 let decisionSaved: (id: string) => void = () => undefined
 export const onDecisionSaved = (listener: (id: string) => void): void => {
   decisionSaved = listener
@@ -397,42 +406,31 @@ export async function logDecision(input: NewDecision): Promise<string> {
   return id
 }
 
-const CANT_CONFIRM =
-  'You can’t confirm this decision. Only whoever made it can, or a member once they’ve left.'
-
-// Only the person a decision belongs to can change or confirm it, or, once they've left its
-// project, any member of the workspace (canConfirm). The why can come later, and confirming a
-// decision that has none can take the why with it. The database writes who confirmed it and when.
-export async function confirmDecision(id: string, why?: string): Promise<void> {
+// An open question decided: your answer becomes its title, with your why when you give one, in one save.
+// Anyone in its project can decide it, and the database keeps the question as the version before. Whoever
+// asked your Duet something it answers hears it.
+export async function decideQuestion(id: string, answer: string, why?: string): Promise<void> {
   const { data, error } = await supabase
     .from('decisions')
-    .update({ state: 'confirmed', ...(why?.trim() && { why: why.trim() }) })
+    .update({
+      title: answer.trim(),
+      state: 'confirmed',
+      ...(why?.trim() ? { why: why.trim() } : {})
+    })
     .eq('id', id)
     .select('id')
   fail(error)
-  // The access rules leave a decision you can't confirm as it was, without an error.
-  if (!data?.length) throw new Error(CANT_CONFIRM)
+  if (!data?.length) throw new Error(NOT_IN_YOUR_PROJECTS)
   decisionSaved(id)
   await tellAskers(id)
 }
 
-// An open question decided: the answer becomes its title, and it's confirmed, in one save.
-export async function decideQuestion(id: string, answer: string): Promise<void> {
-  const { data, error } = await supabase
-    .from('decisions')
-    .update({ title: answer.trim(), state: 'confirmed' })
-    .eq('id', id)
-    .select('id')
-  fail(error)
-  if (!data?.length) throw new Error(CANT_CONFIRM)
-  decisionSaved(id)
-  await tellAskers(id)
-}
+const NOT_IN_YOUR_PROJECTS = 'That decision isn’t in your projects anymore.'
 
-// Teammates who asked your Duet something this decision answers hear it once you confirm it: your
-// Duet replies under their question, in the chat they asked in. A question asked outside Whyspace
-// has no chat here, and someone who left the project since they asked hears nothing more from it.
-// Until the Duet runs on its own, the app writes this reply for it.
+// Teammates who asked your Duet something an open question would answer hear it once it's decided:
+// your Duet replies under their question, in the chat they asked in. A question asked outside
+// Whyspace has no chat here, and someone who left the project since they asked hears nothing more
+// from it. Until the Duet runs on its own, the app writes this reply for it.
 async function tellAskers(decisionId: string): Promise<void> {
   const waiting = await supabase
     .from('duet_actions')
@@ -462,7 +460,7 @@ async function tellAskers(decisionId: string): Promise<void> {
   fail(asked.error)
   const d = decision.data?.[0]
   const questions = asked.data ?? []
-  if (!d || d.state !== 'confirmed' || !questions.length) return
+  if (!d || d.state === 'open' || !questions.length) return
   const told = await supabase
     .from('chat_messages')
     .select('reply_to_id')
@@ -487,73 +485,63 @@ async function tellAskers(decisionId: string): Promise<void> {
   }
 }
 
-export async function unconfirmDecision(id: string): Promise<void> {
-  const { error } = await supabase.from('decisions').update({ state: 'inferred' }).eq('id', id)
-  fail(error)
-}
-
-// Several decisions of yours at once: Confirm all, on Today's "From your AI tools". A why you typed
-// for one is saved with it. Whoever asked about any of them hears it, as with confirmDecision.
-export async function confirmDecisions(
-  ids: string[],
-  whys: Record<string, string> = {}
-): Promise<void> {
-  if (!ids.length) return
-  const { data, error } = await supabase
-    .from('decisions')
-    .update({ state: 'confirmed' })
-    .in('id', ids)
-    .select('id')
-  fail(error)
-  // As with confirmDecision: the access rules leave a decision you can't confirm as it was.
-  if (!data?.length) throw new Error(CANT_CONFIRM)
-  for (const id of ids) {
-    const why = whys[id]?.trim()
-    if (why) await updateDecision(id, { why })
-  }
-  for (const d of data) decisionSaved(d.id)
-  const asked = await supabase
-    .from('duet_actions')
-    .select('decision_id')
-    .eq('kind', 'asked')
-    .in('decision_id', ids)
-    .is('answer', null)
-  fail(asked.error)
-  for (const id of new Set((asked.data ?? []).flatMap((a) => a.decision_id ?? [])))
-    await tellAskers(id)
-}
-
-// Undo for Confirm all: back to guesses.
-export async function unconfirmDecisions(ids: string[]): Promise<void> {
-  if (!ids.length) return
-  const { error } = await supabase.from('decisions').update({ state: 'inferred' }).in('id', ids)
-  fail(error)
-}
-
-export async function updateDecision(
+// Changes what a decision says, as you, from the version you started from (basedOn). Anyone in its
+// project can. If someone saved a newer version since, it's turned away with code PT409 and a
+// sentence that says so, so nobody saves over a change they haven't seen. The database keeps every
+// version, and a fix you make within ten minutes of your own last one folds into it.
+export async function editDecision(
   id: string,
-  patch: Partial<{ title: string; why: string | null; thread_id: string | null }>
+  title: string,
+  why: string,
+  basedOn: number
 ): Promise<void> {
-  const { data, error } = await supabase.from('decisions').update(patch).eq('id', id).select('id')
+  const { error } = await supabase.rpc('edit_decision', {
+    p_decision_id: id,
+    p_title: title,
+    p_why: why,
+    p_based_on: basedOn
+  })
   fail(error)
-  if (!data?.length) throw new Error('You can’t change this decision.')
-  // New words can clash, or clear a clash. Moving it to another thread changes neither.
-  if (patch.title !== undefined || patch.why !== undefined) decisionSaved(id)
+  // New words can clash, or clear a clash.
+  decisionSaved(id)
 }
 
-// Takes a decision of yours out of every list, like a guess an AI tool logged that wasn't one.
-// It stays in the database as withdrawn, so `restoreDecision` can bring it back.
-export async function withdrawDecision(id: string): Promise<void> {
-  const { error } = await supabase
+// Brings back an earlier version of a decision as its newest, from the version you were looking at
+// (basedOn). It's turned away the same way when someone changed it since.
+export async function restoreDecisionVersion(
+  id: string,
+  number: number,
+  basedOn: number
+): Promise<void> {
+  const { error } = await supabase.rpc('restore_decision_version', {
+    p_decision_id: id,
+    p_number: number,
+    p_based_on: basedOn
+  })
+  fail(error)
+  decisionSaved(id)
+}
+
+// Archives a decision: it leaves every list, your Duet's answers and AI tools' searches until someone
+// restores it. Anyone in its project can, and it tells nobody. The database notes who did it and when.
+export async function archiveDecision(id: string): Promise<void> {
+  const { data, error } = await supabase
     .from('decisions')
     .update({ withdrawn_at: new Date().toISOString() })
     .eq('id', id)
+    .select('id')
   fail(error)
+  if (!data?.length) throw new Error(NOT_IN_YOUR_PROJECTS)
 }
 
 export async function restoreDecision(id: string): Promise<void> {
-  const { error } = await supabase.from('decisions').update({ withdrawn_at: null }).eq('id', id)
+  const { data, error } = await supabase
+    .from('decisions')
+    .update({ withdrawn_at: null })
+    .eq('id', id)
+    .select('id')
   fail(error)
+  if (!data?.length) throw new Error(NOT_IN_YOUR_PROJECTS)
   decisionSaved(id)
 }
 
@@ -617,7 +605,7 @@ export type ClashCheck =
       }
     }
 
-// Asks Whyspace to check a decision against every confirmed one in its project. It never
+// Asks Whyspace to check a decision against every decided one in its project. It never
 // throws: a check that can't run blocks nothing.
 export async function checkClash(decisionId: string): Promise<ClashCheck> {
   try {
@@ -652,7 +640,7 @@ export type DryClash =
   | { check: 'off' }
   | {
       check: 'clear' | 'clash' | 'failed'
-      // The number of the confirmed decision it goes against, counted from 1.
+      // The number of the decided one it goes against, counted from 1.
       with?: number
       why?: string
       // The ones the first read passed on.
@@ -663,7 +651,7 @@ export type DryClash =
     }
 export async function dryClash(input: {
   workspaceId: string
-  // `replaces`: the confirmed decision it replaces on purpose, which is left out of `standing`.
+  // `replaces`: the decision it replaces on purpose, which is left out of `standing`.
   decision: {
     title: string
     why?: string
@@ -838,7 +826,11 @@ export class NewerVersion extends Error {
   }
 }
 
-export async function saveDocText(id: string, text: string, basedOn: number): Promise<number | null> {
+export async function saveDocText(
+  id: string,
+  text: string,
+  basedOn: number
+): Promise<number | null> {
   const { data, error } = await supabase
     .from('artifact_versions')
     .select('number, body')
@@ -1904,6 +1896,16 @@ export async function toolChatNews(): Promise<{ news: string; loaded: boolean }>
   fail(error)
   const news = toolNews(data ?? [])
   return { news, loaded: news === loadedToolNews }
+}
+
+// You looked over what your AI tools logged: each session counts as looked over up to the newest decision
+// it showed you (when it was logged, by the database's clock, so the computer's clock doesn't matter).
+// What a tool logs after that shows on the card again. Null puts a session back as never looked over.
+export async function reviewToolChats(upTo: Record<string, string | null>): Promise<void> {
+  for (const [id, at] of Object.entries(upTo)) {
+    const { error } = await supabase.from('tool_chats').update({ reviewed_at: at }).eq('id', id)
+    fail(error)
+  }
 }
 
 // What an AI tool asks for when it sends someone to the allow page (screens/allow-tool.tsx).

@@ -1,8 +1,8 @@
-// Whyspace is the one judge of clashes. Each time a decision is made, confirmed or reworded in
-// Whyspace, this asks the duet function to check it against every confirmed decision in its
+// Whyspace is the one judge of clashes. Each time a decision is made, decided, reworded or restored
+// in Whyspace, this asks the duet function to check it against every decision that stands in its
 // project (supabase/functions/duet/clash). The check runs in the background and blocks nothing:
 // the save is already done. When it finds a clash the lists load again, so the decision shows
-// ▲ Clash and its card waits in Needs you for both people, and a toast says so once.
+// what it goes against and its card waits in Needs you for both people, and a toast says so once.
 //
 // A decision an AI tool logs is checked by the connector instead, inside log_decision.
 import { toast } from 'sonner'
@@ -10,9 +10,9 @@ import { checkClash, onDecisionSaved } from './data'
 import { navigate } from './router'
 import { CLASHES, DECISIONS, ME, announceChange, decisionById, loadWorkspace } from './workspace'
 
-// A decision saved twice in a row (confirmed, then its why) is checked once, after the last save.
+// A decision saved twice in a row (decided, then its why) is checked once, after the last save.
 const WAIT_MS = 600
-// How many checks run at once, like after Confirm all.
+// How many checks run at once.
 const AT_ONCE = 3
 
 const timers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -55,10 +55,10 @@ async function check(id: string): Promise<void> {
   const name = clash.with.by?.trim().split(' ')[0]
   toast(
     decisionById(clash.with.id)?.owner === ME.id
-      ? 'Clashes with a decision you confirmed'
+      ? 'Goes against a decision of yours'
       : name
-        ? `Clashes with ${name}’s decision`
-        : 'Clashes with a confirmed decision',
+        ? `Goes against ${name}’s decision`
+        : 'Goes against another decision',
     {
       description: d?.title,
       action: d && {

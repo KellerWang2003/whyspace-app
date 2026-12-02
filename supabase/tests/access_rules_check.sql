@@ -34,6 +34,7 @@ declare
   my_decision uuid;
   my_invite uuid;
   n int;
+  m int;
   v text;
   ok boolean;
 begin
@@ -118,9 +119,11 @@ begin
   exception when others then
     r := r || E'\nFAIL Whiskr member: couldn''t log a confirmed decision without a why (' || sqlerrm || ')';
   end;
+  -- Anyone in a project edits its decisions, and History keeps every version (logged_means_decided).
   update public.decisions set title = 'Changed by someone else' where id = trevor_decision;
   get diagnostics n = row_count;
-  r := r || format(E'\n%s Whiskr member: can''t edit Trevor''s decision (%s rows changed)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
+  select count(*) into m from public.decision_versions where decision_id = trevor_decision and title = 'Changed by someone else';
+  r := r || format(E'\n%s Whiskr member: edits Trevor''s decision, and its History keeps the change (%s rows changed)', case when n = 1 and m = 1 then 'ok  ' else 'FAIL' end, n);
   delete from public.decisions where id = trevor_decision;
   get diagnostics n = row_count;
   r := r || format(E'\n%s Whiskr member: can''t delete Trevor''s decision (%s rows deleted)', case when n = 0 then 'ok  ' else 'FAIL' end, n);

@@ -30,7 +30,6 @@ import {
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { nowMinutes } from '@/lib/days'
-import { useStatusOf } from '@/lib/work'
 import {
   DAY_MS,
   addDays,
@@ -688,7 +687,6 @@ function layout(evs: CalEvent[]) {
 // Decisions made that day, as state icons; grouped by thread when there are many.
 function DecisionMarks({ decisions }: { decisions: Decision[] }) {
   const { openDecision } = useStore()
-  const statusOf = useStatusOf()
   if (!decisions.length) return <div className="h-4" />
   if (decisions.length > 4)
     return (
@@ -714,7 +712,7 @@ function DecisionMarks({ decisions }: { decisions: Decision[] }) {
           }}
           className="rounded p-0.5 hover:bg-muted"
         >
-          <StatusIcon status={statusOf(d)} className="size-3.5 text-foreground/70" />
+          <StatusIcon status={d.status} className="size-3.5 text-foreground/70" />
         </button>
       ))}
     </div>

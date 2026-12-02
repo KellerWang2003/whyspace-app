@@ -1,8 +1,7 @@
 import { DUET_LOG, type DuetLine, type Sure } from '@/lib/workspace'
 
 // What each person's Duet did on their behalf. The Duet answers teammates only from its person's
-// confirmed decisions (and the precedent they set); with nothing to answer from it says so and
-// queues the question for its person. Today and the Duet read the same log (duet_actions).
+// decisions; with nothing to answer from it says so and queues the question for its person. Today and the Duet read the same log (duet_actions).
 
 export type { DuetLine, Sure }
 

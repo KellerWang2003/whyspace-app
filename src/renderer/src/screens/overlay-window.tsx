@@ -39,8 +39,8 @@ import {
 
 // The overlay over other apps, in its own window (src/main/overlay/): #/overlay-window. No app shell, and a
 // see-through page: only the pill or the panel draws, and the main process sizes the window to it.
-// - The pill (Floating): the project where something waits and how many things wait, or ▲ while a clash
-//   waits. A click opens the panel; dragging moves it along the screen's side edges.
+// - The pill (Floating): the project where something waits and how many things wait, a clash among them.
+//   A click opens the panel; dragging moves it along the screen's side edges.
 // - The panel: the same One at a time panel as #/overlay, for one thread. Esc, its X or a click elsewhere
 //   folds it. Links in it open in Whyspace's window.
 // The panel unfolds out of the pill, from the edge the pill sits on, and folds back into it (under the menu bar,
@@ -104,7 +104,7 @@ function SignedIn({ state }: { state: OverlayState }) {
 
   useEffect(() => {
     reload()
-    // What you confirm or reword in the panel is checked for clashes, as in Whyspace's window.
+    // A decision saved in the panel is checked for clashes, as in Whyspace's window.
     checkSavedDecisions()
     const every = setInterval(reload, EVERY_MS)
     const deaf = hearChanges()
@@ -221,13 +221,7 @@ function Overlay({
   return (
     <>
       {state.view === 'pill' && (
-        <Pill
-          projects={projects}
-          count={count}
-          clash={clash}
-          leaving={!!state.next}
-          onOut={playedOut}
-        />
+        <Pill projects={projects} count={count} leaving={!!state.next} onOut={playedOut} />
       )}
       {panelUp && (
         <Panel
@@ -336,13 +330,11 @@ function noteAlerted(ids: string[]): void {
 function Pill({
   projects,
   count,
-  clash,
   leaving,
   onOut
 }: {
   projects: string[]
   count: number
-  clash: boolean
   leaving: boolean
   onOut: () => void
 }) {
@@ -358,13 +350,12 @@ function Pill({
   }, [])
   // Where the press started, and whether it has turned into a drag.
   const press = useRef<{ x: number; y: number; moved: boolean } | null>(null)
-  const label = foldLabel(count, clash)
+  const label = foldLabel(count)
   return (
     <OverlayPill
       ref={ref}
       projects={projects}
       count={count}
-      clash={clash}
       aria-label={`Open Whyspace. ${label}`}
       title={label}
       data-motion={leaving ? 'pill-out' : 'pill-in'}
