@@ -51,7 +51,6 @@ import { navigate, useRoute } from '@/lib/router'
 import { ME, WORKSPACE, firstName, switchWorkspace } from '@/lib/workspace'
 import { ContentBar } from './content-bar'
 import { DuetFaceMaker } from './duet-avatar'
-import { PIGMENT_HEX, useDuetFace } from './duet-face'
 import { DoneButton, DoneFull, DonePanel } from './done-for-you'
 import { setDone, useDone } from './decided-state'
 import {
@@ -222,8 +221,6 @@ function DuetChat({ id }: { id?: string }) {
     if (elsewhere) switchWorkspace(elsewhere)
   }, [elsewhere])
   const convo = useConversation(id)
-  // Every new chat opens on your Duet, wearing its face color.
-  const face = useDuetFace(ME.id)
   // A question asked from a decision that got no answer comes back to the box, to ask again. So does
   // what you typed in a new chat while its first answer was on its way.
   const given = useGivenBack(id)
@@ -295,11 +292,7 @@ function DuetChat({ id }: { id?: string }) {
             </div>
           ) : (
             <>
-              <Illo
-                name="meet-duet"
-                duet={PIGMENT_HEX[face.pigment]}
-                className="mx-auto mt-auto h-40"
-              />
+              <Illo name="meet-duet" className="mx-auto mt-auto h-40" />
               <Greeting className="mb-auto pt-4 pb-16" />
               <Jumpstarts
                 jumpstarts={convo.jumpstarts}

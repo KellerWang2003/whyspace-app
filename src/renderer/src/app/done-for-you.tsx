@@ -57,7 +57,6 @@ import { whenOf } from './caught-model'
 import { ContentBar } from './content-bar'
 import { setDone, useDone, type DoneSort, type DoneTab } from './decided-state'
 import { SURE_LABEL } from './duet'
-import { PIGMENT_HEX, useDuetFace } from './duet-face'
 import { first } from './duet-state'
 import {
   DONE_SORTS,
@@ -246,10 +245,9 @@ export function DonePanel() {
 }
 
 function DoneEmpty({ tab }: { tab: DoneTab }) {
-  const face = useDuetFace(ME.id)
   return (
     <div className="flex flex-col items-center gap-3 py-12 text-center">
-      <Illo name="meet-duet" duet={PIGMENT_HEX[face.pigment]} className="h-24" />
+      <Illo name="meet-duet" className="h-24" />
       <p className="max-w-64 text-sm text-muted-foreground">{EMPTY[tab]}</p>
     </div>
   )

@@ -52,7 +52,7 @@
   --color-leaf: #6a854c;
   --color-rose-ink: #a8486a;
   /* The rail and other layers behind the paper sheet. src/main/index.ts paints the window with it too. */
-  --color-layer: #f0f0ec;
+  --color-layer: #eef0eb;
   /* Count badges and needs-you dots: ink, so they don't fight the painted project tiles. */
   --color-badge: #2b2b27;
 }

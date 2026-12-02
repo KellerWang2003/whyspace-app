@@ -2,13 +2,14 @@
 export const PIGMENT = {
   forest: '#40542E',
   leaf: '#6A854C',
-  apricot: '#F19D57',
+  // Apricot moved toward marigold and the duet painting's sweater went sage (Keller, Dec 2): the old clay orange and pink read as Claude's.
+  apricot: '#F1B348',
   sky: '#75A6C4',
   rose: '#E97EA1',
   // Lavender (Nov 24): the fifth pigment, in the dark green's place on project tiles and Duet faces.
   lavender: '#9C88CB',
   leafWash: '#EAF5DF',
-  apricotWash: '#FFE9D2',
+  apricotWash: '#FFF0CC',
   skyWash: '#E2F3FE',
   roseWash: '#FFE4EF',
   lavenderWash: '#EFEAFA',

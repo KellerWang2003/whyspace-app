@@ -417,7 +417,7 @@ export type MemberSettings = WorkspaceRows['settings'][number]
 
 // A strand color per thread. Muted, and only ever shown on a small icon, dot or line.
 export const THREAD_COLORS = [
-  { name: 'Orange', value: '#e0805f' },
+  { name: 'Orange', value: '#dea052' },
   { name: 'Blue', value: '#4a8fd6' },
   { name: 'Yellow', value: '#dcae3c' },
   { name: 'Green', value: '#5fab78' },
