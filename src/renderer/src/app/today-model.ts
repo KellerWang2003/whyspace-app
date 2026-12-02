@@ -349,7 +349,7 @@ export function useHandledLines(): Line[] {
       who: ME.id,
       agent: !h.byYou,
       decision: h.decision,
-      text: `${h.byYou ? 'You' : 'Your Duet'} ${h.text}`,
+      text: `${h.byYou ? 'You' : 'Your Bobbin'} ${h.text}`,
       sure: h.sure
     })
   }

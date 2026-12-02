@@ -49,7 +49,9 @@ export function DuetAvatar({
   const id = useId().replace(/:/g, '')
   const showBadge = badge ?? owner !== ME.id
   const name =
-    owner === ME.id ? 'Your Duet' : `${PEOPLE[owner]?.name?.split(' ')[0] ?? 'A teammate'}’s Duet`
+    owner === ME.id
+      ? 'Your Bobbin'
+      : `${PEOPLE[owner]?.name?.split(' ')[0] ?? 'A teammate'}’s Bobbin`
   return (
     <span
       role="img"

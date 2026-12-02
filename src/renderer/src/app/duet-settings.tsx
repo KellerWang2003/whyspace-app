@@ -36,7 +36,7 @@ export function DuetSettings({ legend = true }: { legend?: boolean }) {
   return (
     <fieldset className="flex flex-col gap-3">
       <legend className={legend ? 'mb-3 text-sm font-medium' : 'sr-only'}>
-        When teammates ask your Duet
+        When teammates ask your Bobbin
       </legend>
       <RadioGroup value={level} onValueChange={(v) => pick(v as Level)} className="gap-2">
         {LEVELS.map((l) => (
@@ -73,7 +73,7 @@ function DuetProfile() {
     <Popover>
       <div className="flex items-center gap-4">
         <DuetAvatar owner={ME.id} className="size-14" />
-        <span className="min-w-0 flex-1 text-sm font-medium">Your Duet</span>
+        <span className="min-w-0 flex-1 text-sm font-medium">Your Bobbin</span>
         <PopoverTrigger
           render={
             <Button variant="outline" size="sm">

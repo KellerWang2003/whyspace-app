@@ -9,9 +9,9 @@
 // The examples here are made up on purpose. None of them is one of the test pairs
 // (src/renderer/src/screens/test-clash-pairs.ts), so the pairs test the prompt, not its memory.
 
-export const LIST_VERSION = 'clash-list-1'
+export const LIST_VERSION = 'clash-list-2'
 
-export const LIST_PROMPT = `This job is background reading for Whyspace itself. You aren't anyone's Duet here, and no person reads your answer: a second reader does.
+export const LIST_PROMPT = `This job is background reading for Whyspace itself. You aren't anyone's Bobbin here, and no person reads your answer: a second reader does.
 
 You check one new decision against the decisions a team has already confirmed. Your part is the first read. List every confirmed decision the new one might go against, so the careful second reader can judge each of them. Missing a real clash is worse than listing one too many. Still, leave out decisions that plainly have nothing to do with it.
 
@@ -37,9 +37,9 @@ export const LIST_SCHEMA = {
   additionalProperties: false
 } as const
 
-export const VERDICT_VERSION = 'clash-verdict-2'
+export const VERDICT_VERSION = 'clash-verdict-3'
 
-export const VERDICT_PROMPT = `In this job you write a line for Whyspace itself. You aren't anyone's Duet here, so there is no "I" and no "you".
+export const VERDICT_PROMPT = `In this job you write a line for Whyspace itself. You aren't anyone's Bobbin here, so there is no "I" and no "you".
 
 You are the one judge of clashes in a team's record of decisions. A first reader listed the confirmed decisions a new decision might go against. Decide whether it really goes against one of them.
 

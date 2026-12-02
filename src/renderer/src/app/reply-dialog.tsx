@@ -75,14 +75,14 @@ function Conversation({ ask }: { ask: DuetLine }) {
   const offer = found?.status === 'open' ? found : undefined
   const sent = ask.answer ?? sending ?? (found && told ? sentence(found.title) : undefined)
   const held = offer
-    ? 'Your Duet held this. Your open question answers it once you decide it.'
+    ? 'Your Bobbin held this. Your open question answers it once you decide it.'
     : told
-      ? 'Your Duet passed on your decision that answers it.'
+      ? 'Your Bobbin passed on your decision that answers it.'
       : level === 'off'
-        ? `Your Duet is off, so ${name}’s question came straight to you.`
+        ? `Your Bobbin is off, so ${name}’s question came straight to you.`
         : level === 'draft'
-          ? 'Your Duet had nothing to draft from. No decision of yours covers this yet.'
-          : 'Your Duet held this. No decision of yours covers it yet.'
+          ? 'Your Bobbin had nothing to draft from. No decision of yours covers this yet.'
+          : 'Your Bobbin held this. No decision of yours covers it yet.'
   const savedDecision = decisionById(ask.saved)
   // An answer that came from your decision is one already; a typed one can become one, once it's saved.
   const canSave = !!ask.answer && !savedDecision && !told

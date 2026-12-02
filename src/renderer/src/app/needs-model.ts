@@ -122,7 +122,7 @@ export const names = (ids: string[]) => {
 const duet = (): Pick<Source, 'face' | 'agent' | 'who'> => ({
   face: ME.id,
   agent: true,
-  who: 'Your Duet'
+  who: 'Your Bobbin'
 })
 
 // A clash, in the same words wherever it shows: the one sentence Whyspace wrote for why the two
@@ -582,8 +582,8 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
             face: l.who,
             who,
             what: l.where
-              ? `asked your Duet in ${l.where.replace(/\s*·\s*DM$/, '')}`
-              : 'asked your Duet'
+              ? `asked your Bobbin in ${l.where.replace(/\s*·\s*DM$/, '')}`
+              : 'asked your Bobbin'
           },
           title: l.message ?? sentence(l.text),
           sides: [

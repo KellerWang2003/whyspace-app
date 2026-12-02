@@ -99,7 +99,7 @@ export function DuetPage({ view }: { view?: string }) {
   }, [view])
   const title = chat ? titleOf(chat) : undefined
   return (
-    <AppShell crumbs={[{ label: 'Duet' }, ...(title ? [{ label: title }] : [])]}>
+    <AppShell crumbs={[{ label: 'Bobbin' }, ...(title ? [{ label: title }] : [])]}>
       <div className="flex min-h-0 flex-1">
         {/* Expanded, Done for you takes the whole page; its shrink button puts it back at the side. */}
         {done.open && done.full ? (
@@ -132,7 +132,7 @@ export function DuetBar({ chat }: { chat?: Chat }) {
       }
     >
       {/* "Duet" keeps its room in a narrow window; the chat's name gives way first. */}
-      <span className="shrink-0 px-1">Duet</span>
+      <span className="shrink-0 px-1">Bobbin</span>
       <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
       <ChatPicker chat={chat} />
       <Button
@@ -160,7 +160,7 @@ function ChatPicker({ chat }: { chat?: Chat }) {
         render={
           <button
             type="button"
-            aria-label="Your chats with your Duet"
+            aria-label="Your chats with your Bobbin"
             className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 outline-none hover:bg-accent focus-ring data-popup-open:bg-accent"
           >
             <span className="truncate">{chat ? titleOf(chat) : 'New chat'}</span>
@@ -261,7 +261,7 @@ function DuetChat({ id }: { id?: string }) {
               <EmptyTitle>This chat isn’t here anymore</EmptyTitle>
             ) : (
               <>
-                <EmptyTitle>Your chats with your Duet didn’t load.</EmptyTitle>
+                <EmptyTitle>Your chats with your Bobbin didn’t load.</EmptyTitle>
                 {s.error && <EmptyDescription>{s.error}</EmptyDescription>}
               </>
             )}
@@ -329,7 +329,7 @@ function DuetChat({ id }: { id?: string }) {
 const TOO_LONG = `A question holds up to ${MAX_QUESTION.toLocaleString('en-US')} characters.`
 // Who writes the answers and what from, under the box (the AI plan: people are told).
 export const WRITTEN_BY =
-  'Your Duet’s answers are written by Claude, from the decisions and docs you can see.'
+  'Your Bobbin’s answers are written by Claude, from the decisions and docs you can see.'
 
 // The owner turned AI off for the workspace, so your Duet can't answer. The box gives way to a line
 // that says so and who can turn it on; the owner gets the way there. The two starting points
@@ -343,7 +343,7 @@ export function AiOff() {
       className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-dashed px-4 py-3 text-sm text-muted-foreground"
     >
       <p className="min-w-0 flex-1 basis-64">
-        AI is off for {WORKSPACE.name}, so your Duet can’t answer questions.
+        AI is off for {WORKSPACE.name}, so your Bobbin can’t answer questions.
         {!owner && ` ${theirs || 'The owner'} can turn it on in Settings.`}
       </p>
       {owner && (
@@ -379,7 +379,7 @@ function DuetMenu({ chat }: { chat?: Chat }) {
               variant="ghost"
               size="icon-sm"
               className="shrink-0 text-muted-foreground"
-              aria-label={chat ? 'Chat and Duet options' : 'Duet options'}
+              aria-label={chat ? 'Chat and Bobbin options' : 'Bobbin options'}
             >
               <MoreHorizontal />
             </Button>
@@ -405,7 +405,7 @@ function DuetMenu({ chat }: { chat?: Chat }) {
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => navigate('/settings/duet')}>
             <Settings2 />
-            Duet settings
+            Bobbin settings
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -421,9 +421,9 @@ function DuetMenu({ chat }: { chat?: Chat }) {
       <Dialog open={faceOpen} onOpenChange={setFaceOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Your Duet</DialogTitle>
+            <DialogTitle>Your Bobbin</DialogTitle>
             <DialogDescription className="sr-only">
-              Choose your Duet’s color, shape, eyes and mouth.
+              Choose your Bobbin’s color, shape, eyes and mouth.
             </DialogDescription>
           </DialogHeader>
           <DuetFaceMaker className="pt-2" />

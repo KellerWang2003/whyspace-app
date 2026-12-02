@@ -41,7 +41,7 @@ export function CaughtForYou({ project }: { project: Project }) {
           onClick={() => void openCaught(project.id)}
         >
           <MessageCircle />
-          Open in Duet
+          Open in Bobbin
         </Button>
       </div>
       {WEEK_SUMMARY[project.id] && <p className="leading-relaxed">{WEEK_SUMMARY[project.id]}</p>}
@@ -81,7 +81,7 @@ function sentenceOf(c: Caught, k: Kind): string {
       ? `Your “${c.clashes[0].mine.title}” goes against ${first(c.clashes[0].other)}’s decision.`
       : `${n} of your decisions go against ${who}’s.`
   if (k === 'waiting') return `${who} ${facesOf(c, k).length > 1 ? 'are' : 'is'} waiting on you.`
-  if (k === 'answered') return `Your Duet answered ${plural(n, 'question')} from ${who}.`
+  if (k === 'answered') return `Your Bobbin answered ${plural(n, 'question')} from ${who}.`
   return `${who} made ${plural(n, 'decision')}, like “${c.decided[0].title}”.`
 }
 

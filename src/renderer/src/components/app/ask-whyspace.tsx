@@ -71,7 +71,7 @@ export function Messages({ msgs }: { msgs: DuetMsg[] }) {
             {msg.thinking && !msg.text ? (
               <span role="status" className="flex items-center gap-2 text-sm">
                 <ThinkingLoop className="h-6 w-11 shrink-0" />
-                <span className="shrink-0 font-medium">Your Duet</span>
+                <span className="shrink-0 font-medium">Your Bobbin</span>
                 <span className="min-w-0 truncate text-muted-foreground">
                   {msg.reading ? `Reading ${msg.reading}` : 'Thinking'}
                 </span>

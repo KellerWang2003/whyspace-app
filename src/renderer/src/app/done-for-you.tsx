@@ -90,10 +90,10 @@ const ofTab = (items: Done[], tab: DoneTab) =>
 
 const EMPTY: Record<DoneTab, string> = {
   all: 'Nothing done for you yet.',
-  chats: 'Your Duet hasn’t answered anyone in a chat yet.',
-  artifacts: 'When your Duet answers a comment in Figma or a doc for you, it shows here.',
-  decisions: 'Your Duet hasn’t taken an earlier decision into your work yet.',
-  ai: 'When your Duet answers Claude or ChatGPT for you, it shows here.'
+  chats: 'Your Bobbin hasn’t answered anyone in a chat yet.',
+  artifacts: 'When your Bobbin answers a comment in Figma or a doc for you, it shows here.',
+  decisions: 'Your Bobbin hasn’t taken an earlier decision into your work yet.',
+  ai: 'When your Bobbin answers Claude or ChatGPT for you, it shows here.'
 }
 
 // The button at the right of the Duet page's top bar.
@@ -330,7 +330,7 @@ function TrailButton({ x }: { x: Done }) {
             variant="ghost"
             size="icon-xs"
             className="text-muted-foreground"
-            aria-label="Because: why your Duet said this"
+            aria-label="Because: why your Bobbin said this"
             onClick={(e) => {
               e.stopPropagation()
               setDone({ because: x.id })
@@ -416,7 +416,7 @@ export function DoneFull() {
           className="shrink-0 rounded-md px-1 text-muted-foreground hover:text-foreground"
           onClick={() => setDone({ full: false })}
         >
-          Duet
+          Bobbin
         </button>
         <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
         <span className="truncate px-1">Done for you</span>
@@ -668,7 +668,7 @@ function Because({ x, inline = false }: { x: Done; inline?: boolean }) {
           <span className="flex items-start gap-2.5">
             <PersonAvatar id={ME.id} agent className="size-6" />
             <span className="flex min-w-0 flex-1 flex-col">
-              <span className="type-caption text-muted-foreground">Your Duet</span>
+              <span className="type-caption text-muted-foreground">Your Bobbin</span>
               <span className="text-sm">{x.answer}</span>
             </span>
             <DoubtFlag x={x} onTray />

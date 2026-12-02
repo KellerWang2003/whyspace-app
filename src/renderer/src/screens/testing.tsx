@@ -87,7 +87,7 @@ export default function Testing() {
       <div className="flex w-full max-w-4xl flex-1 flex-col gap-10 p-6 sm:px-8 sm:pt-12 sm:pb-8">
         <PageHeader
           title="Testing"
-          description="Checks the connector, capture and your Duet’s answers. Only in npm run dev."
+          description="Checks the connector, capture and your Bobbin’s answers. Only in npm run dev."
           actions={
             <Button variant="outline" onClick={() => void refresh()} disabled={busy}>
               <RefreshCw className={busy ? 'animate-spin' : undefined} />

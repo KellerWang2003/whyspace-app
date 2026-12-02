@@ -20,7 +20,7 @@ export function DuetCard() {
   return (
     <div className="flex flex-col gap-2.5 text-sm">
       <p className="truncate">
-        <span className="font-medium">Duet</span>
+        <span className="font-medium">Bobbin</span>
         {today.length > 0 && (
           <span className="text-muted-foreground tabular-nums"> decided {today.length} today</span>
         )}

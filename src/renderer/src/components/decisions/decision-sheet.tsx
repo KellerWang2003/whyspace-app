@@ -524,7 +524,7 @@ function DecisionBody({
                   }}
                 >
                   <Sparkles />
-                  Ask Duet
+                  Ask Bobbin
                 </Button>
               )}
             </div>

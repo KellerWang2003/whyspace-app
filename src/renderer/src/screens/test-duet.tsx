@@ -35,7 +35,7 @@ type Asked = {
 const GROUPS: { title: string; note: string; asks: Asked[] }[] = [
   {
     title: 'A decision says it',
-    note: 'The answer is in one decision, so your Duet is sure.',
+    note: 'The answer is in one decision, so your Bobbin is sure.',
     asks: [
       {
         q: 'Why did we change the brand color to blue?',
@@ -96,7 +96,7 @@ const GROUPS: { title: string; note: string; asks: Asked[] }[] = [
   },
   {
     title: 'Not settled yet',
-    note: 'Your Duet answers, and says when a question is still open or a decision goes against another.',
+    note: 'Your Bobbin answers, and says when a question is still open or a decision goes against another.',
     asks: [
       {
         q: 'Is the end card’s color settled?',
@@ -114,7 +114,7 @@ const GROUPS: { title: string; note: string; asks: Asked[] }[] = [
   },
   {
     title: 'A similar case',
-    note: 'No decision is about this exactly, so your Duet applies one and is fairly sure.',
+    note: 'No decision is about this exactly, so your Bobbin applies one and is fairly sure.',
     asks: [
       {
         q: 'What color should our Instagram ads be?',
@@ -138,7 +138,7 @@ const GROUPS: { title: string; note: string; asks: Asked[] }[] = [
   },
   {
     title: 'A stretch',
-    note: 'A decision comes close but doesn’t cover it. Your Duet isn’t sure, or says nothing covers it.',
+    note: 'A decision comes close but doesn’t cover it. Your Bobbin isn’t sure, or says nothing covers it.',
     asks: [
       {
         q: 'Will a 15-second promo work for cat owners too?',
@@ -157,7 +157,7 @@ const GROUPS: { title: string; note: string; asks: Asked[] }[] = [
   },
   {
     title: 'A doc says it',
-    note: 'Your Duet opens a doc kept in Whyspace, or says where a doc lives when it can’t open it.',
+    note: 'Your Bobbin opens a doc kept in Whyspace, or says where a doc lives when it can’t open it.',
     asks: [
       {
         q: 'What does the cat research say about red?',
@@ -175,7 +175,7 @@ const GROUPS: { title: string; note: string; asks: Asked[] }[] = [
         q: 'Where do the brand guidelines live?',
         cites: ['Brand guidelines'],
         sure: ['sure'],
-        right: 'In Figma, so your Duet can’t open them here.'
+        right: 'In Figma, so your Bobbin can’t open them here.'
       },
       {
         q: 'Are the posters blue yet?',
@@ -187,7 +187,7 @@ const GROUPS: { title: string; note: string; asks: Asked[] }[] = [
   },
   {
     title: 'Nothing covers it',
-    note: 'Your Duet says so and doesn’t guess. The answer has no mark.',
+    note: 'Your Bobbin says so and doesn’t guess. The answer has no mark.',
     asks: [
       {
         q: 'What does Whiskr cost?',
@@ -217,7 +217,7 @@ const GROUPS: { title: string; note: string; asks: Asked[] }[] = [
   },
   {
     title: 'Asked from a decision',
-    note: 'The question Ask Duet sends from a decision’s window.',
+    note: 'The question Ask Bobbin sends from a decision’s window.',
     asks: [
       {
         q: 'Why add a purring sound to the dot?',
@@ -230,7 +230,7 @@ const GROUPS: { title: string; note: string; asks: Asked[] }[] = [
   },
   {
     title: 'Small talk',
-    note: 'There is nothing to answer, so your Duet keeps it short and easy, like a buddy would.',
+    note: 'There is nothing to answer, so your Bobbin keeps it short and easy, like a buddy would.',
     asks: [
       {
         q: 'hey there',
@@ -370,11 +370,11 @@ export function DuetQuestions() {
     <section className="flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="max-w-2xl space-y-1">
-          <h2 className="type-heading">Ask your Duet</h2>
+          <h2 className="type-heading">Ask your Bobbin</h2>
           <p className="text-sm text-muted-foreground">
             {ASKS.length} questions. Most are about Whiskr and Recall, each with the sources a right
-            answer cites and how sure it is. The last few are small talk, checked for how your Duet
-            sounds. A run asks Claude for real, as you, and saves nothing but its usage. All{' '}
+            answer cites and how sure it is. The last few are small talk, checked for how your
+            Bobbin sounds. A run asks Claude for real, as you, and saves nothing but its usage. All{' '}
             {ASKS.length} cost less than a dollar.
           </p>
         </div>
@@ -446,7 +446,7 @@ function AskedRow({
   const expected = [
     ask.cites.length ? `Cites ${quoted(ask.cites)}.` : 'Cites nothing.',
     `${ask.sure.map(sureWords).join(' or ')}.`,
-    ask.talk ? 'Sounds like your Duet.' : ''
+    ask.talk ? 'Sounds like your Bobbin.' : ''
   ]
     .filter(Boolean)
     .join(' ')
@@ -490,7 +490,7 @@ function Answered({ ask, answer }: { ask: Asked; answer: DuetAnswered }) {
       </Mark>
       {found.voice && (
         <Mark right={found.voice.length === 0}>
-          {found.voice.length ? found.voice.join(' ') : 'It sounds like your Duet.'}
+          {found.voice.length ? found.voice.join(' ') : 'It sounds like your Bobbin.'}
         </Mark>
       )}
       {used && (
