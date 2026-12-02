@@ -277,14 +277,20 @@ export function LibraryFull({ project, thread }: { project: Project; thread?: Th
       </ContentBar>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-6 sm:p-10">
-          <h1 className="type-title">Decisions and artifacts</h1>
+          {/* The top bar already names the page, so the tabs are its heading, in the serif heading
+              size (Keller, Dec 2, picked C). The h1 stays for screen readers. */}
+          <h1 className="sr-only">Decisions and artifacts</h1>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <Tabs value={tab} onValueChange={(t) => setLibrary({ tab: t as LibraryTab })}>
-              <TabsList variant="line" className="-ml-2">
+              <TabsList variant="line" className="-ml-2 h-auto! gap-2">
                 {LIBRARY_TABS.map((t) => (
-                  <TabsTrigger key={t.value} value={t.value}>
+                  <TabsTrigger
+                    key={t.value}
+                    value={t.value}
+                    className="type-heading! gap-2 pb-1.5 text-muted-foreground data-active:text-foreground"
+                  >
                     {t.label}
-                    <span className="text-muted-foreground tabular-nums">{counts[t.value]}</span>
+                    <span className="font-sans text-base text-muted-foreground tabular-nums">{counts[t.value]}</span>
                   </TabsTrigger>
                 ))}
               </TabsList>
