@@ -105,34 +105,6 @@ function useMotion(motion: Motion, cycle: number, hold: number, letGo = cycle - 
   return { c, t: still ? 0 : t, out, still }
 }
 
-// A small Duet: a painted pebble with an ink face, like the Duet faces in the app.
-function Pebble({
-  x,
-  y,
-  r = 18,
-  color = INK.sky
-}: {
-  x: number
-  y: number
-  r?: number
-  color?: string
-}) {
-  const ink = '#2B2B27'
-  return (
-    <g transform={`translate(${x} ${y}) scale(${r / 18})`}>
-      <Layer opaque>
-        <path
-          d="M-18 2 C-18 -14 -6 -19 4 -18 C16 -17 20 -6 19 4 C18 15 6 19 -3 18 C-14 17 -18 12 -18 2 Z"
-          fill={color}
-        />
-      </Layer>
-      <circle cx={-6} cy={-2} r={2.3} fill={ink} />
-      <circle cx={6} cy={-2} r={2.3} fill={ink} />
-      <path d="M-4 5 Q0 9 4 5" fill="none" stroke={ink} strokeWidth={1.8} strokeLinecap="round" />
-    </g>
-  )
-}
-
 const sag = (x: number) => 64 + 36 * (1 - ((x - 120) / 124) ** 2)
 const tilt = (x: number) => (Math.atan((sag(x + 1) - sag(x - 1)) / 2) * 180) / Math.PI
 const line = [-4, 30, 70, 120, 170, 210, 244].map((x) => [x, sag(x)] as P)
@@ -270,13 +242,8 @@ const Join = () => (
   </>
 )
 
-// You and your Duet, walking together.
-const MeetDuet = ({ duet }: Props) => (
-  <>
-    <Painting name="duet" />
-    <Pebble x={180} y={150} r={20} color={duet} />
-  </>
-)
+// You, walking. The Duet pebble beside her came out (Keller, Dec 2): floating or on the ground, it read as a stray ball.
+const MeetDuet = () => <Painting name="duet" />
 
 // Lying back, flying a ribbon like a kite.
 const NothingToday = () => (
@@ -574,7 +541,7 @@ const LostConnection = ({ motion = 'off' }: Props) => {
 
 // ---------------------------------------------------------------- the set
 
-type Props = { duet?: string; motion?: Motion }
+type Props = { motion?: Motion }
 type Piece = {
   label: string
   kind: 'person' | 'ribbon'
@@ -683,12 +650,10 @@ export type IlloName = keyof typeof ILLO
 export function Illo({
   name,
   className,
-  duet,
   motion = 'once'
 }: {
   name: IlloName
   className?: string
-  duet?: string
   motion?: Motion
 }) {
   const p: Piece = ILLO[name]
@@ -699,7 +664,7 @@ export function Illo({
       intrinsic
       className={cn('w-auto shrink-0 mix-blend-multiply', className)}
     >
-      <p.Art duet={duet} motion={motion} />
+      <p.Art motion={motion} />
     </Scene>
   )
 }

@@ -88,7 +88,7 @@ export const MARK_WASH: Record<MarkColor, string> = {
   gray: '#EDEDE8'
 }
 export const MARK_WASH_INK: Record<MarkColor, string> = {
-  apricot: '#D9772A',
+  apricot: '#CF9420',
   rose: '#D45A83',
   sky: '#4E87AB',
   leaf: PIGMENT.leaf,

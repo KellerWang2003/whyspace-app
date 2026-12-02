@@ -23,7 +23,7 @@ export const INK = {
   olive: '#5f7a3a',
   forest: '#3F4A2A',
   brown: '#6B4A2E',
-  apricot: '#f19d57',
+  apricot: '#f1b348',
   rose: '#e07aa0',
   sky: '#6fa6d4',
   // Only the Duet bubble in Connect your AI tools: the system sky was too weak there (Nov 14).
@@ -32,7 +32,7 @@ export const INK = {
   card: '#F3EBDC',
   wood: '#d9b88e',
   skin: { light: '#f2b88c', tan: '#c98a55', deep: '#8a5a3a' },
-  wash: { leaf: '#EEF4E4', sky: '#E2F1FC', apricot: '#FDEFE1', rose: '#FBEDF0' }
+  wash: { leaf: '#EEF4E4', sky: '#E2F1FC', apricot: '#FEF4DC', rose: '#FBEDF0' }
 } as const
 
 // ---------------------------------------------------------------- scene + layers

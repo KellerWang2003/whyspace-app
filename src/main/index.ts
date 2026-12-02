@@ -30,7 +30,7 @@ function createWindow(path?: string): void {
     title: 'Whyspace',
     // The layer behind the paper sheet (--color-layer in src/renderer/src/styles/globals.css), so the
     // window never flashes white before the page draws. The main process can't read the theme: change both.
-    backgroundColor: '#f0f0ec',
+    backgroundColor: '#eef0eb',
     show: false,
     autoHideMenuBar: true,
     // On a Mac the page draws its own top bar (TitleBar in components/app/title-bar.tsx), with the

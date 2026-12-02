@@ -9,7 +9,7 @@ import { Paint } from '@/components/brand/paint'
    Motion runs on requestAnimationFrame with plain sines, so nothing steps or flickers. */
 
 // Lighter, washier versions of the pigments, closer to Keller's painted set.
-const WASH = { leaf: '#9DBA6C', apricot: '#F4A65E', rose: '#EC8DB0', sky: '#86B5DA' }
+const WASH = { leaf: '#9DBA6C', apricot: '#F3BC58', rose: '#EC8DB0', sky: '#86B5DA' }
 const reduced = () =>
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -146,7 +146,7 @@ function Marker({ id }: { id: string }) {
 }
 
 // The map's pigments for the marker ribbons.
-const MARK = { apricot: '#f19d57', leaf: '#7a9a4a', rose: '#e07aa0' }
+const MARK = { apricot: '#f1b348', leaf: '#7a9a4a', rose: '#e07aa0' }
 
 /** Loading: a pen drawing one apricot ribbon while the view pans along with it. Now and then the
     pen loops. The older part slides off to the left and fades out. */
@@ -368,7 +368,7 @@ export function SpoolsArt({ className }: { className?: string }) {
           stroke={WASH.apricot}
           strokeWidth={22}
         />
-        <Spool cx={158} top={92} w={64} h={58} color={WASH.apricot} light="#F8D1AA" />
+        <Spool cx={158} top={92} w={64} h={58} color={WASH.apricot} light="#F8E0A8" />
       </g>
     </Canvas>
   )
