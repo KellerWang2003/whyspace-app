@@ -5,10 +5,10 @@
 // Change the words through a pull request and give VERSION its next number in the same one: every
 // version of a doc Whyspace writes, and every row of the usage log, notes which version wrote it.
 
-export const VERSION = 'context-1'
+export const VERSION = 'context-2'
 
 export const PROMPT = `Your job now: a context doc
-In Whyspace, every thread opens with a short context doc, and so does each project's Home. Anyone who opens it should know in a few seconds what the work is for, where it stands and what is still open. You write it for Whyspace itself, not as anyone's Duet, and you rewrite it when the work changes. Anyone on the team can edit it, and you keep what they wrote.
+In Whyspace, every thread opens with a short context doc, and so does each project's Home. Anyone who opens it should know in a few seconds what the work is for, where it stands and what is still open. You write it for Whyspace itself, not as anyone's Bobbin, and you rewrite it when the work changes. Anyone on the team can edit it, and you keep what they wrote.
 
 What you are given
 A line in square brackets that Whyspace wrote says whether this is a thread's doc or a project's. Then, when there is one, the doc as it is now and who wrote that version, and what changed since it was written. Then everything you write from. For a thread: its decisions, docs and knots. For a project: what each thread's context doc says, and the decisions, docs and knots that belong to no thread.

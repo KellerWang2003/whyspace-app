@@ -34,7 +34,7 @@ function roles(): { cls: string; text: string }[] {
     { cls: 'type-display', text: 'Welcome back' },
     { cls: 'type-title', text: decision?.title ?? 'Change the brand color from red to blue' },
     { cls: 'type-heading', text: 'Start with a thread' },
-    { cls: 'type-subhead', text: 'Duet settings' },
+    { cls: 'type-subhead', text: 'Bobbin settings' },
     { cls: 'type-section', text: 'While you were away' },
     {
       cls: 'type-prose',
@@ -281,7 +281,7 @@ export function MarksSection() {
           <MarksRow decisions={decisionsOf(promo, TASKS)} />
         </Group>
       )}
-      <Group title="How sure" note="What your Duet decided">
+      <Group title="How sure" note="What your Bobbin decided">
         <div className="flex flex-wrap gap-x-8 gap-y-3">
           {SURE_LEVELS.map((s) => (
             <span key={s} className="flex items-center gap-2 type-label">

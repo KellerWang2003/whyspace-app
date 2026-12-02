@@ -326,7 +326,7 @@ export function LatestUpdatesCard({
             <div aria-live="polite" className="flex min-h-8 min-w-0 flex-1 items-center">
               {said.state === 'writing' ? (
                 <div className="flex w-full max-w-2xl flex-col gap-3 py-1.5">
-                  <span className="sr-only">Your Duet is writing.</span>
+                  <span className="sr-only">Your Bobbin is writing.</span>
                   <Skeleton className="h-3.5 w-full" />
                   <Skeleton className="h-3.5 w-3/5" />
                 </div>

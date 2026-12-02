@@ -94,7 +94,7 @@ function Cases({
     id,
     row: { kind: 'decide' as const, id, project: project.id, decision: pair.d, ask },
     face: ME.id,
-    source: { face: ME.id, agent: true, who: 'Your Duet', what: 'caught this' },
+    source: { face: ME.id, agent: true, who: 'Your Bobbin', what: 'caught this' },
     title: pair.clash.note,
     sides: [],
     answers: [],

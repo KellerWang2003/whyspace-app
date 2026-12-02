@@ -137,7 +137,7 @@ const shortName = (project: string) => projectName(project).replace(/\s*\(.*\)$/
 const personName = (id: string) => PEOPLE[id]?.name ?? 'Someone'
 const roleOf = (id: string) => PEOPLE[id]?.role ?? ''
 const nameOf = (m: ChatMsg) =>
-  m.duet ? (m.who === ME.id ? 'Your Duet' : `${first(m.who)}’s Duet`) : personName(m.who)
+  m.duet ? (m.who === ME.id ? 'Your Bobbin' : `${first(m.who)}’s Bobbin`) : personName(m.who)
 const others = (chat: Chat) => chat.members.filter((p) => p !== ME.id)
 // Someone who left the workspace keeps their name on what they said, and nothing new goes to them.
 const gone = (id: string) => !!PEOPLE[id]?.left
@@ -226,7 +226,7 @@ export function RepliedCard({ active }: { active: boolean }) {
     >
       <span className="flex items-center gap-2">
         <PersonAvatar id={ME.id} agent className="size-6" />
-        <span className="min-w-0 flex-1 truncate text-sm font-medium">Your Duet</span>
+        <span className="min-w-0 flex-1 truncate text-sm font-medium">Your Bobbin</span>
         {n > 0 && <CountBadge n={n} suffix="new" />}
       </span>
       <span className="text-sm">
@@ -1380,7 +1380,7 @@ function Offer({ text, children }: { text: string; children: ReactNode }) {
       <PersonAvatar id={ME.id} agent className="size-8" />
       <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
         <div className="flex items-baseline gap-2">
-          <span className="text-sm font-medium">Your Duet</span>
+          <span className="text-sm font-medium">Your Bobbin</span>
           <span className="text-xs text-muted-foreground">Only you can see this</span>
         </div>
         <p className="text-sm">{text}</p>

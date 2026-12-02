@@ -19,7 +19,7 @@ import type { ChatMsg } from './chats-model'
 // it answered at all. The strand then runs down the whole reply.
 
 const duetName = (owner: string, lower = false) =>
-  owner === ME.id ? (lower ? 'your Duet' : 'Your Duet') : `${first(owner)}’s Duet`
+  owner === ME.id ? (lower ? 'your Bobbin' : 'Your Bobbin') : `${first(owner)}’s Bobbin`
 const whose = (owner: string) => (owner === ME.id ? 'Your' : `${first(owner)}’s`)
 const SURE_WHY: Record<Sure, string> = {
   sure: 'decision says this outright.',

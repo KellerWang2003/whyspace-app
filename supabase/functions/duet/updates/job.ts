@@ -95,12 +95,12 @@ async function run({ body, db, userId }: Call): Promise<Response> {
     const text = answer.stop === 'refused' ? '' : cleanSummary(answer.text)
     if (!text) {
       console.error(`duet updates: nothing usable came back (${answer.stop}).`)
-      return reply(502, { error: "Your Duet couldn't sum this up.", code: 'failed' })
+      return reply(502, { error: "Your Bobbin couldn't sum this up.", code: 'failed' })
     }
     return reply(200, dry ? { text, prompt, usage: answer.usage, version: VERSION } : { text })
   } catch (e) {
     if (e instanceof ClaudeFailed)
-      return reply(502, { error: "Your Duet couldn't sum this up.", code: 'failed' })
+      return reply(502, { error: "Your Bobbin couldn't sum this up.", code: 'failed' })
     throw e
   }
 }

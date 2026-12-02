@@ -15,13 +15,13 @@ export const ILLO_COLORS = [
   { name: 'Rose', hex: INK.rose, use: 'Something is wrong or blocked' },
   { name: 'Leaf', hex: INK.leaf, use: 'Starting something' },
   { name: 'Apricot', hex: INK.apricot, use: 'People and rest' },
-  { name: 'Sky', hex: INK.sky, use: 'Your Duet and AI tools' }
+  { name: 'Sky', hex: INK.sky, use: 'Your Bobbin and AI tools' }
 ] as const
 
 export const ILLO_RULES = [
   'Art only in rare moments: a first visit, an empty page, something going wrong. Places where work happens stay plain.',
   'One piece per screen at most, never inside a list, a chat or a table.',
-  'A person only when the moment is about you, your Duet, or resting. Moments about the space or the work get just the ribbon.',
+  'A person only when the moment is about you, your Bobbin, or resting. Moments about the space or the work get just the ribbon.',
   'A ribbon a person holds starts at their hand and belongs to what they are doing.',
   'A ribbon that crosses itself stays opaque. Different strands blend where they meet.',
   'People are still. Ribbon-only pieces move in their own way when they appear, then hold.'
@@ -573,9 +573,9 @@ export const ILLO = {
     Art: Join
   },
   'meet-duet': {
-    label: 'Meet your Duet',
+    label: 'Meet your Bobbin',
     kind: 'person',
-    where: 'Every new Duet chat, Decided for you',
+    where: 'Every new Bobbin chat, Decided for you',
     view: '8 11 199 216',
     Art: MeetDuet
   },

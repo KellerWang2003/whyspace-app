@@ -9,7 +9,7 @@ export type AskedAbout = { decision?: string; project?: string }
 
 const EVENT = 'ask-whyspace'
 
-export const ASK_LABEL = 'Ask your Duet'
+export const ASK_LABEL = 'Ask your Bobbin'
 
 // How many places are listening for a question. The app's one listener (DuetListener in
 // app/duet-page.tsx) is on every page once you're signed in. A button that asks only shows while

@@ -193,7 +193,7 @@ const VARIANTS: { v: Variant; label: string; Icon?: typeof Check }[] = [
   { v: 'default', label: 'Save decision', Icon: Check },
   { v: 'outline', label: 'Talk it over' },
   { v: 'secondary', label: 'Reply' },
-  { v: 'ghost', label: 'Open in Duet', Icon: MessageCircle },
+  { v: 'ghost', label: 'Open in Bobbin', Icon: MessageCircle },
   { v: 'link', label: 'Copy as text' },
   { v: 'destructive', label: 'Delete', Icon: Trash2 }
 ]
@@ -489,7 +489,7 @@ export function ChoicesSection() {
       <Group title="Radio">
         <RadioGroup
           defaultValue={LEVELS[0].value}
-          aria-label="When teammates ask your Duet"
+          aria-label="When teammates ask your Bobbin"
           className="gap-3"
         >
           {LEVELS.map((l) => (
@@ -500,7 +500,7 @@ export function ChoicesSection() {
           ))}
         </RadioGroup>
       </Group>
-      <Group title="Radio cards" note="Settings › Duet. Picking one saves it.">
+      <Group title="Radio cards" note="Settings › Bobbin. Picking one saves it.">
         <div className="max-w-md">
           <DuetSettings />
         </div>
@@ -972,7 +972,7 @@ function Overlays({ project }: { project: Project }) {
             </SidebarProvider>
           </Specimen>
           <Specimen
-            name="Duet bar"
+            name="Bobbin bar"
             note="The chat's name opens your chats, with search. Done for you docks at the right"
           >
             <SidebarProvider className="min-h-0 w-xl">
@@ -983,7 +983,7 @@ function Overlays({ project }: { project: Project }) {
           </Specimen>
           <Specimen
             name="Done for you"
-            note="Docked beside your Duet chats, like the Decisions and artifacts panel. A tab per place it answers; each group is a tray of rows under its name and count, like While you were away. The expand button fills the page, the trail icon opens Because"
+            note="Docked beside your Bobbin chats, like the Decisions and artifacts panel. A tab per place it answers; each group is a tray of rows under its name and count, like While you were away. The expand button fills the page, the trail icon opens Because"
           >
             <div className="flex h-96 overflow-hidden rounded-xl border bg-background">
               <DonePanel />
@@ -1004,16 +1004,16 @@ function Overlays({ project }: { project: Project }) {
             </div>
           </Specimen>
           <Specimen
-            name="Your Duet in Chats"
-            note="At the top of the Chats list: how many times your Duet replied for you, who it answered, its latest answer, and what's new"
+            name="Your Bobbin in Chats"
+            note="At the top of the Chats list: how many times your Bobbin replied for you, who it answered, its latest answer, and what's new"
           >
             <div className="w-64 rounded-xl border bg-background p-2">
               <RepliedCard active={false} />
             </div>
           </Specimen>
           <Specimen
-            name="Your Duet said"
-            note="The answer on the painted strand of a Duet reply, with your Duet's face. Only doubt is flagged"
+            name="Your Bobbin said"
+            note="The answer on the painted strand of a Bobbin reply, with your Bobbin's face. Only doubt is flagged"
           >
             <div className="flex w-80 flex-col gap-3">
               {(['sure', 'fairly', 'unsure'] as const).map((sure) => (
@@ -1243,20 +1243,20 @@ export function PeopleSection() {
         </Row>
       </Group>
       <Group
-        title="Duet"
-        note="Every Duet is painted in one of five colors and seven shapes, the same paint as the rail's project tiles. Only the main nav’s Duet hops and grins on hover."
+        title="Bobbin"
+        note="Every Bobbin is painted in one of five colors and seven shapes, the same paint as the rail's project tiles. Only the main nav’s Bobbin hops and grins on hover."
       >
         <div className="flex flex-col gap-8">
           <Row className="items-end">
             {['size-5', 'size-6', 'size-8', 'size-14'].map((s) => (
-              <Specimen key={s} name={s} note={s === 'size-5' ? 'Your Duet' : undefined}>
+              <Specimen key={s} name={s} note={s === 'size-5' ? 'Your Bobbin' : undefined}>
                 <PersonAvatar id={ME.id} agent className={s} />
               </Specimen>
             ))}
           </Row>
           <Row>
             {teammates.map((p) => (
-              <Specimen key={p.id} name={first(p.id)} note={`${first(p.id)}’s Duet`}>
+              <Specimen key={p.id} name={first(p.id)} note={`${first(p.id)}’s Bobbin`}>
                 <PersonAvatar id={p.id} agent className="size-8" />
               </Specimen>
             ))}
@@ -1276,7 +1276,7 @@ export function PeopleSection() {
           <Row>
             <Specimen
               name="DuetFaceMaker"
-              note="Change face, in the Duet list's ⋯ and Settings › Duet"
+              note="Change face, in the Bobbin list's ⋯ and Settings › Bobbin"
             >
               <DuetFaceMaker />
             </Specimen>
@@ -1284,7 +1284,7 @@ export function PeopleSection() {
           <Row>
             <Specimen
               name="DuetSettingsPage"
-              note="Settings › Duet: the face maker opens in a popover"
+              note="Settings › Bobbin: the face maker opens in a popover"
             >
               <div className="w-xl">
                 <DuetSettingsPage />
@@ -1510,17 +1510,17 @@ function LatestUpdatesStates({ projectId }: { projectId: string }) {
   const noArtifacts = { ...week, artifacts: [] }
   const nothing = { ...week, artifacts: [], changes: [] }
   const states: { name: string; updates: Updates; said: Said; open?: boolean }[] = [
-    { name: 'Your Duet’s sentence', updates: week, said: { state: 'duet', text: SAID_MORE } },
+    { name: 'Your Bobbin’s sentence', updates: week, said: { state: 'duet', text: SAID_MORE } },
     {
       name: 'Decisions open',
       updates: week,
       said: { state: 'duet', text: SAID_MORE },
       open: true
     },
-    { name: 'Your Duet is writing', updates: week, said: { state: 'writing' } },
+    { name: 'Your Bobbin is writing', updates: week, said: { state: 'writing' } },
     { name: 'No artifacts changed', updates: noArtifacts, said: { state: 'duet', text: SAID } },
     {
-      name: 'AI off, or your Duet couldn’t write it',
+      name: 'AI off, or your Bobbin couldn’t write it',
       updates: week,
       said: { state: 'plain', text: plainSummary(week) }
     },
@@ -1579,7 +1579,7 @@ function Rows({ project }: { project: Project }) {
     <>
       <Group
         title="Latest updates"
-        note="The top of a project's Home: your Duet's sentence on what changed since your last visit, the artifacts that changed, and one line that counts the decisions and opens them. There's always a sentence: with nothing new, or after the X, it says so."
+        note="The top of a project's Home: your Bobbin's sentence on what changed since your last visit, the artifacts that changed, and one line that counts the decisions and opens them. There's always a sentence: with nothing new, or after the X, it says so."
       >
         <LatestUpdatesStates projectId={project.id} />
       </Group>
@@ -1924,8 +1924,8 @@ function ChatListSpecimen({ teammate }: { teammate: string }) {
       chat: chat('dm', teammate, [said(ME.id, 'Pushed the new list, take a look.', ago(1))])
     },
     {
-      name: 'A Duet’s',
-      note: 'Starts with whose Duet',
+      name: 'A Bobbin’s',
+      note: 'Starts with whose Bobbin',
       chat: chat('dm', teammate, [
         said(teammate, 'We went with the cream background.', ago(3), { duet: true })
       ])
@@ -2008,7 +2008,7 @@ function Messages({ project }: { project: Project }) {
       >
         <ChatListSpecimen teammate={teammate.id} />
       </Group>
-      <Group title="Chats" note="A Duet’s answer folds under the question">
+      <Group title="Chats" note="A Bobbin’s answer folds under the question">
         {answered.length ? (
           <div className="flex max-w-2xl flex-col">
             {answered.map(({ m, reply }) => (
@@ -2046,7 +2046,7 @@ function Messages({ project }: { project: Project }) {
           />
         </div>
       </Group>
-      <Group title="Your Duet" note="The greeting, then the conversation">
+      <Group title="Your Bobbin" note="The greeting, then the conversation">
         <div className="flex max-w-2xl flex-col gap-8">
           <Specimen name="Greeting">
             <Greeting />
@@ -2214,7 +2214,7 @@ function Messages({ project }: { project: Project }) {
           </Specimen>
         </div>
       </Group>
-      <Group title="Reply" note="Answering a teammate's question to your Duet">
+      <Group title="Reply" note="Answering a teammate's question to your Bobbin">
         <div className="flex max-w-xl flex-col gap-3">
           <Bubble who={teammate.id} name={teammate.name} when="9:30">
             Is this still the plan: {title}?

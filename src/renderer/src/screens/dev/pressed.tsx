@@ -48,7 +48,7 @@ export function PressedSection() {
             {(p) => (
               <Button variant="ghost" {...hold(p)}>
                 <MessageCircle />
-                Open in Duet
+                Open in Bobbin
               </Button>
             )}
           </Pair>
