@@ -1,14 +1,5 @@
 import { useEffect, useState } from 'react'
-import {
-  Archive,
-  ArchiveRestore,
-  Group,
-  LayoutList,
-  Network,
-  Sparkles,
-  Split,
-  X
-} from 'lucide-react'
+import { Group, LayoutList, Network, Sparkles, Split, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/components/ui/table'
@@ -26,17 +17,14 @@ import { FilterMenu, ViewActions, ViewSegments } from '@/components/app/view-tab
 import { ThreadToolbar } from './thread-toolbar'
 import { SortableHead } from '@/components/app/sortable-table'
 import { MarkIcon, StatusIcon, StatusLegend } from '@/components/app/status-badge'
-import { GoesAgainst, VersionTag } from '@/components/decisions/decision-card'
-import { archivedLine } from './card-model'
-import { PEOPLE, archivedDecisions, decisionDay, reachOf, type Decision } from '@/lib/workspace'
-import { restoreNow } from '@/lib/decision-actions'
+import { PEOPLE, decisionDay, reachOf, type Decision } from '@/lib/workspace'
 import { onFilterDecisions } from '@/lib/ask'
 import { navigate } from '@/lib/router'
 import { MARKS, MARK_LABEL, markOf, stateLabel, type Mark } from '@/lib/marks'
 import { useSavedViews, type SavedView } from '@/lib/saved-views'
 import { useStore } from '@/lib/store'
 import { useSort, type Sort } from '@/lib/use-sort'
-import { useTasks, useWithdrawn } from '@/lib/work'
+import { useStatusOf, useTasks, useWithdrawn } from '@/lib/work'
 import { cn } from '@/lib/utils'
 import { todayNumber } from '@/lib/days'
 import { DecisionMap, type MapGroup } from './decision-map'
@@ -48,24 +36,21 @@ import { Illo } from '@/components/brand/illo/pieces'
 // Decisions. On Home: every thread, newest first, with saved views and a Thread column.
 // On a thread page: that thread only, filters but no views. Both switch between List and Map.
 
-// archived: the archived decisions instead of the others, each with Restore. They only show as a list.
 // group: what the map gathers decisions by, a view setting like the layout.
 type Filters = {
   thread: string
   state: 'all' | Mark
   update: boolean
   week: boolean
-  archived: boolean
   layout: 'list' | 'map'
   group: MapGroup
 }
-type SortKey = 'thread' | 'title' | 'state' | 'by' | 'date' | 'reach' | 'archived'
+type SortKey = 'thread' | 'title' | 'state' | 'by' | 'date' | 'reach'
 const BLANK: Filters = {
   thread: 'all',
   state: 'all',
   update: false,
   week: false,
-  archived: false,
   layout: 'list',
   group: 'thread'
 }
@@ -77,7 +62,7 @@ const GROUPS: [MapGroup, string][] = [
 // The views everyone starts with.
 const BUILT_IN: SavedView<Filters>[] = [
   { id: 'all', name: 'All', filters: BLANK, sort: null, locked: true },
-  { id: 'open', name: 'Open questions', filters: { ...BLANK, state: 'empty' }, sort: null },
+  { id: 'confirm', name: 'To confirm', filters: { ...BLANK, state: 'empty' }, sort: null },
   { id: 'update', name: 'Needs update', filters: { ...BLANK, update: true }, sort: null }
 ]
 // The day a decision was made, or the day an open question is due.
@@ -119,6 +104,7 @@ export function DecisionList({
     (t) => !t.archived || decisions.some((x) => x.part === t.part)
   )
   const tasks = useTasks()
+  const statusOf = useStatusOf()
   const withdrawn = useWithdrawn()
   const { openDecision } = useStore()
   const [asked, setAsked] = useState<{ ids: string[]; question: string } | null>(null)
@@ -129,15 +115,11 @@ export function DecisionList({
 
   const order = (part: string) => threads.findIndex((t) => t.part === part)
   const query = search.trim().toLowerCase()
-  // A view saved before Nov 25 can still name a mark that's gone (◉ or ▲): it shows every state.
-  const state = filters.state === 'all' || MARKS.includes(filters.state) ? filters.state : 'all'
-  const archived = archivedDecisions(projectId).filter((d) => !thread || d.part === thread.part)
-  const showArchived = filters.archived && filters.layout === 'list'
-  const shown = (showArchived ? archived : decisions).filter(
+  const shown = decisions.filter(
     (d) =>
-      (showArchived || !withdrawn(d)) &&
+      !withdrawn(d) &&
       (thread || filters.thread === 'all' || d.part === filters.thread) &&
-      (state === 'all' || markOf(d.status) === state) &&
+      (filters.state === 'all' || markOf(statusOf(d)) === filters.state) &&
       (!filters.update || reachOf(d.id, tasks).some((r) => r.needsUpdate)) &&
       (!filters.week || (dateOf(d) ?? 0) >= todayNumber() - 7) &&
       (!asked || asked.ids.includes(d.id)) &&
@@ -156,11 +138,10 @@ export function DecisionList({
     {
       thread: (d) => order(d.part),
       title: (d) => d.title,
-      state: (d) => stateLabel(d.status),
+      state: (d) => stateLabel(statusOf(d)),
       by: (d) => d.by ?? PEOPLE[d.owner]?.name,
       date: (d) => dateOf(d),
-      reach: (d) => reachOf(d.id, tasks).length,
-      archived: (d) => d.archivedAt
+      reach: (d) => reachOf(d.id, tasks).length
     },
     null,
     thread
@@ -172,10 +153,9 @@ export function DecisionList({
     thread || inPlace ? openDecision(d.id) : navigate(`/p/${projectId}/decisions/${d.id}`)
   const filtering =
     (!thread && filters.thread !== 'all') ||
-    state !== 'all' ||
+    filters.state !== 'all' ||
     filters.update ||
-    filters.week ||
-    showArchived
+    filters.week
   const seed = views.start
   const changed = thread
     ? filtering
@@ -183,9 +163,8 @@ export function DecisionList({
       JSON.stringify(seed)
   const cols = thread ? 5 : 6
 
-  // Decisions are caught from the work, so there is nothing to create here. With archived ones, the
-  // list stays so its filter can show them.
-  if (!decisions.length && !archived.length && !query)
+  // Decisions are caught from the work, so there is nothing to create here.
+  if (!decisions.length && !query)
     return (
       <EmptyStart
         icon={Split}
@@ -202,12 +181,7 @@ export function DecisionList({
           <FilterMenu active={filtering}>
             <DropdownMenuRadioGroup
               value={filters.layout}
-              onValueChange={(x) =>
-                setFilters({
-                  layout: x as Filters['layout'],
-                  ...(x === 'map' && { archived: false })
-                })
-              }
+              onValueChange={(x) => setFilters({ layout: x as Filters['layout'] })}
             >
               <DropdownMenuRadioItem value="list">
                 <LayoutList />
@@ -291,13 +265,6 @@ export function DecisionList({
             >
               This week
             </DropdownMenuCheckboxItem>
-            <DropdownMenuCheckboxItem
-              checked={showArchived}
-              onCheckedChange={(c) => setFilters({ archived: !!c, ...(c && { layout: 'list' }) })}
-              closeOnClick={false}
-            >
-              Archived
-            </DropdownMenuCheckboxItem>
             {changed && (
               <>
                 <DropdownMenuSeparator />
@@ -333,20 +300,7 @@ export function DecisionList({
         </div>
       )}
 
-      {showArchived && (
-        <div className="flex items-center gap-2 rounded-xl bg-muted px-3 py-2 text-sm">
-          <Archive className="size-3.5 shrink-0" />
-          <span className="min-w-0 flex-1 truncate">
-            Showing archived decisions. Restore one to bring it back.
-          </span>
-          <Button variant="ghost" size="sm" onClick={() => setFilters({ archived: false })}>
-            <X />
-            Clear
-          </Button>
-        </div>
-      )}
-
-      {filters.layout === 'map' && !showArchived ? (
+      {filters.layout === 'map' ? (
         <DecisionMap
           projectId={projectId}
           decisions={rows}
@@ -385,22 +339,16 @@ export function DecisionList({
               <SortableHead id="date" sort={sort} onSort={toggle}>
                 Date
               </SortableHead>
-              {showArchived ? (
-                <SortableHead id="archived" sort={sort} onSort={toggle} className="pr-4">
-                  Archived
-                </SortableHead>
-              ) : (
-                <SortableHead id="reach" sort={sort} onSort={toggle} className="pr-4">
-                  Artifacts affected
-                </SortableHead>
-              )}
+              <SortableHead id="reach" sort={sort} onSort={toggle} className="pr-4">
+                Artifacts affected
+              </SortableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.map((d) => {
               const reach = reachOf(d.id, tasks)
               const pending = reach.filter((r) => r.needsUpdate).length
-              const status = d.status
+              const status = statusOf(d)
               return (
                 <TableRow
                   key={d.id}
@@ -416,14 +364,10 @@ export function DecisionList({
                       <ThreadTag projectId={projectId} part={d.part} />
                     </TableCell>
                   )}
-                  <TableCell className={cn('min-w-64 py-3 whitespace-normal', thread && 'pl-4')}>
-                    <span className="flex items-start gap-2">
-                      <span className="min-w-0 font-medium">{d.title}</span>
-                      <VersionTag d={d} />
-                    </span>
-                    {!showArchived && (
-                      <GoesAgainst d={d} className="block text-xs text-muted-foreground" />
-                    )}
+                  <TableCell
+                    className={cn('min-w-64 py-3 font-medium whitespace-normal', thread && 'pl-4')}
+                  >
+                    {d.title}
                   </TableCell>
                   <TableCell>
                     <span className="flex items-center gap-1.5 text-xs">
@@ -437,40 +381,20 @@ export function DecisionList({
                   <TableCell className="text-xs text-muted-foreground">
                     {d.when ?? (d.due ? `Due ${d.due}` : '—')}
                   </TableCell>
-                  {showArchived ? (
-                    <TableCell className="pr-4 text-xs text-muted-foreground">
-                      <span className="flex items-center justify-between gap-3">
-                        <span className="truncate">{archivedLine(d)}</span>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            void restoreNow(d)
-                          }}
-                          onKeyDown={(e) => e.stopPropagation()}
-                        >
-                          <ArchiveRestore />
-                          Restore
-                        </Button>
+                  <TableCell className="pr-4 text-xs">
+                    {reach.length ? (
+                      <span className="flex items-center gap-1.5">
+                        <span className="tabular-nums">{reach.length}</span>
+                        {pending > 0 && (
+                          <Badge variant="outline" className="font-normal">
+                            {pending} {pending === 1 ? 'needs' : 'need'} update
+                          </Badge>
+                        )}
                       </span>
-                    </TableCell>
-                  ) : (
-                    <TableCell className="pr-4 text-xs">
-                      {reach.length ? (
-                        <span className="flex items-center gap-1.5">
-                          <span className="tabular-nums">{reach.length}</span>
-                          {pending > 0 && (
-                            <Badge variant="outline" className="font-normal">
-                              {pending} {pending === 1 ? 'needs' : 'need'} update
-                            </Badge>
-                          )}
-                        </span>
-                      ) : (
-                        <span className="text-muted-foreground">—</span>
-                      )}
-                    </TableCell>
-                  )}
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
+                  </TableCell>
                 </TableRow>
               )
             })}
@@ -480,13 +404,7 @@ export function DecisionList({
                   colSpan={cols}
                   className="py-12 text-center text-sm text-muted-foreground"
                 >
-                  {showArchived
-                    ? archived.length
-                      ? 'No matches.'
-                      : 'No archived decisions.'
-                    : decisions.length
-                      ? 'No matches.'
-                      : 'No decisions yet.'}
+                  {decisions.length ? 'No matches.' : 'No decisions yet.'}
                 </TableCell>
               </TableRow>
             )}

@@ -6,6 +6,7 @@ import {
   ME,
   SESSIONS,
   change,
+  previewRows,
   decisionById,
   inProjectNow,
   projectName,
@@ -16,14 +17,19 @@ import {
   type InboxItem,
   type Status
 } from '@/lib/workspace'
-import { addKnot, logDecision, seeClash } from '@/lib/data'
-import { decideOpenQuestion } from '@/lib/decision-actions'
+import {
+  addKnot,
+  confirmDecision as saveConfirm,
+  logDecision,
+  seeClash,
+  updateDecision
+} from '@/lib/data'
 import { sentence, toDay } from '@/lib/format'
 import { useStore } from '@/lib/store'
 import { chatFor, replyTo, talkOver } from './chats-model'
 import { first, type Row } from './today-model'
 import { skipNeeds, unskipNeeds, useSkipped } from './needs-skip'
-import { TOOLS_PREVIEW, lookedOver, openToolsPanel, type ToolSession } from './tools-model'
+import { TOOLS_PREVIEW, openToolsPanel, type ToolSession } from './tools-model'
 
 // Needs you, one at a time. Each row becomes one item: a plain sentence of what needs you, its two
 // sides (yours and the other person's, or what you said and who is waiting), and the answers.
@@ -48,14 +54,14 @@ export type Answer = {
   primary?: boolean
   icon?: AnswerIcon
   run?: () => void
-  // Answers you write yourself, like an open question decided.
+  // Answers you write yourself: a changed guess, an open question decided.
   input?: { placeholder: string; save: string; run: (text: string) => void }
 }
 // Where the item comes from: who raised it and how ("Your Duet" "caught this in", tool "Claude").
 export type Source = { face: string; agent?: boolean; who: string; what: string; tool?: string }
 // Each card names its kind in a small label on top (Keller, Nov 13). Only a possible misalignment is in color.
-// What your AI tools logged is to review too: it's decided, and the card is for looking it over.
-export type CardKind = 'misalign' | 'open' | 'question' | 'review' | 'asked' | 'invite' | 'task'
+export type CardKind =
+  'misalign' | 'open' | 'question' | 'review' | 'asked' | 'invite' | 'task' | 'confirm'
 export const CARD_KIND_LABEL: Record<CardKind, string> = {
   misalign: 'Possible misalignment',
   open: 'Open decision',
@@ -63,7 +69,8 @@ export const CARD_KIND_LABEL: Record<CardKind, string> = {
   review: 'To review',
   asked: 'Question for you',
   invite: 'Meeting invite',
-  task: 'Knot'
+  task: 'Knot',
+  confirm: 'To confirm'
 }
 export const kindOfRow = (r: Row): CardKind =>
   r.kind === 'decide'
@@ -71,6 +78,7 @@ export const kindOfRow = (r: Row): CardKind =>
         {
           clash: 'misalign',
           clashed: 'misalign',
+          confirm: 'confirm',
           answer: 'question',
           review: 'review'
         } as const
@@ -78,7 +86,7 @@ export const kindOfRow = (r: Row): CardKind =>
     : r.kind === 'do'
       ? 'task'
       : r.kind === 'tools'
-        ? 'review'
+        ? 'confirm'
         : r.kind
 export type NeedsItem = {
   id: string
@@ -129,7 +137,7 @@ const duet = (): Pick<Source, 'face' | 'agent' | 'who'> => ({
 // clash (a clash a member raised by hand has theirs), and the answers Keller set on Nov 13: use
 // theirs, use mine, create a knot, ask them why. Since Nov 23 Whyspace is the one judge of clashes,
 // so either of the two people can also say it isn't one ("Not a clash").
-// `d` is the decision that clashes and `other` the earlier one it goes against, whoever's reading.
+// `d` is the decision that clashes and `other` the confirmed one it goes against, whoever's reading.
 export const clashOf = (d: Decision): Clash | undefined =>
   CLASHES.find((c) => c.open && c.id === d.clashId) ??
   CLASHES.find((c) => c.open && c.decision === d.id)
@@ -138,7 +146,7 @@ export const clashTitle = (d: Decision, other: Decision) =>
   (d.owner !== ME.id
     ? `${first(d.owner)}’s decision clashes with yours.`
     : other.owner === ME.id
-      ? 'Your decision clashes with an earlier one of yours.'
+      ? 'Your decision clashes with one you confirmed.'
       : `Your decision clashes with ${first(other.owner)}’s.`)
 // Whether the two people can still talk it over in a chat: both are in the project.
 export const canTalkOver = (d: Decision, other: Decision) =>
@@ -197,6 +205,9 @@ const sourceName = (source: string) =>
 
 export function useNeedsItems(rows: Row[]): NeedsItem[] {
   const {
+    confirmDecision,
+    confirmDecisions,
+    unconfirmDecisions,
     openDecision,
     patchTask,
     setInboxDone,
@@ -205,18 +216,36 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
     dismissClash,
     doneWithClash
   } = useStore()
-  // An open question decided: your answer becomes the decision, shown at once, then saved (Keller,
-  // Nov 21: optimistic UX).
-  const decide = (d: Decision, text: string, item?: InboxItem) => {
-    void decideOpenQuestion(d, upper(text.trim()), '')
+  const confirm = (d: Decision, item?: InboxItem) => {
+    confirmDecision(d.id)
+    if (item) setInboxDone(item.id, true)
+  }
+  // Saves new words for a decision of yours and confirms it.
+  const decide = (d: Decision, text: string, done: string, item?: InboxItem) => {
+    const title = upper(text.trim())
+    // Shown at once; the save follows (Keller, Nov 21: optimistic UX).
+    void change(
+      async () => {
+        await updateDecision(d.id, { title })
+        await saveConfirm(d.id)
+      },
+      done,
+      {
+        preview: previewRows('decisions', (ds) =>
+          ds.map((x) => (x.id === d.id ? { ...x, title, state: 'confirmed' as const } : x))
+        ),
+        failed: 'Your decision didn’t save. Try again.'
+      }
+    )
     if (item) setInboxDone(item.id, true)
   }
 
   return rows.flatMap((r): NeedsItem[] => {
-    // From your AI tools: up to three decisions show on the card, each with Edit and Archive, and
-    // Looks right finishes them there. More than that, and Review all opens the panel that lists them all.
+    // From your AI tools: up to three decisions show on the card, and Confirm all finishes them there.
+    // More than that, and Review all opens the panel that lists them all.
     if (r.kind === 'tools') {
-      const n = r.sessions.reduce((sum, s) => sum + s.decisions.length, 0)
+      const ids = r.sessions.flatMap((s) => s.decisions.map((d) => d.id))
+      const n = ids.length
       return [
         {
           id: r.id,
@@ -231,10 +260,15 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
               ? [{ label: `Review all ${n}`, primary: true, icon: 'panel', run: openToolsPanel }]
               : [
                   {
-                    label: 'Looks right',
+                    label: n > 1 ? `Confirm all ${n}` : 'Confirm',
                     primary: true,
                     icon: 'done',
-                    run: () => lookedOver(r.sessions)
+                    run: () => {
+                      confirmDecisions(ids)
+                      toast(n > 1 ? `${n} decisions confirmed` : 'Decision confirmed', {
+                        action: { label: 'Undo', onClick: () => unconfirmDecisions(ids) }
+                      })
+                    }
                   }
                 ]
         }
@@ -260,10 +294,11 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
             label: ['Yours', saidAt(d)].filter(Boolean).join(' · '),
             text: d.title,
             note: d.why,
-            decision: d
+            decision: d,
+            status: 'flag'
           },
           {
-            label: `${other.owner === ME.id ? 'Yours' : `${first(other.owner)}’s`} · decided${other.when ? ` ${dayOf(other.when)}` : ''}`,
+            label: `${other.owner === ME.id ? 'Yours' : `${first(other.owner)}’s`} · confirmed${other.when ? ` ${dayOf(other.when)}` : ''}`,
             text: other.title,
             note: other.why,
             decision: other
@@ -387,11 +422,12 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
                 text: d.title,
                 note: d.why,
                 decision: d,
+                status: 'flag',
                 under:
                   kept && clash.answerNote ? `Why ${name} kept it: ${clash.answerNote}` : undefined
               },
               {
-                label: `Yours · decided${mine.when ? ` ${dayOf(mine.when)}` : ''}`,
+                label: `Yours · confirmed${mine.when ? ` ${dayOf(mine.when)}` : ''}`,
                 text: mine.title,
                 note: mine.why,
                 decision: mine
@@ -426,6 +462,67 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
         ]
       }
 
+      if (r.ask === 'confirm') {
+        const waiting = r.waiting ?? []
+        const who = names(waiting.map((l) => l.who))
+        const asked = waiting[0]
+        const yes = who ? `Confirm and tell ${who}` : 'Confirm'
+        const told = who ? `Confirmed and told ${who}` : 'Decision confirmed'
+        return [
+          {
+            id: r.id,
+            row: r,
+            face: ME.id,
+            agent: !!d.tool,
+            source: {
+              ...duet(),
+              what: d.tool ? 'saved this guess from' : 'saved this guess',
+              tool: d.tool
+            },
+            title: who
+              ? `Your guess answers ${who} once you confirm it.`
+              : 'Is this what you decided?',
+            sides: [
+              {
+                label: ['You said', saidAt(d)].filter(Boolean).join(' · '),
+                text: d.snippet ? quoted(d.snippet) : d.title,
+                note: d.why ?? 'No reason yet.',
+                decision: d
+              },
+              ...(asked
+                ? [
+                    {
+                      label: `${who} ${waiting.length > 1 ? 'are' : 'is'} waiting · ${asked.day === 'yesterday' ? 'yesterday ' : ''}${asked.when}`,
+                      text: quoted(asked.message ?? sentence(asked.text))
+                    }
+                  ]
+                : [])
+            ],
+            answers: [
+              {
+                label: yes,
+                primary: true,
+                icon: 'done',
+                run: () => {
+                  confirm(d, r.item)
+                  toast(told)
+                }
+              },
+              {
+                label: 'Change',
+                icon: 'write',
+                input: {
+                  placeholder: 'What did you decide?',
+                  save: who ? `Save and tell ${who}` : 'Save',
+                  run: (text) =>
+                    decide(d, text, who ? `Saved and told ${who}` : 'Decision saved', r.item)
+                }
+              }
+            ]
+          }
+        ]
+      }
+
       if (r.ask === 'review' && r.item) {
         const item = r.item
         const from = first(item.from)
@@ -434,7 +531,7 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
           d.owner === ME.id
             ? { label: 'Your decision it touches', text: d.title, decision: d }
             : {
-                label: `${first(d.owner)}’s decision`,
+                label: `${first(d.owner)}’s ${d.status === 'inf' ? 'guess' : 'decision'}`,
                 text: d.title,
                 note: d.why,
                 decision: d
@@ -558,7 +655,7 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
               input: {
                 placeholder: 'What did you decide?',
                 save: 'Save decision',
-                run: (text) => decide(d, text)
+                run: (text) => decide(d, text, 'Decision saved')
               }
             }
           ]

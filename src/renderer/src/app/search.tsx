@@ -22,7 +22,7 @@ import { MARKS, MARK_LABEL, markOf, stateLabel, type Mark } from '@/lib/marks'
 import { navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
-import { useWithdrawn } from '@/lib/work'
+import { useStatusOf, useWithdrawn } from '@/lib/work'
 import { SourceLogo } from '@/components/app/source-logo'
 import { ThreadIcon, ThreadTag } from './thread-ui'
 import { threadsNow } from './threads'
@@ -62,8 +62,8 @@ const GROUP: Record<Kind, string> = {
   project: 'Projects'
 }
 const ORDER: Kind[] = ['decision', 'task', 'artifact', 'thread', 'project']
-// Open questions first: those are the ones you go looking for.
-const RANK: Mark[] = ['empty', 'filled']
+// Unsettled marks first: those are the ones you go looking for.
+const RANK: Mark[] = ['triangle', 'empty', 'ringed', 'filled']
 const PER_GROUP = 5
 
 const PROJECT_IDS = MY_PROJECTS.map((p) => p.id)
@@ -77,6 +77,7 @@ export function SearchPanel() {
   const [, here] = useRoute()
   const tasks = useAllTasks()
   const artifacts = useArtifactsOf(PROJECT_IDS)
+  const statusOf = useStatusOf()
   const withdrawn = useWithdrawn()
   const [query, setQuery] = useState('')
   const [tag, setTag] = useState<Tag>('all')
@@ -116,13 +117,13 @@ export function SearchPanel() {
         title: d.title,
         projectId: d.project,
         part: d.part,
-        status: d.status,
-        icon: <StatusIcon status={d.status} className={icon} />,
+        status: statusOf(d),
+        icon: <StatusIcon status={statusOf(d)} className={icon} />,
         words: words(
           d.title,
           thread(d.project, d.part),
           projectOf(d.project)?.name,
-          stateLabel(d.status),
+          stateLabel(statusOf(d)),
           d.why
         ),
         open: () => go(`/p/${d.project}/decisions/${d.id}`)
@@ -190,7 +191,7 @@ export function SearchPanel() {
       (h.projectId === here ? 0 : 1) + (h.status ? RANK.indexOf(markOf(h.status)) / 10 : 0)
     return hits.sort((a, b) => rank(a) - rank(b))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [version, tasks, artifacts, here, searchOpen])
+  }, [version, tasks, artifacts, here, searchOpen, statusOf])
 
   // Every word typed has to appear; titles that start with the query come first.
   const matched = useMemo(() => {

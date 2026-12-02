@@ -26,10 +26,8 @@ interface ProjectRow {
 
 interface DecisionRow extends Named {
   why?: string
-  /** Confirmed (decided), Open or Clash, as the database says it for AI tools. */
   mark: string
   decided_by?: string
-  /** Who decided it: its author, or whoever decided it as an open question. */
   confirmed_by?: string
   decided_at?: string
   logged_by_tool?: string
@@ -93,6 +91,16 @@ const sentence = (text: string): string => {
   return /[.!?…]["”’)]?$/.test(clean) ? clean : `${clean}.`
 }
 
+// A mark with what it means for an answer. Only Confirmed is settled.
+const MARKS: { [mark: string]: string } = {
+  Confirmed: 'Confirmed: the team agreed.',
+  'From precedent':
+    'From precedent: a guess that builds on a confirmed decision. Not confirmed yet.',
+  Guess: 'Guess: not confirmed yet.',
+  Open: 'Open: a question nobody has answered.',
+  Clash: 'Clash: it goes against a confirmed decision. Not settled.'
+}
+
 const where = (project?: string, thread?: string): string =>
   project ? `In the project ${project}${thread ? `, thread ${thread}` : ''}.` : ''
 
@@ -135,28 +143,20 @@ function docEntry(d: DocRow, source: string): Entry {
   }
 }
 
-// Every decision is decided or open (Nov 25): decided the moment it's logged, open while it's a question
-// nobody has decided. One that goes against another says so at its end.
 function decisionEntry(d: DecisionRow, source: string): Entry {
   const open = d.mark === 'Open'
   const on = day(d.decided_at)
-  // An open question someone else decided: who asked it, then who decided it.
-  const answered =
-    !open && d.confirmed_by && !(d.decided_by ?? '').split(' and ').includes(d.confirmed_by)
-      ? d.confirmed_by
-      : undefined
   return {
     source,
     title: d.title,
     text: [
       `${open ? 'Open question' : 'Decision'}: ${d.title}`,
+      `Mark: ${MARKS[d.mark] ?? d.mark}`,
       [
-        answered
-          ? `${d.decided_by ? `Asked by ${d.decided_by}. ` : ''}Decided by ${answered}.`
-          : d.decided_by
-            ? `${open ? 'Asked' : 'Decided'} by ${d.decided_by}${on ? ` on ${on}` : ''}.`
-            : '',
-        open ? 'Nobody has decided it yet.' : '',
+        d.decided_by
+          ? `${open ? 'Asked' : 'Decided'} by ${d.decided_by}${on ? ` on ${on}` : ''}.`
+          : '',
+        d.confirmed_by ? `Confirmed by ${d.confirmed_by}.` : '',
         d.logged_by_tool ? `Logged with ${d.logged_by_tool}.` : '',
         where(d.project, d.thread),
         day(d.decide_by) ? `To be decided by ${day(d.decide_by)}.` : ''
@@ -181,7 +181,7 @@ function decisionEntry(d: DecisionRow, source: string): Entry {
         : '',
       ...(d.clashes_with ?? []).map(
         (c) =>
-          `It goes against the decision ${quoted(c.title)}${c.note ? `. ${sentence(c.note)}` : '.'}`
+          `It goes against the confirmed decision ${quoted(c.title)}${c.note ? `. ${sentence(c.note)}` : '.'}`
       )
     ]
   }

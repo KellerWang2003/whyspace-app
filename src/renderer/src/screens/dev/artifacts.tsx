@@ -361,7 +361,7 @@ export function ArtifactsSection() {
       <Group title="Chip" note="Inside a decision or a message: the logo and the name.">
         <div className="flex max-w-2xl flex-col gap-3 text-sm">
           <p className="flex flex-wrap items-center gap-2">
-            <StatusIcon status="decided" className="size-3.5" />
+            <StatusIcon status="conf" className="size-3.5" />
             Lead the swipe with the moving dot
             <ArtifactChip artifact={figma} onOpen={opened(figma)} />
           </p>

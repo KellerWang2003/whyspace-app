@@ -46,7 +46,7 @@ export function ReplyDialog() {
 const shortName = (project: string) => projectName(project).replace(/\s*\(.*\)$/, '')
 
 function Conversation({ ask }: { ask: DuetLine }) {
-  const { openDecision } = useStore()
+  const { confirmed, confirmDecision } = useStore()
   // The chat it was asked in, once your chats are here.
   useChats()
   const chat = chatOfLine(ask)
@@ -67,24 +67,25 @@ function Conversation({ ask }: { ask: DuetLine }) {
       setText(answer)
     })
   }
-  // A decision of yours that answers it: your Duet passes it on word for word. An open question of
-  // yours that would answer it waits until you decide it. One you archived has left every list, so
-  // it no longer answers anything.
-  const found = DECISIONS.find((d) => d.id === ask.decision)
-  const told = found?.status === 'decided'
-  const offer = found?.status === 'open' ? found : undefined
-  const sent = ask.answer ?? sending ?? (found && told ? sentence(found.title) : undefined)
+  // A guess of yours would answer it: once you confirm the guess, your Duet passes it on. A guess
+  // you removed has left every list, so it no longer answers anything.
+  const found = decisionById(ask.decision)
+  const told = !!found && (confirmed[found.id] || found.status === 'conf' || found.status === 'chg')
+  const guess = told || DECISIONS.some((d) => d.id === found?.id) ? found : undefined
+  const offer = guess && !told ? guess : undefined
+  const sent = ask.answer ?? sending ?? (guess && told ? sentence(guess.title) : undefined)
   const held = offer
-    ? 'Your Duet held this. Your open question answers it once you decide it.'
-    : told
-      ? 'Your Duet passed on your decision that answers it.'
+    ? 'Your Duet held this. Your guess answers it once you confirm it.'
+    : guess && told
+      ? 'Your Duet held this until you confirmed the guess that answers it.'
       : level === 'off'
         ? `Your Duet is off, so ${name}’s question came straight to you.`
         : level === 'draft'
           ? 'Your Duet had nothing to draft from. No decision of yours covers this yet.'
           : 'Your Duet held this. No decision of yours covers it yet.'
   const savedDecision = decisionById(ask.saved)
-  // An answer that came from your decision is one already; a typed one can become one, once it's saved.
+  // An answer made by confirming your guess is already a decision; a typed one can become one, once
+  // it's saved.
   const canSave = !!ask.answer && !savedDecision && !told
 
   return (
@@ -116,14 +117,8 @@ function Conversation({ ask }: { ask: DuetLine }) {
               decision={offer}
               className="text-foreground"
               action={
-                <Button
-                  size="xs"
-                  onClick={() => {
-                    closeReply()
-                    openDecision(offer.id)
-                  }}
-                >
-                  Decide
+                <Button size="xs" onClick={() => confirmDecision(offer.id)}>
+                  Confirm and tell {name}
                 </Button>
               }
             />
@@ -246,8 +241,8 @@ function Composer({
   )
 }
 
-// One tap turns what you said into a decision. The words are yours to change first, and the why is
-// what people forget first.
+// One tap turns what you said into a decision. The words are yours to change first, and a confirmed
+// decision needs its why.
 function SaveAsDecision({
   suggestion,
   onSave

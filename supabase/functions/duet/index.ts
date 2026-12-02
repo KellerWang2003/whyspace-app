@@ -8,8 +8,8 @@
 //
 //   ask    Ask your Duet. Answers a question from the decisions and docs the person can see.
 //          See ask/job.ts for what it takes and sends back.
-//   clash  The clash check. Reads one decision against every decided one that stands in its
-//          project and says whether it goes against one. See clash/index.ts.
+//   clash  The clash check. Reads one decision against every confirmed decision in its project
+//          and says whether it goes against one. See clash/index.ts.
 //   updates  Latest updates. Sums up in one or two sentences what changed in a project since the
 //          person was last there, for the top of its Home. See updates/job.ts.
 //

@@ -49,22 +49,18 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
  */
 export function plainSummary(u: Updates): string {
   const added: string[] = []
-  const decided: string[] = []
-  const edited: string[] = []
+  const confirmed: string[] = []
   const tied: string[] = []
   for (const c of u.changes) {
     if (c.kind === 'tied') tied.push(c.task.owner || c.task.createdBy || '')
-    else if (c.how === 'decided') decided.push(c.by)
-    else if (c.how === 'edited') edited.push(c.by)
-    else added.push(c.by)
+    else if (c.confirmed) confirmed.push(c.decision.confirmedBy ?? c.decision.owner)
+    else added.push(c.decision.owner)
   }
   const updated = u.artifacts.map((a) => a.versions?.[0]?.by ?? a.owner)
   const parts = [
     added.length && `${peopleWords(added)} added ${plural(added.length, 'decision', 'decisions')}`,
-    decided.length &&
-      `${peopleWords(decided)} decided ${plural(decided.length, 'open question', 'open questions')}`,
-    edited.length &&
-      `${peopleWords(edited)} edited ${plural(edited.length, 'decision', 'decisions')}`,
+    confirmed.length &&
+      `${peopleWords(confirmed)} confirmed ${plural(confirmed.length, 'decision', 'decisions')}`,
     tied.length && `${peopleWords(tied)} tied ${plural(tied.length, 'knot', 'knots')}`,
     updated.length &&
       `${peopleWords(updated)} updated ${plural(updated.length, 'artifact', 'artifacts')}`

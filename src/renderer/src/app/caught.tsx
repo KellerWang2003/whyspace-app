@@ -2,11 +2,11 @@ import { useState, type ReactNode } from 'react'
 import { ChevronDown, MessageCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { PersonAvatar } from '@/components/app/person'
-import { StatusIcon } from '@/components/app/status-badge'
+import { MarkIcon, StatusIcon } from '@/components/app/status-badge'
 import {
   ME,
   WEEK_SUMMARY,
-  answeredBy,
+  confirmedByOther,
   decisionById,
   projectName,
   stillHere,
@@ -14,6 +14,7 @@ import {
   type Project
 } from '@/lib/workspace'
 import { useStore } from '@/lib/store'
+import { useStatusOf } from '@/lib/work'
 import { cn } from '@/lib/utils'
 import { isEmpty, sinceLabel, useCaught, whenOf, type Caught } from './caught-model'
 import { talkOver } from './chats-model'
@@ -52,8 +53,8 @@ export function CaughtForYou({ project }: { project: Project }) {
 
 // At a glance: one plain line per group, each opening into its list.
 // The whole list is in your Duet chat (Open in Duet).
-type Kind = 'clashes' | 'waiting' | 'answered' | 'decided'
-const KINDS: Kind[] = ['clashes', 'waiting', 'answered', 'decided']
+type Kind = 'clashes' | 'waiting' | 'answered' | 'confirmed'
+const KINDS: Kind[] = ['clashes', 'waiting', 'answered', 'confirmed']
 const countOf = (c: Caught, k: Kind) => c[k].length
 const facesOf = (c: Caught, k: Kind): string[] => [
   ...new Set(
@@ -63,7 +64,7 @@ const facesOf = (c: Caught, k: Kind): string[] => [
         ? c.waiting.map((l) => l.who)
         : k === 'answered'
           ? c.answered.map((h) => h.who)
-          : c.decided.map((d) => d.decidedBy ?? d.owner)
+          : c.confirmed.map((d) => d.confirmedBy ?? d.owner)
   )
 ]
 const names = (ids: string[]) => {
@@ -78,11 +79,11 @@ function sentenceOf(c: Caught, k: Kind): string {
   const who = names(facesOf(c, k))
   if (k === 'clashes')
     return n === 1
-      ? `Your “${c.clashes[0].mine.title}” goes against ${first(c.clashes[0].other)}’s decision.`
-      : `${n} of your decisions go against ${who}’s.`
+      ? `Your “${c.clashes[0].mine.title}” clashes with ${first(c.clashes[0].other)}’s decision.`
+      : `${n} of your decisions clash with ${who}’s.`
   if (k === 'waiting') return `${who} ${facesOf(c, k).length > 1 ? 'are' : 'is'} waiting on you.`
   if (k === 'answered') return `Your Duet answered ${plural(n, 'question')} from ${who}.`
-  return `${who} made ${plural(n, 'decision')}, like “${c.decided[0].title}”.`
+  return `${who} confirmed ${plural(n, 'decision')}, like “${c.confirmed[0].title}”.`
 }
 
 function Stack({ ids, size = 'size-6' }: { ids: string[]; size?: string }) {
@@ -120,7 +121,11 @@ function AtAGlance({ projectId }: { projectId: string }) {
             className="group -mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-background/60"
           >
             <span className="flex w-11 shrink-0 items-center">
-              {k === 'answered' ? (
+              {k === 'clashes' ? (
+                <span className="flex size-6 items-center justify-center">
+                  <MarkIcon mark="triangle" className="size-3.5" />
+                </span>
+              ) : k === 'answered' ? (
                 <PersonAvatar id={ME.id} agent className="size-6" />
               ) : (
                 <Stack ids={facesOf(c, k)} />
@@ -145,8 +150,7 @@ function AtAGlance({ projectId }: { projectId: string }) {
   )
 }
 
-// Decisions of yours that go against a teammate's, questions waiting for you, what your Duet answered
-// for you, and what teammates decided.
+// Clashes, questions waiting for you, what your Duet answered for you, and what teammates confirmed.
 // `only`: one group, without its title (the digest opens one group at a time).
 export function CaughtList({
   projectId,
@@ -159,22 +163,27 @@ export function CaughtList({
 }) {
   const c = useCaught(projectId)
   const { openDecision } = useStore()
+  const statusOf = useStatusOf()
   const where = (project: string) => (projectId ? [] : [shortName(project)])
   if (isEmpty(c)) return <p className="text-sm text-muted-foreground">Nothing new.</p>
   return (
     <div className={cn('flex flex-col', only ? 'gap-2' : 'gap-4')}>
       {c.clashes.length > 0 && (!only || only === 'clashes') && (
-        <Group title="Goes against" count={c.clashes.length} compact={compact} bare={!!only}>
+        <Group title="Clashes" count={c.clashes.length} compact={compact} bare={!!only}>
           {c.clashes.map((t) => (
             <Item
               key={t.id}
-              face={<PersonAvatar id={t.other} className="size-6" />}
+              face={
+                <span className="flex size-6 items-center justify-center">
+                  <MarkIcon mark="triangle" className="size-3.5" />
+                </span>
+              }
               text={
                 <>
-                  Your “{t.mine.title}” goes against {first(t.other)}’s decision
+                  Your “{t.mine.title}” clashes with {first(t.other)}’s decision
                 </>
               }
-              sub={[`${first(t.other)} decided “${t.theirs.title}”`, ...where(t.project)]}
+              sub={[`${first(t.other)} confirmed “${t.theirs.title}”`, ...where(t.project)]}
               onOpen={() => openDecision(t.mine.id)}
               // Someone who left can't talk it over.
               action={
@@ -232,21 +241,24 @@ export function CaughtList({
           })}
         </Group>
       )}
-      {c.decided.length > 0 && (!only || only === 'decided') && (
-        <Group title="New decisions" count={c.decided.length} compact={compact} bare={!!only}>
-          {c.decided.map((d) => {
-            const answerer = answeredBy(d)
+      {c.confirmed.length > 0 && (!only || only === 'confirmed') && (
+        <Group title="Confirmed" count={c.confirmed.length} compact={compact} bare={!!only}>
+          {c.confirmed.map((d) => {
+            const by = confirmedByOther(d)
             return (
               <Item
                 key={d.id}
-                face={<PersonAvatar id={answerer ?? d.owner} className="size-6" />}
+                face={<PersonAvatar id={d.confirmedBy ?? d.owner} className="size-6" />}
                 text={d.title}
                 mark={
-                  <StatusIcon status={d.status} className="size-3 shrink-0 text-muted-foreground" />
+                  <StatusIcon
+                    status={statusOf(d)}
+                    className="size-3 shrink-0 text-muted-foreground"
+                  />
                 }
                 sub={[
-                  answerer ? first(answerer) : (d.by ?? first(d.owner)),
-                  ...(answerer ? [`asked by ${first(d.owner)}`] : []),
+                  d.by ?? first(d.owner),
+                  ...(by ? [`Confirmed by ${first(by)}`] : []),
                   ...(d.tool ? [d.tool] : []),
                   whenOf(d),
                   ...where(d.project)

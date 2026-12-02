@@ -23,8 +23,8 @@ import { useOverlay } from './overlay-items'
 import { firstWhere, whereOf, wheresNow, type Where } from './overlay-model'
 
 // The overlay, as screens in the app: its open panel for one thread at a time, at
-// #/overlay/<project>/<thread>. One card at a time, in Today's words: a possible misalignment you haven't
-// seen yet. Under the card: what you saved, and what waits in Today.
+// #/overlay/<project>/<thread>. One card at a time, in Today's words: a possible misalignment first,
+// then your guesses. Under the card: what you saved, and what waits in Today.
 // The window that floats over the apps you work in (screens/overlay-window.tsx) shows this same panel,
 // and folds it into the pill or the menu bar. Live sessions come later.
 

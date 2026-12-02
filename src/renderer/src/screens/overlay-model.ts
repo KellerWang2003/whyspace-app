@@ -11,8 +11,7 @@ import { MY_PROJECTS, decisionById, type Clash } from '@/lib/workspace'
 export type Where = { project: string; part: string }
 
 // What the overlay shows of what needs you: a clash you haven't seen yet, whether the decision that
-// clashes is yours or goes against yours. (A guess of yours asked for its reason here until Nov 25, when
-// what's logged became decided.)
+// clashes is yours or goes against yours, or a guess of yours to give a reason.
 export type OverlayRow = Extract<Row, { kind: 'decide' }>
 // The thread a row shows in: the thread of your decision. A teammate's decision that goes against
 // yours shows where yours lives.
@@ -34,15 +33,18 @@ const clashShows = (r: OverlayRow): boolean => {
 
 export const isOverlayRow = (r: Row): r is OverlayRow =>
   r.kind === 'decide' &&
-  (r.ask === 'clash' || r.ask === 'clashed') &&
-  clashShows(r) &&
+  (r.ask === 'confirm' || ((r.ask === 'clash' || r.ask === 'clashed') && clashShows(r))) &&
   !!partOfRow(r)
 export const isHere = (r: OverlayRow, where: Where) =>
   r.project === where.project && partOfRow(r) === where.part
 
-// What the folded pill says, for screen readers and its tooltip: how many things wait.
-export const foldLabel = (count: number) =>
-  count === 0 ? 'Nothing waits' : `${count} ${count === 1 ? 'thing waits' : 'things wait'}`
+// What the folded pill says, for screen readers and its tooltip: how many things wait, or that a clash does.
+export const foldLabel = (count: number, clash?: boolean) =>
+  clash
+    ? 'A clash waits'
+    : count === 0
+      ? 'Nothing waits'
+      : `${count} ${count === 1 ? 'thing waits' : 'things wait'}`
 
 // Every thread the overlay can save to: your projects, each with its threads, in the team's order.
 export const wheresNow = () =>

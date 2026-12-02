@@ -1,6 +1,6 @@
 -- Checks for Whyspace judging clashes (the migration whyspace_judges_clashes).
 -- Paste into the Supabase SQL editor and run it on a database with the seed, after
--- that migration, duet_ai_foundation and logged_means_decided. Like the other check files, it makes up
+-- that migration and duet_ai_foundation. Like the other check files, it makes up
 -- people and tools inside one transaction, tries what each should and shouldn't be
 -- able to do, then throws an error on purpose so everything rolls back.
 -- Read the results in that error message: every line should start with "ok".
@@ -14,7 +14,7 @@ do $$
 declare
   r text := '';
   a_uid uuid := gen_random_uuid();   -- Ada: a Whiskr member who connected Claude. Her decisions clash.
-  b_uid uuid := gen_random_uuid();   -- Ben: a Whiskr member whose decision they clash with
+  b_uid uuid := gen_random_uuid();   -- Ben: a Whiskr member whose confirmed decision they clash with
   c_uid uuid := gen_random_uuid();   -- Cy: a Whiskr member, neither of the two
   o_uid uuid := gen_random_uuid();   -- Olive: a Recall member who connected Claude
   a_profile uuid;
@@ -31,8 +31,7 @@ declare
   research uuid;
   d_dot uuid;       -- "Add the swipe dot to the logo", confirmed, in Brand
   d_red uuid;       -- "Use red as the brand color", confirmed, replaced by the blue one
-  d_guess uuid;     -- what was a guess of Keller's, decided since every logged decision is
-  d_open uuid;      -- an open question of Ben's
+  d_guess uuid;     -- a guess of Keller's
   d_austin uuid;    -- "Launch in Austin first", confirmed
   recall_decision uuid;
   -- Made during the checks
@@ -64,8 +63,6 @@ declare
   j jsonb;
   v_words text;
   v_standing int;
-  v_thread int;     -- decided decisions that stand in Marketing
-  v_brand int;      -- and in Brand
   n int;
   m int;
   v text;
@@ -116,15 +113,8 @@ begin
   insert into public.decisions (project_id, thread_id, title, why, state, author_id)
   values (whiskr, marketing, 'Ship the posters in May', 'The shelters open their summer programs in June.', 'confirmed', a_profile)
   returning id into a_conf;
-  insert into public.decisions (project_id, thread_id, title, state, author_id)
-  values (whiskr, marketing, 'Which shelters get the posters first?', 'open', b_profile)
-  returning id into d_open;
 
   select count(*) into v_standing from public.decisions c
-  where c.project_id = whiskr and c.state = 'confirmed' and c.withdrawn_at is null
-    and not exists (select 1 from public.decisions n2 where n2.replaces_id = c.id and n2.state = 'confirmed' and n2.withdrawn_at is null);
-  select count(*) filter (where c.thread_id = marketing), count(*) filter (where c.thread_id = brand) into v_thread, v_brand
-  from public.decisions c
   where c.project_id = whiskr and c.state = 'confirmed' and c.withdrawn_at is null
     and not exists (select 1 from public.decisions n2 where n2.replaces_id = c.id and n2.state = 'confirmed' and n2.withdrawn_at is null);
 
@@ -197,14 +187,12 @@ begin
   select count(*) filter (where c ->> 'near' = 'thread'), count(*) filter (where c ->> 'near' = 'linked')
   into n, m from jsonb_array_elements(j -> 'candidates') c;
   r := r || format(E'\n%s read: closest first, the same thread, then the linked ones, then the rest (%s in its thread, %s linked)',
-    case when v ~ '^(thread,)+(linked,)+(rest,?)+$' and n = v_thread and m = 1 then 'ok  ' else 'FAIL' end, n, m);
+    case when v ~ '^(thread,)+(linked,)+(rest,?)+$' and n = 4 and m = 1 then 'ok  ' else 'FAIL' end, n, m);
   select count(*) into n from jsonb_array_elements(j -> 'candidates') c
   where c ->> 'near' = 'linked' and (c ->> 'id')::uuid = d_dot;
   r := r || format(E'\n%s read: the decision it builds on counts as linked', case when n = 1 then 'ok  ' else 'FAIL' end);
-  select count(*) into n from jsonb_array_elements(j -> 'candidates') c where (c ->> 'id')::uuid in (d_red, d_open, teal);
-  select count(*) into m from jsonb_array_elements(j -> 'candidates') c where (c ->> 'id')::uuid = d_guess;
-  r := r || format(E'\n%s read: a replaced decision, an open question and the decision itself aren''t read, and what was a guess is (%s, %s)',
-    case when n = 0 and m = 1 then 'ok  ' else 'FAIL' end, n, m);
+  select count(*) into n from jsonb_array_elements(j -> 'candidates') c where (c ->> 'id')::uuid in (d_red, d_guess, teal);
+  r := r || format(E'\n%s read: a replaced decision, a guess and the decision itself aren''t read (%s)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
   r := r || format(E'\n%s read: no meanings are owed in a small project (%s)',
     case when jsonb_array_length(j -> 'owed') = 0 then 'ok  ' else 'FAIL' end, jsonb_array_length(j -> 'owed'));
 
@@ -287,7 +275,7 @@ begin
   select count(*) into n from public.clashes where decision_id = teal;
   select private.decision_mark(d) into v from public.decisions d where d.id = teal;
   r := r || format(E'\n%s held: Ben, whose decision it goes against, sees nothing yet (%s clashes, mark %s)',
-    case when n = 0 and v = 'Confirmed' then 'ok  ' else 'FAIL' end, n, v);
+    case when n = 0 and v = 'From precedent' then 'ok  ' else 'FAIL' end, n, v);
   perform set_config('request.jwt.claims', as_ada, true);
   select count(*) into n from public.clashes where decision_id = teal and held;
   select private.decision_mark(d) into v from public.decisions d where d.id = teal;
@@ -309,9 +297,9 @@ begin
 
   perform set_config('role', 'authenticated', true);
   perform set_config('request.jwt.claims', as_claude, true);
-  j := public.connector_clash_judged(gen_random_uuid(), teal, v_words, 'clash', d_open, 'It goes against an open question.');
+  j := public.connector_clash_judged(gen_random_uuid(), teal, v_words, 'clash', d_guess, 'It goes against a guess.');
   perform set_config('whyspace.connector', '', true);  -- new request
-  r := r || format(E'\n%s found: a clash with an open question is saved as a check that failed (%s)',
+  r := r || format(E'\n%s found: a clash with a decision nobody confirmed is saved as a check that failed (%s)',
     case when j ->> 'outcome' = 'failed' and j -> 'clash' is null then 'ok  ' else 'FAIL' end, j ->> 'outcome');
   j := public.connector_clash_judged(gen_random_uuid(), teal, v_words, 'clash', d_red, 'It goes against a replaced decision.');
   perform set_config('whyspace.connector', '', true);  -- new request
@@ -409,9 +397,9 @@ begin
   perform set_config('request.jwt.claims', as_claude, true);
   j := public.connector_answer_clash(teal, 'use_theirs', null, '  Use the brand blue for the end card ', 'It follows the brand.');
   perform set_config('whyspace.connector', '', true);  -- new request
-  r := r || format(E'\n%s use theirs: the decision changes to follow the other one, and builds on it (%s, %s)',
+  r := r || format(E'\n%s use theirs: the decision changes to follow the confirmed one, and builds on it (%s, %s)',
     case when j ->> 'did' = 'changed' and j #>> '{decision,title}' = 'Use the brand blue for the end card'
-              and j #>> '{decision,why}' = 'It follows the brand.' and j #>> '{decision,mark}' = 'Confirmed'
+              and j #>> '{decision,why}' = 'It follows the brand.' and j #>> '{decision,mark}' = 'From precedent'
               and j #>> '{with,title}' = 'All Whiskr marketing uses the brand blue'
          then 'ok  ' else 'FAIL' end, j ->> 'did', j #>> '{decision,mark}');
   perform set_config('role', 'none', true);
@@ -508,7 +496,7 @@ begin
   j := public.connector_clash_read(dropped);
   perform set_config('whyspace.connector', '', true);  -- new request
   select count(*) filter (where c ->> 'near' = 'thread') into n from jsonb_array_elements(j -> 'candidates') c;
-  r := r || format(E'\n%s read: a Brand decision reads Brand''s decisions first (%s of %s)', case when n = v_brand then 'ok  ' else 'FAIL' end, n, v_brand);
+  r := r || format(E'\n%s read: a Brand decision reads Brand''s confirmed decisions first (%s)', case when n = 3 then 'ok  ' else 'FAIL' end, n);
   j := public.connector_clash_judged(gen_random_uuid(), dropped, j ->> 'words', 'clash', b_blue, 'The icon would be green, but all marketing uses the brand blue.');
   perform set_config('whyspace.connector', '', true);  -- new request
   j := public.connector_answer_clash(dropped, 'use_theirs');
@@ -571,7 +559,7 @@ begin
   perform set_config('role', 'authenticated', true);
   perform set_config('request.jwt.claims', as_ada, true);
   insert into public.decisions (project_id, thread_id, title, why, state)
-  values (whiskr, marketing, 'Make the launch banner teal', 'It matches the end card.', 'confirmed') returning id into w1;
+  values (whiskr, marketing, 'Make the launch banner teal', 'It matches the end card.', 'inferred') returning id into w1;
   j := public.clash_read(w1);
   r := r || format(E'\n%s in Whyspace: a decision made here is read as its member, with no tool (%s)',
     case when j -> 'tool' = 'null'::jsonb and (j ->> 'asked_by')::uuid = a_profile then 'ok  ' else 'FAIL' end, j -> 'tool');
@@ -663,7 +651,7 @@ begin
   perform set_config('role', 'authenticated', true);
   perform set_config('request.jwt.claims', as_ada, true);
   insert into public.decisions (project_id, thread_id, title, why, state)
-  values (whiskr, marketing, 'Paint the booth teal', 'It stands out in the hall.', 'confirmed') returning id into hand;
+  values (whiskr, marketing, 'Paint the booth teal', 'It stands out in the hall.', 'inferred') returning id into hand;
   insert into public.clashes (project_id, decision_id, clashes_with_id, note)
   values (whiskr, hand, b_blue, 'Teal isn''t the brand blue.') returning id into x2;
   perform public.dismiss_clash(x2);
@@ -688,7 +676,7 @@ begin
   perform set_config('request.jwt.claims', as_ada, true);
   update public.decisions set withdrawn_at = now() where id = hand;
 
-  -- A held clash waits for its person's answer; withdrawing ends it ------------------------------
+  -- Confirming records a held clash; withdrawing ends it ---------------------------------------
   perform set_config('role', 'authenticated', true);
   perform set_config('request.jwt.claims', as_claude, true);
   j := public.connector_log_decision(p_project_id => whiskr, p_title => 'Make the stickers teal',
@@ -701,13 +689,10 @@ begin
   perform set_config('whyspace.connector', '', true);  -- new request
   x := (j #>> '{clash,id}')::uuid;
   perform set_config('request.jwt.claims', as_ada, true);
-  update public.decisions set state = 'confirmed' where id = held1;  -- what an older app's Confirm sends
+  update public.decisions set state = 'confirmed' where id = held1;
   perform set_config('request.jwt.claims', as_ben, true);
-  select count(*) into n from public.clashes where id = x;
-  r := r || format(E'\n%s held: a Confirm from an older app records nothing, so Ben sees nothing until Ada answers (%s)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
-  perform set_config('request.jwt.claims', as_ada, true);
-  select count(*) into n from public.clashes where id = x and state = 'open' and held;
-  r := r || format(E'\n%s held: and it''s still Ada''s to answer (%s)', case when n = 1 then 'ok  ' else 'FAIL' end, n);
+  select count(*) into n from public.clashes where id = x and state = 'open' and not held;
+  r := r || format(E'\n%s confirming: a held clash is recorded when its decision is confirmed, and Ben sees it', case when n = 1 then 'ok  ' else 'FAIL' end);
   perform set_config('request.jwt.claims', as_ada, true);
   update public.decisions set withdrawn_at = now() where id = held1;
   perform set_config('role', 'none', true);
@@ -718,7 +703,7 @@ begin
   perform set_config('role', 'authenticated', true);
   perform set_config('request.jwt.claims', as_ada, true);
   insert into public.decisions (project_id, thread_id, title, why, state)
-  values (whiskr, marketing, 'Make the flyers teal', null, 'confirmed') returning id into w2;
+  values (whiskr, marketing, 'Make the flyers teal', null, 'inferred') returning id into w2;
   j := public.clash_read(w2);
   j := public.clash_judged(gen_random_uuid(), w2, j ->> 'words', 'clash', b_blue, 'The flyers would be teal, but all marketing uses the brand blue.');
   x := (j #>> '{clash,id}')::uuid;
@@ -743,7 +728,7 @@ begin
   perform set_config('role', 'authenticated', true);
   perform set_config('request.jwt.claims', as_ada, true);
   insert into public.decisions (project_id, thread_id, title, why, state)
-  values (whiskr, marketing, 'Make the tote bags teal', null, 'confirmed') returning id into w3;
+  values (whiskr, marketing, 'Make the tote bags teal', null, 'inferred') returning id into w3;
   j := public.clash_read(w3);
   j := public.clash_judged(gen_random_uuid(), w3, j ->> 'words', 'clash', b_blue, 'The bags would be teal, but all marketing uses the brand blue.');
   x := (j #>> '{clash,id}')::uuid;
@@ -809,7 +794,7 @@ begin
   perform set_config('role', 'authenticated', true);
   perform set_config('request.jwt.claims', as_ada, true);
   insert into public.decisions (project_id, thread_id, title, why, state)
-  values (whiskr, marketing, 'Run the first ad in teal', 'It stands out.', 'confirmed') returning id into big;
+  values (whiskr, marketing, 'Run the first ad in teal', 'It stands out.', 'inferred') returning id into big;
   j := public.clash_read(big);
   v_standing := (j ->> 'standing')::int;
   r := r || format(E'\n%s past 1,000: with no meaning to pick by, it asks for one and sends nothing (%s standing)',

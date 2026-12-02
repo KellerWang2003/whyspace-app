@@ -3,7 +3,7 @@ import type { Status } from '@/lib/workspace'
 import { MARK_OF, stateLabel, type Mark } from '@/lib/marks'
 import { HifiMark } from './mark-shapes'
 
-// One mark, drawn inside a box the size the caller gives (size-4 by default), in Forest or gray (mark-shapes.tsx).
+// One mark, drawn inside a box the size the caller gives (size-4 by default): Forest and rose (mark-shapes.tsx).
 export function MarkIcon({ mark, className }: { mark: Mark; className?: string }) {
   return <HifiMark mark={mark} className={className} />
 }
@@ -31,8 +31,10 @@ export function StatusBadge({ status }: { status: Status }) {
 
 // What each mark means, for the bottom of screens that show them.
 const MEANING: [Mark, string][] = [
-  ['filled', 'Decided'],
-  ['empty', 'Open question']
+  ['filled', 'Confirmed by a person'],
+  ['ringed', 'Follows an earlier confirmed decision'],
+  ['empty', 'A guess, nobody confirmed it yet'],
+  ['triangle', 'Clashes with another decision']
 ]
 
 export function StatusLegend({ className }: { className?: string }) {

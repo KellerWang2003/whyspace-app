@@ -27,8 +27,7 @@ declare
   recall_concept uuid;
   d_blue uuid;
   d_five uuid;
-  d_guess uuid;      -- a decision Keller logged (a guess until logged meant decided)
-  d_open uuid;       -- an open question, made below
+  d_guess uuid;
   whiskr_decisions int;
   -- Made during the checks
   as_person text;
@@ -40,7 +39,6 @@ declare
   d2 uuid;
   chat1 uuid;
   n int;
-  m int;
   v text;
 begin
   select id into whiskr_brand from public.threads where project_id = whiskr and name = 'Brand';
@@ -48,8 +46,6 @@ begin
   select id into d_blue from public.decisions where project_id = whiskr and title = 'Change the brand color from red to blue';
   select id into d_five from public.decisions where project_id = recall and title = 'Generate five practice questions from one course PDF';
   select id into d_guess from public.decisions where project_id = whiskr and title = 'Make the promo video 15 seconds';
-  insert into public.decisions (project_id, title, state, author_id)
-    values (whiskr, 'Which shelter gets the first posters?', 'open', trevor) returning id into d_open;
   select count(*) into whiskr_decisions from public.decisions where project_id = whiskr and withdrawn_at is null;
 
   -- Made-up accounts, tools and connections, only inside this transaction.
@@ -63,8 +59,8 @@ begin
     (chatgpt, 'dynamic', 'https://chatgpt.com/connector_platform_oauth_redirect,https://chatgpt.com/connector/oauth/abc123', 'authorization_code,refresh_token', 'ChatGPT', 'public', 'none'),
     (lookalike, 'dynamic', 'https://claude.ai:443@elsewhere.example/callback', 'authorization_code,refresh_token', 'Claude', 'public', 'none'),
     (local_app, 'dynamic', 'http://127.0.0.1:33418/callback,http://localhost:33418/callback', 'authorization_code,refresh_token', 'Claude Code', 'public', 'none');
-  insert into auth.oauth_consents (id, user_id, client_id, scopes) values
-    (gen_random_uuid(), t_uid, claude, 'email'), (gen_random_uuid(), o_uid, claude, 'email');
+  insert into auth.oauth_consents (user_id, client_id, scopes) values
+    (t_uid, claude, 'email'), (o_uid, claude, 'email');
 
   as_person := json_build_object('sub', t_uid, 'role', 'authenticated')::text;
   as_tool := json_build_object('sub', t_uid, 'role', 'authenticated', 'client_id', claude)::text;
@@ -236,10 +232,10 @@ begin
   d1 := (j #>> '{decision,id}')::uuid;
   chat1 := (j ->> 'chat_id')::uuid;
   select count(*) into n from public.decisions d
-  where d.id = d1 and d.state = 'confirmed' and d.author_id = t_profile and d.logged_by_tool = 'Claude'
-    and d.tool_chat_id = chat1 and d.confirmed_by = t_profile and d.title = 'Make the end card red again' and d.thread_id = whiskr_brand;
-  r := r || format(E'\n%s AI tool: logs a decision as decided by its member, from their chat (%s, %s)',
-    case when n = 1 and j ->> 'saved' = 'new' and j #>> '{decision,mark}' = 'Confirmed' and j #>> '{decision,decided_by}' = 'Tool tester' then 'ok  ' else 'FAIL' end,
+  where d.id = d1 and d.state = 'inferred' and d.author_id = t_profile and d.logged_by_tool = 'Claude'
+    and d.tool_chat_id = chat1 and d.confirmed_by is null and d.title = 'Make the end card red again' and d.thread_id = whiskr_brand;
+  r := r || format(E'\n%s AI tool: logs a decision as its member''s guess, from their chat (%s, %s)',
+    case when n = 1 and j ->> 'saved' = 'new' and j #>> '{decision,mark}' = 'Guess' and j #>> '{decision,decided_by}' = 'Tool tester' then 'ok  ' else 'FAIL' end,
     j ->> 'saved', j #>> '{decision,mark}');
   r := r || format(E'\n%s AI tool: is told the decision has no why yet', case when (j ->> 'needs_why')::boolean then 'ok  ' else 'FAIL' end);
   select count(*) into n from jsonb_array_elements(j -> 'related_confirmed') x where x ->> 'id' = d_blue::text;
@@ -264,7 +260,7 @@ begin
     d_blue, 'It brings red back, but the brand changed to blue because cats can''t see red.');
   select count(*) into n from public.clashes c
   where c.decision_id = d1 and c.clashes_with_id = d_blue and c.state = 'open' and c.raised_by = t_profile;
-  r := r || format(E'\n%s AI tool: changes its own decision and logs the clash the member chose (%s, %s)',
+  r := r || format(E'\n%s AI tool: changes its own unconfirmed decision and logs the clash the member chose (%s, %s)',
     case when n = 1 and j ->> 'saved' = 'updated' and j #>> '{decision,mark}' = 'Clash'
           and j #>> '{decision,title}' = 'Make the end card red, like the old posters' then 'ok  ' else 'FAIL' end,
     j #>> '{decision,mark}', j #>> '{decision,title}');
@@ -274,9 +270,8 @@ begin
 
   j := public.connector_log_decision(whiskr, 'Use blue for the end card', 'It follows the brand color.', null, null, chat1, null, null, null, null, array[d_blue]);
   d2 := (j #>> '{decision,id}')::uuid;
-  select count(*) into n from public.decision_links where decision_id = d2 and follows_id = d_blue;
-  r := r || format(E'\n%s AI tool: a decision that builds on another is decided too, in the same chat (%s)',
-    case when j #>> '{decision,mark}' = 'Confirmed' and (j ->> 'chat_id')::uuid = chat1 and n = 1 then 'ok  ' else 'FAIL' end, j #>> '{decision,mark}');
+  r := r || format(E'\n%s AI tool: a decision that builds on a confirmed one reads From precedent, in the same chat (%s)',
+    case when j #>> '{decision,mark}' = 'From precedent' and (j ->> 'chat_id')::uuid = chat1 then 'ok  ' else 'FAIL' end, j #>> '{decision,mark}');
   perform set_config('whyspace.connector', '', true);  -- new request
 
   begin
@@ -292,10 +287,10 @@ begin
     r := r || E'\nok   AI tool: can''t file a decision under another project''s thread';
   end;
   begin
-    perform public.connector_log_decision(whiskr, 'Clash with a question', 'No.', null, null, null, null, null, d_open, 'It disagrees.');
-    r := r || E'\nFAIL AI tool: logged a clash with an open question';
+    perform public.connector_log_decision(whiskr, 'Clash with a guess', 'No.', null, null, null, null, null, d_guess, 'It disagrees.');
+    r := r || E'\nFAIL AI tool: logged a clash with a decision nobody confirmed';
   exception when others then
-    r := r || E'\nok   AI tool: a clash has to be with a decision, not an open question';
+    r := r || E'\nok   AI tool: a clash has to be with a confirmed decision';
   end;
   begin
     perform public.connector_log_decision(null, 'Rewritten by a tool', null, null, null, null, null, d_guess);
@@ -309,26 +304,26 @@ begin
   r := r || format(E'\n%s AI tool: after the connector''s request, it sees nothing again (saw %s)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
   perform set_config('role', 'none', true);
 
-  -- The member changes it in Whyspace; after that the tool can't touch it -------------------
+  -- The member confirms in Whyspace; after that the tool can't touch it ----------------------
   perform set_config('role', 'authenticated', true);
   perform set_config('request.jwt.claims', as_person, true);
   select count(*) into n from public.decisions d where d.author_id = t_profile;
   r := r || format(E'\n%s member: the refused logs left nothing behind (%s decisions from the tool, want 2)', case when n = 2 then 'ok  ' else 'FAIL' end, n);
-  n := public.edit_decision(d2, 'Use the brand blue for the end card', 'It follows the brand color.', 1);
-  select count(*) into m from public.decision_versions v where v.decision_id = d2 and v.number = 2 and v.saved_by = t_profile and v.tool is null;
-  r := r || format(E'\n%s member: edits what their tool logged, in Whyspace (V%s)', case when n = 2 and m = 1 then 'ok  ' else 'FAIL' end, n);
+  update public.decisions set state = 'confirmed' where id = d2;
+  select count(*) into n from public.decisions d where d.id = d2 and d.state = 'confirmed' and d.confirmed_by = t_profile;
+  r := r || format(E'\n%s member: confirms what their tool logged, as themselves', case when n = 1 then 'ok  ' else 'FAIL' end);
   update public.tool_chats set reviewed_at = now() where id = chat1;
   perform set_config('request.jwt.claims', as_tool, true);
   begin
     perform public.connector_log_decision(null, 'Use teal for the end card', null, null, null, null, null, d2);
-    r := r || E'\nFAIL AI tool: changed a decision after its member changed it in Whyspace';
+    r := r || E'\nFAIL AI tool: changed a decision after its member confirmed it';
   exception when others then
-    r := r || E'\nok   AI tool: can''t change a decision once its member changed it in Whyspace';
+    r := r || E'\nok   AI tool: can''t change a decision once its member confirmed it';
   end;
   perform set_config('whyspace.connector', '', true);  -- new request
   j := public.connector_log_decision(whiskr, 'Keep the end card to three seconds', 'Cats look away after that.');
-  select count(*) into n from public.tool_chats c where c.id = chat1 and c.reviewed_at is not null;
-  r := r || format(E'\n%s AI tool: a new decision within half an hour joins the same chat, which keeps when its card was last read',
+  select count(*) into n from public.tool_chats c where c.id = chat1 and c.reviewed_at is null;
+  r := r || format(E'\n%s AI tool: a new decision within half an hour joins the same chat and brings its card back',
     case when (j ->> 'chat_id')::uuid = chat1 and n = 1 then 'ok  ' else 'FAIL' end);
   perform set_config('whyspace.connector', '', true);  -- new request
   perform set_config('role', 'none', true);

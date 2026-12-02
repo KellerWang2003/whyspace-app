@@ -28,14 +28,14 @@ const SURE_WHY: Record<Sure, string> = {
 }
 const firstSentence = (t: string) => t.match(/^.*?[.!?](\s|$)/)?.[0].trim() ?? t
 
-// Why the Duet spoke for its person: they were away, or they decided the open question that answers a
+// Why the Duet spoke for its person: they were away, or they confirmed the decision that answers a
 // question it had been holding.
 function reasonOf(r: ChatMsg, askedAt?: string) {
-  const decidedAt = decisionById(r.from)?.decidedAt
+  const confirmedAt = decisionById(r.from)?.confirmedAt
   const mine = r.who === ME.id
-  // `sending`: you decided it a moment ago, and the reply is on its way.
-  if (r.sending || (askedAt && decidedAt && Date.parse(decidedAt) > Date.parse(askedAt)))
-    return `${mine ? 'You' : first(r.who)} decided what answers it.`
+  // `sending`: you confirmed it a moment ago, and the reply is on its way.
+  if (r.sending || (askedAt && confirmedAt && Date.parse(confirmedAt) > Date.parse(askedAt)))
+    return `${mine ? 'You' : first(r.who)} confirmed the decision that answers it.`
   return mine ? 'You were away.' : `${first(r.who)} was away.`
 }
 

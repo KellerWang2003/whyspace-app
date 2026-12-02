@@ -109,7 +109,7 @@ import { decisionsOf } from '@/app/card-model'
 import { CaughtForYou, CaughtList } from '@/app/caught'
 import { ChatRow, Message } from '@/app/chats'
 import { foldReplies, useChats, type Chat, type ChatMsg } from '@/app/chats-model'
-import { DecisionCount, ThreadCount } from '@/app/decision-count'
+import { ConfirmedCount, ThreadCount } from '@/app/confirmed'
 import { DuetAvatar, DuetFaceMaker } from '@/app/duet-avatar'
 import { PIGMENTS, SHAPES, startFace } from '@/app/duet-face'
 import { DuetSettings, DuetSettingsPage, LEVELS, TeammatesAsk } from '@/app/duet-settings'
@@ -117,7 +117,7 @@ import { EmptyStart } from '@/app/empty-start'
 import { StartCard } from '@/app/project-start'
 import { pigmentOf } from '@/app/hifi-model'
 import { Count } from '@/app/home'
-import { NeedsFocus, Skipped } from '@/app/needs-focus'
+import { NeedsFocus, Skipped, Suggestions } from '@/app/needs-focus'
 import { useNeedsItems, useNeedsQueue } from '@/app/needs-model'
 import { ProjectSearch } from '@/app/project-search'
 import { LatestUpdatesCard, hasUpdates, updatesOf, type Updates } from '@/app/latest-updates'
@@ -151,7 +151,6 @@ import { CreateWorkspaceSoon, InviteItem } from '@/screens/welcome'
 import {
   ARTIFACTS,
   DECISIONS,
-  archivedDecisions,
   ME,
   PEOPLE,
   PROJECTS,
@@ -173,7 +172,7 @@ import { px, useComputed } from './measure'
 import { pilotProject } from './pilot'
 
 // Every specimen here is the component the app renders, with the pilot workspace's own content, so
-// answering or deciding here acts as it does in the app.
+// answering or confirming here acts as it does in the app.
 
 const first = (id: string) => PEOPLE[id]?.name.split(' ')[0] ?? ''
 
@@ -190,7 +189,7 @@ type Size = 'xs' | 'sm' | 'default' | 'lg'
 type IconSize = 'icon-xs' | 'icon-sm' | 'icon' | 'icon-lg'
 
 const VARIANTS: { v: Variant; label: string; Icon?: typeof Check }[] = [
-  { v: 'default', label: 'Save decision', Icon: Check },
+  { v: 'default', label: 'Confirm', Icon: Check },
   { v: 'outline', label: 'Talk it over' },
   { v: 'secondary', label: 'Reply' },
   { v: 'ghost', label: 'Open in Duet', Icon: MessageCircle },
@@ -274,7 +273,7 @@ export function ButtonsSection() {
           <Specimen name="default">
             <Button disabled>
               <Check />
-              Save decision
+              Confirm
             </Button>
           </Specimen>
           <Specimen name="outline">
@@ -290,7 +289,7 @@ export function ButtonsSection() {
 
 /* ---------- Badges ---------- */
 
-const STATES: Status[] = ['decided', 'open']
+const STATES: Status[] = ['conf', 'prec', 'inf', 'open', 'flag']
 
 export function BadgesSection() {
   return (
@@ -1170,7 +1169,7 @@ function Overlays({ project }: { project: Project }) {
       >
         <Row>
           <Specimen name="toast">
-            <Button variant="outline" size="sm" onClick={() => toast('Decision saved')}>
+            <Button variant="outline" size="sm" onClick={() => toast('Decision confirmed')}>
               Show a toast
             </Button>
           </Specimen>
@@ -1451,7 +1450,7 @@ function Places({ project }: { project: Project }) {
       </Group>
       <Group
         title="Thread tiles"
-        note="On a project's home: the thread's icon in its pigment, how many decisions it holds, and what it is for"
+        note="On a project's home: the thread's icon in its pigment, its confirmed decisions, and what it is for"
       >
         <ul className="flex max-w-md flex-col gap-1.5">
           {threads.slice(0, 4).map((t) => {
@@ -1466,7 +1465,7 @@ function Places({ project }: { project: Project }) {
                   <span className="flex w-full items-center gap-2 text-sm">
                     <ThreadIcon thread={t} style={{ color: pigmentOf(t) }} />
                     <span className="min-w-0 flex-1 truncate font-medium">{t.name}</span>
-                    <DecisionCount decisions={decisions.filter((d) => d.part === t.part)} />
+                    <ConfirmedCount decisions={decisions.filter((d) => d.part === t.part)} />
                   </span>
                   {summary && (
                     <span className="line-clamp-2 pl-5.5 text-xs leading-relaxed text-muted-foreground">
@@ -1695,18 +1694,10 @@ export const RowsSection = () => <WithPilot body={Rows} />
 /* ---------- Decisions ---------- */
 
 // Every decision's one look (picked Nov 19): the folded slip as a card, as a mention in a sentence,
-// and a plain row in a list. One of the pilot project's decisions shows every state. Then the window
-// every decision opens in, in each of its states (Nov 25).
+// and a plain row in a list. One of the pilot project's decisions shows every state.
 function Decisions({ project }: { project: Project }) {
-  const { openDecision } = useStore()
   const all = DECISIONS.filter((d) => d.project === project.id)
   const d = all.find((x) => x.owner === ME.id && x.why && x.part) ?? all[0]
-  const edited = all.find((x) => x.version > 1)
-  // The window's states can come from another project when this one has none, like an open question.
-  const question =
-    all.find((x) => x.status === 'open') ??
-    DECISIONS.find((x) => x.status === 'open' && !x.archivedAt)
-  const archived = archivedDecisions(project.id)[0]
   if (!d) return <NoData />
   const someone = all.find((x) => x.owner !== ME.id && x.why) ?? d
   return (
@@ -1718,17 +1709,20 @@ function Decisions({ project }: { project: Project }) {
               <DecisionSlip decision={d} status={s} className="w-full" />
             </Specimen>
           ))}
-          <Specimen name="Edited" note="V2 once someone changed it" className="w-full">
-            <DecisionSlip decision={{ ...d, version: 2 }} className="w-full" />
-          </Specimen>
-          <Specimen name="Goes against" note="Until one of the two changes" className="w-full">
-            <DecisionSlip decision={{ ...d, clashes: someone.id }} className="w-full" />
+          <Specimen name="Yours to confirm" className="w-full">
+            <DecisionSlip
+              className="w-full"
+              decision={d}
+              status="inf"
+              action={<Button size="xs">Confirm and tell {first(someone.owner)}</Button>}
+              note={`${first(someone.owner)} is waiting for it.`}
+            />
           </Specimen>
           <Specimen name="Waiting for someone" className="w-full">
             <DecisionSlip
               className="w-full"
               decision={someone}
-              status="open"
+              status="inf"
               note={`Waiting for ${first(someone.owner)}`}
             />
           </Specimen>
@@ -1736,14 +1730,14 @@ function Decisions({ project }: { project: Project }) {
       </Group>
       <Group title="Small" note="Inside another card, like Needs you">
         <div className="grid max-w-3xl gap-4 sm:grid-cols-[repeat(2,minmax(0,1fr))]">
-          <DecisionSlip decision={{ ...d, clashes: someone.id }} size="sm" clamp />
+          <DecisionSlip decision={d} status="flag" size="sm" clamp />
           <DecisionSlip decision={someone} size="sm" clamp />
         </div>
       </Group>
-      <Group title="Mention" note="Named in a sentence, like Goes against">
+      <Group title="Mention" note="Named in a sentence, like Clashes with">
         <div className="flex flex-col items-start gap-2">
           <DecisionMention decision={someone} onOpen={() => toast('Opens the decision')} />
-          <DecisionMention decision={d} status="open" />
+          <DecisionMention decision={d} status="flag" />
         </div>
       </Group>
       <Group title="Row" note="Plain in a list, no fold">
@@ -1761,48 +1755,6 @@ function Decisions({ project }: { project: Project }) {
             </li>
           ))}
         </ul>
-      </Group>
-      <Group
-        title="Window"
-        note="Anyone in the project can edit a decision, bring back an earlier version, archive it and restore it. These save for real."
-      >
-        <Row>
-          <Specimen name="Decided">
-            <Button variant="outline" size="sm" onClick={() => openDecision(d.id)}>
-              Open
-            </Button>
-          </Specimen>
-          <Specimen name="Editing" note="Its title and why, in place">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => openDecision(d.id, { edit: 'title' })}
-            >
-              Edit
-            </Button>
-          </Specimen>
-          {edited && (
-            <Specimen name="History" note={`V1 to V${edited.version}`}>
-              <Button variant="outline" size="sm" onClick={() => openDecision(edited.id)}>
-                Open
-              </Button>
-            </Specimen>
-          )}
-          {question && (
-            <Specimen name="Open question" note="Decide it">
-              <Button variant="outline" size="sm" onClick={() => openDecision(question.id)}>
-                Open
-              </Button>
-            </Specimen>
-          )}
-          {archived && (
-            <Specimen name="Archived" note="Restore it">
-              <Button variant="outline" size="sm" onClick={() => openDecision(archived.id)}>
-                Open
-              </Button>
-            </Specimen>
-          )}
-        </Row>
       </Group>
     </>
   )
@@ -1835,6 +1787,10 @@ export function NeedsSection() {
   // Today's stack, with From your AI tools; beside a thread, one card a decision.
   const queue = useNeedsQueue(useNeedsItems(useTodayStack()))
   const besideThread = useNeedsQueue(useNeedsItems(useTodayRows()))
+  // The longest reason a guess of yours was saved with: the overlay offers it as a one-tap answer.
+  const reason = DECISIONS.flatMap((d) => (d.owner === ME.id && d.status === 'inf' && d.why) || [])
+    .sort((a, b) => b.length - a.length)
+    .at(0)
   // The count above the stack, as the section header shows it: where you are, and how many you skipped.
   const head = (q: typeof queue, compact?: boolean) => (
     <div
@@ -1871,6 +1827,20 @@ export function NeedsSection() {
           <NeedsFocus queue={besideThread} onOpen={() => {}} compact />
         </div>
       </Group>
+      {reason && (
+        <Group title="Answers" note="A long one wraps">
+          <div className="max-w-xs">
+            <Suggestions
+              compact
+              answers={[
+                { label: reason.replace(/\.$/, ''), primary: true, icon: 'done' },
+                { label: 'Other reason', icon: 'write' }
+              ]}
+              pick={() => {}}
+            />
+          </div>
+        </Group>
+      )}
     </>
   )
 }
@@ -1976,7 +1946,7 @@ function ChatListSpecimen({ teammate }: { teammate: string }) {
 
 function Messages({ project }: { project: Project }) {
   const decision = DECISIONS.find(
-    (d) => d.project === project.id && d.status === 'decided' && d.owner !== ME.id
+    (d) => d.project === project.id && d.status === 'conf' && d.owner !== ME.id
   )
   const teammate = Object.values(PEOPLE).find((p) => p.id !== ME.id && p.id !== decision?.owner)
   // Questions a Duet answered in your chats.
@@ -1993,10 +1963,7 @@ function Messages({ project }: { project: Project }) {
   const [editing, setEditing] = useState(false)
   const [words, setWords] = useState('The posters go up on Thursday.')
   // What an answer of your Duet's cites: a few of the project's decisions, and a doc kept in Whyspace.
-  const cited = DECISIONS.filter((d) => d.project === project.id && d.status === 'decided').slice(
-    0,
-    2
-  )
+  const cited = DECISIONS.filter((d) => d.project === project.id && d.status === 'conf').slice(0, 2)
   const doc = ARTIFACTS.find((a) => a.project === project.id && a.versions?.length)
   if (!decision || !teammate) return <NoData />
   const title = decision.title.replace(/\.$/, '')
@@ -2246,17 +2213,21 @@ export function OverlaySection() {
   const [a, b, c] = PROJECTS.map((p) => p.id)
   if (!where) return <NoData />
   // The folded pill, as the overlay window draws it.
-  const pill = (projects: string[], count: number) => (
+  const pill = (projects: string[], count: number, clash?: boolean) => (
     <OverlayPill
       projects={projects}
       count={count}
-      aria-label={`Open Whyspace. ${foldLabel(count)}`}
-      title={foldLabel(count)}
+      clash={clash}
+      aria-label={`Open Whyspace. ${foldLabel(count, clash)}`}
+      title={foldLabel(count, clash)}
     />
   )
   return (
     <>
-      <Group title="Open" note="One card at a time: a possible misalignment you haven’t seen yet">
+      <Group
+        title="Open"
+        note="One card at a time: a possible misalignment first, then your guesses"
+      >
         <OverlayPanel where={where} />
       </Group>
       {quiet && (
@@ -2282,12 +2253,17 @@ export function OverlaySection() {
       </Group>
       <Group
         title="Folded"
-        note="Floating, it folds to a pill on the screen's edge, which you can drag along either side: the projects where something waits and how many things wait. In the menu bar, the Whyspace mark shows the same number."
+        note="Floating, it folds to a pill on the screen's edge, which you can drag along either side: the projects where something waits and how many things wait, or ▲ while a clash waits. In the menu bar, the Whyspace mark shows the same number or ▲."
       >
         <div className="flex flex-wrap items-start gap-8">
           {a && (
             <Specimen name="OverlayPill" note="Things wait">
               {pill([a], 3)}
+            </Specimen>
+          )}
+          {a && (
+            <Specimen name="OverlayPill clash" note="A clash waits">
+              {pill([a], 4, true)}
             </Specimen>
           )}
           {a && b && (

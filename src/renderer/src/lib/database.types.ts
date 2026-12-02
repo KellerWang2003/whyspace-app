@@ -1106,69 +1106,6 @@ export type Database = {
           },
         ]
       }
-      decision_versions: {
-        Row: {
-          decision_id: string
-          id: string
-          kind: string
-          number: number
-          project_id: string
-          restored_from: number | null
-          saved_at: string
-          saved_by: string | null
-          state: Database["public"]["Enums"]["decision_state"]
-          title: string
-          tool: string | null
-          was_guess: boolean
-          why: string | null
-        }
-        Insert: {
-          decision_id: string
-          id?: string
-          kind: string
-          number: number
-          project_id: string
-          restored_from?: number | null
-          saved_at?: string
-          saved_by?: string | null
-          state: Database["public"]["Enums"]["decision_state"]
-          title: string
-          tool?: string | null
-          was_guess?: boolean
-          why?: string | null
-        }
-        Update: {
-          decision_id?: string
-          id?: string
-          kind?: string
-          number?: number
-          project_id?: string
-          restored_from?: number | null
-          saved_at?: string
-          saved_by?: string | null
-          state?: Database["public"]["Enums"]["decision_state"]
-          title?: string
-          tool?: string | null
-          was_guess?: boolean
-          why?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "decision_versions_decision_fkey"
-            columns: ["decision_id", "project_id"]
-            isOneToOne: false
-            referencedRelation: "decisions"
-            referencedColumns: ["id", "project_id"]
-          },
-          {
-            foreignKeyName: "decision_versions_saved_by_fkey"
-            columns: ["saved_by"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       decisions: {
         Row: {
           author_id: string
@@ -1187,10 +1124,8 @@ export type Database = {
           title: string
           tool_chat_id: string | null
           updated_at: string
-          version: number
           why: string | null
           withdrawn_at: string | null
-          withdrawn_by: string | null
         }
         Insert: {
           author_id?: string
@@ -1209,10 +1144,8 @@ export type Database = {
           title: string
           tool_chat_id?: string | null
           updated_at?: string
-          version?: number
           why?: string | null
           withdrawn_at?: string | null
-          withdrawn_by?: string | null
         }
         Update: {
           author_id?: string
@@ -1231,10 +1164,8 @@ export type Database = {
           title?: string
           tool_chat_id?: string | null
           updated_at?: string
-          version?: number
           why?: string | null
           withdrawn_at?: string | null
-          withdrawn_by?: string | null
         }
         Relationships: [
           {
@@ -1277,13 +1208,6 @@ export type Database = {
             columns: ["tool_chat_id"]
             isOneToOne: false
             referencedRelation: "tool_chats"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "decisions_withdrawn_by_fkey"
-            columns: ["withdrawn_by"]
-            isOneToOne: false
-            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -2860,15 +2784,6 @@ export type Database = {
         }
         Returns: Json
       }
-      edit_decision: {
-        Args: {
-          p_based_on: number
-          p_decision_id: string
-          p_title: string
-          p_why: string
-        }
-        Returns: number
-      }
       invite_preview: {
         Args: { p_code: string }
         Returns: {
@@ -2943,10 +2858,6 @@ export type Database = {
       remove_project_member: {
         Args: { p_profile_id: string; p_project_id: string }
         Returns: undefined
-      }
-      restore_decision_version: {
-        Args: { p_based_on: number; p_decision_id: string; p_number: number }
-        Returns: number
       }
       search_all: {
         Args: { p_limit?: number; p_query: string }

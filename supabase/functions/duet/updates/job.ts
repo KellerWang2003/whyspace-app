@@ -76,7 +76,7 @@ async function run({ body, db, userId }: Call): Promise<Response> {
   }
   if (isQuiet(changes)) return reply(200, { text: QUIET, quiet: true })
 
-  const lines = linesOf(changes, me.data.id)
+  const lines = linesOf(changes, since, me.data.id)
   const prompt = promptOf(project.data.name, changes, lines)
   try {
     const answer = await claude(
