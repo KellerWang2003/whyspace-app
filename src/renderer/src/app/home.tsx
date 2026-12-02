@@ -1,11 +1,8 @@
 import { useState } from 'react'
-import { MoreHorizontal } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { ProjectIconButton } from '@/components/app/project-icon-picker'
 import { DECISIONS, type Project } from '@/lib/workspace'
+import { navigate } from '@/lib/router'
 import { HomeArtifacts, artifactMatches } from './artifact-views'
 import { DecisionList, DecisionsFooter, decisionMatches } from './decision-list'
-import { ProjectMenu } from './main-nav'
 import { ArchivedProjectNote } from './archived-project-note'
 import { PageWithSide, SIDE_CARD } from './project-side'
 import { ComingUp } from './coming-up'
@@ -14,22 +11,31 @@ import { WhosOnWhatSection } from './people-cards'
 import { ProjectSearch } from './project-search'
 import { ProjectStart } from './project-start'
 import { TaskList, taskMatches } from './task-list'
+import { ArchivedThreadNote } from './thread-ui'
 import { ThreadToolbarSlot } from './thread-toolbar'
+import { threadOf, type Thread } from './threads'
 import { useAllTasks, useArtifacts } from './work'
 
-// Home: the project's landing page (Keller, Nov 21, IA refresh), its bar's All tab (app/project-header.tsx): what changed since your last visit (Latest updates), its knots, and Events and Who's on what in the side column at the far right, as on Today. Threads live in the main nav, decisions and artifacts in the Library. The full
-// lists (Knots, Decisions, Artifacts) are still pages, reached from the Library's "See all".
+// Home: the project's landing page (Keller, Nov 21, IA refresh): what changed since your last visit (Latest updates),
+// its knots, and Events and Who's on what in the side column at the far right, as on Today. Decisions and artifacts
+// live in the Library. The full lists (Knots, Decisions, Artifacts) are still pages, reached from the Library's "See
+// all".
+// A thread is Home with its Thread filter on (Keller, Nov 29): `thread` keeps Latest updates, the knots and Who's on
+// what to it, and picking another thread in the knots' filter goes there. The page has no title: its bar says where
+// you are, "Whiskr › All threads" or "Whiskr › Marketing" (app/project-header.tsx).
 
 export type HomeTab = 'home' | 'tasks' | 'decisions' | 'artifacts'
 
 export function ProjectHome({
   project,
   tab,
-  sub
+  sub,
+  thread
 }: {
   project: Project
   tab: HomeTab
   sub?: string
+  thread?: Thread
 }) {
   const tasks = useAllTasks().filter((t) => t.project === project.id)
   const decisions = DECISIONS.filter((d) => d.project === project.id)
@@ -40,6 +46,11 @@ export function ProjectHome({
   const query = search.trim().toLowerCase()
   const open = tasks.filter((t) => t.status !== 'done' && taskMatches(t, query)).length
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null)
+  // One Thread filter for the whole page: picking a thread in the knots' filter opens it, and All threads opens Home.
+  const goToThread = (part: string) => {
+    const to = part === 'all' ? undefined : threadOf(project.id, part)
+    navigate(to ? `/p/${project.id}/t/${to.id}` : `/p/${project.id}/home`)
+  }
 
   if (tab === 'home')
     return (
@@ -49,33 +60,14 @@ export function ProjectHome({
         side={
           <>
             <ComingUp project={project} limit={6} className={SIDE_CARD} />
-            <WhosOnWhatSection projects={[project.id]} />
+            <WhosOnWhatSection projects={[project.id]} part={thread?.part} />
           </>
         }
       >
-        {/* The project's name with its icon and ⋯ (settings, pin, copy link, archive), as in the nav (Keller, Nov 21). */}
-        <header className="flex items-center gap-3">
-          <ProjectIconButton id={project.id} className="size-9 rounded-lg" />
-          <h1 className="min-w-0 truncate type-title">{project.name}</h1>
-          <ProjectMenu
-            id={project.id}
-            name={project.name}
-            side="bottom"
-            trigger={
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="shrink-0 text-muted-foreground"
-                aria-label={`${project.name} options`}
-              >
-                <MoreHorizontal />
-              </Button>
-            }
-          />
-        </header>
         <ArchivedProjectNote project={project} />
+        {thread && <ArchivedThreadNote projectId={project.id} thread={thread} />}
         {/* What changed since you were last here, first (Keller, Nov 23). */}
-        <LatestUpdates project={project} />
+        <LatestUpdates project={project} part={thread?.part} />
         <section aria-labelledby="knots" className="flex flex-col gap-3">
           <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2">
             <h2 id="knots" className="type-section">
@@ -85,7 +77,13 @@ export function ProjectHome({
             <div ref={setToolbar} className="flex flex-1 items-center gap-2" />
           </div>
           <ThreadToolbarSlot.Provider value={toolbar}>
-            <TaskList key={project.id} projectId={project.id} tasks={tasks} />
+            <TaskList
+              key={project.id}
+              projectId={project.id}
+              tasks={tasks}
+              part={thread?.part ?? 'all'}
+              onPart={goToThread}
+            />
           </ThreadToolbarSlot.Provider>
         </section>
       </PageWithSide>

@@ -103,8 +103,8 @@ export function LibraryButton() {
 
 // A project page in its frame: the top bar, the page, and the Library docked at the right while it's open.
 // `library` is false on pages that are themselves a full list (Decisions, Artifacts, Knots) or settings.
-// Home and a thread's page have the project's bar instead, with its threads as tabs (Keller, Nov 21, mockup A,
-// app/project-header.tsx). Pages with a `crumb` (settings, the full lists) keep the breadcrumb bar.
+// Home and a thread, which is Home with its Thread filter on, have the project's bar instead, with the thread as a menu
+// (Keller, Nov 29, app/project-header.tsx). Pages with a `crumb` (settings, the full lists) keep the breadcrumb bar.
 export function ProjectFrame({
   project,
   thread,

@@ -12,7 +12,7 @@ const PAGE_NAME = { tasks: 'Knots', decisions: 'Decisions', artifacts: 'Artifact
 
 // A project's routes:
 //   /p/<id>/home | tasks | decisions(/<decision>) | artifacts(/<artifact>)   Home and its tabs
-//   /p/<id>/t/<thread>(/decisions | /artifacts(/<artifact>))                 a thread, opens on Knots
+//   /p/<id>/t/<thread>(/decisions | /artifacts(/<artifact>))                 a thread: Home with its Thread filter on
 //   /p/<id>/settings/<general | people>                                      its settings
 // The access rules only return projects you're in, so a link to any other project shows No access.
 export function ProjectPage() {
