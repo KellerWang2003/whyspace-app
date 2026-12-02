@@ -1,18 +1,25 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import {
+  Archive,
+  ArchiveRestore,
   BookOpen,
   CalendarDays,
   Check,
+  ChevronDown,
   FileText,
   FlaskConical,
   MessageSquare,
+  Pencil,
   Play,
+  Plus,
+  RotateCcw,
   Sparkles,
   Users
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import {
   Sheet,
   SheetColumn,
@@ -21,31 +28,39 @@ import {
   SheetTitle
 } from '@/components/ui/sheet'
 import { PersonAvatar } from '@/components/app/person'
-import { StatusBadge } from '@/components/app/status-badge'
+import { StatusIcon } from '@/components/app/status-badge'
 import { DecisionMention } from '@/components/decisions/decision-card'
+import { archivedLine } from '@/app/card-model'
 import {
+  DECISION_VERSIONS,
   LINKS,
   ME,
   MY_PROJECTS,
   PEOPLE,
   PROJECTS,
   WORKSPACE,
-  canConfirm,
-  change,
-  confirmedByOther,
+  answeredBy,
   decisionById,
   stillHere,
   useDataVersion,
   type Clash,
   type Decision,
+  type DecisionVersion,
   type Evidence
 } from '@/lib/workspace'
 import { askWhyspace, useCanAsk } from '@/lib/ask'
-import { decideQuestion, updateDecision } from '@/lib/data'
-import { sentence } from '@/lib/format'
+import {
+  archiveNow,
+  bringBackVersion,
+  decideOpenQuestion,
+  restoreNow,
+  saveDecisionEdit
+} from '@/lib/decision-actions'
+import { formatWhen, sentence } from '@/lib/format'
+import { stateLabel } from '@/lib/marks'
 import { navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
-import { useReach, useStatusOf } from '@/lib/work'
+import { useGoesAgainst, useReach } from '@/lib/work'
 import { cn } from '@/lib/utils'
 import { talkOver } from '@/app/chats-model'
 import { NOT_A_CLASH, NOT_A_CLASH_DONE, canTalkOver, clashOf } from '@/app/needs-model'
@@ -54,7 +69,8 @@ import { ArtifactRow } from '@/components/app/artifact-card'
 import { itemOf } from '@/app/work'
 
 // The one detailed view of a decision. Every touch point opens it: Today, Home, an artifact,
-// the Decisions table and Duet's citations.
+// the Decisions table and Duet's citations. Anyone in its project can edit it, see every version and
+// bring one back, archive it and restore it (Nov 25).
 // On the Decisions tab it follows the route (/p/<id>/decisions/<decisionId>) so it can be linked;
 // everywhere else it opens over the current page.
 export function DecisionSheetHost() {
@@ -82,7 +98,8 @@ export function DecisionSheetHost() {
     routed ?? (sheet?.at === window.location.hash ? sheet.id : undefined)
   )
   // A link to a decision that was deleted: say so and show the list. A project you're not in
-  // shows No access instead, so it says nothing about what's inside.
+  // shows No access instead, so it says nothing about what's inside. An archived one still opens,
+  // with Restore.
   const gone = !!routed && !decision && (first !== 'p' || MY_PROJECTS.some((p) => p.id === second))
   useEffect(() => {
     if (!gone || !base) return
@@ -97,7 +114,13 @@ export function DecisionSheetHost() {
     navigate(path)
   }
   const body = decision && (
-    <DecisionBody key={decision.id} decision={decision} onLeave={leave} onClose={close} />
+    <DecisionBody
+      key={decision.id}
+      decision={decision}
+      startEditing={sheet?.id === decision.id ? sheet.edit : undefined}
+      onLeave={leave}
+      onClose={close}
+    />
   )
 
   // Opens like a knot: as an overlay until you switch it to a drawer, which it then remembers.
@@ -177,7 +200,7 @@ function Tile({
 const Row = ({ children }: { children: ReactNode }) => (
   <div className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-2">{children}</div>
 )
-// Decisions it names (what it clashes with, replaced or follows): each its own folded slip, one a line.
+// Decisions it names (what it goes against, builds on or replaced): each its own folded slip, one a line.
 const Mentions = ({ children }: { children: ReactNode }) => (
   <div className="flex flex-col items-start gap-2">{children}</div>
 )
@@ -186,10 +209,11 @@ const nameOf = (id: string): string => PEOPLE[id]?.name.split(' ')[0] ?? 'Someon
 // A reason as the end of a sentence: "Teal reads better." -> "Teal reads better".
 const tidy = (why: string): string => why.trim().replace(/[.\s]+$/, '')
 
-// What a decision clashes with: the confirmed decision, the one sentence of why they clash, and
-// how it stands. It's settled here. The person whose decision clashes takes theirs, keeps their
-// own with a reason, or asks them why. The person it goes against can talk it over. Either of
-// the two can say it isn't a clash, and everyone else just reads how it stands.
+// What a decision goes against: the earlier decision, the one sentence of why they clash, and how
+// it stands. It's settled here. The person whose decision goes against it takes theirs, keeps their
+// own with a reason, or asks them why. The person it goes against can talk it over. Either of the
+// two can say it isn't a clash, and everyone else just reads how it stands. Taking theirs archives
+// yours, so it can be restored.
 // `clash` is the decision's own open clash, unless the Components page hands it a made-up one.
 export function ClashBlock({
   decision: d,
@@ -256,7 +280,7 @@ export function ClashBlock({
     )
 
   return (
-    <Block title="Clashes with">
+    <Block title="Goes against">
       <Mentions>
         <DecisionMention
           decision={other}
@@ -272,8 +296,8 @@ export function ClashBlock({
       {settled?.choice === 'theirs' ? (
         <p className="text-sm text-muted-foreground">
           {same
-            ? 'You kept the earlier one. This one is withdrawn.'
-            : `You took ${name}’s decision. Yours is withdrawn.`}
+            ? 'You kept the earlier one. This one is archived.'
+            : `You took ${name}’s decision. Yours is archived.`}
         </p>
       ) : settled && same ? (
         <p className="text-sm text-muted-foreground">This one replaces the earlier one.</p>
@@ -284,9 +308,7 @@ export function ClashBlock({
               {mine ? 'You kept yours' : `${nameOf(d.owner)} kept theirs`}
               {keptWhy ? `: ${tidy(keptWhy)}.` : '.'}
               {/* Someone who left the workspace doesn't see it anymore. */}
-              {mine &&
-                stillHere(other.owner) &&
-                ` ${name} sees the clash until one of you changes it.`}
+              {mine && stillHere(other.owner) && ` ${name} sees it until one of you changes it.`}
             </p>
           )}
           {same ? (
@@ -368,162 +390,155 @@ export function ClashBlock({
 
 function DecisionBody({
   decision: d,
+  startEditing,
   onLeave,
   onClose
 }: {
   decision: Decision
+  // Opens with what it says ready to change, in the title or the why.
+  startEditing?: 'title' | 'why'
   onLeave: (path: string) => void
   onClose: () => void
 }) {
-  const { replies: added, addReply, confirmed, confirmDecision, closedClashes } = useStore()
-  const statusOf = useStatusOf()
-  const status = statusOf(d)
-  // The confirmed decision this one clashes with, until someone says it isn't a clash.
-  const clashWith =
-    d.status === 'flag' && !(d.clashId && closedClashes[d.clashId] === 'dismissed')
-      ? decisionById(d.clashes)
-      : undefined
+  const { replies: added, addReply } = useStore()
+  const goesAgainst = useGoesAgainst()
+  const clashWith = goesAgainst(d)
   const reach = useReach(d.id)
+  const archived = !!d.archivedAt
+  const open = d.status === 'open'
+  // Reading it, changing what it says (from Edit, or "Add the why"), or deciding an open question.
+  const [mode, setMode] = useState<'read' | 'edit' | 'decide'>(
+    startEditing && !archived ? 'edit' : 'read'
+  )
+  const [focus, setFocus] = useState<'title' | 'why'>(
+    startEditing === 'why' && d.status !== 'open' ? 'why' : 'title'
+  )
   const [reply, setReply] = useState('')
-  // Yours to confirm, decide or give its why: your own, or one whose author left (canConfirm).
-  const yours = canConfirm(d)
-  // A decision with no why yet, like one an AI tool logged without one: you add it here.
-  const canAddWhy = !d.why && d.status !== 'open' && yours
-  const [why, setWhy] = useState('')
-  const [savingWhy, setSavingWhy] = useState(false)
-  // An open question you decide here: your answer becomes the decision.
-  const [deciding, setDeciding] = useState(false)
-  const [answer, setAnswer] = useState('')
-  const [savingAnswer, setSavingAnswer] = useState(false)
-  // Who confirmed it, when that wasn't whoever decided it, like a member confirming the guess of
-  // someone who left. Yours shows as soon as you confirm.
-  const confirmer =
-    confirmedByOther(d) ?? (confirmed[d.id] && d.owner !== ME.id ? ME.id : undefined)
   // "Ask Duet" opens the Duet tab and asks why, about this decision, as long as something listens
   // for it. Your Duet's AI answers, so with AI off for the workspace the button isn't there.
   const canAsk = useCanAsk() && WORKSPACE.aiOn
-  const project = PROJECTS.find((p) => p.id === d.project)
   const replies = [...(d.replies ?? []), ...(added[d.id] ?? [])]
-  const who = d.status === 'open' ? PEOPLE[d.owner]?.name : (d.by ?? PEOPLE[d.owner]?.name)
-  // History: what this decision replaced, or the confirmed decision it follows.
+  const versions = DECISION_VERSIONS[d.id] ?? []
+  // What it builds on, and what it replaced.
   const replaced = decisionById(d.replaces)
-  const precedents =
-    status === 'prec'
-      ? LINKS.flatMap(([a, b]) => (b === d.id ? [decisionById(a)] : [])).filter(
-          (x): x is Decision => !!x
-        )
-      : []
+  const buildsOn = LINKS.flatMap(([a, b]) => (b === d.id ? [decisionById(a)] : [])).filter(
+    (x): x is Decision => !!x
+  )
+  const edit = (field: 'title' | 'why') => {
+    setFocus(field)
+    setMode('edit')
+  }
+  // Leaving a form puts focus back on Edit, so it stays in this window.
+  const editButton = useRef<HTMLButtonElement>(null)
+  const formWasOpen = useRef(mode !== 'read')
+  useEffect(() => {
+    if (mode !== 'read') formWasOpen.current = true
+    else if (formWasOpen.current) {
+      formWasOpen.current = false
+      editButton.current?.focus()
+    }
+  }, [mode])
 
   return (
     <SheetColumn className="relative flex min-w-0 flex-col gap-8 p-8">
-      <header className="flex flex-col gap-2">
-        <SheetDescription className="flex items-center gap-1 text-xs">
-          {project?.name} · <ThreadTag projectId={d.project} part={d.part} link />
-        </SheetDescription>
-        <SheetTitle className="type-title">{d.title}</SheetTitle>
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <StatusBadge status={status} />
-          <span>
-            {who}
-            {d.when ? ` · ${d.when}` : d.due ? ` · due ${d.due}` : ''}
-            {confirmer && ` · Confirmed by ${PEOPLE[confirmer]?.name.split(' ')[0] ?? 'someone'}`}
-          </span>
-          {d.status === 'inf' && status !== 'conf' && yours && (
-            <Button
-              size="sm"
-              className="ml-auto"
-              onClick={() => {
-                confirmDecision(d.id, canAddWhy && why.trim() ? sentence(why) : undefined)
-                toast('Decision confirmed')
-              }}
-            >
-              <Check />
-              Confirm
-            </Button>
-          )}
-          {d.status === 'open' && status === 'open' && yours && !deciding && (
-            <Button size="sm" className="ml-auto" onClick={() => setDeciding(true)}>
-              <Check />
-              Decide
-            </Button>
-          )}
+      <header className="flex flex-col gap-3">
+        <div className="flex items-center gap-2 text-sm">
+          <StatusIcon status={d.status} className="size-3.5 shrink-0" />
+          {stateLabel(d.status)}
         </div>
-        {deciding && (
-          <form
-            className="flex items-center gap-2"
-            onSubmit={(e) => {
-              e.preventDefault()
-              const text = answer.trim()
-              if (!text || savingAnswer) return
-              setSavingAnswer(true)
-              void change(
-                () => decideQuestion(d.id, text.charAt(0).toUpperCase() + text.slice(1)),
-                'Decision saved'
-              ).then((saved) => {
-                setSavingAnswer(false)
-                if (saved) setDeciding(false)
-              })
-            }}
-          >
-            <Input
-              autoFocus
-              value={answer}
-              onChange={(e) => setAnswer(e.target.value)}
-              placeholder="What did you decide?"
-              aria-label="What did you decide"
-              maxLength={200}
-              className="h-8"
-            />
-            <Button type="submit" size="sm" disabled={!answer.trim() || savingAnswer}>
-              Save decision
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="text-muted-foreground"
-              onClick={() => {
-                setDeciding(false)
-                setAnswer('')
-              }}
-            >
-              Cancel
-            </Button>
-          </form>
+        {mode === 'edit' ? (
+          <>
+            <SheetTitle className="sr-only">{d.title}</SheetTitle>
+            <EditForm decision={d} focus={focus} onDone={() => setMode('read')} />
+          </>
+        ) : (
+          <>
+            <SheetTitle className="type-title">{d.title}</SheetTitle>
+            {d.why ? (
+              <p className="leading-relaxed">{d.why}</p>
+            ) : (
+              !open &&
+              (archived ? (
+                <p className="text-muted-foreground">No reason yet.</p>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => edit('why')}
+                  className="flex items-center gap-1.5 self-start text-sm text-muted-foreground hover:text-foreground"
+                >
+                  <Plus className="size-4" />
+                  Add the why
+                </button>
+              ))
+            )}
+          </>
         )}
+        <PeopleLine decision={d} />
+        {mode === 'decide' && <DecideForm decision={d} onDone={() => setMode('read')} />}
+        {mode === 'read' &&
+          (archived ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <Button size="sm" variant="outline" onClick={() => void restoreNow(d)}>
+                <ArchiveRestore />
+                Restore
+              </Button>
+              <span className="text-xs text-muted-foreground">{archivedLine(d)}</span>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              {open && (
+                <Button size="sm" onClick={() => setMode('decide')}>
+                  <Check />
+                  Decide
+                </Button>
+              )}
+              <Button ref={editButton} size="sm" variant="outline" onClick={() => edit('title')}>
+                <Pencil />
+                Edit
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  // It leaves every list at once, so the window closes with it. The toast can undo it.
+                  onClose()
+                  void archiveNow(d)
+                }}
+              >
+                <Archive />
+                Archive
+              </Button>
+              {canAsk && !open && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-muted-foreground"
+                  onClick={() => {
+                    onClose()
+                    askWhyspace(
+                      `Why ${d.title.charAt(0).toLowerCase()}${d.title.slice(1)}?`,
+                      undefined,
+                      true,
+                      { decision: d.id }
+                    )
+                  }}
+                >
+                  <Sparkles />
+                  Ask Duet
+                </Button>
+              )}
+            </div>
+          ))}
       </header>
 
-      <Block title="Why">
-        {canAddWhy ? (
-          <form
-            className="flex items-center gap-2"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (!why.trim() || savingWhy) return
-              setSavingWhy(true)
-              void change(() => updateDecision(d.id, { why: sentence(why) }), 'Why saved').then(
-                () => setSavingWhy(false)
-              )
-            }}
-          >
-            <Input
-              value={why}
-              onChange={(e) => setWhy(e.target.value)}
-              placeholder={d.owner === ME.id ? 'Why did you decide this?' : 'Why was this decided?'}
-              aria-label="Why"
-              maxLength={1999}
-              className="h-8"
-            />
-            <Button type="submit" size="sm" variant="outline" disabled={!why.trim() || savingWhy}>
-              Save
-            </Button>
-          </form>
-        ) : (
-          <p className="leading-relaxed">
-            {d.why ?? (d.status === 'open' ? 'Not decided yet.' : 'No reason yet.')}
-          </p>
-        )}
-        {!!d.evidence?.length && (
+      {clashWith && <ClashBlock decision={d} other={clashWith} onLeave={onLeave} />}
+
+      {(versions.length > 1 || versions[0]?.wasGuess) && (
+        <History decision={d} versions={versions} canBringBack={mode === 'read' && !archived} />
+      )}
+
+      {!!d.evidence?.length && (
+        <Block title="Behind it">
           <Row>
             {d.evidence.map((e) => (
               <Tile
@@ -537,27 +552,30 @@ function DecisionBody({
               />
             ))}
           </Row>
-        )}
-      </Block>
+        </Block>
+      )}
 
-      {clashWith && <ClashBlock decision={d} other={clashWith} onLeave={onLeave} />}
-
-      {(replaced || precedents.length > 0) && (
-        <Block title={replaced ? 'Replaced' : 'Precedent'}>
+      {buildsOn.length > 0 && (
+        <Block title="Builds on">
           <Mentions>
-            {replaced && (
-              <DecisionMention
-                decision={replaced}
-                onOpen={() => onLeave(`/p/${d.project}/decisions/${replaced.id}`)}
-              />
-            )}
-            {precedents.map((p) => (
+            {buildsOn.map((p) => (
               <DecisionMention
                 key={p.id}
                 decision={p}
-                onOpen={() => onLeave(`/p/${d.project}/decisions/${p.id}`)}
+                onOpen={() => onLeave(`/p/${p.project}/decisions/${p.id}`)}
               />
             ))}
+          </Mentions>
+        </Block>
+      )}
+
+      {replaced && (
+        <Block title="Replaced">
+          <Mentions>
+            <DecisionMention
+              decision={replaced}
+              onOpen={() => onLeave(`/p/${replaced.project}/decisions/${replaced.id}`)}
+            />
           </Mentions>
         </Block>
       )}
@@ -611,28 +629,339 @@ function DecisionBody({
           <Button type="submit" size="sm" variant="outline" disabled={!reply.trim()}>
             Reply
           </Button>
-          {canAsk && (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="text-muted-foreground"
-              onClick={() => {
-                onClose()
-                askWhyspace(
-                  `Why ${d.title.charAt(0).toLowerCase()}${d.title.slice(1)}?`,
-                  undefined,
-                  true,
-                  { decision: d.id }
-                )
-              }}
-            >
-              <Sparkles />
-              Ask Duet
-            </Button>
-          )}
         </form>
       </Block>
     </SheetColumn>
+  )
+}
+
+// "Maya", "Maya and Keller" or "Maya, Jordan and Keller".
+const namesOf = (ids: string[]): string => {
+  const names = ids.map(nameOf)
+  return names.length > 1
+    ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+    : (names[0] ?? '')
+}
+
+// Who decided it and when, with their faces, then where it lives. An open question says who asked it,
+// and an answered one who answered it and who asked.
+function PeopleLine({ decision: d }: { decision: Decision }) {
+  const answerer = answeredBy(d)
+  const faces =
+    d.status === 'open'
+      ? [d.owner]
+      : answerer
+        ? [answerer]
+        : [...new Set([d.owner, ...(d.deciders ?? [])])]
+  const project = PROJECTS.find((p) => p.id === d.project)
+  const said = [
+    d.status === 'open' ? `Asked by ${namesOf(faces)}` : namesOf(faces),
+    d.status === 'open' ? (d.due ? `due ${d.due}` : '') : d.when,
+    answerer ? `asked by ${nameOf(d.owner)}` : '',
+    project?.name
+  ].filter(Boolean)
+  return (
+    <SheetDescription className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
+      <span className="flex shrink-0 items-center gap-1">
+        {faces.map((id) => (
+          <PersonAvatar key={id} id={id} className="size-5" />
+        ))}
+      </span>
+      <span>{said.join(' · ')}</span>
+      {d.part && (
+        <>
+          <span aria-hidden>›</span>
+          <ThreadTag projectId={d.project} part={d.part} link />
+        </>
+      )}
+    </SheetDescription>
+  )
+}
+
+// Changing what it says: the title, and the why. An open question has only its question. If someone
+// saves a newer version while you write, it says what they changed it to, and saving uses yours instead.
+function EditForm({
+  decision: d,
+  focus,
+  onDone
+}: {
+  decision: Decision
+  focus: 'title' | 'why'
+  onDone: () => void
+}) {
+  const open = d.status === 'open'
+  const [title, setTitle] = useState(d.title)
+  const [why, setWhy] = useState(d.why ?? '')
+  const [saving, setSaving] = useState(false)
+  // The version you started from. A newer one means someone saved a change while you wrote.
+  const [basedOn] = useState(d.version)
+  const newest = DECISION_VERSIONS[d.id]?.[0]
+  const changedSince = d.version !== basedOn
+  const same = title.trim() === d.title && why.trim() === (d.why ?? '').trim()
+
+  const save = async () => {
+    if (!title.trim() || saving) return
+    if (same) return onDone()
+    setSaving(true)
+    const saved = await saveDecisionEdit(d, title, open ? (d.why ?? '') : why)
+    setSaving(false)
+    if (saved === 'saved') onDone()
+  }
+
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void save()
+      }}
+      onKeyDown={(e) => {
+        // Escape leaves the edit, not the window.
+        if (e.key === 'Escape') {
+          e.stopPropagation()
+          onDone()
+        }
+      }}
+    >
+      {changedSince && (
+        <p className="rounded-lg bg-muted px-3 py-2 text-sm">
+          {newest?.by && newest.by !== ME.id ? nameOf(newest.by) : 'Someone'} just changed it to “
+          {d.title}”. Save to use yours instead, or cancel to keep theirs.
+        </p>
+      )}
+      <Textarea
+        autoFocus={focus === 'title'}
+        value={title}
+        onChange={(e) => setTitle(e.target.value.replace(/\n/g, ' '))}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            void save()
+          }
+        }}
+        rows={1}
+        maxLength={200}
+        aria-label={open ? 'Question' : 'Decision'}
+        placeholder={open ? 'What needs deciding?' : 'What was decided?'}
+        className="-mx-3 min-h-0 resize-none type-title md:type-title"
+      />
+      {!open && (
+        <Textarea
+          autoFocus={focus === 'why'}
+          value={why}
+          onChange={(e) => setWhy(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+              e.preventDefault()
+              void save()
+            }
+          }}
+          rows={2}
+          maxLength={2000}
+          aria-label="Why"
+          placeholder="Why was it decided?"
+          className="-mx-3 min-h-0 resize-none text-base leading-relaxed md:text-base"
+        />
+      )}
+      <div className="flex items-center gap-2">
+        <Button type="submit" size="sm" disabled={!title.trim() || saving}>
+          Save
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="text-muted-foreground"
+          onClick={onDone}
+        >
+          Cancel
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+// Deciding an open question: your answer becomes the decision, with its why if you have one.
+function DecideForm({ decision: d, onDone }: { decision: Decision; onDone: () => void }) {
+  const [answer, setAnswer] = useState('')
+  const [why, setWhy] = useState('')
+  const [saving, setSaving] = useState(false)
+  const save = async () => {
+    if (!answer.trim() || saving) return
+    setSaving(true)
+    const saved = await decideOpenQuestion(d, answer, why)
+    setSaving(false)
+    if (saved) onDone()
+  }
+  return (
+    <form
+      className="flex flex-col gap-2"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void save()
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.stopPropagation()
+          onDone()
+        }
+      }}
+    >
+      <Input
+        autoFocus
+        value={answer}
+        onChange={(e) => setAnswer(e.target.value)}
+        placeholder="What did you decide?"
+        aria-label="What did you decide"
+        maxLength={200}
+      />
+      <Textarea
+        value={why}
+        onChange={(e) => setWhy(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault()
+            void save()
+          }
+        }}
+        rows={2}
+        maxLength={2000}
+        aria-label="Why"
+        placeholder="Why?"
+        className="min-h-0 resize-none"
+      />
+      <div className="flex items-center gap-2">
+        <Button type="submit" size="sm" disabled={!answer.trim() || saving}>
+          Save decision
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="text-muted-foreground"
+          onClick={onDone}
+        >
+          Cancel
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+// Who saved a version and how, for its line in History: "Maya, through Claude", "Decided by Maya",
+// "Maya brought back V1", or "Maya changed the why" when the words on top stayed the same.
+function versionLine(v: DecisionVersion, before?: DecisionVersion): string {
+  const who = (start: boolean) =>
+    v.by === ME.id ? (start ? 'You' : 'you') : v.by ? nameOf(v.by) : start ? 'Someone' : 'someone'
+  const through = v.tool ? `, through ${v.tool}` : ''
+  const whyOnly =
+    v.kind === 'edited' &&
+    !!before &&
+    before.title === v.title &&
+    (before.why ?? '') !== (v.why ?? '')
+  const what =
+    v.kind === 'decided'
+      ? `Decided by ${who(false)}${through}`
+      : v.kind === 'restored'
+        ? `${who(true)}${through} brought back V${v.restoredFrom}`
+        : v.open && v.kind === 'logged'
+          ? `Asked by ${who(false)}${through}`
+          : whyOnly
+            ? `${who(true)}${through} changed the why`
+            : `${who(true)}${through}`
+  return [what, formatWhen(v.at), v.wasGuess ? 'logged as a guess' : ''].filter(Boolean).join(' · ')
+}
+
+// Every version of what it says, newest first. An older one opens to show its why, and can come back
+// as the newest version. Its own words now have nothing to bring back, and neither does the open
+// question a decided decision started as.
+function History({
+  decision: d,
+  versions,
+  canBringBack
+}: {
+  decision: Decision
+  versions: DecisionVersion[]
+  canBringBack: boolean
+}) {
+  const [shown, setShown] = useState<number | null>(null)
+  const [saving, setSaving] = useState(false)
+  return (
+    <Block title="History">
+      <ol className="-mt-1 flex flex-col">
+        {versions.map((v, i) => {
+          const current = i === 0
+          const same = v.title === d.title && (v.why ?? '') === (d.why ?? '')
+          const expanded = !current && shown === v.number
+          const head = (
+            <>
+              <span className="w-6 shrink-0 pt-px text-xs text-muted-foreground tabular-nums">
+                V{v.number}
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className={cn('text-sm', !current && 'text-muted-foreground')}>
+                  {v.title}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  {versionLine(v, versions[i + 1])}
+                </span>
+              </span>
+            </>
+          )
+          return (
+            <li key={v.number} className="flex flex-col border-b last:border-b-0">
+              {current ? (
+                <div className="flex gap-3 py-2.5">{head}</div>
+              ) : (
+                <button
+                  type="button"
+                  aria-expanded={expanded}
+                  onClick={() => setShown(expanded ? null : v.number)}
+                  className="-mx-2 flex gap-3 rounded-md px-2 py-2.5 text-left transition-colors hover:bg-muted/50"
+                >
+                  {head}
+                  <ChevronDown
+                    className={cn(
+                      'mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform',
+                      expanded && 'rotate-180'
+                    )}
+                  />
+                </button>
+              )}
+              {expanded && (
+                <div className="flex flex-col items-start gap-2.5 pb-3 pl-9">
+                  {v.why && <p className="text-sm leading-relaxed">{v.why}</p>}
+                  {same ? (
+                    <p className="text-xs text-muted-foreground">It says this now.</p>
+                  ) : v.open && d.status !== 'open' ? (
+                    <p className="text-xs text-muted-foreground">
+                      The question before it was decided.
+                    </p>
+                  ) : (
+                    canBringBack && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={saving}
+                        onClick={() => {
+                          setSaving(true)
+                          void bringBackVersion(d, v).then((r) => {
+                            setSaving(false)
+                            if (r === 'saved') setShown(null)
+                          })
+                        }}
+                      >
+                        <RotateCcw />
+                        Bring back V{v.number}
+                      </Button>
+                    )
+                  )}
+                </div>
+              )}
+            </li>
+          )
+        })}
+      </ol>
+    </Block>
   )
 }

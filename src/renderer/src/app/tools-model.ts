@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect } from 'react'
 import { toast } from 'sonner'
 import {
   DECISIONS,
@@ -7,20 +7,19 @@ import {
   TOOL_CHATS,
   change,
   loadWorkspace,
+  previewRows,
   useDataVersion,
-  type Decision,
-  type Status
+  type Decision
 } from '@/lib/workspace'
-import { restoreDecision, toolChatNews, withdrawDecision } from '@/lib/data'
+import { reviewToolChats, toolChatNews } from '@/lib/data'
 import { navigate, showInstead } from '@/lib/router'
-import { useStatusOf } from '@/lib/work'
-import { useDuetActivity } from './duet-state'
 
 // What your AI tools logged: each session (one conversation in Claude or ChatGPT) with the decisions
-// it logged. The ones that only need your yes wait together in one card in Today's Needs you, "From
-// your AI tools", and its panel lists them all, grouped by session (app/needs-tools.tsx). Keller
-// picked one short card, then a panel, on Nov 18, in place of a section of summary cards above
-// Needs you.
+// it logged. A decision is decided the moment it's logged (Nov 25), and what came in since you last
+// looked waits together in one card in Today's Needs you, "From your AI tools", so you can look it
+// over: edit what's off, archive what wasn't a decision, and say it looks right. Its panel lists them
+// all, grouped by session (app/needs-tools.tsx). Keller picked one short card, then a panel, on
+// Nov 18, in place of a section of summary cards above Needs you.
 
 export type ToolSession = {
   id: string
@@ -29,7 +28,9 @@ export type ToolSession = {
   title?: string
   // When it last logged a decision.
   at: string
-  // What it logged, in the order you decided it. Removed decisions are gone.
+  // When you last looked over what it logged: up to the newest decision you saw then.
+  reviewedAt?: string
+  // What it logged, in the order you decided it. Archived decisions are gone.
   decisions: Decision[]
 }
 
@@ -68,6 +69,7 @@ export function toolSessions(): ToolSession[] {
     tool: c.tool,
     title: c.title ?? undefined,
     at: c.last_logged_at,
+    reviewedAt: c.reviewed_at ?? undefined,
     decisions: DECISIONS.filter((d) => d.chat === c.id && here.has(d.project)).sort((a, b) =>
       a.loggedAt.localeCompare(b.loggedAt)
     )
@@ -76,58 +78,48 @@ export function toolSessions(): ToolSession[] {
     .sort((a, b) => b.at.localeCompare(a.at))
 }
 
-// A guess of yours is yours to confirm, also one that builds on a confirmed decision (from precedent).
-export const yoursToConfirm = (d: Decision, status: Status): boolean =>
-  d.owner === ME.id && (status === 'inf' || status === 'prec')
+// What came in since you last looked: the decisions each session logged after its reviewedAt. A
+// decision with an open clash keeps a card of its own in Needs you, so it isn't here.
+const cameIn = (d: Decision, s: ToolSession): boolean =>
+  d.owner === ME.id &&
+  !!d.loggedByTool &&
+  !d.clashId &&
+  (!s.reviewedAt || Date.parse(d.loggedAt) > Date.parse(s.reviewedAt))
 
-// Decisions you just removed, while that saves: they leave every list at once, and come back if the
-// save didn't work. Today's card, its panel and the rail badge share them.
-let gone: ReadonlySet<string> = new Set()
-let stamp = 0
-const listeners = new Set<() => void>()
-const subscribe = (listener: () => void) => {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
-const setGone = (id: string, on: boolean) => {
-  const next = new Set(gone)
-  if (on) next.add(id)
-  else next.delete(id)
-  gone = next
-  stamp += 1
-  for (const listener of listeners) listener()
-}
-
-// A decision a tool logged that wasn't one leaves every list. Undo brings it back.
-export function removeToolDecision(d: Decision): void {
-  setGone(d.id, true)
-  void change(() => withdrawDecision(d.id)).then((saved) => {
-    setGone(d.id, false)
-    if (saved)
-      toast('Decision removed', {
-        action: { label: 'Undo', onClick: () => void change(() => restoreDecision(d.id)) }
-      })
-  })
-}
-
-// The sessions with decisions that only need your yes, and only those decisions. A clash and a guess
-// a teammate is waiting on keep cards of their own in Needs you, so they aren't here.
-export function useToConfirm(): ToolSession[] {
+export function useCameIn(): ToolSession[] {
   useDataVersion()
-  useSyncExternalStore(subscribe, () => stamp)
-  const statusOf = useStatusOf()
-  const { asked } = useDuetActivity()
-  const waiting = new Set(asked.flatMap((l) => (l.decision ? [l.decision] : [])))
   return toolSessions()
-    .map((s) => ({
-      ...s,
-      decisions: s.decisions.filter(
-        (d) => !gone.has(d.id) && !waiting.has(d.id) && yoursToConfirm(d, statusOf(d))
-      )
-    }))
+    .map((s) => ({ ...s, decisions: s.decisions.filter((d) => cameIn(d, s)) }))
     .filter((s) => s.decisions.length > 0)
+}
+
+// "Looks right": you've looked over what these sessions logged, up to the newest decision of each. The
+// card leaves at once, and the toast can bring it back.
+export function lookedOver(sessions: ToolSession[]): void {
+  const upTo = Object.fromEntries(
+    sessions.map((s) => [
+      s.id,
+      s.decisions
+        .map((d) => d.loggedAt)
+        .sort()
+        .at(-1) ?? s.at
+    ])
+  )
+  const before = Object.fromEntries(
+    sessions.map((s) => [s.id, TOOL_CHATS.find((c) => c.id === s.id)?.reviewed_at ?? null])
+  )
+  const save = (to: Record<string, string | null>) =>
+    change(() => reviewToolChats(to), undefined, {
+      preview: previewRows('toolChats', (chats) =>
+        chats.map((c) => (c.id in to ? { ...c, reviewed_at: to[c.id] } : c))
+      ),
+      failed: 'Couldn’t save that. Try again.'
+    })
+  void save(upTo)
+  const n = sessions.reduce((sum, s) => sum + s.decisions.length, 0)
+  toast(n > 1 ? `Looked over ${n} decisions` : 'Looked over', {
+    action: { label: 'Undo', onClick: () => void save(before) }
+  })
 }
 
 // A tool logs while you're in another window, so Today looks for news by itself: when it opens,

@@ -16,7 +16,7 @@ const nothing = (): void => undefined
 const first = (id: string): string => PEOPLE[id]?.name.split(' ')[0] ?? 'Someone'
 
 const NEW = { title: 'Use teal for the end card', why: 'Teal reads calm at the end of a session.' }
-const CONFIRMED = {
+const EARLIER = {
   title: 'Change the brand color from red to blue',
   why: 'Research found that cats can’t see red. Blue is the color they see best.'
 }
@@ -24,10 +24,17 @@ const WHY = 'The end card would be teal, but the brand color changed from red to
 const KEPT = 'Teal is only for the end card, so the brand stays blue everywhere else.'
 
 type Pair = { d: Decision; other: Decision; clash: Clash }
-// A clash between two decisions: `d` clashes, `other` is the confirmed one.
+// A clash between two decisions: `d` clashes, `other` is the earlier one it goes against.
 const pairOf = (d: Decision, other: Decision, more: Partial<Clash> = {}): Pair => ({
-  d: { ...d, ...NEW, snippet: undefined, status: 'flag', clashes: other.id, clashId: 'specimen' },
-  other: { ...other, ...CONFIRMED, snippet: undefined },
+  d: {
+    ...d,
+    ...NEW,
+    snippet: undefined,
+    status: 'decided',
+    clashes: other.id,
+    clashId: 'specimen'
+  },
+  other: { ...other, ...EARLIER, snippet: undefined },
   clash: {
     id: 'specimen',
     project: d.project,
@@ -47,9 +54,7 @@ const pairOf = (d: Decision, other: Decision, more: Partial<Clash> = {}): Pair =
 
 export function ClashesSection() {
   const project = pilotProject()
-  const all = DECISIONS.filter(
-    (d) => d.project === project?.id && (d.status === 'conf' || d.status === 'chg')
-  )
+  const all = DECISIONS.filter((d) => d.project === project?.id && d.status === 'decided')
   const mine = all.filter((d) => d.owner === ME.id)
   const theirs = all.filter((d) => d.owner !== ME.id)
   const third = theirs.find((d) => d.owner !== theirs[0]?.owner)
@@ -102,7 +107,7 @@ function Cases({
       item: card('specimen-yours', yours, 'clash', {
         face: yours.other.owner,
         sides: [
-          { label: 'Yours', text: yours.d.title, decision: yours.d, status: 'flag' },
+          { label: 'Yours', text: yours.d.title, decision: yours.d },
           { label: `${name}’s`, text: yours.other.title, decision: yours.other }
         ],
         answers: [
@@ -125,7 +130,7 @@ function Cases({
       name: 'Both yours',
       item: card('specimen-both', both, 'clash', {
         sides: [
-          { label: 'Yours', text: both.d.title, decision: both.d, status: 'flag' },
+          { label: 'Yours', text: both.d.title, decision: both.d },
           { label: 'Yours', text: both.other.title, decision: both.other }
         ],
         answers: [
@@ -144,7 +149,6 @@ function Cases({
             label: `${them}’s`,
             text: against.d.title,
             decision: against.d,
-            status: 'flag',
             under: `Why ${them} kept it: ${KEPT}`
           },
           { label: 'Yours', text: against.other.title, decision: against.other }

@@ -1,6 +1,5 @@
 import { markProjectSeen } from '@/lib/data'
 import { dayLabel, formatWhen } from '@/lib/format'
-import { useStatusOf } from '@/lib/work'
 import {
   CLASHES,
   DECISIONS,
@@ -38,7 +37,7 @@ export const peekSinceOf = (projectId: string): string =>
   PROJECTS.find((p) => p.id === projectId)?.lastSeenAt ??
   new Date(Date.now() - WEEK_MS).toISOString()
 
-// One of your decisions clashes with a teammate's confirmed one.
+// One of your decisions goes against a teammate's.
 export type CaughtClash = {
   id: string
   mine: Decision
@@ -51,20 +50,19 @@ export type Caught = {
   clashes: CaughtClash[]
   // Questions nothing of yours covers yet.
   waiting: DuetLine[]
-  // What your Duet told people from your confirmed decisions.
+  // What your Duet told people from your decisions.
   answered: Handled[]
-  // Decisions teammates confirmed, wherever they were said.
-  confirmed: Decision[]
+  // Decisions teammates made, wherever they were said.
+  decided: Decision[]
 }
 
 export function useCaught(projectId?: string): Caught {
   const { asked, handled } = useDuetActivity(projectId)
-  const statusOf = useStatusOf()
   const inScope = (project: string) =>
     projectId ? project === projectId : MY_PROJECTS.some((p) => p.id === project)
   const after = (at: string | undefined, project: string) => !!at && at >= sinceOf(project)
-  // Who confirmed it: its author, or a member who confirmed it once its author left.
-  const theirs = (d: Decision) => (d.confirmedBy ?? d.owner) !== ME.id
+  // Who decided it: its author, or whoever answered it as an open question.
+  const theirs = (d: Decision) => (d.decidedBy ?? d.owner) !== ME.id
   const clashes: CaughtClash[] = []
   for (const c of CLASHES) {
     if (!c.open || !inScope(c.project)) continue
@@ -77,18 +75,18 @@ export function useCaught(projectId?: string): Caught {
     clashes,
     waiting: asked,
     answered: handled.filter((h) => h.kind === 'answered' && !h.byYou && after(h.at, h.project)),
-    confirmed: DECISIONS.filter(
+    decided: DECISIONS.filter(
       (d) =>
         inScope(d.project) &&
         theirs(d) &&
-        ['conf', 'chg'].includes(statusOf(d)) &&
-        after(d.confirmedAt ?? d.at, d.project)
-    ).sort((a, b) => (b.confirmedAt ?? b.at ?? '').localeCompare(a.confirmedAt ?? a.at ?? ''))
+        d.status === 'decided' &&
+        after(d.decidedAt ?? d.at, d.project)
+    ).sort((a, b) => (b.decidedAt ?? b.at ?? '').localeCompare(a.decidedAt ?? a.at ?? ''))
   }
 }
 
 export const isEmpty = (c: Caught) =>
-  !c.clashes.length && !c.waiting.length && !c.answered.length && !c.confirmed.length
+  !c.clashes.length && !c.waiting.length && !c.answered.length && !c.decided.length
 
 // "8:30", "Yesterday 17:40" or "Nov 12" for what a Duet did; "Today", "Yesterday" or "Oct 22" for a decision.
 export const whenOf = (x: { when?: string; day?: DuetLine['day']; at?: string }) => {

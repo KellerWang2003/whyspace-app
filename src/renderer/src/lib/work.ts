@@ -1,15 +1,12 @@
 import {
   DECISIONS,
-  LINKS,
   TASKS,
   decisionById,
   needsYou,
   reachOf,
   useDataVersion,
-  type Decision,
-  type Status
+  type Decision
 } from '@/lib/workspace'
-import { markOf } from '@/lib/marks'
 import { useStore } from '@/lib/store'
 
 // Hooks that read the shared work state: knots with their latest status, what needs you,
@@ -22,20 +19,16 @@ export function useTasks() {
 }
 
 export function useNeedsYou(projectId: string) {
-  const { confirmed, clashes, closedClashes } = useStore()
-  const statusOf = useStatusOf()
-  // A decision from precedent already stands on a confirmed one, so it waits on nobody; nor does a
-  // clash you settled or just closed.
-  return needsYou(projectId, useTasks(), confirmed).filter(
+  const { clashes, closedClashes } = useStore()
+  // A clash you settled or just closed waits on nobody.
+  return needsYou(projectId, useTasks()).filter(
     (r) =>
       r.kind !== 'decide' ||
-      (statusOf(r.decision) !== 'prec' &&
-        !clashes[r.decision.id] &&
-        !(r.decision.clashId && closedClashes[r.decision.clashId]))
+      (!clashes[r.decision.id] && !(r.decision.clashId && closedClashes[r.decision.clashId]))
   )
 }
 
-// A clash you settled by taking the other decision is withdrawn: it leaves every list.
+// A clash you settled by taking the other decision withdraws yours: it leaves every list at once.
 export function useWithdrawn() {
   const { clashes } = useStore()
   return (d: Decision) => clashes[d.id]?.choice === 'theirs'
@@ -45,38 +38,20 @@ export function useReach(decisionId: string) {
   return reachOf(decisionId, useTasks())
 }
 
-// A guess that builds on a confirmed decision (LINKS) is from precedent: ◉.
-const settled = (id: string, confirmed: Record<string, boolean>) => {
-  const p = decisionById(id)
-  return !!p && (p.status === 'conf' || p.status === 'chg' || !!confirmed[id])
-}
-export const fromPrecedent = (d: Decision, confirmed: Record<string, boolean> = {}) =>
-  d.status === 'inf' && LINKS.some(([a, b]) => b === d.id && settled(a, confirmed))
-
-export function useStatusOf() {
-  const { confirmed, closedClashes } = useStore()
-  return (d: Decision): Status => {
-    if (confirmed[d.id] && d.status === 'inf') return 'conf'
-    if (fromPrecedent(d, confirmed)) return 'prec'
-    // "Not a clash" takes the ▲ off at once, while it saves: the decision shows its own mark again.
-    if (d.status === 'flag' && d.clashId && closedClashes[d.clashId] === 'dismissed')
-      return d.confirmedAt ? (d.replaces ? 'chg' : 'conf') : 'inf'
-    return d.status
-  }
+// What a decision goes against: the decision its open clash is with, until someone settles it or
+// says it isn't a clash. A clash doesn't change a decision's mark; it shows as a "Goes against" line.
+export function useGoesAgainst() {
+  const { clashes, closedClashes } = useStore()
+  return (d: Decision): Decision | undefined =>
+    d.clashes && !clashes[d.id] && !(d.clashId && closedClashes[d.clashId])
+      ? decisionById(d.clashes)
+      : undefined
 }
 
-// "n of m confirmed": how much of a record someone stands behind. Confirmed and from precedent count;
-// a guess and a clash do not.
-export function useConfirmed(all: Decision[]) {
-  const statusOf = useStatusOf()
+// How many decisions a list holds, for "5 decisions" on a card.
+export function useDecisionCount(all: Decision[]): number {
   const withdrawn = useWithdrawn()
-  const decisions = all.filter((d) => !withdrawn(d))
-  const m = decisions.length
-  const n = decisions.filter((d) => {
-    const mark = markOf(statusOf(d))
-    return mark === 'filled' || mark === 'ringed'
-  }).length
-  return { n, m }
+  return all.filter((d) => !withdrawn(d)).length
 }
 
 // Decisions an artifact follows: the ones whose reach includes it.

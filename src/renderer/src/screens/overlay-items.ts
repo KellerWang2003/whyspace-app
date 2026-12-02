@@ -9,24 +9,12 @@ import {
   clashKnotTitle,
   clashOf,
   clashTitle,
-  dayOf,
-  names,
-  quoted
+  dayOf
 } from '@/app/needs-model'
-import { threadOf } from '@/app/threads'
 import { first, useNeedsRows, useTodayRows } from '@/app/today-model'
-import {
-  answerClash,
-  confirmDecision,
-  deleteKnot,
-  dismissClash,
-  markNotice,
-  seeClash,
-  unconfirmDecision,
-  updateDecision
-} from '@/lib/data'
+import { answerClash, deleteKnot, dismissClash, seeClash } from '@/lib/data'
 import { clockLabel, daysAgo, sentence } from '@/lib/format'
-import { markOf, type Mark } from '@/lib/marks'
+import { markOf } from '@/lib/marks'
 import { ME, change, decisionById, stillHere, type Decision } from '@/lib/workspace'
 import {
   isHere,
@@ -42,7 +30,7 @@ import {
 
 // The overlay, one at a time: what needs you in a thread, as the cards Today shows, and the log of what
 // you saved there. A clash gets four answers (Keller, Nov 13): use theirs, use mine, create a knot, ask
-// them why. A guess asks for its reason: the one it was saved with, in one tap, or another you type.
+// them why. (A guess asked for its reason here until Nov 25, when what's logged became decided.)
 // Until the Duet runs on its own, the other owner's Duet answers "why" with their decision's own reason.
 // Someone who left can't be asked, and can't read why you kept yours.
 //
@@ -50,14 +38,9 @@ import {
 // people who hasn't seen it yet: the one whose decision clashes settles it, and the one it goes
 // against can talk it over or say they've seen it. Either can say it isn't a clash.
 
-const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
-// A reason as a chip: "Cats lose interest fast." -> "Cats lose interest fast".
-const chipOf = (why: string) => why.trim().replace(/\.$/, '')
 // When a decision was said: the time when that was today, else the day.
 const saidOn = (d: Decision) => (daysAgo(d.at) === 0 ? clockLabel(d.at) : dayOf(d.when))
 const label = (...parts: string[]) => parts.filter(Boolean).join(' · ')
-// The mark a decision goes back to once its clash is over.
-const markAfter = (d: Decision): Mark => (d.confirmedAt ? 'filled' : 'empty')
 
 // One save at a time, in the order you answered, so an Undo lands after what it takes back.
 let line: Promise<unknown> = Promise.resolve()
@@ -81,7 +64,6 @@ export function useOverlay(where: Where | undefined): {
   if (!where) return { items: [], log: [], more: today.length }
 
   const here = rows.filter((r) => isHere(r, where))
-  const thread = threadOf(where.project, where.part).name
 
   // Saves an answer. If it doesn't save, the card comes back and a toast says why. An answer that
   // saves nothing to the thread, like "Not a clash", leaves no line in Saved.
@@ -137,7 +119,7 @@ export function useOverlay(where: Where | undefined): {
               icon: 'done',
               run: () =>
                 answer(r, () => answerClash(id, 'kept_mine'), {
-                  mark: markAfter(d),
+                  mark: markOf(d.status),
                   title: d.title,
                   note: 'Replaces the earlier one'
                 }),
@@ -186,7 +168,7 @@ export function useOverlay(where: Where | undefined): {
           save: 'Keep mine',
           run: (why) =>
             answer(r, () => answerClash(id, 'kept_mine', sentence(why)), {
-              mark: 'triangle',
+              mark: markOf(d.status),
               title: d.title,
               note: sentence(why)
             })
@@ -286,80 +268,10 @@ export function useOverlay(where: Where | undefined): {
     ]
   }
 
-  const guess = (r: OverlayRow): OverlayItem => {
-    const d = r.decision
-    // Teammates who asked your Duet something this guess answers: confirming it tells them.
-    const waiting = r.waiting ?? []
-    const who = names(waiting.map((l) => l.who))
-    const asked = waiting[0]
-    // A notice that asked you to confirm it is done with it, as on Today.
-    const notice = r.item
-    const confirm = (why?: string) =>
-      answer(
-        r,
-        async () => {
-          await confirmDecision(d.id, why)
-          if (notice) await markNotice(notice.id, { done_at: new Date().toISOString() })
-        },
-        { mark: 'filled', title: d.title, note: why ?? d.why }
-      )
-    // Taking it back makes it a guess again, with the reason it had. Not once a teammate was told.
-    const note = (typed?: string) => ({
-      text: who ? `Saved and told ${who}` : `Saved to ${thread}`,
-      note: typed ? sentence(typed) : d.why,
-      undo: who
-        ? undefined
-        : undo(r, async () => {
-            await unconfirmDecision(d.id)
-            if (typed) await updateDecision(d.id, { why: d.why ?? null })
-            if (notice) await markNotice(notice.id, { done_at: null })
-          })
-    })
-    const write = {
-      placeholder: 'Why?',
-      save: 'Save',
-      run: (why: string) => confirm(sentence(why))
-    }
-    return {
-      id: r.id,
-      level: 'ask',
-      title: `Why ${lowerFirst(d.title)}?`,
-      sides: [
-        {
-          label: label('You said', saidOn(d)),
-          text: d.title,
-          note: d.why ? undefined : 'No reason yet.'
-        },
-        ...(asked
-          ? [
-              {
-                label: `${who} ${waiting.length > 1 ? 'are' : 'is'} waiting · ${asked.day === 'yesterday' ? 'yesterday ' : ''}${asked.when}`,
-                text: quoted(asked.message ?? sentence(asked.text))
-              }
-            ]
-          : [])
-      ],
-      answers: d.why
-        ? [
-            {
-              label: chipOf(d.why),
-              primary: true,
-              icon: 'done',
-              run: () => confirm(),
-              flash: () => note()
-            },
-            { label: 'Other reason', icon: 'write', input: write, flash: note }
-          ]
-        : [{ label: 'Add a reason', primary: true, icon: 'write', input: write, flash: note }]
-    }
-  }
-
   return {
     items: here
       .filter((r) => !gone.includes(r.id))
-      .flatMap((r) =>
-        r.ask === 'clash' ? clash(r) : r.ask === 'clashed' ? clashed(r) : [guess(r)]
-      ),
+      .flatMap((r) => (r.ask === 'clash' ? clash(r) : clashed(r))),
     log: saved
       .filter((e) => e.where.project === where.project && e.where.part === where.part)
       .map(({ id, mark, title, note }) => ({ id, mark, title, note })),
