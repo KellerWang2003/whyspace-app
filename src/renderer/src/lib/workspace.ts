@@ -13,6 +13,7 @@ import { toast } from 'sonner'
 import {
   acceptMyInvite,
   errorText,
+  loadContextDocs,
   loadWorkspaceRows,
   signedLinks,
   updateProject,
@@ -87,17 +88,12 @@ export const initials = (name: string): string =>
     .join('')
     .slice(0, 2)
 
-// "prec" (from precedent) is never stored: it's derived for a guess that builds on a confirmed decision.
-// "chg" is a confirmed decision that replaced another; "flag" one with an open clash.
-export type Status = 'conf' | 'prec' | 'inf' | 'open' | 'chg' | 'flag'
+// A decision is decided the moment it's logged, or it's an open question until someone decides it.
+export type Status = 'decided' | 'open'
 
 export const STATUS_LABEL: Record<Status, string> = {
-  conf: 'Confirmed',
-  prec: 'From precedent',
-  inf: 'Guess',
-  open: 'Open',
-  chg: 'Confirmed',
-  flag: 'Clash'
+  decided: 'Decided',
+  open: 'Open'
 }
 
 export type Evidence = {
@@ -116,7 +112,7 @@ export type Decision = {
   // The thread it belongs to (its id). Empty when it isn't in a thread.
   part: string
   status: Status
-  // The member it belongs to: who logged it, and the one who confirms it.
+  // Who logged it, or whose AI tool did. For an open question, who asked it.
   owner: string
   // Who decided it, by name.
   by?: string
@@ -143,9 +139,34 @@ export type Decision = {
   clashId?: string
   visual?: { before: string; after: string }
   replies?: Reply[]
-  confirmedBy?: string
-  confirmedAt?: string
+  // Who decided it and when: whoever logged it, or whoever answered it as an open question.
+  decidedBy?: string
+  decidedAt?: string
   deciders?: string[]
+  // The number of its newest version (DECISION_VERSIONS), from 1.
+  version: number
+  // When it was archived and who did it. Nobody for one archived before Whyspace kept who.
+  archivedAt?: string
+  archivedBy?: string
+}
+
+// One version of what a decision says, from V1. The database writes a version each time someone changes
+// it; an edit by the same person within ten minutes folds into their last one.
+export type DecisionVersion = {
+  number: number
+  title: string
+  why?: string
+  open: boolean
+  // logged: V1. edited: someone changed it. decided: an open question got its answer. restored: someone
+  // brought back an earlier version (restoredFrom).
+  kind: 'logged' | 'edited' | 'decided' | 'restored'
+  restoredFrom?: number
+  // V1 of a decision that was still a guess when every logged decision became decided (Nov 25).
+  wasGuess: boolean
+  // Who saved it, or whose AI tool did, and the tool. Nobody for someone whose account is gone.
+  by?: string
+  tool?: string
+  at: string
 }
 
 export type Project = {
@@ -310,6 +331,8 @@ export type Artifact = {
   at?: string
   // When it was added, so a card can say "Added" until it first changes.
   added?: string
+  // The artifacts in its project it was built from, in the order someone said so (Built from, Nov 25).
+  builtFrom?: string[]
 }
 
 // One saved version of a doc (artifact_versions). Its text loads when someone opens it, unless it's here already.
@@ -350,10 +373,29 @@ export type Thread = {
   position: number
 }
 
+// The context doc of a thread, or of a project when it has no `thread` (app/context-card.tsx): its newest version. Whyspace writes it, anyone in the project can edit it, and every version is kept.
+export type ContextDoc = {
+  id: string
+  project: string
+  thread?: string
+  // Empty until someone or Whyspace writes the first version.
+  body?: string
+  // The newest version's number, from 1. 0 while nothing is written.
+  number: number
+  byWhyspace: boolean
+  // Who wrote it, or whose sign-in asked Whyspace to write it.
+  writtenBy?: string
+  writtenAt?: string
+  // Every change up to this moment is in the text. '-infinity' while it covers nothing.
+  coversAt: string
+  // Whyspace is writing a new version until then.
+  writingUntil?: string
+}
+
 export type Clash = {
   id: string
   project: string
-  // The decision that clashes, and the confirmed one it goes against.
+  // The decision that clashes, and the earlier one it goes against.
   decision: string
   clashesWith: string
   // Why the two clash, in one sentence.
@@ -473,6 +515,8 @@ export let MY_PROJECTS: Project[] = []
 export let THREADS: Record<string, Thread[]> = {}
 export let HIDDEN_THREADS: Set<string> = new Set()
 export let DECISIONS: Decision[] = []
+// Every version of each decision, newest first, by decision.
+export let DECISION_VERSIONS: Record<string, DecisionVersion[]> = {}
 export let CLASHES: Clash[] = []
 // "Builds on" links: [followed, follower].
 export let LINKS: [string, string][] = []
@@ -494,12 +538,15 @@ export let TIMELINE: Record<
 export let PART_SUMMARY: Record<string, string> = {}
 export let PROJECT_DECISION_SUMMARY: Record<string, string> = {}
 export let WEEK_SUMMARY: Record<string, string> = {}
+// Context docs by contextKey, and the newest change each one is written from (app/context-docs.ts).
+export let CONTEXT_DOCS: Record<string, ContextDoc> = {}
+export let CONTEXT_NEWEST: Record<string, string> = {}
 export let SKIPPED: WorkspaceRows['skipped'] = []
 export let SAVED_VIEWS: SavedViewRow[] = []
 export let SETTINGS: MemberSettings | null = null
 export let TOOL_CHATS: WorkspaceRows['toolChats'] = []
 export let DUET_LOG: DuetLine[] = []
-// Every decision, withdrawn ones included, for "what it replaced" and clash lookups.
+// Every decision, archived ones included, for "what it replaced", clash lookups and the Archived view.
 let ALL_DECISIONS: Decision[] = []
 let REACH: Record<string, { artifact: string; task?: string }[]> = {}
 // Which workspace each of your projects is in, across all your workspaces.
@@ -684,6 +731,7 @@ function rowsIn(all: WorkspaceRows, workspaceId: string, meId: string | undefine
     threads,
     hiddenThreads: all.hiddenThreads.filter((h) => isThread(h.thread_id)),
     decisions,
+    decisionVersions: all.decisionVersions.filter((x) => isDecision(x.decision_id)),
     sources: all.sources.filter((x) => isDecision(x.decision_id)),
     options: all.options.filter((x) => isDecision(x.decision_id)),
     replies: all.replies.filter((x) => isDecision(x.decision_id)),
@@ -698,6 +746,7 @@ function rowsIn(all: WorkspaceRows, workspaceId: string, meId: string | undefine
     knotLinks: all.knotLinks.filter((x) => isKnot(x.knot_id)),
     artifacts: all.artifacts.filter((a) => inProject(a.project_id)),
     artifactVersions: all.artifactVersions.filter((v) => inProject(v.project_id)),
+    artifactSources: all.artifactSources.filter((l) => inProject(l.project_id)),
     meetings,
     attendees: all.attendees.filter((x) => isMeeting(x.meeting_id)),
     milestones: all.milestones.filter((m) => inProject(m.project_id)),
@@ -712,6 +761,7 @@ function rowsIn(all: WorkspaceRows, workspaceId: string, meId: string | undefine
     ),
     activity: all.activity.filter((a) => inProject(a.project_id)),
     summaries: all.summaries.filter((x) => inProject(x.project_id)),
+    contextDocs: all.contextDocs.filter((x) => inProject(x.project_id)),
     // Your knots across projects (no project) are one set of views, the same in every workspace.
     savedViews: all.savedViews.filter((v) => v.project_id === null || inProject(v.project_id)),
     // Your own settings are yours everywhere.
@@ -955,15 +1005,7 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
     const sources = sourcesOf[d.id] ?? []
     const clash = openClash.get(d.id)
     const deciders = (decidersOf[d.id] ?? []).map((x) => x.profile_id)
-    const status: Status = clash
-      ? 'flag'
-      : d.state === 'confirmed'
-        ? d.replaces_id
-          ? 'chg'
-          : 'conf'
-        : d.state === 'inferred'
-          ? 'inf'
-          : 'open'
+    const status: Status = d.state === 'open' ? 'open' : 'decided'
     return {
       id: d.id,
       project: d.project_id,
@@ -1000,13 +1042,30 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
         when: dayLabel(r.created_at, now),
         at: r.created_at
       })),
-      confirmedBy: d.confirmed_by ?? undefined,
-      confirmedAt: d.confirmed_at ?? undefined,
-      deciders
+      decidedBy: d.confirmed_by ?? undefined,
+      decidedAt: d.confirmed_at ?? undefined,
+      deciders,
+      version: d.version,
+      archivedAt: d.withdrawn_at ?? undefined,
+      archivedBy: d.withdrawn_by ?? undefined
     }
   })
-  const withdrawn = new Set(rows.decisions.filter((d) => d.withdrawn_at).map((d) => d.id))
-  DECISIONS = ALL_DECISIONS.filter((d) => !withdrawn.has(d.id))
+  DECISIONS = ALL_DECISIONS.filter((d) => !d.archivedAt)
+  DECISION_VERSIONS = {}
+  for (const v of rows.decisionVersions) {
+    ;(DECISION_VERSIONS[v.decision_id] ??= []).push({
+      number: v.number,
+      title: v.title,
+      why: v.why ?? undefined,
+      open: v.state === 'open',
+      kind: v.kind as DecisionVersion['kind'],
+      restoredFrom: v.restored_from ?? undefined,
+      wasGuess: v.was_guess,
+      by: v.saved_by ?? undefined,
+      tool: v.tool ?? undefined,
+      at: v.saved_at
+    })
+  }
   const viewOf = new Map(rows.clashViews.map((v) => [v.clash_id, v]))
   CLASHES = rows.clashes.map((c) => ({
     id: c.id,
@@ -1071,6 +1130,7 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
   // Artifacts
   const reachOfArtifact = group(rows.reach, (r) => r.artifact_id)
   const versionsOf = group(rows.artifactVersions, (v) => v.artifact_id)
+  const builtFromOf = group(rows.artifactSources, (l) => l.artifact_id)
   ARTIFACTS = rows.artifacts.map((a) => {
     // Newest first, as they load.
     const versions = (versionsOf[a.id] ?? []).map((v): DocVersion => ({
@@ -1096,7 +1156,8 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
       // A doc kept here is on its newest saved version.
       version: versions.length ? `v${versions[0].number}` : (a.version ?? undefined),
       at: a.updated_at,
-      added: a.created_at
+      added: a.created_at,
+      builtFrom: builtFromOf[a.id]?.map((l) => l.source_id)
     }
   })
   ARTIFACT_SOURCE = Object.fromEntries(
@@ -1229,6 +1290,42 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
     else PROJECT_DECISION_SUMMARY[s.project_id] = s.body
   }
 
+  // Context docs, and the newest change each is written from, counted as the context job counts it
+  // (supabase/functions/duet/context/material.ts): for a thread, its decisions (archived ones too), artifacts and
+  // knots; for a project, its threads' docs and what belongs to no thread. A doc is behind when its newest change
+  // came after the moment it covers.
+  CONTEXT_DOCS = {}
+  for (const c of rows.contextDocs) {
+    CONTEXT_DOCS[contextKey(c.project_id, c.thread_id)] = {
+      id: c.id,
+      project: c.project_id,
+      thread: c.thread_id ?? undefined,
+      body: c.body ?? undefined,
+      number: c.number,
+      byWhyspace: c.by_whyspace,
+      writtenBy: c.written_by ?? undefined,
+      writtenAt: c.written_at ?? undefined,
+      coversAt: c.covers_at,
+      writingUntil: c.writing_until ?? undefined
+    }
+  }
+  CONTEXT_NEWEST = {}
+  const newer = (key: string, at: string | null): void => {
+    if (at && (!CONTEXT_NEWEST[key] || timeOf(at) > timeOf(CONTEXT_NEWEST[key])))
+      CONTEXT_NEWEST[key] = at
+  }
+  for (const list of [rows.decisions, rows.artifacts, rows.knots])
+    for (const x of list) newer(contextKey(x.project_id, x.thread_id), x.updated_at)
+  // An artifact's doc also mentions what it was built from, and when that changed since.
+  const artifactRow = new Map(rows.artifacts.map((a) => [a.id, a]))
+  for (const l of rows.artifactSources) {
+    const a = artifactRow.get(l.artifact_id)
+    if (!a) continue
+    newer(contextKey(a.project_id, a.thread_id), l.created_at)
+    newer(contextKey(a.project_id, a.thread_id), artifactRow.get(l.source_id)?.updated_at ?? null)
+  }
+  for (const c of rows.contextDocs) if (c.thread_id) newer(contextKey(c.project_id), c.written_at)
+
   // What each Duet did, oldest first. Your own Duet's lines are the ones Today and the Duet show.
   const clock = new Intl.DateTimeFormat('en-US', {
     hour: 'numeric',
@@ -1291,11 +1388,16 @@ export function hearChanges(): () => void {
 // Saves a change, then reloads so every screen shows it. When it doesn't work, says why
 // and reloads anyway, so nothing shows a change that didn't happen.
 // `preview` shows the change before it's saved (above). `failed` is what the toast says if it doesn't save, in
-// plain words ("Couldn't pin Whiskr. Try again."); without it the toast says what went wrong.
+// plain words ("Couldn't pin Whiskr. Try again."); without it the toast says what went wrong. `quiet` keeps the
+// toast back for an error the screen shows itself, like an edit someone else's newer version turned away.
 export async function change(
   work: () => Promise<unknown>,
   done?: string,
-  { preview, failed }: { preview?: Preview; failed?: string } = {}
+  {
+    preview,
+    failed,
+    quiet
+  }: { preview?: Preview; failed?: string; quiet?: (e: unknown) => boolean } = {}
 ): Promise<boolean> {
   const id = preview ? ++previewCount : 0
   if (preview) {
@@ -1317,7 +1419,7 @@ export async function change(
       previews.delete(id)
       reshape()
     }
-    toast.error(failed ?? errorText(e))
+    if (!quiet?.(e)) toast.error(failed ?? errorText(e))
     await loadWorkspace().catch(() => undefined)
     return false
   }
@@ -1349,6 +1451,52 @@ export const joinWorkspace = (invite: MyInvite): Promise<boolean> =>
     `You’re in ${invite.workspace_name}`
   )
 
+// ---- Context docs -----------------------------------------------------------------
+
+// Where a context doc is kept: a thread's under its id, a project's own under its project.
+export const contextKey = (project: string, thread?: string | null): string =>
+  thread ?? `project:${project}`
+
+// A moment the database wrote, as a number to compare: '-infinity' and nothing come before everything.
+export const timeOf = (at: string | null | undefined): number => {
+  if (!at || at === '-infinity') return Number.NEGATIVE_INFINITY
+  const ms = Date.parse(at)
+  return Number.isNaN(ms) ? Number.NEGATIVE_INFINITY : ms
+}
+
+// After Whyspace writes a context doc (app/context-docs.ts), only the docs load again.
+export async function reloadContextDocs(): Promise<void> {
+  const docs = await loadContextDocs()
+  if (!last) return
+  last = { ...last, rows: { ...last.rows, contextDocs: docs } }
+  reshape()
+}
+
+// Like change(), for a save whose screen answers its own refusals (the context card's "changed while you were
+// editing"): it shows `preview` until the save is back and loads again either way, but throws what went wrong
+// instead of toasting it.
+export async function changeQuietly<T>(work: () => Promise<T>, preview?: Preview): Promise<T> {
+  const id = preview ? ++previewCount : 0
+  if (preview) {
+    previews.set(id, preview)
+    reshape()
+  }
+  try {
+    const done = await work()
+    announceChange()
+    await loadWorkspace()
+    return done
+  } catch (e) {
+    await loadWorkspace().catch(() => undefined)
+    throw e
+  } finally {
+    if (id) {
+      previews.delete(id)
+      reshape()
+    }
+  }
+}
+
 // ---- Lookups --------------------------------------------------------------------
 
 export const projectName = (id: string): string => PROJECTS.find((p) => p.id === id)?.name ?? ''
@@ -1367,18 +1515,21 @@ export const stillHere = (id: string | null | undefined): boolean =>
 // nothing new from it goes to them.
 export const inProjectNow = (project: string, id: string | null | undefined): boolean =>
   !!id && !!PROJECTS.find((p) => p.id === project)?.members.includes(id)
-// Whether you can confirm a decision, decide it when it's an open question, or add the why it's
-// missing. Those are its author's to do. Once they've left its project, any member of the
-// workspace can do them instead (Keller, Nov 18), but not someone with limited access. The
-// database holds the same rule.
-export const canConfirm = (d: Decision): boolean =>
-  d.owner === ME.id || (!WORKSPACE.limited && !inProjectNow(d.project, d.owner))
-// Who confirmed a decision, when that wasn't whoever decided it, like a member confirming the
-// guess of someone who left.
-export const confirmedByOther = (d: Decision): string | undefined =>
-  d.confirmedBy && d.confirmedBy !== d.owner && !d.deciders?.includes(d.confirmedBy)
-    ? d.confirmedBy
+// Who answered an open question, when that wasn't whoever asked it. Anyone in a project can decide
+// its open questions, edit its decisions, archive them and bring them back (Nov 25).
+export const answeredBy = (d: Decision): string | undefined =>
+  d.status === 'decided' &&
+  d.decidedBy &&
+  d.decidedBy !== d.owner &&
+  !d.deciders?.includes(d.decidedBy)
+    ? d.decidedBy
     : undefined
+
+// A project's archived decisions, newest archived first, for the Archived view.
+export const archivedDecisions = (projectId: string): Decision[] =>
+  ALL_DECISIONS.filter((d) => d.project === projectId && d.archivedAt).sort((a, b) =>
+    (b.archivedAt ?? '').localeCompare(a.archivedAt ?? '')
+  )
 
 // A decision, or one a current decision replaced (for "What it replaced").
 export const decisionById = (id?: string): Decision | undefined =>
@@ -1410,26 +1561,21 @@ export const nextMilestone = (projectId: string) => TIMELINE[projectId]?.find((m
 
 // Everything in a project that waits on you, in two kinds. One rule, used by Today, the
 // rail badges and the project's Home:
-// - decide: guesses of yours to confirm, decisions you were asked to review, your open
-//   questions, your clashes (clash), and a teammate's decision that clashes with one of yours
-//   (clashed: `decision` is theirs)
+// - decide: decisions you were asked to review, your open questions, your clashes (clash), and a
+//   teammate's decision that goes against one of yours (clashed: `decision` is theirs)
 // - do: your open knots, including the update knots Whyspace adds when a decision changes your work
 export type NeedsYou =
   | {
       kind: 'decide'
       id: string
       decision: Decision
-      ask: 'confirm' | 'review' | 'answer' | 'clash' | 'clashed'
+      ask: 'review' | 'answer' | 'clash' | 'clashed'
     }
   | { kind: 'do'; id: string; task: Task }
 
 const dueSort = (t: Task): string => t.dueOn ?? '9999-12-31'
 
-export function needsYou(
-  projectId: string,
-  tasks: Task[] = TASKS,
-  confirmed: Record<string, boolean> = {}
-): NeedsYou[] {
+export function needsYou(projectId: string, tasks: Task[] = TASKS): NeedsYou[] {
   const asked = INBOX.filter((i) => i.project === projectId && i.need === 'decide' && !i.done).map(
     (i) => i.decision
   )
@@ -1447,14 +1593,7 @@ export function needsYou(
   const decide = DECISIONS.filter(
     (d) =>
       d.project === projectId &&
-      !confirmed[d.id] &&
-      ((d.status === 'inf' && (d.owner === ME.id || asked.includes(d.id))) ||
-        (d.status === 'open' && d.owner === ME.id) ||
-        (d.status !== 'open' &&
-          d.status !== 'inf' &&
-          d.status !== 'flag' &&
-          asked.includes(d.id)) ||
-        (d.status === 'flag' && clashWaits(d)))
+      (d.clashId ? clashWaits(d) : d.status === 'open' ? d.owner === ME.id : asked.includes(d.id))
   )
   const mine = tasks
     .filter(
@@ -1469,16 +1608,13 @@ export function needsYou(
       kind: 'decide' as const,
       id: decision.id,
       decision,
-      ask:
-        decision.status === 'flag'
-          ? decision.owner === ME.id
-            ? ('clash' as const)
-            : ('clashed' as const)
-          : decision.status === 'open'
-            ? ('answer' as const)
-            : decision.status === 'inf' && decision.owner === ME.id
-              ? ('confirm' as const)
-              : ('review' as const)
+      ask: decision.clashId
+        ? decision.owner === ME.id
+          ? ('clash' as const)
+          : ('clashed' as const)
+        : decision.status === 'open'
+          ? ('answer' as const)
+          : ('review' as const)
     })),
     ...mine.map((task) => ({ kind: 'do' as const, id: task.id, task }))
   ]

@@ -26,6 +26,7 @@ import { ThreadIcon } from './thread-ui'
 import { threadOf, useThreads, type Thread } from './threads'
 import { useArtifacts } from './work'
 import { ContentBar, type BarCrumb } from './content-bar'
+import { ContextCard } from './context-card'
 import { setLibrary, useLibrary, type LibraryTab } from './library-state'
 
 // The Library, which people see as "Decisions and artifacts" (Keller, Nov 20 to 21, IA refresh; named for what it
@@ -35,6 +36,8 @@ import { setLibrary, useLibrary, type LibraryTab } from './library-state'
 // page's top bar opens it, docked at the page's right for the project or thread you're on. It takes room from the
 // page and never covers it, so it isn't a drawer (Keller: it must dock, never overlap). Its expand button lets it fill
 // the page with the full lists (Keller, Nov 23), the one way to see everything (Nov 24: no "See all" beside it).
+// On top of its lists sits the context doc for where you are (Keller, Dec 2): the project's on Home, the thread's in a
+// thread (app/context-card.tsx). It steps aside while you search.
 
 const LIBRARY_TABS: { value: LibraryTab; label: string }[] = [
   { value: 'decisions', label: 'Decisions' },
@@ -137,6 +140,15 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
         </div>
       )}
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-3 pb-4">
+        {!query && (
+          <ContextCard
+            key={`context-${thread?.id ?? project.id}`}
+            project={project}
+            thread={thread}
+            compact
+            className="mb-3"
+          />
+        )}
         {tab === 'decisions' ? (
           decisions.length ? (
             <ul className="flex flex-col gap-0.5">
@@ -147,12 +159,7 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
                     onClick={() => openDecision(d.id)}
                     className="flex w-full flex-col gap-1 rounded-card-inner px-3 py-2.5 text-left outline-none hover:bg-muted focus-ring"
                   >
-                    <span
-                      className={cn(
-                        'flex items-center gap-1.5 text-xs text-muted-foreground',
-                        d.status === 'flag' && 'text-rose-ink'
-                      )}
-                    >
+                    <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
                       <StatusIcon status={d.status} className="size-3 shrink-0" />
                       {stateLabel(d.status)}
                     </span>
@@ -271,6 +278,13 @@ export function LibraryFull({ project, thread }: { project: Project; thread?: Th
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-6 sm:p-10">
           <h1 className="type-title">Decisions and artifacts</h1>
+          {!query && (
+            <ContextCard
+              key={`context-${thread?.id ?? project.id}`}
+              project={project}
+              thread={thread}
+            />
+          )}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <Tabs value={tab} onValueChange={(t) => setLibrary({ tab: t as LibraryTab })}>
               <TabsList variant="line" className="-ml-2">

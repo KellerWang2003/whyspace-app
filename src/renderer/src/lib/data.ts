@@ -42,6 +42,9 @@ export function errorText(e: unknown): string {
   return SOMETHING_WRONG
 }
 
+const CONTEXT_DOC_COLUMNS =
+  'id, project_id, thread_id, body, number, by_whyspace, written_by, written_at, covers_at, writing_until' as const
+
 // Everything the app shows, in one go. Every query is scoped by the access rules:
 // the workspaces you're in and who else is in them, the projects you're in (every project,
 // for a member of the workspace) and what's in those projects. Chats and your chats with your
@@ -79,9 +82,16 @@ export async function loadWorkspaceRows() {
     supabase
       .from('decisions')
       .select(
-        'id, project_id, thread_id, title, why, state, author_id, replaces_id, decided_at, created_at, updated_at, confirmed_by, confirmed_at, logged_by_tool, tool_chat_id, decide_by, withdrawn_at'
+        'id, project_id, thread_id, title, why, state, author_id, replaces_id, decided_at, created_at, updated_at, confirmed_by, confirmed_at, logged_by_tool, tool_chat_id, decide_by, withdrawn_at, withdrawn_by, version'
       )
       .order('decided_at'),
+    // Every version of what each decision says, newest first, for its History and Latest updates.
+    supabase
+      .from('decision_versions')
+      .select(
+        'decision_id, number, title, why, state, kind, restored_from, was_guess, saved_by, tool, saved_at'
+      )
+      .order('number', { ascending: false }),
     supabase
       .from('decision_sources')
       .select('id, decision_id, kind, label, tool, quote, url, artifact_id, created_at')
@@ -129,6 +139,11 @@ export async function loadWorkspaceRows() {
       .from('artifact_versions')
       .select('id, artifact_id, project_id, number, note, saved_by, tool, created_at')
       .order('number', { ascending: false }),
+    // What each artifact was built from: other artifacts in its project, in the order they were added.
+    supabase
+      .from('artifact_sources')
+      .select('artifact_id, source_id, project_id, added_by, created_at')
+      .order('created_at'),
     supabase
       .from('meetings')
       .select('id, project_id, title, agenda, starts_at, ends_at, repeats, host_id')
@@ -157,6 +172,9 @@ export async function loadWorkspaceRows() {
       .from('summaries')
       .select('id, project_id, thread_id, profile_id, kind, body, written_at')
       .order('written_at'),
+    // The context doc at the top of each thread and of each project's Home: its newest version. The older ones
+    // load when someone opens its History (loadContextVersions, below).
+    supabase.from('context_docs').select(CONTEXT_DOC_COLUMNS),
     supabase
       .from('saved_views')
       .select('id, project_id, page, name, filters, sort_key, sort_desc, locked, position')
@@ -186,6 +204,7 @@ export async function loadWorkspaceRows() {
     threads,
     hiddenThreads,
     decisions,
+    decisionVersions,
     sources,
     options,
     replies,
@@ -200,6 +219,7 @@ export async function loadWorkspaceRows() {
     knotLinks,
     artifacts,
     artifactVersions,
+    artifactSources,
     meetings,
     attendees,
     milestones,
@@ -208,6 +228,7 @@ export async function loadWorkspaceRows() {
     skipped,
     activity,
     summaries,
+    contextDocs,
     savedViews,
     settings,
     toolChats,
@@ -226,6 +247,7 @@ export async function loadWorkspaceRows() {
     threads: threads.data ?? [],
     hiddenThreads: hiddenThreads.data ?? [],
     decisions: decisions.data ?? [],
+    decisionVersions: decisionVersions.data ?? [],
     sources: sources.data ?? [],
     options: options.data ?? [],
     replies: replies.data ?? [],
@@ -240,6 +262,7 @@ export async function loadWorkspaceRows() {
     knotLinks: knotLinks.data ?? [],
     artifacts: artifacts.data ?? [],
     artifactVersions: artifactVersions.data ?? [],
+    artifactSources: artifactSources.data ?? [],
     meetings: meetings.data ?? [],
     attendees: attendees.data ?? [],
     milestones: milestones.data ?? [],
@@ -248,6 +271,7 @@ export async function loadWorkspaceRows() {
     skipped: skipped.data ?? [],
     activity: activity.data ?? [],
     summaries: summaries.data ?? [],
+    contextDocs: contextDocs.data ?? [],
     savedViews: savedViews.data ?? [],
     settings: settings.data ?? [],
     toolChats: toolChats.data ?? [],
@@ -327,8 +351,8 @@ async function dropPicture(store: PictureStore, path: string | null | undefined)
 
 // ---- Decisions ----------------------------------------------------------------
 
-// Whyspace checks a decision for clashes each time it's made, confirmed or reworded. The saves
-// below say which one; lib/clash-check.ts listens and runs the check in the background.
+// Whyspace checks a decision for clashes each time it's made, decided, reworded or restored. The
+// saves below say which one; lib/clash-check.ts listens and runs the check in the background.
 let decisionSaved: (id: string) => void = () => undefined
 export const onDecisionSaved = (listener: (id: string) => void): void => {
   decisionSaved = listener
@@ -397,42 +421,31 @@ export async function logDecision(input: NewDecision): Promise<string> {
   return id
 }
 
-const CANT_CONFIRM =
-  'You can’t confirm this decision. Only whoever made it can, or a member once they’ve left.'
-
-// Only the person a decision belongs to can change or confirm it, or, once they've left its
-// project, any member of the workspace (canConfirm). The why can come later, and confirming a
-// decision that has none can take the why with it. The database writes who confirmed it and when.
-export async function confirmDecision(id: string, why?: string): Promise<void> {
+// An open question decided: your answer becomes its title, with your why when you give one, in one save.
+// Anyone in its project can decide it, and the database keeps the question as the version before. Whoever
+// asked your Duet something it answers hears it.
+export async function decideQuestion(id: string, answer: string, why?: string): Promise<void> {
   const { data, error } = await supabase
     .from('decisions')
-    .update({ state: 'confirmed', ...(why?.trim() && { why: why.trim() }) })
+    .update({
+      title: answer.trim(),
+      state: 'confirmed',
+      ...(why?.trim() ? { why: why.trim() } : {})
+    })
     .eq('id', id)
     .select('id')
   fail(error)
-  // The access rules leave a decision you can't confirm as it was, without an error.
-  if (!data?.length) throw new Error(CANT_CONFIRM)
+  if (!data?.length) throw new Error(NOT_IN_YOUR_PROJECTS)
   decisionSaved(id)
   await tellAskers(id)
 }
 
-// An open question decided: the answer becomes its title, and it's confirmed, in one save.
-export async function decideQuestion(id: string, answer: string): Promise<void> {
-  const { data, error } = await supabase
-    .from('decisions')
-    .update({ title: answer.trim(), state: 'confirmed' })
-    .eq('id', id)
-    .select('id')
-  fail(error)
-  if (!data?.length) throw new Error(CANT_CONFIRM)
-  decisionSaved(id)
-  await tellAskers(id)
-}
+const NOT_IN_YOUR_PROJECTS = 'That decision isn’t in your projects anymore.'
 
-// Teammates who asked your Duet something this decision answers hear it once you confirm it: your
-// Duet replies under their question, in the chat they asked in. A question asked outside Whyspace
-// has no chat here, and someone who left the project since they asked hears nothing more from it.
-// Until the Duet runs on its own, the app writes this reply for it.
+// Teammates who asked your Duet something an open question would answer hear it once it's decided:
+// your Duet replies under their question, in the chat they asked in. A question asked outside
+// Whyspace has no chat here, and someone who left the project since they asked hears nothing more
+// from it. Until the Duet runs on its own, the app writes this reply for it.
 async function tellAskers(decisionId: string): Promise<void> {
   const waiting = await supabase
     .from('duet_actions')
@@ -462,7 +475,7 @@ async function tellAskers(decisionId: string): Promise<void> {
   fail(asked.error)
   const d = decision.data?.[0]
   const questions = asked.data ?? []
-  if (!d || d.state !== 'confirmed' || !questions.length) return
+  if (!d || d.state === 'open' || !questions.length) return
   const told = await supabase
     .from('chat_messages')
     .select('reply_to_id')
@@ -487,73 +500,63 @@ async function tellAskers(decisionId: string): Promise<void> {
   }
 }
 
-export async function unconfirmDecision(id: string): Promise<void> {
-  const { error } = await supabase.from('decisions').update({ state: 'inferred' }).eq('id', id)
-  fail(error)
-}
-
-// Several decisions of yours at once: Confirm all, on Today's "From your AI tools". A why you typed
-// for one is saved with it. Whoever asked about any of them hears it, as with confirmDecision.
-export async function confirmDecisions(
-  ids: string[],
-  whys: Record<string, string> = {}
-): Promise<void> {
-  if (!ids.length) return
-  const { data, error } = await supabase
-    .from('decisions')
-    .update({ state: 'confirmed' })
-    .in('id', ids)
-    .select('id')
-  fail(error)
-  // As with confirmDecision: the access rules leave a decision you can't confirm as it was.
-  if (!data?.length) throw new Error(CANT_CONFIRM)
-  for (const id of ids) {
-    const why = whys[id]?.trim()
-    if (why) await updateDecision(id, { why })
-  }
-  for (const d of data) decisionSaved(d.id)
-  const asked = await supabase
-    .from('duet_actions')
-    .select('decision_id')
-    .eq('kind', 'asked')
-    .in('decision_id', ids)
-    .is('answer', null)
-  fail(asked.error)
-  for (const id of new Set((asked.data ?? []).flatMap((a) => a.decision_id ?? [])))
-    await tellAskers(id)
-}
-
-// Undo for Confirm all: back to guesses.
-export async function unconfirmDecisions(ids: string[]): Promise<void> {
-  if (!ids.length) return
-  const { error } = await supabase.from('decisions').update({ state: 'inferred' }).in('id', ids)
-  fail(error)
-}
-
-export async function updateDecision(
+// Changes what a decision says, as you, from the version you started from (basedOn). Anyone in its
+// project can. If someone saved a newer version since, it's turned away with code PT409 and a
+// sentence that says so, so nobody saves over a change they haven't seen. The database keeps every
+// version, and a fix you make within ten minutes of your own last one folds into it.
+export async function editDecision(
   id: string,
-  patch: Partial<{ title: string; why: string | null; thread_id: string | null }>
+  title: string,
+  why: string,
+  basedOn: number
 ): Promise<void> {
-  const { data, error } = await supabase.from('decisions').update(patch).eq('id', id).select('id')
+  const { error } = await supabase.rpc('edit_decision', {
+    p_decision_id: id,
+    p_title: title,
+    p_why: why,
+    p_based_on: basedOn
+  })
   fail(error)
-  if (!data?.length) throw new Error('You can’t change this decision.')
-  // New words can clash, or clear a clash. Moving it to another thread changes neither.
-  if (patch.title !== undefined || patch.why !== undefined) decisionSaved(id)
+  // New words can clash, or clear a clash.
+  decisionSaved(id)
 }
 
-// Takes a decision of yours out of every list, like a guess an AI tool logged that wasn't one.
-// It stays in the database as withdrawn, so `restoreDecision` can bring it back.
-export async function withdrawDecision(id: string): Promise<void> {
-  const { error } = await supabase
+// Brings back an earlier version of a decision as its newest, from the version you were looking at
+// (basedOn). It's turned away the same way when someone changed it since.
+export async function restoreDecisionVersion(
+  id: string,
+  number: number,
+  basedOn: number
+): Promise<void> {
+  const { error } = await supabase.rpc('restore_decision_version', {
+    p_decision_id: id,
+    p_number: number,
+    p_based_on: basedOn
+  })
+  fail(error)
+  decisionSaved(id)
+}
+
+// Archives a decision: it leaves every list, your Duet's answers and AI tools' searches until someone
+// restores it. Anyone in its project can, and it tells nobody. The database notes who did it and when.
+export async function archiveDecision(id: string): Promise<void> {
+  const { data, error } = await supabase
     .from('decisions')
     .update({ withdrawn_at: new Date().toISOString() })
     .eq('id', id)
+    .select('id')
   fail(error)
+  if (!data?.length) throw new Error(NOT_IN_YOUR_PROJECTS)
 }
 
 export async function restoreDecision(id: string): Promise<void> {
-  const { error } = await supabase.from('decisions').update({ withdrawn_at: null }).eq('id', id)
+  const { data, error } = await supabase
+    .from('decisions')
+    .update({ withdrawn_at: null })
+    .eq('id', id)
+    .select('id')
   fail(error)
+  if (!data?.length) throw new Error(NOT_IN_YOUR_PROJECTS)
   decisionSaved(id)
 }
 
@@ -617,7 +620,7 @@ export type ClashCheck =
       }
     }
 
-// Asks Whyspace to check a decision against every confirmed one in its project. It never
+// Asks Whyspace to check a decision against every decided one in its project. It never
 // throws: a check that can't run blocks nothing.
 export async function checkClash(decisionId: string): Promise<ClashCheck> {
   try {
@@ -652,7 +655,7 @@ export type DryClash =
   | { check: 'off' }
   | {
       check: 'clear' | 'clash' | 'failed'
-      // The number of the confirmed decision it goes against, counted from 1.
+      // The number of the decided one it goes against, counted from 1.
       with?: number
       why?: string
       // The ones the first read passed on.
@@ -663,7 +666,7 @@ export type DryClash =
     }
 export async function dryClash(input: {
   workspaceId: string
-  // `replaces`: the confirmed decision it replaces on purpose, which is left out of `standing`.
+  // `replaces`: the decision it replaces on purpose, which is left out of `standing`.
   decision: {
     title: string
     why?: string
@@ -680,6 +683,130 @@ export async function dryClash(input: {
       decision: input.decision,
       standing: input.standing
     })
+  } catch (e) {
+    // The function itself isn't on this Supabase project.
+    if (isGone(e)) throw new Error('The duet function isn’t deployed here yet.', { cause: e })
+    throw e
+  }
+}
+
+// ---- Context docs -------------------------------------------------------------
+//
+// The short doc for each project and each thread (app/context-card.tsx, in Decisions and artifacts): what the work
+// is for, where it stands and what's still open. Whyspace writes it (supabase/functions/duet/context) and anyone in the
+// project can edit it. Every version is kept.
+
+// The context docs again, on their own: after Whyspace wrote one, nothing else needs loading (app/context-docs.ts).
+export async function loadContextDocs(): Promise<WorkspaceRows['contextDocs']> {
+  const { data, error } = await supabase.from('context_docs').select(CONTEXT_DOC_COLUMNS)
+  fail(error)
+  return data ?? []
+}
+
+// Every version of a context doc, newest first, for its History.
+export type ContextVersionRow = Pick<
+  Tables<'context_versions'>,
+  'id' | 'number' | 'body' | 'by_whyspace' | 'written_by' | 'restored_from' | 'note' | 'written_at'
+>
+export async function loadContextVersions(docId: string): Promise<ContextVersionRow[]> {
+  const { data, error } = await supabase
+    .from('context_versions')
+    .select('id, number, body, by_whyspace, written_by, restored_from, note, written_at')
+    .eq('doc_id', docId)
+    .order('number', { ascending: false })
+  fail(error)
+  return data ?? []
+}
+
+// Someone else saved a version of the doc while you were editing, so yours wasn't saved over theirs. Saving it again
+// from the newest version keeps yours (Keep mine), and theirs stays in History.
+export class NewerContext extends Error {}
+
+// Saves a person's words as the newest version of a thread's context doc, or of a project's (no thread). `basedOn`
+// is the version they started from: when another person saved one since, nothing is saved and it throws
+// NewerContext. A version Whyspace wrote meanwhile doesn't stop it: the person's words win, and Whyspace adds what
+// changed again on its next rewrite. `restoredFrom` brings an older version back as the newest. It answers the new
+// version's number, or the newest one's when the words are the same.
+export async function saveContext(input: {
+  projectId: string
+  threadId: string | null
+  body: string
+  basedOn: number
+  restoredFrom?: number
+}): Promise<number> {
+  const { data, error } = await supabase.rpc('save_context', {
+    p_project_id: input.projectId,
+    // The project's own doc has no thread. The generated types can't say an argument without a default takes null.
+    p_thread_id: input.threadId as string,
+    p_body: input.body,
+    p_based_on: input.basedOn,
+    ...(input.restoredFrom != null && { p_restored_from: input.restoredFrom })
+  })
+  if (error?.code === 'PT409') throw new NewerContext(error.message)
+  fail(error)
+  return data!
+}
+
+// What Whyspace said when asked to write a context doc: a new version, or why it didn't write one. fresh: the doc
+// already covers every change. empty: nothing to write about yet. busy: another rewrite of it is under way. same: it
+// kept the doc word for word. edited: someone saved a version while it wrote, and theirs stays. off: the owner turned
+// AI off for the workspace. archived: the project or thread is archived. failed: it couldn't write one.
+export type ContextRefresh =
+  | { written: true; number: number }
+  | {
+      written: false
+      why: 'fresh' | 'empty' | 'busy' | 'same' | 'edited' | 'off' | 'archived' | 'failed'
+    }
+const REFRESH_WHY = ['fresh', 'empty', 'busy', 'same', 'edited'] as const
+
+// Asks Whyspace to write a thread's context doc, or a project's (no thread), or to write it again now that the work
+// changed. It never throws.
+export async function refreshContext(
+  projectId: string,
+  threadId: string | null
+): Promise<ContextRefresh> {
+  try {
+    const said = await callFunction<{ written?: unknown; number?: unknown; why?: unknown }>(
+      'duet',
+      { job: 'context', project_id: projectId, thread_id: threadId }
+    )
+    if (said?.written === true && typeof said.number === 'number')
+      return { written: true, number: said.number }
+    const why = REFRESH_WHY.find((w) => w === said?.why)
+    return { written: false, why: why ?? 'failed' }
+  } catch (e) {
+    if (e instanceof Refused && e.status === 403) return { written: false, why: 'off' }
+    if (e instanceof Refused && e.status === 409) return { written: false, why: 'archived' }
+    return { written: false, why: 'failed' }
+  }
+}
+
+// A context doc written from the seed's real decisions, docs and knots, and saved nowhere (the testing page). `doc`
+// stands in for the doc as it is now, written by you or by Whyspace, and `since` for the moment it covers, so a check
+// can see what a rewrite keeps.
+export type DryContext = { text: string; prompt: string; note: string; version: string }
+export async function dryContext(input: {
+  projectId: string
+  threadId: string | null
+  doc?: { body: string; byPerson: boolean }
+  since?: string
+}): Promise<DryContext | { empty: true }> {
+  try {
+    const said = await callFunction<Partial<DryContext> & { why?: string }>('duet', {
+      job: 'context',
+      dry: true,
+      project_id: input.projectId,
+      thread_id: input.threadId,
+      ...(input.doc && { doc: { body: input.doc.body, by_person: input.doc.byPerson } }),
+      ...(input.since && { since: input.since })
+    })
+    if (said?.why === 'empty') return { empty: true }
+    return {
+      text: said?.text ?? '',
+      prompt: said?.prompt ?? '',
+      note: said?.note ?? '',
+      version: said?.version ?? ''
+    }
   } catch (e) {
     // The function itself isn't on this Supabase project.
     if (isGone(e)) throw new Error('The duet function isn’t deployed here yet.', { cause: e })
@@ -828,6 +955,29 @@ export async function updateArtifact(
   fail(error)
 }
 
+// Says an artifact was built from another one in its project, or takes that away. A plain link: both stay where they
+// are. Saying it twice is fine.
+export async function addBuiltFrom(
+  projectId: string,
+  artifactId: string,
+  sourceId: string
+): Promise<void> {
+  const { error } = await supabase
+    .from('artifact_sources')
+    .insert({ project_id: projectId, artifact_id: artifactId, source_id: sourceId })
+  if (error?.code === '23505') return
+  fail(error)
+}
+
+export async function removeBuiltFrom(artifactId: string, sourceId: string): Promise<void> {
+  const { error } = await supabase
+    .from('artifact_sources')
+    .delete()
+    .eq('artifact_id', artifactId)
+    .eq('source_id', sourceId)
+  fail(error)
+}
+
 // A doc kept in Whyspace, saved from its overlay (Keller, Nov 24): its whole new text, which the database keeps as a
 // new version with you as who saved it. Like an AI tool's update, it says which version it started from: when someone
 // saved a newer one meanwhile, nothing is saved and it says which one is newest now, so nobody writes over it. It
@@ -838,7 +988,11 @@ export class NewerVersion extends Error {
   }
 }
 
-export async function saveDocText(id: string, text: string, basedOn: number): Promise<number | null> {
+export async function saveDocText(
+  id: string,
+  text: string,
+  basedOn: number
+): Promise<number | null> {
   const { data, error } = await supabase
     .from('artifact_versions')
     .select('number, body')
@@ -1904,6 +2058,16 @@ export async function toolChatNews(): Promise<{ news: string; loaded: boolean }>
   fail(error)
   const news = toolNews(data ?? [])
   return { news, loaded: news === loadedToolNews }
+}
+
+// You looked over what your AI tools logged: each session counts as looked over up to the newest decision
+// it showed you (when it was logged, by the database's clock, so the computer's clock doesn't matter).
+// What a tool logs after that shows on the card again. Null puts a session back as never looked over.
+export async function reviewToolChats(upTo: Record<string, string | null>): Promise<void> {
+  for (const [id, at] of Object.entries(upTo)) {
+    const { error } = await supabase.from('tool_chats').update({ reviewed_at: at }).eq('id', id)
+    fail(error)
+  }
 }
 
 // What an AI tool asks for when it sends someone to the allow page (screens/allow-tool.tsx).

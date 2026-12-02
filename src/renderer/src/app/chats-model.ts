@@ -47,8 +47,8 @@ import { UNDO_MS } from './work'
 // Each chat is one flat conversation with quote replies.
 // A teammate's question to your Duet is their message in a chat with you, the same question Today
 // shows. A clash of yours opens as your Duet's message in your DM with the other owner. Decisions
-// said in a group are caught as guesses for whoever said them, and a Duet answers for its person
-// from their confirmed decisions.
+// said in a group are caught as decided for whoever said them, and a Duet answers for its person
+// from their decisions.
 // Chats are saved (lib/data.ts) and load beside the workspace. A chat is in one workspace, and the
 // list shows the chats of the workspace that's showing. A message you send shows at once and
 // saves; one a teammate sends arrives the moment it's saved (Live, below).
@@ -69,7 +69,7 @@ export type ChatMsg = {
   cards?: string[]
   // A Duet's answer: the decision it answered from.
   from?: string
-  // A guess caught from this message.
+  // A decision caught from this message.
   caught?: string
   // The question to a Duet this message asks (a DuetLine id). One to yours waits until you answer it.
   ask?: string
@@ -664,15 +664,15 @@ export async function replyTo(l: Pick<DuetLine, 'id'>) {
 
 // Talk a clash over with the other person it's with: your DM with them, where your Duet brings you
 // both in with the two decisions. The database writes that opening, once, whoever asks first.
-// `clashing` is the decision that clashes and `confirmed` the one it goes against. From the person
+// `clashing` is the decision that clashes and `other` the one it goes against. From the person
 // whose decision clashes it's "Ask them why", which also records a clash their AI tool was still
 // asking them about. From the other person it's "Talk with them".
-export async function talkOver(clashing: Decision, confirmed: Decision) {
+export async function talkOver(clashing: Decision, other: Decision) {
   const clash =
     CLASHES.find((c) => c.open && c.id === clashing.clashId) ??
-    CLASHES.find((c) => c.open && c.decision === clashing.id && c.clashesWith === confirmed.id)
+    CLASHES.find((c) => c.open && c.decision === clashing.id && c.clashesWith === other.id)
   if (!clash) {
-    const id = await makeChat([clashing.owner === ME.id ? confirmed.owner : clashing.owner])
+    const id = await makeChat([clashing.owner === ME.id ? other.owner : clashing.owner])
     if (id) openChatFor(id)
     return
   }

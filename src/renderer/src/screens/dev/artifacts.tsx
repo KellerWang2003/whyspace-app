@@ -9,6 +9,7 @@ import {
 } from '@/components/app/artifact-card'
 import { DocBody, DocReader } from '@/components/app/artifact-doc'
 import { ArtifactDrawer, NewerBanner } from '@/components/app/artifact-drawer'
+import { BuiltFromLine } from '@/components/app/built-from'
 import { PersonAvatar } from '@/components/app/person'
 import { SOURCES, SourceLogo, SourceLogos } from '@/components/app/source-logo'
 import { StatusIcon } from '@/components/app/status-badge'
@@ -25,7 +26,7 @@ import {
 import { logosOf } from '@/app/artifact-doc'
 import { lastChangeOf, type ArtifactStatus } from '@/app/artifact-model'
 import { useArtifactsOf, type Item } from '@/app/work'
-import { Group, Row, Specimen } from './kit'
+import { Group, NoData, Row, Specimen } from './kit'
 import { pilotProject } from './pilot'
 
 // The artifact card on the Components page (Keller, Nov 23): every source's logo, then the tile, the row and the chip
@@ -136,6 +137,11 @@ export function ArtifactsSection() {
     ...over
   })
   const figma = all.find((a) => a.source === 'Figma' && a.part) ?? make('Figma')
+  // Two of the pilot project's artifacts, for Built from.
+  const sources = all
+    .filter((a) => a.project === project?.id)
+    .slice(0, 2)
+    .map((a) => a.id)
   const github =
     all.find((a) => a.source === 'GitHub') ??
     make('GitHub', { name: 'whiskr/app', where: 'main', url: 'https://github.com' })
@@ -361,7 +367,7 @@ export function ArtifactsSection() {
       <Group title="Chip" note="Inside a decision or a message: the logo and the name.">
         <div className="flex max-w-2xl flex-col gap-3 text-sm">
           <p className="flex flex-wrap items-center gap-2">
-            <StatusIcon status="conf" className="size-3.5" />
+            <StatusIcon status="decided" className="size-3.5" />
             Lead the swipe with the moving dot
             <ArtifactChip artifact={figma} onOpen={opened(figma)} />
           </p>
@@ -387,7 +393,7 @@ export function ArtifactsSection() {
       </Group>
       <Group
         title="Overlay"
-        note="An artifact always opens as an overlay, or full screen over the page beside the nav. The top row has its breadcrumbs, then ⋯ (Copy link, Download, Move to thread, Edit link, Remove), the versions panel, full screen and the X. A doc kept in Whyspace is typed in right there, and each sitting saves as one new version. The panel lists every version by day, with a dot on the ones since you looked, and the decisions behind it as its second tab. Anything else shows its picture, the way into its tool, who is on it and what changed, with its decisions folded at the foot."
+        note="An artifact always opens as an overlay, or full screen over the page beside the nav. The top row has its breadcrumbs, then ⋯ (Copy link, Download, Move to thread, Built from, Edit link, Remove), the versions panel, full screen and the X. A doc kept in Whyspace is typed in right there, and each sitting saves as one new version. The panel lists every version by day, with a dot on the ones since you looked, and the decisions behind it as its second tab. Anything else shows its picture, the way into its tool, who is on it and what changed, with its decisions folded at the foot."
       >
         <Row className="gap-x-3">
           {docs.map((d) => (
@@ -462,6 +468,25 @@ export function ArtifactsSection() {
             </Page>
           </Specimen>
         </Row>
+      </Group>
+      <Group
+        title="Built from"
+        note="Under an artifact's name in its overlay: what it was built from, each a link that opens that artifact in its own thread. ⋯ › Built from ticks them, from the project's other artifacts. Nothing shows when it names none."
+      >
+        {sources.length ? (
+          <Row>
+            <Specimen name="One">
+              <BuiltFromLine artifact={make('Link', { builtFrom: sources.slice(0, 1) })} />
+            </Specimen>
+            {sources.length > 1 && (
+              <Specimen name="Two">
+                <BuiltFromLine artifact={make('Link', { builtFrom: sources })} />
+              </Specimen>
+            )}
+          </Row>
+        ) : (
+          <NoData />
+        )}
       </Group>
       <ArtifactDrawer artifact={open} onClose={() => setOpen(undefined)} />
     </>

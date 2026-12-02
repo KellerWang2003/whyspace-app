@@ -6,6 +6,10 @@
 // one question to the next, and a new decision goes at the end, so Claude reads everything before
 // it from its cache.
 //
+// The context docs of the projects and threads (the short doc at the top of each, Nov 25) come
+// last, as their own entries: they are the big picture the Duet starts from, and they change after
+// a burst of decisions, so only the end of the record is read again.
+//
 // Claude knows each thing by a short name, like decision-12 or doc-3: its place in the record.
 // A short name costs a fraction of an id to read, and it is harder to get wrong when Claude asks
 // to open a doc. What an answer cites is turned back into ids here (`sources`).
@@ -26,8 +30,10 @@ interface ProjectRow {
 
 interface DecisionRow extends Named {
   why?: string
+  /** Confirmed (decided), Open or Clash, as the database says it for AI tools. */
   mark: string
   decided_by?: string
+  /** Who decided it: its author, or whoever decided it as an open question. */
   confirmed_by?: string
   decided_at?: string
   logged_by_tool?: string
@@ -61,7 +67,10 @@ interface DocRow {
 
 /** What a short name stands for. */
 export type Source =
-  { kind: 'project'; id: string } | { kind: 'decision'; id: string } | { kind: 'doc'; id: string }
+  | { kind: 'project'; id: string }
+  | { kind: 'decision'; id: string }
+  | { kind: 'doc'; id: string }
+  | { kind: 'context'; id: string }
 
 export interface TeamRecord {
   /** Everything Claude is given to read, in an order that stays the same. */
@@ -89,16 +98,6 @@ const day = (at?: string): string => {
 const sentence = (text: string): string => {
   const clean = text.trim()
   return /[.!?…]["”’)]?$/.test(clean) ? clean : `${clean}.`
-}
-
-// A mark with what it means for an answer. Only Confirmed is settled.
-const MARKS: { [mark: string]: string } = {
-  Confirmed: 'Confirmed: the team agreed.',
-  'From precedent':
-    'From precedent: a guess that builds on a confirmed decision. Not confirmed yet.',
-  Guess: 'Guess: not confirmed yet.',
-  Open: 'Open: a question nobody has answered.',
-  Clash: 'Clash: it goes against a confirmed decision. Not settled.'
 }
 
 const where = (project?: string, thread?: string): string =>
@@ -143,20 +142,28 @@ function docEntry(d: DocRow, source: string): Entry {
   }
 }
 
+// Every decision is decided or open (Nov 25): decided the moment it's logged, open while it's a question
+// nobody has decided. One that goes against another says so at its end.
 function decisionEntry(d: DecisionRow, source: string): Entry {
   const open = d.mark === 'Open'
   const on = day(d.decided_at)
+  // An open question someone else decided: who asked it, then who decided it.
+  const answered =
+    !open && d.confirmed_by && !(d.decided_by ?? '').split(' and ').includes(d.confirmed_by)
+      ? d.confirmed_by
+      : undefined
   return {
     source,
     title: d.title,
     text: [
       `${open ? 'Open question' : 'Decision'}: ${d.title}`,
-      `Mark: ${MARKS[d.mark] ?? d.mark}`,
       [
-        d.decided_by
-          ? `${open ? 'Asked' : 'Decided'} by ${d.decided_by}${on ? ` on ${on}` : ''}.`
-          : '',
-        d.confirmed_by ? `Confirmed by ${d.confirmed_by}.` : '',
+        answered
+          ? `${d.decided_by ? `Asked by ${d.decided_by}. ` : ''}Decided by ${answered}.`
+          : d.decided_by
+            ? `${open ? 'Asked' : 'Decided'} by ${d.decided_by}${on ? ` on ${on}` : ''}.`
+            : '',
+        open ? 'Nobody has decided it yet.' : '',
         d.logged_by_tool ? `Logged with ${d.logged_by_tool}.` : '',
         where(d.project, d.thread),
         day(d.decide_by) ? `To be decided by ${day(d.decide_by)}.` : ''
@@ -181,10 +188,75 @@ function decisionEntry(d: DecisionRow, source: string): Entry {
         : '',
       ...(d.clashes_with ?? []).map(
         (c) =>
-          `It goes against the confirmed decision ${quoted(c.title)}${c.note ? `. ${sentence(c.note)}` : '.'}`
+          `It goes against the decision ${quoted(c.title)}${c.note ? `. ${sentence(c.note)}` : '.'}`
       )
     ]
   }
+}
+
+/** A project's or a thread's context doc, as the record holds it. */
+interface ContextRow {
+  id: string
+  project: string
+  /** The thread's name, or none for the project's own doc. */
+  thread?: string
+  body: string
+  written_at?: string
+}
+
+function contextEntry(c: ContextRow, source: string): Entry {
+  const changed = day(c.written_at)
+  return {
+    source,
+    title: c.thread ? `Context: ${c.project}, ${c.thread}` : `Context: ${c.project}`,
+    text: [
+      `Context doc of ${c.thread ? `the thread ${c.thread} in the project ${c.project}` : `the project ${c.project}`}: what it's for, where it stands and what's still open.${changed ? ` Last changed on ${changed}.` : ''}`,
+      ...c.body
+        .split(/\n\s*\n/)
+        .map((p) => p.trim())
+        .filter(Boolean)
+    ]
+  }
+}
+
+/** The context docs of the projects in the record, the project's own first, then its threads' in order. */
+async function loadContexts(db: SupabaseClient, projects: ProjectRow[]): Promise<ContextRow[]> {
+  const ids = projects.map((p) => p.id)
+  if (!ids.length) return []
+  const [docs, threads] = await Promise.all([
+    db
+      .from('context_docs')
+      .select('id, project_id, thread_id, body, written_at')
+      .in('project_id', ids)
+      .not('body', 'is', null),
+    db.from('threads').select('id, name, position, archived_at').in('project_id', ids)
+  ])
+  if (docs.error) throw docs.error
+  if (threads.error) throw threads.error
+  const thread = new Map(
+    (threads.data ?? []).map((t) => [
+      t.id as string,
+      t as { name: string; position: number; archived_at: string | null }
+    ])
+  )
+  const order = new Map(ids.map((id, i) => [id, i]))
+  return (docs.data ?? [])
+    .filter(
+      (d) => !d.thread_id || (thread.has(d.thread_id) && !thread.get(d.thread_id)!.archived_at)
+    )
+    .sort(
+      (a, b) =>
+        (order.get(a.project_id) ?? 0) - (order.get(b.project_id) ?? 0) ||
+        (a.thread_id ? (thread.get(a.thread_id)?.position ?? 0) + 1 : 0) -
+          (b.thread_id ? (thread.get(b.thread_id)?.position ?? 0) + 1 : 0)
+    )
+    .map((d) => ({
+      id: d.id,
+      project: projects.find((p) => p.id === d.project_id)?.name ?? '',
+      thread: d.thread_id ? thread.get(d.thread_id)?.name : undefined,
+      body: d.body as string,
+      written_at: d.written_at ?? undefined
+    }))
 }
 
 /** The record of one workspace, as the person behind `db` sees it. */
@@ -194,6 +266,10 @@ export async function loadRecord(db: SupabaseClient, workspaceId: string): Promi
   const projects = list<ProjectRow>(data?.projects)
   const docs = list<DocRow>(data?.docs)
   const decisions = list<DecisionRow>(data?.decisions)
+  const contexts = await loadContexts(
+    db,
+    projects.filter((p) => !p.archived)
+  )
 
   const sources = new Map<string, Source>()
   const names = new Map<string, string>()
@@ -214,7 +290,8 @@ export async function loadRecord(db: SupabaseClient, workspaceId: string): Promi
     entries: [
       ...named('project', projects, projectEntry),
       ...named('doc', docs, docEntry),
-      ...named('decision', decisions, decisionEntry)
+      ...named('decision', decisions, decisionEntry),
+      ...named('context', contexts, contextEntry)
     ],
     sources,
     names,

@@ -7,7 +7,6 @@ import {
   type Decision,
   type DuetLine
 } from '@/lib/workspace'
-import { useStore } from '@/lib/store'
 import { SURE_LABEL, sureOf, duetOf, type Sure } from './duet'
 import { chatById, chatOfLine, useChats, type Chat, type ChatMsg } from './chats-model'
 import type { DoneSort } from './decided-state'
@@ -30,7 +29,7 @@ export type Place = 'whyspace' | 'Slack' | 'Figma' | 'doc' | 'Claude' | 'ChatGPT
 
 export type Done = {
   id: string
-  // answered: from a decision of yours. passed: you confirmed the decision that answers it, and it passed that on.
+  // answered: from a decision of yours. passed: the decision that answers it was decided, and it passed that on.
   // precedent: it took an earlier decision into your work.
   kind: 'answered' | 'passed' | 'precedent'
   touch: Touch
@@ -95,7 +94,6 @@ function chatAskedIn(l: DuetLine, chats: Chat[]): Chat | undefined {
 export function useDoneForYou(): Done[] {
   useDataVersion()
   const chats = useChats()
-  const { confirmed } = useStore()
   const out: Done[] = []
   for (const l of duetOf(ME.id)) {
     const d = decisionById(l.decision)
@@ -120,11 +118,7 @@ export function useDoneForYou(): Done[] {
       })
       continue
     }
-    const passed =
-      l.kind === 'asked' &&
-      !l.answer &&
-      !!d &&
-      (!!confirmed[d.id] || ['conf', 'chg'].includes(d.status))
+    const passed = l.kind === 'asked' && !l.answer && d?.status === 'decided'
     if (l.kind !== 'answered' && !passed) continue
     const chat = chatById(chatOfLine(l)) ?? chatAskedIn(l, chats)
     const asked = chat?.msgs.find((m) => m.ask === l.id) ?? chat?.msgs.find((m) => askedAs(m, l))

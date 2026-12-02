@@ -12,7 +12,6 @@ import {
 } from '@/lib/workspace'
 import { MARK_OF } from '@/lib/marks'
 import { navigate } from '@/lib/router'
-import { useStatusOf } from '@/lib/work'
 import { cn } from '@/lib/utils'
 import {
   createSim,
@@ -90,8 +89,7 @@ function buildGraph(
   by: MapGroup,
   decisions: Decision[],
   thread: Thread | undefined,
-  threads: Thread[],
-  statusOf: (d: Decision) => Status
+  threads: Thread[]
 ): Graph {
   const items: { d: Decision; role: Role }[] = decisions.map((d) => ({ d, role: 'main' }))
   const ids = new Set(decisions.map((d) => d.id))
@@ -167,7 +165,7 @@ function buildGraph(
       kind: 'decision',
       d,
       role,
-      status: role === 'ghost' ? d.status : statusOf(d),
+      status: d.status,
       rank: rankOf(id),
       group: group?.key,
       ...card(d.title)
@@ -584,7 +582,8 @@ const within = (pt: Point, c: Point, f: Foot, pad: number, name?: Box) => {
   )
 }
 
-// A line from one decision to another, with an arrowhead where one builds on the other.
+// A line from one decision to another, with an arrowhead where one builds on the other. A decision that goes
+// against another is a dotted line without one, in gray like the rest (Nov 25: no clash mark, no rose).
 function EdgeLine({
   e,
   p,
@@ -604,9 +603,9 @@ function EdgeLine({
   nq?: Box
   state: 'lit' | 'dim' | 'rest'
 }) {
-  const rest = e.kind === 'clash' ? 0.8 : 0.32
+  const rest = e.kind === 'clash' ? 0.5 : 0.32
   const opacity = state === 'dim' ? rest * 0.25 : state === 'lit' ? Math.min(0.9, rest * 2.4) : rest
-  const color = e.kind === 'clash' ? 'var(--destructive)' : 'currentColor'
+  const color = 'currentColor'
   const c = controlOf(e, p, q)
   // A point on the curve from p (u = 0) to q (u = 1) through c; at (u, v) it's the control point of the piece between.
   const at = (u: number, v = u) => ({
@@ -646,7 +645,7 @@ function EdgeLine({
         fill="none"
         stroke={color}
         strokeWidth={1.25}
-        strokeDasharray={e.kind === 'replaced' ? '3 3.5' : undefined}
+        strokeDasharray={e.kind === 'replaced' ? '3 3.5' : e.kind === 'clash' ? '1 3' : undefined}
         strokeLinecap="round"
       />
       {e.kind !== 'clash' && (
@@ -677,8 +676,7 @@ export function DecisionMap({
   onOpen: (d: Decision) => void
 }) {
   const threads = useThreads(projectId)
-  const statusOf = useStatusOf()
-  const graph = buildGraph(by, decisions, thread, threads, statusOf)
+  const graph = buildGraph(by, decisions, thread, threads)
   const key = `${by}|${graph.nodes.map((n) => n.id).join(',')}|${graph.edges.map((e) => `${e.s}>${e.t}`).join(',')}`
 
   const [layout, setLayout] = useState(() => ({
@@ -953,8 +951,8 @@ export function DecisionMap({
           const { hw, hh, round } = n.foot
           const mark = MARK_OF[n.status]
           const ghost = n.role === 'ghost'
-          // A guess nobody confirmed yet is only its dotted outline; a decided one is a filled patch (gray on an
-          // area's paper, paper on the tray).
+          // An open question is only its dotted outline; a decided one is a filled patch (gray on an area's paper,
+          // paper on the tray).
           const unsure = mark === 'empty'
           const onPaper = !!n.group && onArea.has(n.group)
           return (
@@ -992,9 +990,7 @@ export function DecisionMap({
                   ? '1.25px dashed color-mix(in oklab, var(--muted-foreground) 45%, transparent)'
                   : unsure
                     ? '1.5px dotted color-mix(in oklab, var(--muted-foreground) 80%, transparent)'
-                    : mark === 'triangle'
-                      ? '1px solid color-mix(in oklab, var(--destructive) 55%, transparent)'
-                      : '1px solid transparent'
+                    : '1px solid transparent'
               }}
             >
               <span

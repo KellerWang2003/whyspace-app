@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { ArtifactPicture } from '@/components/app/artifact-picture'
 import { Markdown } from '@/components/app/markdown'
 import { PersonAvatar } from '@/components/app/person'
@@ -99,7 +100,8 @@ export function DocReader({
   artifact: a,
   version,
   onNewest,
-  onRestore
+  onRestore,
+  children
 }: {
   artifact: Item
   // An older version to read instead of the newest.
@@ -107,6 +109,8 @@ export function DocReader({
   onNewest?: () => void
   // Saves this older version's text as the newest. Only for a doc that can be typed in.
   onRestore?: (text: string) => void
+  // What goes under its name, like what it was built from.
+  children?: ReactNode
 }) {
   const doc = useVersionText(a, version)
   const before = version && a.versions?.find((v) => v.number === version.number - 1)
@@ -139,6 +143,7 @@ export function DocReader({
         </div>
       )}
       {!(ready != null && startsWithTitle(ready)) && <h1 className="mb-3 type-title">{a.name}</h1>}
+      {children}
       <DocBody
         doc={doc}
         previous={before && previous?.state === 'ready' ? previous.text : undefined}

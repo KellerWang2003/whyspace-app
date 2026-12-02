@@ -5,6 +5,7 @@ import { useDataVersion } from '@/lib/workspace'
 import { cn } from '@/lib/utils'
 import { ArtifactsSection } from './dev/artifacts'
 import { ClashesSection } from './dev/clashes'
+import { ContextSection } from './dev/context'
 import { IllustrationsSection, LogoSection } from './dev/brand'
 import {
   ColorSection,
@@ -88,6 +89,7 @@ const PARTS: Part[] = [
   { id: 'decisions', label: 'Decisions', group: 'Components', render: () => <DecisionsSection /> },
   { id: 'card', label: 'Decision card', group: 'Components', render: () => <CardSection /> },
   { id: 'artifacts', label: 'Artifacts', group: 'Components', render: () => <ArtifactsSection /> },
+  { id: 'context', label: 'Context doc', group: 'Components', render: () => <ContextSection /> },
   { id: 'needs', label: 'Needs you', group: 'Components', render: () => <NeedsSection /> },
   { id: 'tools', label: 'AI tools', group: 'Components', render: () => <ToolsSection /> },
   { id: 'clashes', label: 'Clashes', group: 'Components', render: () => <ClashesSection /> },

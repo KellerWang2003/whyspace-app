@@ -17,6 +17,7 @@ import { ProjectPage } from '@/app/project'
 import { CouldNotLoad, NoAccess, NotSetUp, Opening, WentWrong } from '@/app/rare-states'
 import { Today } from '@/app/today'
 import { checkSavedDecisions } from '@/lib/clash-check'
+import { followContextDocs } from '@/app/context-docs'
 import { errorText } from '@/lib/data'
 import { OPENED } from '@/lib/links'
 import { platform } from '@/lib/platform'
@@ -274,14 +275,16 @@ function Workspace(): React.JSX.Element {
   useWorkspaceNews(state === 'ready')
 
   // Chats load beside the workspace, each time it loads or another of your workspaces shows: a
-  // decision you confirm or save can put a message in a chat. In between, what teammates say
+  // decision you decide or save can put a message in a chat. In between, what teammates say
   // arrives live. Your chats with your Duet change only when you write in them, so they load once.
   // Both hold every workspace you're in, and the screens show the chats of the one that's showing.
   // Both are dropped when someone else signs in, with what the overlay saved.
-  // From here on, Whyspace checks each decision you save for clashes, in the background.
+  // From here on, Whyspace checks each decision you save for clashes, in the background, and writes the context docs
+  // of the workspace that's showing again once the work in them changes (app/context-docs.ts).
   // What you answer in the overlay's window (desktop app) loads here too.
   useEffect(() => {
     checkSavedDecisions()
+    const unfollow = followContextDocs()
     const stop = subscribeData(() => {
       void loadChats()
       void loadFaces(ME.id)
@@ -290,6 +293,7 @@ function Workspace(): React.JSX.Element {
     const unhear = hearChanges()
     void loadDuetChats()
     return () => {
+      unfollow()
       stop()
       deaf()
       unhear()
