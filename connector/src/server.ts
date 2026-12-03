@@ -276,7 +276,8 @@ export const mcp = createMcpHandler(
             .nullish()
             .describe(FIELDS.log.chat_title),
           decision_id: id.nullish().describe(FIELDS.log.decision_id),
-          builds_on: z.array(id).max(5, PROBLEMS.buildsOn).nullish().describe(FIELDS.log.builds_on)
+          builds_on: z.array(id).max(5, PROBLEMS.buildsOn).nullish().describe(FIELDS.log.builds_on),
+          open: z.boolean(PROBLEMS.open).nullish().describe(FIELDS.log.open)
         }),
         annotations: {
           readOnlyHint: false,
@@ -290,37 +291,44 @@ export const mcp = createMcpHandler(
           const startedAt = Date.now()
           if (!args.project_id && !args.decision_id)
             throw new Refusal('refused', PROBLEMS.noProject)
-          const logged = await call<{
-            saved: string
-            decision: Decision
-            chat_id: string
-            needs_why: boolean
-          }>(token, 'connector_log_decision', {
+          // An open question is one the person asked to log before deciding it (Keller, Dec 3).
+          // It has no why yet, and logging it again with the answer decides it.
+          const open = args.open === true
+          if (open && args.why?.trim()) throw new Refusal('refused', PROBLEMS.openWhy)
+          const said = {
             p_project_id: args.project_id ?? null,
             p_title: args.title,
-            p_why: args.why ?? null,
             p_thread_id: args.thread_id ?? null,
             p_quote: args.quote ?? null,
             p_chat_id: args.chat_id ?? null,
             p_chat_title: args.chat_title ?? null,
             p_decision_id: args.decision_id ?? null,
-            // Whyspace judges clashes now, so a tool no longer logs one itself.
-            p_clashes_with: null,
-            p_clash_note: null,
             p_builds_on: args.builds_on?.length ? args.builds_on : null
-          })
+          }
+          const logged = await call<{ saved: string; decision: Decision; chat_id: string }>(
+            token,
+            open ? 'connector_log_question' : 'connector_log_decision',
+            open
+              ? said
+              : {
+                  ...said,
+                  p_why: args.why ?? null,
+                  // Whyspace judges clashes now, so a tool no longer logs one itself.
+                  p_clashes_with: null,
+                  p_clash_note: null
+                }
+          )
           // Whyspace checks the decision while it's logged, and its answer goes back with what
           // to do about it. That part is the connector's job, never something the tool has to
-          // remember to ask for.
-          const found = await checkClash(token, logged.decision.id, startedAt)
+          // remember to ask for. A question can't go against anything until it's decided.
+          const found = open ? null : await checkClash(token, logged.decision.id, startedAt)
           const clash = found ? clashFor(logged.decision.project_id, found) : undefined
           return {
             saved: logged.saved,
             decision: withLink(logged.decision),
             chat_id: logged.chat_id,
-            needs_why: logged.needs_why,
             ...(clash && { clash }),
-            next: nextSteps({ saved: logged.saved, needs_why: logged.needs_why, clash })
+            next: nextSteps({ saved: logged.saved, open, clash })
           }
         })
     )
@@ -383,7 +391,6 @@ export const mcp = createMcpHandler(
             next: answerSteps({
               did: answered.did,
               teammate: typeof teammate === 'string' ? teammate.split(' ')[0] : undefined,
-              needs_why: !answered.decision.why,
               clash
             })
           }

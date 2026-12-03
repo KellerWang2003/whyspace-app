@@ -22,6 +22,10 @@
 -- A decision logged here is a decision like any other: anyone in its project sees it, edits it and
 -- archives it, and its V1 is saved by you. The app checks it for clashes after it's saved, as it does
 -- every decision saved in Whyspace.
+--
+-- AI tools log open questions too (Keller, Dec 3: ○ Open stays, and a question is open only when
+-- someone says so). Claude or ChatGPT logs one when the person says something is still undecided
+-- (connector_log_question), and logging it again with the answer decides it (connector_log_decision).
 
 -- The switch ----------------------------------------------------------------------------------------
 
@@ -529,5 +533,277 @@ $$;
 comment on function public.log_decision_ask(uuid, text, text, uuid, uuid) is 'Log it: logs the decision your Bobbin asked you about under your message, with the words, project and thread you chose. Answers the decision''s id.';
 revoke all on function public.log_decision_ask(uuid, text, text, uuid, uuid) from public, anon;
 grant execute on function public.log_decision_ask(uuid, text, text, uuid, uuid) to authenticated, service_role;
+
+-- AI tools log open questions ------------------------------------------------------------------------
+-- When the person says something is still undecided, their AI tool logs the question itself, as open,
+-- with no why (connector_log_question). Logging it again with its decision_id and the answer decides
+-- it: the answer becomes its title, with the why when the person gave one, as deciding it in Whyspace
+-- does, and the database keeps the question as the version before. A decided one never goes back to
+-- open. connector_log_decision keeps its arguments, so the connector that's live keeps working, and
+-- both ways in run the same steps (private.connector_log), unchanged but for the question.
+
+create function private.connector_log(
+  p_project_id uuid,
+  p_title text,
+  p_why text,
+  p_thread_id uuid,
+  p_quote text,
+  p_chat_id uuid,
+  p_chat_title text,
+  p_decision_id uuid,
+  p_clashes_with uuid,
+  p_clash_note text,
+  p_builds_on uuid[],
+  p_external_chat_id text,
+  p_open boolean
+) returns jsonb
+language plpgsql volatile security invoker set search_path = ''
+as $$
+declare
+  v_client uuid;
+  v_tool text;
+  v_me uuid;
+  v_open boolean := coalesce(p_open, false);
+  v_title text := btrim(regexp_replace(coalesce(p_title, ''), '\s+', ' ', 'g'));
+  -- A question has no why yet.
+  v_why text := case when coalesce(p_open, false) then null else nullif(btrim(coalesce(p_why, '')), '') end;
+  v_quote text := nullif(left(btrim(coalesce(p_quote, '')), 500), '');
+  v_chat_title text := nullif(left(btrim(regexp_replace(coalesce(p_chat_title, ''), '\s+', ' ', 'g')), 120), '');
+  v_note text := nullif(left(btrim(coalesce(p_clash_note, '')), 500), '');
+  v_external text := nullif(left(btrim(coalesce(p_external_chat_id, '')), 200), '');
+  v_old public.decisions;
+  v_decision public.decisions;
+  v_project uuid;
+  v_chat uuid;
+  v_saved text;
+  v_first_name text;
+  v_follows uuid;
+  v_related jsonb;
+begin
+  select * into v_client, v_tool, v_me from private.connector_enter();
+  if v_me is null then
+    raise exception 'You aren''t in a workspace yet. Create or join one in Whyspace first.' using errcode = '42501';
+  end if;
+
+  if v_title = '' then
+    raise exception 'A decision needs a title.' using errcode = '22023';
+  end if;
+  if char_length(v_title) > 200 then
+    raise exception 'Keep the title under 200 characters, and put the reasons in the why.' using errcode = '22023';
+  end if;
+  if char_length(v_why) > 2000 then
+    raise exception 'Keep the why under 2,000 characters.' using errcode = '22023';
+  end if;
+  if coalesce(array_length(p_builds_on, 1), 0) > 5 then
+    raise exception 'A decision builds on five earlier ones at most.' using errcode = '22023';
+  end if;
+
+  -- Changing one this tool logged earlier, until someone changes it in Whyspace.
+  if p_decision_id is not null then
+    select d.* into v_old
+    from public.decisions d
+    where d.id = p_decision_id and d.author_id = v_me and d.logged_by_tool is not null
+      and d.withdrawn_at is null
+      and exists (select 1 from public.tool_chats c where c.id = d.tool_chat_id and c.oauth_client_id = v_client);
+    if not found then
+      raise exception 'You can only change a decision this tool logged for you.' using errcode = '42501';
+    end if;
+    if not private.tool_still_owns(v_old, v_me, v_tool) then
+      raise exception 'It changed in Whyspace since you logged it, so it changes there now.' using errcode = '42501';
+    end if;
+    if p_project_id is not null and p_project_id <> v_old.project_id then
+      raise exception 'A decision stays in the project it was logged in.' using errcode = '42501';
+    end if;
+    if v_open and v_old.state <> 'open' then
+      raise exception 'It''s decided, and a decision can''t go back to being an open question. Log the new question on its own.' using errcode = '22023';
+    end if;
+    v_project := v_old.project_id;
+    v_chat := v_old.tool_chat_id;
+  else
+    v_project := p_project_id;
+    if v_project is null
+       or not exists (select 1 from public.projects p where p.id = v_project and p.archived_at is null) then
+      raise exception 'That project isn''t one of yours.' using errcode = '42501';
+    end if;
+  end if;
+
+  if p_thread_id is not null and not exists (
+    select 1 from public.threads t where t.id = p_thread_id and t.project_id = v_project and t.archived_at is null
+  ) then
+    raise exception 'That thread isn''t in this project.' using errcode = '22023';
+  end if;
+
+  -- One log at a time for each member and tool. An AI tool often logs a few
+  -- decisions side by side, and they have to land in the same chat.
+  perform pg_advisory_xact_lock(hashtextextended('connector_log:' || v_me::text || ':' || v_client::text, 0));
+
+  -- The chat it comes from: the one named, the tool's own id for it, or the one
+  -- this tool logged to in the last half hour. Otherwise a new one.
+  if v_chat is null and p_chat_id is not null then
+    select c.id into v_chat from public.tool_chats c
+    where c.id = p_chat_id and c.profile_id = v_me and c.oauth_client_id = v_client;
+  end if;
+  if v_chat is null and v_external is not null then
+    select c.id into v_chat from public.tool_chats c
+    where c.profile_id = v_me and c.tool = v_tool and c.external_id = v_external;
+  end if;
+  if v_chat is null and v_external is null then
+    select c.id into v_chat from public.tool_chats c
+    where c.profile_id = v_me and c.oauth_client_id = v_client
+      and c.last_logged_at > now() - interval '30 minutes'
+    order by c.last_logged_at desc
+    limit 1;
+  end if;
+  if v_chat is null then
+    insert into public.tool_chats (tool, oauth_client_id, external_id, title)
+    values (v_tool, v_client, v_external, v_chat_title)
+    returning id into v_chat;
+  else
+    -- The summary card lists what came in after its person last went through it (reviewed_at).
+    update public.tool_chats
+    set last_logged_at = now(), title = coalesce(v_chat_title, title)
+    where id = v_chat;
+  end if;
+
+  -- The same decision logged twice in one chat is one decision. A question logged twice is one
+  -- question, and never one that's decided already.
+  if v_old.id is null then
+    select d.* into v_old
+    from public.decisions d
+    where d.tool_chat_id = v_chat and d.author_id = v_me
+      and d.withdrawn_at is null and lower(d.title) = lower(v_title)
+      and (not v_open or d.state = 'open')
+      and private.tool_still_owns(d, v_me, v_tool)
+    order by d.created_at desc
+    limit 1;
+  end if;
+
+  if v_old.id is null then
+    if (select count(*) from public.decisions d
+        where d.author_id = v_me and d.logged_by_tool is not null and d.created_at > now() - interval '1 hour') >= 60 then
+      raise exception 'That''s 60 decisions in an hour. Log only what was really decided.';
+    end if;
+    insert into public.decisions (project_id, thread_id, title, why, state, logged_by_tool, tool_chat_id)
+    values (v_project, p_thread_id, v_title, v_why,
+            case when v_open then 'open'::public.decision_state else 'confirmed'::public.decision_state end,
+            v_tool, v_chat)
+    returning * into v_decision;
+    v_saved := 'new';
+  else
+    -- Logged again without saying it's still open, a question is decided: what was sent is its answer.
+    update public.decisions
+    set title = v_title,
+        why = case when v_open then why else coalesce(v_why, why) end,
+        thread_id = coalesce(p_thread_id, thread_id),
+        state = case when v_open then state else 'confirmed'::public.decision_state end
+    where id = v_old.id
+    returning * into v_decision;
+    v_saved := case when v_old.state = 'open' and not v_open then 'decided' else 'updated' end;
+  end if;
+
+  -- Where it came from: the member's chat, with their own words when the tool sends them.
+  update public.decision_sources s
+  set quote = coalesce(v_quote, s.quote)
+  where s.decision_id = v_decision.id and s.kind = 'chat' and s.tool = v_tool;
+  if not found then
+    select split_part(btrim(pr.name), ' ', 1) into v_first_name from public.profiles pr where pr.id = v_me;
+    insert into public.decision_sources (decision_id, kind, label, tool, quote)
+    values (v_decision.id, 'chat',
+            left(coalesce(nullif(v_first_name, ''), 'A member') || '''s chat with ' || v_tool, 120), v_tool, v_quote);
+  end if;
+
+  -- Earlier decisions it builds on.
+  if p_builds_on is not null then
+    foreach v_follows in array p_builds_on loop
+      if v_follows = v_decision.id or not exists (
+        select 1 from public.decisions f where f.id = v_follows and f.project_id = v_project and f.withdrawn_at is null
+      ) then
+        raise exception 'A decision it builds on isn''t in this project.' using errcode = '22023';
+      end if;
+      insert into public.decision_links (project_id, decision_id, follows_id)
+      values (v_project, v_decision.id, v_follows)
+      on conflict (decision_id, follows_id) do nothing;
+    end loop;
+  end if;
+
+  -- A clash the member chose to log: this decision says what it goes against.
+  if p_clashes_with is not null then
+    if p_clashes_with = v_decision.id or not exists (
+      select 1 from public.decisions f
+      where f.id = p_clashes_with and f.project_id = v_project and f.state = 'confirmed' and f.withdrawn_at is null
+    ) then
+      raise exception 'A clash is with a confirmed decision in the same project.' using errcode = '22023';
+    end if;
+    insert into public.clashes (project_id, decision_id, clashes_with_id, note)
+    values (v_project, v_decision.id, p_clashes_with, coalesce(v_note, 'It goes against this confirmed decision.'))
+    on conflict (decision_id, clashes_with_id) do nothing;
+  end if;
+
+  -- Decisions that share its words, for the tool to read beside it.
+  select coalesce(jsonb_agg(private.decision_for_tools(d) order by r.score desc), '[]'::jsonb) into v_related
+  from (
+    select r.decision_id, r.score
+    from private.rank_decisions(v_decision.title || ' ' || coalesce(v_decision.why, ''), v_project) r
+    join public.decisions d on d.id = r.decision_id
+    where d.id <> v_decision.id and d.state = 'confirmed'
+      and not exists (select 1 from public.decisions n where n.replaces_id = d.id and n.withdrawn_at is null)
+      and not exists (select 1 from public.clashes c where c.decision_id = v_decision.id and c.clashes_with_id = d.id)
+      and not exists (select 1 from public.decision_links l where l.decision_id = v_decision.id and l.follows_id = d.id)
+    order by r.score desc
+    limit 5
+  ) r
+  join public.decisions d on d.id = r.decision_id;
+
+  return jsonb_build_object(
+    'saved', v_saved,
+    'decision', private.decision_for_tools(v_decision),
+    'chat_id', v_chat,
+    'needs_why', v_decision.state <> 'open' and v_decision.why is null,
+    'related_confirmed', v_related
+  );
+end;
+$$;
+comment on function private.connector_log(uuid, text, text, uuid, text, uuid, text, uuid, uuid, text, uuid[], text, boolean) is 'What connector_log_decision and connector_log_question do: saves a decision, or an open question (p_open), from the member''s AI chat, or changes one the same tool logged until someone changes it in Whyspace. A question logged again without p_open is decided, with what was sent as its answer.';
+
+create or replace function public.connector_log_decision(
+  p_project_id uuid,
+  p_title text,
+  p_why text default null,
+  p_thread_id uuid default null,
+  p_quote text default null,
+  p_chat_id uuid default null,
+  p_chat_title text default null,
+  p_decision_id uuid default null,
+  p_clashes_with uuid default null,
+  p_clash_note text default null,
+  p_builds_on uuid[] default null,
+  p_external_chat_id text default null
+) returns jsonb
+language sql volatile security invoker set search_path = ''
+as $$
+  select private.connector_log(p_project_id, p_title, p_why, p_thread_id, p_quote, p_chat_id, p_chat_title,
+                               p_decision_id, p_clashes_with, p_clash_note, p_builds_on, p_external_chat_id, false)
+$$;
+comment on function public.connector_log_decision(uuid, text, text, uuid, text, uuid, text, uuid, uuid, text, uuid[], text) is 'For the connector: saves a decision from the member''s AI chat as decided by them, with its why, thread and their own words. It can also change one the same tool logged, until someone changes it in Whyspace, and say what it builds on. An open question the same tool logged is decided this way, with the answer as its title. It answers with the decisions that share its words. It never deletes.';
+
+create function public.connector_log_question(
+  p_project_id uuid,
+  p_title text,
+  p_thread_id uuid default null,
+  p_quote text default null,
+  p_chat_id uuid default null,
+  p_chat_title text default null,
+  p_decision_id uuid default null,
+  p_builds_on uuid[] default null,
+  p_external_chat_id text default null
+) returns jsonb
+language sql volatile security invoker set search_path = ''
+as $$
+  select private.connector_log(p_project_id, p_title, null, p_thread_id, p_quote, p_chat_id, p_chat_title,
+                               p_decision_id, null, null, p_builds_on, p_external_chat_id, true)
+$$;
+comment on function public.connector_log_question(uuid, text, uuid, text, uuid, text, uuid, uuid[], text) is 'For the connector: saves an open question from the member''s AI chat, when they say it''s still undecided, with no why, or rewords one the same tool logged while it''s open. connector_log_decision with its decision_id decides it.';
+revoke all on function public.connector_log_question(uuid, text, uuid, text, uuid, text, uuid, uuid[], text) from public, anon;
+grant execute on function public.connector_log_question(uuid, text, uuid, text, uuid, text, uuid, uuid[], text) to authenticated, service_role;
 
 grant execute on all functions in schema private to authenticated, service_role;

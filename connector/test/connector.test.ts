@@ -24,6 +24,7 @@ const PROJECT = randomUUID()
 const THREAD = randomUUID()
 const DECISION = randomUUID()
 const CONFIRMED = randomUUID()
+const QUESTION = randomUUID()
 const CHAT = randomUUID()
 
 const decision = (id: string, more: Record<string, unknown> = {}): Record<string, unknown> => ({
@@ -43,14 +44,22 @@ supabase.answer('connector_find_decisions', () => ({
 }))
 supabase.answer('connector_decision', (args) => decision(String(args.p_decision_id)))
 supabase.answer('connector_log_decision', (args) => ({
-  saved: args.p_decision_id ? 'updated' : 'new',
-  decision: decision(DECISION, { title: args.p_title }),
+  // Logged again without open, an open question is decided.
+  saved: !args.p_decision_id ? 'new' : args.p_decision_id === QUESTION ? 'decided' : 'updated',
+  decision: decision(String(args.p_decision_id ?? DECISION), { title: args.p_title }),
   chat_id: CHAT,
+  // The database still says whether it has a why, and still sends the confirmed decisions that
+  // share its words. Neither goes on to the tool: nothing asks for a why, and Whyspace judges.
   needs_why: !args.p_why,
-  // The database still sends the confirmed decisions that share its words. Whyspace judges now,
-  // so the connector doesn't pass them on.
   related_confirmed: [decision(CONFIRMED, { mark: 'Confirmed' })]
 }))
+const askedQuestion = (args: Record<string, unknown>): Record<string, unknown> => ({
+  saved: args.p_decision_id ? 'updated' : 'new',
+  decision: decision(QUESTION, { title: args.p_title, mark: 'Open' }),
+  chat_id: CHAT,
+  needs_why: false
+})
+supabase.answer('connector_log_question', askedQuestion)
 
 // What Whyspace's check answers when a decision goes against the confirmed blue.
 const BLUE = {
@@ -545,16 +554,17 @@ describe('the tools', () => {
     )
     assert.equal(logged.value.saved, 'new')
     assert.equal(logged.value.chat_id, CHAT)
-    assert.equal(logged.value.needs_why, true)
     assert.match(logged.value.decision.url, /\/decisions\//)
     // It goes against nothing: no clash, and no list of look-alikes for the tool to judge.
     assert.equal('clash' in logged.value, false)
     assert.equal('related_confirmed' in logged.value, false)
+    // It has no why, and that's fine: the why is only what the person said (Keller, Dec 3).
+    assert.equal('needs_why' in logged.value, false)
     const next: string[] = logged.value.next
-    assert.equal(next.length, 3)
-    assert.match(next[0], /no why yet/)
-    assert.match(next[1], /guess until they confirm it in Whyspace/)
-    assert.match(next[2], /chat_id/)
+    assert.equal(next.length, 2)
+    assert.match(next[0], /guess until they confirm it in Whyspace/)
+    assert.match(next[1], /chat_id/)
+    assert.equal(supabase.callsTo('connector_log_question', token).length, 0)
   })
 
   it('passes on a clash Whyspace found, and asks the person the four answers', async () => {
@@ -587,12 +597,10 @@ describe('the tools', () => {
     for (const answer of ['use_theirs', 'use_mine', 'ask_why', 'not_a_clash'])
       assert.ok(next[1].includes(answer), answer)
     assert.match(next[1], /Don't pick for them\.$/)
-    // One question at a time: the why waits until the clash has its answer.
-    assert.equal(
-      next.some((step) => /no why yet/.test(step)),
-      false
-    )
+    // The clash is the only thing it asks about: never for a why.
+    assert.equal(next.length, 4)
     assert.match(next[2], /guess until they confirm it in Whyspace/)
+    assert.match(next[3], /chat_id/)
   })
 
   it("asks which one stands when both decisions are the person's own", async () => {
@@ -717,6 +725,104 @@ describe('the tools', () => {
     assert.equal(fields.includes('clash_note'), false)
     assert.doesNotMatch(TOOLS.log_decision.description, /clashes_with|related_confirmed/)
     assert.doesNotMatch(INSTRUCTIONS, /clashes_with|related_confirmed|share its words/)
+  })
+
+  it('logs an open question only when asked, and its answer decides it', async () => {
+    const token = supabase.token()
+    const asked = await callTool(connector, token, 'log_decision', {
+      project_id: PROJECT,
+      title: 'Should the end card say Download or Get the app?',
+      quote: "Let's log that and decide it after the test.",
+      open: true
+    })
+    assert.equal(asked.failed, false)
+    assert.deepEqual(supabase.callsTo('connector_log_question', token)[0].args, {
+      p_project_id: PROJECT,
+      p_title: 'Should the end card say Download or Get the app?',
+      p_thread_id: null,
+      p_quote: "Let's log that and decide it after the test.",
+      p_chat_id: null,
+      p_chat_title: null,
+      p_decision_id: null,
+      p_builds_on: null
+    })
+    assert.equal(supabase.callsTo('connector_log_decision', token).length, 0)
+    // A question can't go against anything until it's decided.
+    assert.equal(supabase.checks.filter((check) => check.token === token).length, 0)
+    assert.equal(asked.value.saved, 'new')
+    assert.equal(asked.value.decision.mark, 'Open')
+    assert.equal('needs_why' in asked.value, false)
+    assert.match(asked.value.next[0], /logged it as an open question/)
+    assert.match(asked.value.next[0], /log_decision again with this decision_id and the answer/)
+    assert.match(asked.value.next[1], /chat_id/)
+
+    // Reworded, it stays open.
+    const reworded = await callTool(connector, token, 'log_decision', {
+      decision_id: QUESTION,
+      title: 'Should the end card say Download, Get the app or Try it?',
+      chat_id: CHAT,
+      open: true
+    })
+    assert.equal(reworded.value.saved, 'updated')
+    assert.equal(supabase.callsTo('connector_log_question', token)[1].args.p_decision_id, QUESTION)
+    assert.match(reworded.value.next[0], /still an open question/)
+    assert.equal(supabase.checks.filter((check) => check.token === token).length, 0)
+
+    // Logged again with the answer, it's decided, and Whyspace checks it like any decision.
+    const decided = await callTool(connector, token, 'log_decision', {
+      decision_id: QUESTION,
+      title: 'Say Get the app on the end card',
+      why: "It's shorter.",
+      chat_id: CHAT
+    })
+    assert.equal(decided.failed, false)
+    assert.deepEqual(supabase.callsTo('connector_log_decision', token)[0].args, {
+      p_project_id: null,
+      p_title: 'Say Get the app on the end card',
+      p_why: "It's shorter.",
+      p_thread_id: null,
+      p_quote: null,
+      p_chat_id: CHAT,
+      p_chat_title: null,
+      p_decision_id: QUESTION,
+      p_clashes_with: null,
+      p_clash_note: null,
+      p_builds_on: null
+    })
+    assert.deepEqual(
+      supabase.checks.filter((check) => check.token === token),
+      [{ token, body: { job: 'clash', decision_id: QUESTION } }]
+    )
+    assert.equal(decided.value.saved, 'decided')
+    assert.deepEqual(decided.value.next, [
+      'Tell the person in one short line that you logged their answer, so the question is decided.',
+      'Send this chat_id with every later log_decision in this conversation.'
+    ])
+
+    // A decided one never goes back to open, and Whyspace's own words say so.
+    const back =
+      "It's decided, and a decision can't go back to being an open question. Log the new question on its own."
+    supabase.answer('connector_log_question', () => {
+      throw new DatabaseSays(400, '22023', back)
+    })
+    const reopened = await callTool(connector, token, 'log_decision', {
+      decision_id: DECISION,
+      title: 'Should the end card be blue?',
+      open: true
+    })
+    supabase.answer('connector_log_question', askedQuestion)
+    assert.equal(reopened.failed, true)
+    assert.equal(reopened.text, back)
+  })
+
+  it('never asks the person for a why, and never makes one up', async () => {
+    assert.doesNotMatch(INSTRUCTIONS, /ask once|Ask only when a decision has no why|no why yet/i)
+    const tool = (await ask(connector, supabase.token(), 'tools/list')).body.result.tools.find(
+      (listed: { name: string }) => listed.name === 'log_decision'
+    )
+    assert.doesNotMatch(tool.description, /ask (once )?for/i)
+    assert.match(tool.inputSchema.properties.why.description, /Never ask for one/)
+    assert.match(tool.inputSchema.properties.open.description, /only when the person asks/)
   })
 
   it("saves each of the person's four answers to a clash, and says what to tell them", async () => {
@@ -846,7 +952,8 @@ describe('the tools', () => {
       decision_id: null,
       clashes_with: null,
       clash_note: null,
-      builds_on: null
+      builds_on: null,
+      open: null
     })
     assert.equal(logged.failed, false)
     assert.equal(supabase.callsTo('connector_log_decision', token)[0].args.p_thread_id, null)
@@ -1004,6 +1111,12 @@ describe('the tools', () => {
         'log_decision',
         { project_id: PROJECT, title: 'Ship', builds_on: Array.from({ length: 6 }, randomUUID) },
         PROBLEMS.buildsOn
+      ],
+      ['log_decision', { project_id: PROJECT, title: 'Ship', open: 'yes' }, PROBLEMS.open],
+      [
+        'log_decision',
+        { project_id: PROJECT, title: 'Download or Get the app?', why: 'Shorter.', open: true },
+        PROBLEMS.openWhy
       ],
       ['answer_clash', { decision_id: DECISION, answer: 'keep both' }, PROBLEMS.answer],
       ['answer_clash', { decision_id: DECISION }, PROBLEMS.answer],
