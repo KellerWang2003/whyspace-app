@@ -576,7 +576,7 @@ export const ILLO = {
     label: 'Meet your Bobbin',
     kind: 'person',
     where: 'Every new Bobbin chat, Decided for you',
-    view: '8 11 199 216',
+    view: '10 13 131 212',
     Art: MeetDuet
   },
   'nothing-today': {
