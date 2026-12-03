@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Archive, ArchiveRestore, MoreHorizontal, UserPlus } from 'lucide-react'
+import { Archive, ArchiveRestore, ImagePlus, MoreHorizontal, UserPlus } from 'lucide-react'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,6 +33,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { PersonAvatar } from '@/components/app/person'
 import { ProjectCover } from '@/components/app/project-cover'
+import { ProjectIconButton } from '@/components/app/project-icon-picker'
 import { useCoverPicker } from './cover-picker'
 import { archiveProject, bringBackProject } from './project-archive'
 import { AI_TOOLS as TOOL_LOGOS, ToolLogo } from '@/components/app/tool-logo'
@@ -40,14 +41,12 @@ import { addProjectMember, removeProjectMember } from '@/lib/data'
 import { PROJECT_TABS } from '@/lib/project-tabs'
 import { navigate } from '@/lib/router'
 import { useStore } from '@/lib/store'
-import { cn } from '@/lib/utils'
 import {
   DECISIONS,
   ME,
   MEMBERS,
   PEOPLE,
   PROJECTS,
-  TIMELINE,
   WORKSPACE,
   change,
   firstName,
@@ -56,7 +55,7 @@ import {
   type Project
 } from '@/lib/workspace'
 
-// Project settings, reached from the project's ⋯ in the sidebar: its name, brief and cover, and
+// Project settings, reached from the project's ⋯ in the sidebar: its name, brief and look, and
 // who's in it. Nobody leads a project.
 
 // The AI tools each member works in, from the decisions they logged.
@@ -67,24 +66,9 @@ const toolsOf = (person: string) =>
 
 export function ProjectSettings({ project, tab: asked }: { project: Project; tab?: string }) {
   const tab = PROJECT_TABS.some(([key]) => key === asked) ? asked : 'general'
-  const member = !useStore().current?.limited
-  const timeline = TIMELINE[project.id] ?? []
-  const [name, setName] = useState(project.name)
-  const [brief, setBrief] = useState(project.brief)
-  const changed = name.trim() !== project.name || brief.trim() !== project.brief
-  const save = () =>
-    void saveProject(
-      project.id,
-      { name: name.trim() || project.name, brief: brief.trim() || null },
-      'Saved',
-      'Your changes didn’t save. Try again.'
-    )
+  // No title: the breadcrumb above says where you are.
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-6 sm:p-8">
-      <div className="space-y-1">
-        <h1 className="type-title">Project settings</h1>
-        <p className="text-sm text-muted-foreground">{project.name}</p>
-      </div>
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-8 p-6 sm:p-8">
       <Tabs value={tab} onValueChange={(v) => navigate(`/p/${project.id}/settings/${v}`)}>
         <TabsList>
           {PROJECT_TABS.map(([key, label]) => (
@@ -94,75 +78,94 @@ export function ProjectSettings({ project, tab: asked }: { project: Project; tab
           ))}
         </TabsList>
       </Tabs>
-      {tab === 'general' && (
-        <FieldSet className="max-w-2xl">
-          <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor="ps-name">Project name</FieldLabel>
-              <Input id="ps-name" value={name} onChange={(e) => setName(e.target.value)} />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="ps-brief">Brief</FieldLabel>
-              <Textarea
-                id="ps-brief"
-                value={brief}
-                onChange={(e) => setBrief(e.target.value)}
-                rows={3}
-              />
-              <FieldDescription>AI tools read this.</FieldDescription>
-            </Field>
-            <CoverField project={project} />
-            {timeline.length > 0 && (
-              <Field>
-                <FieldLabel>Milestones</FieldLabel>
-                <ul className="divide-y text-sm">
-                  {timeline.map((m) => (
-                    <li key={m.name} className="flex items-center gap-3 px-3 py-2">
-                      <span
-                        className={cn(
-                          'size-2 shrink-0 rounded-full border border-foreground/40',
-                          m.done && 'bg-foreground/60'
-                        )}
-                      />
-                      <span className={cn('flex-1', m.done && 'text-muted-foreground')}>
-                        {m.name}
-                      </span>
-                      <span className="text-xs text-muted-foreground">{m.date}</span>
-                    </li>
-                  ))}
-                </ul>
-              </Field>
-            )}
-            <Field orientation="horizontal">
-              <Button onClick={save} disabled={!changed}>
-                Save changes
-              </Button>
-              {/* Only members of the workspace archive a project or bring it back. */}
-              {member &&
-                (project.archived ? (
-                  <Button
-                    variant="outline"
-                    onClick={() => bringBackProject(project.id, project.name)}
-                  >
-                    <ArchiveRestore />
-                    Bring back
-                  </Button>
-                ) : (
-                  <Button
-                    variant="ghost"
-                    className="text-muted-foreground"
-                    onClick={() => archiveProject(project.id, project.name)}
-                  >
-                    <Archive />
-                    Archive
-                  </Button>
-                ))}
-            </Field>
-          </FieldGroup>
-        </FieldSet>
-      )}
+      {tab === 'general' && <General key={project.id} project={project} />}
       {tab === 'people' && <People project={project} />}
     </div>
+  )
+}
+
+// What the project is (Keller, Dec 3, option K): its name and brief first, since they're what matter,
+// then one row for its look (icon, color and cover), then archiving it. Everything saves as you go:
+// the name and brief when you leave the field, the look as soon as you pick. No Save button.
+function General({ project }: { project: Project }) {
+  const member = !useStore().current?.limited
+  const [name, setName] = useState(project.name)
+  const [brief, setBrief] = useState(project.brief)
+  const saveName = () => {
+    const next = name.trim()
+    if (!next) return setName(project.name)
+    if (next !== project.name)
+      void saveProject(
+        project.id,
+        { name: next },
+        undefined,
+        'The new name didn’t save. Try again.'
+      )
+  }
+  const saveBrief = () => {
+    const next = brief.trim()
+    if (next !== (project.brief ?? '').trim())
+      void saveProject(
+        project.id,
+        { brief: next || null },
+        undefined,
+        'The brief didn’t save. Try again.'
+      )
+  }
+  return (
+    <FieldSet>
+      <FieldGroup>
+        <Field>
+          <FieldLabel htmlFor="ps-name">Name</FieldLabel>
+          <Input
+            id="ps-name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onBlur={saveName}
+            onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+          />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="ps-brief">Brief</FieldLabel>
+          <Textarea
+            id="ps-brief"
+            value={brief}
+            onChange={(e) => setBrief(e.target.value)}
+            onBlur={saveBrief}
+            rows={5}
+          />
+          <FieldDescription>AI tools read this.</FieldDescription>
+        </Field>
+        <LookField project={project} />
+        {/* Only members of the workspace archive a project or bring it back. */}
+        {member && (
+          <div className="flex items-center gap-4 rounded-xl border px-4 py-3">
+            <span className="flex-1 text-sm">
+              {project.archived ? 'This project is archived' : 'Archive project'}
+            </span>
+            {project.archived ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => bringBackProject(project.id, project.name)}
+              >
+                <ArchiveRestore />
+                Bring back
+              </Button>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => archiveProject(project.id, project.name)}
+              >
+                <Archive />
+                Archive
+              </Button>
+            )}
+          </div>
+        )}
+      </FieldGroup>
+    </FieldSet>
   )
 }
 
@@ -384,22 +387,31 @@ export function AddRow({
   )
 }
 
-// The project's cover, as its card in All projects shows it: the painted one every project starts
-// with, or a picture anyone in the project uploads. A picture saves as soon as it's picked. There's
-// no helper text under it: the picker only offers what a cover takes, and a toast says why a file
-// can't be used.
-// The hook lives in its own file so this one stays components only (fast refresh).
-export function CoverField({ project }: { project: Project }) {
+// The project's look in one row: its mark (click it for the colors and icons), then its cover. The
+// cover is the placeholder painted in the project's color, or a picture anyone in the project uploads.
+// A pick saves at once. There's no helper text: the picker only offers what a cover takes, and a toast
+// says why a file can't be used.
+// The cover hook lives in its own file so this one stays components only (fast refresh).
+export function LookField({ project }: { project: Project }) {
   const { busy, pick, remove, input } = useCoverPicker(project)
   return (
     <Field>
-      <FieldLabel>Cover</FieldLabel>
-      <div className="flex flex-wrap items-center gap-4">
-        <div className="w-60 shrink-0 overflow-hidden rounded-lg border bg-muted">
-          <ProjectCover id={project.id} name={project.name} className="h-22" />
+      <FieldLabel>Look</FieldLabel>
+      <div className="flex flex-wrap items-center gap-4 rounded-xl border p-3">
+        <ProjectIconButton id={project.id} className="size-9" />
+        <span aria-hidden className="h-8 w-px bg-border" />
+        <div className="w-32 shrink-0 overflow-hidden rounded-lg">
+          <ProjectCover id={project.id} name={project.name} className="h-12" />
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" disabled={!!busy} onClick={pick}>
+        <div className="flex flex-wrap items-center gap-1">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-muted-foreground"
+            disabled={!!busy}
+            onClick={pick}
+          >
+            <ImagePlus />
             {busy === 'uploading'
               ? 'Uploading…'
               : project.cover

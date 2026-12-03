@@ -96,6 +96,12 @@ export const MARK_WASH_INK: Record<MarkColor, string> = {
   gray: '#6B6B64'
 }
 
+// A project's theme (Keller, Dec 3): its icon's color, painted on its cover and washed behind Latest
+// updates on its Home. Apricot paints yellower than its tile (Dec 2): the marker texture darkens a wide
+// ribbon back toward the old orange.
+export const projectHex = (c: MarkColor): string => (c === 'apricot' ? '#F3C14D' : MARK_HEX[c])
+export const projectWash = (c: MarkColor): string => (c === 'apricot' ? '#FFF3D1' : MARK_WASH[c])
+
 export type ProjectIcon = { icon?: string; color: MarkColor }
 
 export function hashId(s: string) {

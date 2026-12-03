@@ -25,6 +25,7 @@ import { logosOf } from './artifact-doc'
 import { accentOf } from './artifact-parts'
 import { useArtifactActions } from './artifact-views'
 import { sinceOf } from './caught-model'
+import { projectWash, useProjectIcon } from '@/components/app/project-icon'
 import { pigmentOf } from './hifi-model'
 import { ThreadIcon } from './thread-ui'
 import { threadOf, useThreads } from './threads'
@@ -296,6 +297,7 @@ export function LatestUpdatesCard({
   const [artifactId, setArtifactId] = useState<string | null>(null)
   const openArtifact = artifacts.find((a) => a.id === artifactId)
   const threads = useThreads(projectId)
+  const { color } = useProjectIcon(projectId)
   const { move, remove } = useArtifactActions(projectId)
 
   return (
@@ -317,7 +319,14 @@ export function LatestUpdatesCard({
           </Button>
         )}
       </div>
-      <div className="flex flex-col gap-1 rounded-tray bg-[color-mix(in_oklab,var(--foreground)_4%,var(--background))] p-(--tray-pad)">
+      {/* The tray is washed in the project's color (Keller, Dec 3), the one place its theme shows
+          besides its marks. The card inside stays paper; the quiet words on the wash go darker
+          (globals.css, data-project-tray). */}
+      <div
+        data-project-tray
+        className="flex flex-col gap-1 rounded-tray p-(--tray-pad)"
+        style={{ background: projectWash(color) }}
+      >
         <div className="flex flex-col gap-5 overflow-hidden rounded-tray-inner bg-paper py-5">
           <div className="flex gap-4 px-5">
             <PersonAvatar id={ME.id} agent className="size-8 shrink-0" />

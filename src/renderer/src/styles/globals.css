@@ -74,6 +74,8 @@
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
   --muted-foreground: oklch(0.556 0 0);
+  /* Quiet words on a project's color wash (Latest updates): darker than muted-foreground, 5.6:1 or more on every wash. */
+  --muted-on-wash: #5c5c57;
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: var(--color-rose-ink);
@@ -1023,3 +1025,7 @@ html[data-resizing] * {
 /* What an older version of a doc added (components/app/artifact-doc.tsx, DocReader): shaded in the tray's gray. */
 [data-doc-changes] [data-added] { background: var(--tray-fill); border-radius: var(--picture-radius); }
 [data-doc-changes] :is(p, h1, h2, h3, h4, blockquote, pre)[data-added] { margin-inline: calc(var(--spacing) * -2); padding-inline: calc(var(--spacing) * 2); }
+
+/* Latest updates on a project's Home sits in the project's color wash (app/latest-updates.tsx): the quiet words on the
+   wash itself go darker so they stay readable. The paper card inside keeps the usual gray. */
+[data-project-tray] > :not(:first-child) { --muted-foreground: var(--muted-on-wash); }
