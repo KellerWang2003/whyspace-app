@@ -32,6 +32,8 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Sidebar, SidebarContent, useSidebar } from '@/components/ui/sidebar'
+import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { platform } from '@/lib/platform'
 import { linkTo, navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
@@ -62,6 +64,7 @@ export function MainNav() {
   const reorder = usePinDrag(pinned.map((p) => p.id))
   const projects = reorder.order.flatMap((id) => pinned.find((p) => p.id === id) ?? [])
   const duet = route[0] === 'duet'
+  const web = platform.kind === 'web'
   const chats = route[0] === 'chats'
   // Unread messages across your chats, live (Realtime): the same counts as each chat's row in Chats.
   const unread = Object.values(useUnread()).reduce((a, n) => a + n, 0)
@@ -97,17 +100,43 @@ export function MainNav() {
           <div data-title-bar className="flex h-(--titlebar-h) shrink-0 items-center px-2.5">
             {/* While it peeks, the web app's floating toggle sits here instead. */}
             {!platform.titleBar && !peeking && <WhyspaceMark className="w-[20px]" />}
+            {/* On the web, Search is an icon at the right of the mark's row (Keller, Dec 3). ⌘K still opens it. */}
+            {web && (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Search"
+                      onClick={() => setSearchOpen(true)}
+                      className="-mr-2.5 ml-auto text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+                    />
+                  }
+                >
+                  <Search />
+                </TooltipTrigger>
+                <TooltipContent side="bottom">
+                  Search
+                  <span className="ml-1.5 opacity-60">⌘K</span>
+                </TooltipContent>
+              </Tooltip>
+            )}
           </div>
-          <button
-            type="button"
-            onClick={() => setSearchOpen(true)}
-            className="flex h-(--nav-row-h) shrink-0 items-center gap-2.5 rounded-lg bg-background/60 px-2.5 text-sm text-muted-foreground outline-none hover:bg-background focus-ring"
+          {!web && (
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              className="flex h-(--nav-row-h) shrink-0 items-center gap-2.5 rounded-lg bg-background/60 px-2.5 text-sm text-muted-foreground outline-none hover:bg-background focus-ring"
+            >
+              <Search className="size-4" />
+              <span className="flex-1 text-left">Search</span>
+              <kbd className="font-sans text-xs opacity-80">⌘K</kbd>
+            </button>
+          )}
+          <div
+            className={cn('flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto', !web && 'mt-3')}
           >
-            <Search className="size-4" />
-            <span className="flex-1 text-left">Search</span>
-            <kbd className="font-sans text-xs opacity-80">⌘K</kbd>
-          </button>
-          <div className="mt-3 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
             <NavRow
               icon={<DateGlyph day={new Date().getDate()} />}
               label="Today"
