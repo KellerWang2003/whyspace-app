@@ -27,13 +27,13 @@
 -- someone says so). Claude or ChatGPT logs one when the person says something is still undecided
 -- (connector_log_question), and logging it again with the answer decides it (connector_log_decision).
 
--- The switch ----------------------------------------------------------------------------------------
+-- The switch
 
 alter table public.member_settings
   add column duet_asks_to_log boolean not null default true;
 comment on column public.member_settings.duet_asks_to_log is 'When you decide something in a chat, your Bobbin asks under your message whether to log it (Settings › Bobbin). Asking your Bobbin with @Bobbin works either way.';
 
--- What your Bobbin asks you --------------------------------------------------------------------------
+-- What your Bobbin asks you
 
 create table public.duet_log_asks (
   id uuid primary key default gen_random_uuid(),
@@ -113,7 +113,7 @@ create policy "Answer what your Bobbin asks you" on public.duet_log_asks
 revoke insert, update, delete, truncate on table public.duet_log_asks from anon, authenticated;
 grant update (answer) on table public.duet_log_asks to authenticated;
 
--- How your Bobbin looks at a message ------------------------------------------------------------------
+-- How your Bobbin looks at a message
 
 -- asked: the message names your Bobbin with @Bobbin, in any case. noticed: any other message.
 create function private.duet_log_mode(p_body text) returns text
@@ -166,8 +166,8 @@ as $$
       || '’s chat with '
       || coalesce((
         select case when count(*) = 1 then max(o.first)
-                    else string_agg(o.first, ', ' order by o.n) filter (where o.n < o.total)
-                         || ' and ' || max(o.first) filter (where o.n = o.total) end
+            else string_agg(o.first, ', ' order by o.n) filter (where o.n < o.total)
+              || ' and ' || max(o.first) filter (where o.n = o.total) end
         from (
           select split_part(btrim(p.name), ' ', 1) as first,
                  row_number() over (order by p.name, p.id) as n,
@@ -183,7 +183,7 @@ as $$
 $$;
 comment on function private.chat_source_label(uuid, uuid) is 'How a decision logged from a chat names where it was said: the group''s name, or whose chat it was and with whom.';
 
--- What the log job reads -----------------------------------------------------------------------------
+-- What the log job reads
 
 create function private.duet_log_read(p_message_id uuid) returns jsonb
 language plpgsql stable security definer set search_path = ''
@@ -230,7 +230,7 @@ begin
     -- What was said just before, oldest first.
     'before', coalesce((
       select jsonb_agg(jsonb_build_object('who', b.author_id, 'duet', b.by_duet, 'body', b.body)
-                       order by b.created_at)
+          order by b.created_at)
       from (
         select x.author_id, x.by_duet, left(x.body, 400) as body, x.created_at
         from public.chat_messages x
@@ -249,7 +249,7 @@ begin
                  select jsonb_agg(jsonb_build_object('id', t.id, 'name', t.name, 'linked', t.linked) order by t.position, t.name)
                  from (
                    select th.id, th.name, th.position,
-                          exists (select 1 from public.chat_threads ct where ct.chat_id = v_chat.id and ct.thread_id = th.id) as linked
+                       exists (select 1 from public.chat_threads ct where ct.chat_id = v_chat.id and ct.thread_id = th.id) as linked
                    from public.threads th
                    where th.project_id = p.id and th.archived_at is null
                    order by th.position, th.name
@@ -281,7 +281,7 @@ comment on function public.duet_log_read(uuid) is 'For the duet function''s log 
 revoke all on function public.duet_log_read(uuid) from public, anon;
 grant execute on function public.duet_log_read(uuid) to authenticated, service_role;
 
--- Logging one --------------------------------------------------------------------------------------------
+-- Logging one
 
 -- Logs a decision from a message of the caller's, in their name: its source is that message, the
 -- deciders are the people given who are in the chat and the project, and its card shows under the
@@ -343,7 +343,7 @@ as $$
   where t.id = p_thread_id and t.project_id = p_project_id and t.archived_at is null
 $$;
 
--- What the log job saves ----------------------------------------------------------------------------------
+-- What the log job saves
 
 -- p_decided: false for an open question, which only a message that asked can log. p_title and p_why are
 -- the decision's words, the why only when someone said it. p_project_id and p_thread_id are where the job
@@ -437,7 +437,7 @@ begin
 
   -- Otherwise it asks: whether to log it, or which project.
   insert into public.duet_log_asks (workspace_id, chat_id, message_id, owner_id, mode, project_id, thread_id,
-                                    title, why, decided, deciders, usage_id)
+      title, why, decided, deciders, usage_id)
   values (v_chat.workspace_id, v_chat.id, v_m.id, v_me, v_mode, v_project, v_thread,
           v_title, v_why, coalesce(p_decided, true), v_by, v_usage)
   returning * into v_ask;
@@ -464,7 +464,7 @@ comment on function public.duet_log_saved(uuid, boolean, text, text, uuid, uuid,
 revoke all on function public.duet_log_saved(uuid, boolean, text, text, uuid, uuid, uuid[], uuid) from public, anon;
 grant execute on function public.duet_log_saved(uuid, boolean, text, text, uuid, uuid, uuid[], uuid) to authenticated, service_role;
 
--- Log it ---------------------------------------------------------------------------------------------------
+-- Log it
 
 -- Your answer to an ask: the decision as you chose to log it, in the project and thread you chose.
 create function private.log_decision_ask(
@@ -512,7 +512,7 @@ begin
   end if;
 
   v_decision := private.log_from_chat(v_m, p_project_id, private.live_thread_of(p_thread_id, p_project_id),
-                                      v_title, v_why, v_ask.decided, v_ask.deciders);
+      v_title, v_why, v_ask.decided, v_ask.deciders);
   update public.duet_log_asks set answer = 'logged', decision_id = v_decision where id = v_ask.id;
   return v_decision;
 end;
@@ -534,7 +534,7 @@ comment on function public.log_decision_ask(uuid, text, text, uuid, uuid) is 'Lo
 revoke all on function public.log_decision_ask(uuid, text, text, uuid, uuid) from public, anon;
 grant execute on function public.log_decision_ask(uuid, text, text, uuid, uuid) to authenticated, service_role;
 
--- AI tools log open questions ------------------------------------------------------------------------
+-- AI tools log open questions
 -- When the person says something is still undecided, their AI tool logs the question itself, as open,
 -- with no why (connector_log_question). Logging it again with its decision_id and the answer decides
 -- it: the answer becomes its title, with the why when the person gave one, as deciding it in Whyspace
@@ -782,7 +782,7 @@ create or replace function public.connector_log_decision(
 language sql volatile security invoker set search_path = ''
 as $$
   select private.connector_log(p_project_id, p_title, p_why, p_thread_id, p_quote, p_chat_id, p_chat_title,
-                               p_decision_id, p_clashes_with, p_clash_note, p_builds_on, p_external_chat_id, false)
+      p_decision_id, p_clashes_with, p_clash_note, p_builds_on, p_external_chat_id, false)
 $$;
 comment on function public.connector_log_decision(uuid, text, text, uuid, text, uuid, text, uuid, uuid, text, uuid[], text) is 'For the connector: saves a decision from the member''s AI chat as decided by them, with its why, thread and their own words. It can also change one the same tool logged, until someone changes it in Whyspace, and say what it builds on. An open question the same tool logged is decided this way, with the answer as its title. It answers with the decisions that share its words. It never deletes.';
 
@@ -800,7 +800,7 @@ create function public.connector_log_question(
 language sql volatile security invoker set search_path = ''
 as $$
   select private.connector_log(p_project_id, p_title, null, p_thread_id, p_quote, p_chat_id, p_chat_title,
-                               p_decision_id, null, null, p_builds_on, p_external_chat_id, true)
+      p_decision_id, null, null, p_builds_on, p_external_chat_id, true)
 $$;
 comment on function public.connector_log_question(uuid, text, uuid, text, uuid, text, uuid, uuid[], text) is 'For the connector: saves an open question from the member''s AI chat, when they say it''s still undecided, with no why, or rewords one the same tool logged while it''s open. connector_log_decision with its decision_id decides it.';
 revoke all on function public.connector_log_question(uuid, text, uuid, text, uuid, text, uuid, uuid[], text) from public, anon;
