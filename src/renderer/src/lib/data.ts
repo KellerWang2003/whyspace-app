@@ -689,6 +689,57 @@ export type DryReply =
       reason?: string
       versions?: { read: string; write: string }
     }
+// One made-up chat, read by the log job's reads and saved nowhere (the testing page).
+export type DryLog =
+  // The workspace's owner switched AI off.
+  | { log: 'off' }
+  | {
+      log: 'found' | 'quiet' | 'nothing' | 'failed'
+      // What it found: a decision or an open question, its words, where it goes (counted from 1,
+      // the thread within its project; 0 when it can't tell) and who decided it with the person.
+      decided?: boolean
+      title?: string
+      why?: string
+      project?: number
+      thread?: number
+      by?: number[]
+      read: {
+        asks: boolean
+        kind: 'decided' | 'open' | 'none'
+        sure: 'sure' | 'fairly' | 'unsure'
+        project: number
+        thread: number
+        by: number[]
+      } | null
+      reason?: string
+      versions?: { read: string; write: string }
+    }
+export async function dryLog(input: {
+  workspaceId: string
+  test: {
+    mode: 'asked' | 'noticed'
+    kind: 'dm' | 'group'
+    person: string
+    people: string[]
+    message: string
+    before?: { who: string; duet?: boolean; body: string }[]
+    projects: { name: string; linked?: boolean; threads: { name: string; linked?: boolean }[] }[]
+  }
+}): Promise<DryLog> {
+  try {
+    return await callFunction<DryLog>('duet', {
+      job: 'log',
+      dry: true,
+      workspace_id: input.workspaceId,
+      test: input.test
+    })
+  } catch (e) {
+    // The function itself isn't on this Supabase project.
+    if (isGone(e)) throw new Error('The duet function isn’t deployed here yet.', { cause: e })
+    throw e
+  }
+}
+
 export async function dryReply(input: {
   workspaceId: string
   test: {
