@@ -125,7 +125,7 @@ import { CAUGHT_UP, NOTHING_NEW, plainSummary, type Said } from '@/app/updates-s
 import { accentOf } from '@/app/artifact-parts'
 import { ArtifactPicture } from '@/components/app/artifact-picture'
 import { useAllTasks, useArtifacts } from '@/app/work'
-import { AddRow, CoverField, MemberRow } from '@/app/project-settings'
+import { AddRow, LookField, MemberRow } from '@/app/project-settings'
 import { Bubble, DuetNote } from '@/app/reply-dialog'
 import { TaskList } from '@/app/task-list'
 import { ThreadIcon, ThreadTag } from '@/app/thread-ui'
@@ -1383,7 +1383,7 @@ function Places({ project }: { project: Project }) {
       </Group>
       <Group
         title="Project covers"
-        note="On a project's card in All projects: a painted ribbon in the project's color, until someone in the project uploads a picture. A picture that doesn't load shows the painted one."
+        note="On a project's card in All projects: the placeholder for the project's color (one per color), until someone in the project uploads a picture. A picture that doesn't load shows the placeholder."
       >
         <div className="flex flex-col gap-8">
           <Row>
@@ -1398,12 +1398,24 @@ function Places({ project }: { project: Project }) {
               </Specimen>
             ))}
           </Row>
+          <Row>
+            {MARK_COLORS.map((c) => (
+              <Specimen
+                key={c}
+                name={c}
+                note="Placeholder"
+                className="w-60 overflow-hidden rounded-lg border bg-muted"
+              >
+                <ProjectCover id={project.id} name={project.name} color={c} className="h-22" />
+              </Specimen>
+            ))}
+          </Row>
           <Specimen
-            name="CoverField"
-            note="Project settings › General. A picture saves as soon as it's picked."
+            name="LookField"
+            note="Project settings › General. Click the mark for colors and icons; a pick or a picture saves at once."
             className="block w-full max-w-2xl"
           >
-            <CoverField project={project} />
+            <LookField project={project} />
           </Specimen>
           <Specimen
             name="Project card"

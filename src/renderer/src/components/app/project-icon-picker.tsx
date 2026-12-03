@@ -5,16 +5,19 @@ import { cn } from '@/lib/utils'
 import {
   MARK_COLORS,
   MARK_HEX,
-  MARK_WASH,
   MARK_WASH_INK,
   PROJECT_ICONS,
+  projectHex,
+  projectWash,
   setProjectIcon,
   useProjectIcon,
   type ProjectIcon
 } from './project-icon'
-import { MARK_LOOK, MarkTile } from './project-mark'
+import { MarkTile } from './project-mark'
 
-// Color, then icon. Every project has an icon; there is no letter option (Nov 14).
+// One row of same-size cells: the colors, a hairline, then the icons (Keller, Dec 3: the color picker in
+// line with the icons). The picked icon sits on the picked color's wash. Every project has an icon; there
+// is no letter option (Nov 14).
 export function ProjectIconPicker({
   value,
   onChange
@@ -22,9 +25,10 @@ export function ProjectIconPicker({
   value: ProjectIcon
   onChange: (next: ProjectIcon) => void
 }) {
+  const cell = 'flex size-8 items-center justify-center rounded-lg outline-none focus-ring'
   return (
-    <div className="flex flex-col gap-3">
-      <div role="radiogroup" aria-label="Color" className="flex gap-1.5 px-1">
+    <div className="flex flex-wrap items-center gap-1">
+      <div role="radiogroup" aria-label="Color" className="contents">
         {MARK_COLORS.map((c) => (
           <button
             key={c}
@@ -33,19 +37,20 @@ export function ProjectIconPicker({
             aria-checked={value.color === c}
             aria-label={c}
             onClick={() => onChange({ ...value, color: c })}
-            className={cn(
-              'size-6 rounded-full ring-offset-2 ring-offset-popover outline-none focus-ring',
-              value.color === c && 'ring-2 ring-foreground/70'
-            )}
-            style={
-              MARK_LOOK === 'wash'
-                ? { background: MARK_WASH[c], boxShadow: `inset 0 0 0 1.5px ${MARK_HEX[c]}` }
-                : { background: MARK_LOOK === 'plain' ? MARK_WASH_INK[c] : MARK_HEX[c] }
-            }
-          />
+            className={cn(cell, 'hover:bg-foreground/[0.05]')}
+          >
+            <span
+              className={cn(
+                'size-5 rounded-full ring-offset-2 ring-offset-popover',
+                value.color === c && 'ring-2 ring-foreground/70'
+              )}
+              style={{ background: c === 'gray' ? MARK_HEX.gray : projectHex(c) }}
+            />
+          </button>
         ))}
       </div>
-      <div role="radiogroup" aria-label="Icon" className="grid grid-cols-8 gap-0.5">
+      <span aria-hidden className="mx-1.5 h-5 w-px bg-border" />
+      <div role="radiogroup" aria-label="Icon" className="contents">
         {PROJECT_ICONS.map(([k, Icon]) => (
           <button
             key={k}
@@ -55,14 +60,12 @@ export function ProjectIconPicker({
             aria-label={k}
             onClick={() => onChange({ ...value, icon: k })}
             className={cn(
-              'flex size-8 items-center justify-center rounded-lg outline-none focus-ring',
-              value.icon === k
-                ? 'bg-foreground/[0.08] text-foreground'
-                : 'text-muted-foreground hover:bg-foreground/[0.05]'
+              cell,
+              value.icon !== k && 'text-muted-foreground hover:bg-foreground/[0.05]'
             )}
             style={
-              MARK_LOOK === 'plain' && value.icon === k
-                ? { color: MARK_WASH_INK[value.color] }
+              value.icon === k
+                ? { background: projectWash(value.color), color: MARK_WASH_INK[value.color] }
                 : undefined
             }
           >
@@ -86,7 +89,7 @@ function PickerPopover({
   return (
     <Popover>
       <PopoverTrigger render={trigger} />
-      <PopoverContent data-icon-picker align="start" className="w-auto rounded-2xl p-3">
+      <PopoverContent data-icon-picker align="start" className="w-80 rounded-2xl p-2">
         <ProjectIconPicker value={value} onChange={onChange} />
       </PopoverContent>
     </Popover>
