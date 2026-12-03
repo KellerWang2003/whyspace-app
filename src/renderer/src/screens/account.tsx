@@ -580,7 +580,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-type EmailKey = keyof Omit<SettingsPatch, 'duet_level'>
+type EmailKey = keyof Omit<SettingsPatch, 'duet_level' | 'duet_asks_to_log'>
 const EMAILS: [EmailKey, string][] = [
   // The column keeps its old name: since Nov 25 nothing waits to be confirmed, so it's what your AI tools log.
   ['email_decisions_to_confirm', 'What your AI tools log'],

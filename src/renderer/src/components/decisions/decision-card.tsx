@@ -16,6 +16,7 @@ import { threadOf } from '@/app/threads'
 // - DecisionCard: the slip, in Needs you, in a chat, in a reply and under the Duet's answer.
 // - DecisionMention: a small slip in a sentence, like "Clashes with".
 // - DecisionRow: a plain row in a list, with no fold (lists don't need it).
+// - SlipPaper: the paper itself, for a decision that isn’t logged yet, like one your Bobbin asks to log.
 
 // Who decided it: whoever logged it and decided it with them, or whoever answered it as an open question.
 const decidersOf = (d: Decision): string[] => {
@@ -69,7 +70,13 @@ const whereText = (d: Pick<Decision, 'project' | 'part'>) =>
     .join(' › ')
 
 // The project and thread a decision lives in, with their icons.
-export function DecisionWhere({ d, className }: { d: Decision; className?: string }) {
+export function DecisionWhere({
+  d,
+  className
+}: {
+  d: Pick<Decision, 'project' | 'part'>
+  className?: string
+}) {
   const t = d.part ? threadOf(d.project, d.part) : undefined
   return (
     <span className={cn('inline-flex min-w-0 items-center gap-1.5', className)}>
@@ -120,6 +127,34 @@ function Flap({ small }: { small?: boolean }) {
   )
 }
 
+// The slip of paper with its top right corner folded down. DecisionCard fills it with a decision.
+export function SlipPaper({
+  size = 'md',
+  className,
+  children,
+  ...props
+}: {
+  size?: 'md' | 'sm'
+  className?: string
+  children: ReactNode
+} & Omit<React.HTMLAttributes<HTMLDivElement>, 'className' | 'children'>) {
+  const sm = size === 'sm'
+  return (
+    <div {...props} className={cn('relative min-w-0', className)}>
+      <div
+        className={cn(
+          // The cut and the flap are always the same size, or the edge stops short of the fold.
+          'flex flex-col rounded-2xl border bg-paper',
+          sm ? 'decision-fold-small p-3.5 pr-8' : 'decision-fold p-4 pr-10'
+        )}
+      >
+        {children}
+      </div>
+      <Flap small={sm} />
+    </div>
+  )
+}
+
 export function DecisionCard({
   decision: d,
   status,
@@ -155,68 +190,57 @@ export function DecisionCard({
   const sm = size === 'sm'
   const title = <span className={cn('block', clamp && 'line-clamp-2')}>{d.title}</span>
   return (
-    <div data-decision={d.id} className={cn('relative min-w-0', className)}>
-      <div
-        className={cn(
-          // The cut and the flap are always the same size, or the edge stops short of the fold.
-          'flex flex-col rounded-2xl border bg-paper',
-          sm ? 'decision-fold-small p-3.5 pr-8' : 'decision-fold p-4 pr-10'
+    <SlipPaper data-decision={d.id} size={size} className={className}>
+      <div className="flex min-h-5 items-center gap-2 text-xs text-muted-foreground">
+        {top ?? (
+          <>
+            <DecisionWhere d={d} />
+            {d.when && <span className="ml-auto shrink-0">{d.when}</span>}
+          </>
         )}
-      >
-        <div className="flex min-h-5 items-center gap-2 text-xs text-muted-foreground">
-          {top ?? (
-            <>
-              <DecisionWhere d={d} />
-              {d.when && <span className="ml-auto shrink-0">{d.when}</span>}
-            </>
-          )}
-        </div>
-        {onOpen ? (
-          <button
-            type="button"
-            onClick={onOpen}
-            className={cn(
-              'mt-2 text-left leading-snug font-medium hover:underline',
-              sm ? 'text-sm' : 'text-base'
-            )}
-          >
-            {title}
-          </button>
-        ) : (
-          <p className={cn('mt-2 leading-snug font-medium', sm ? 'text-sm' : 'text-base')}>
-            {title}
-          </p>
-        )}
-        {d.why && (
-          <p
-            className={cn(
-              'mt-1 text-muted-foreground',
-              sm ? 'text-xs leading-relaxed' : 'text-sm',
-              clamp && 'line-clamp-2'
-            )}
-          >
-            {d.why}
-          </p>
-        )}
-        {children}
-        <div
+      </div>
+      {onOpen ? (
+        <button
+          type="button"
+          onClick={onOpen}
           className={cn(
-            'flex min-h-6 flex-wrap items-center gap-x-2 gap-y-2 text-xs text-muted-foreground',
-            sm ? 'mt-2.5' : 'mt-3'
+            'mt-2 text-left leading-snug font-medium hover:underline',
+            sm ? 'text-sm' : 'text-base'
           )}
         >
-          <StatusIcon status={shown} className="size-3.5 shrink-0" />
-          <span className="font-medium text-foreground">{stateLabel(shown)}</span>
-          <span aria-hidden>·</span>
-          <Who d={d} face={!sm} />
-          <VersionTag d={d} />
-          {action && <span className="ml-auto flex shrink-0 items-center gap-2">{action}</span>}
-        </div>
-        <GoesAgainst d={d} className={cn('block text-xs', sm ? 'mt-1.5' : 'mt-2')} />
-        {note && <div className="mt-3 text-xs text-muted-foreground">{note}</div>}
+          {title}
+        </button>
+      ) : (
+        <p className={cn('mt-2 leading-snug font-medium', sm ? 'text-sm' : 'text-base')}>{title}</p>
+      )}
+      {d.why && (
+        <p
+          className={cn(
+            'mt-1 text-muted-foreground',
+            sm ? 'text-xs leading-relaxed' : 'text-sm',
+            clamp && 'line-clamp-2'
+          )}
+        >
+          {d.why}
+        </p>
+      )}
+      {children}
+      <div
+        className={cn(
+          'flex min-h-6 flex-wrap items-center gap-x-2 gap-y-2 text-xs text-muted-foreground',
+          sm ? 'mt-2.5' : 'mt-3'
+        )}
+      >
+        <StatusIcon status={shown} className="size-3.5 shrink-0" />
+        <span className="font-medium text-foreground">{stateLabel(shown)}</span>
+        <span aria-hidden>·</span>
+        <Who d={d} face={!sm} />
+        <VersionTag d={d} />
+        {action && <span className="ml-auto flex shrink-0 items-center gap-2">{action}</span>}
       </div>
-      <Flap small={sm} />
-    </div>
+      <GoesAgainst d={d} className={cn('block text-xs', sm ? 'mt-1.5' : 'mt-2')} />
+      {note && <div className="mt-3 text-xs text-muted-foreground">{note}</div>}
+    </SlipPaper>
   )
 }
 

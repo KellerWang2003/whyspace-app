@@ -107,12 +107,33 @@ import {
 } from '@/components/decisions/decision-card'
 import { decisionsOf } from '@/app/card-model'
 import { CaughtForYou, CaughtList } from '@/app/caught'
-import { ChatRow, DraftReply, Message, Offer } from '@/app/chats'
-import { foldReplies, useChats, type Chat, type ChatMsg } from '@/app/chats-model'
+import {
+  AskToLog,
+  ChatRow,
+  DraftReply,
+  LogLine,
+  LoggedBy,
+  Message,
+  Offer,
+  WhichProject
+} from '@/app/chats'
+import {
+  foldReplies,
+  useChats,
+  type AskToLog as Ask,
+  type Chat,
+  type ChatMsg
+} from '@/app/chats-model'
 import { DecisionCount, ThreadCount } from '@/app/decision-count'
 import { DuetAvatar, DuetFaceMaker } from '@/app/duet-avatar'
 import { PIGMENTS, SHAPES, startFace } from '@/app/duet-face'
-import { DuetSettings, DuetSettingsPage, LEVELS, TeammatesAsk } from '@/app/duet-settings'
+import {
+  DuetSettings,
+  DuetSettingsPage,
+  LEVELS,
+  LogSettings,
+  TeammatesAsk
+} from '@/app/duet-settings'
 import { EmptyStart } from '@/app/empty-start'
 import { StartCard } from '@/app/project-start'
 import { pigmentOf } from '@/app/hifi-model'
@@ -144,7 +165,7 @@ import { sentence } from '@/lib/format'
 import { navigate } from '@/lib/router'
 import { useSavedViews, type SavedView } from '@/lib/saved-views'
 import { useStore } from '@/lib/store'
-import { useTasks } from '@/lib/work'
+import { useGoesAgainst, useTasks } from '@/lib/work'
 import { ComingSoon, Notifications, PhotoField } from '@/screens/account'
 import { InviteRow, LimitDialog, RoleSelect, WorkspaceAi } from '@/screens/settings'
 import { CreateWorkspaceSoon, InviteItem } from '@/screens/welcome'
@@ -157,6 +178,7 @@ import {
   PROJECTS,
   TASKS,
   TASK_STATUS_LABEL,
+  type Decision,
   type Project,
   type Status,
   type Task,
@@ -501,8 +523,9 @@ export function ChoicesSection() {
         </RadioGroup>
       </Group>
       <Group title="Radio cards" note="Settings › Bobbin. Picking one saves it.">
-        <div className="max-w-md">
+        <div className="flex max-w-md flex-col gap-10">
           <DuetSettings />
+          <LogSettings />
         </div>
       </Group>
       <Group
@@ -1974,6 +1997,95 @@ function ChatListSpecimen({ teammate }: { teammate: string }) {
   )
 }
 
+// Your Bobbin logs decisions from chats: what shows under a message. Asked with @Bobbin, it logs
+// one for everyone in the project; otherwise it asks you first, only for you. Nothing here saves.
+function LogSpecimens({ project, decision }: { project: Project; decision: Decision }) {
+  const against = useGoesAgainst()
+  const mine = DECISIONS.find(
+    (d) => d.project === project.id && d.owner === ME.id && d.status === 'decided' && !against(d)
+  ) ?? { ...decision, owner: ME.id, deciders: [] }
+  const open = DECISIONS.find((d) => d.project === project.id && d.status === 'open')
+  const clashing = DECISIONS.find((d) => d.project === project.id && against(d))
+  const ask: Ask = {
+    id: 'ask',
+    mode: 'noticed',
+    project: project.id,
+    part: decision.part || undefined,
+    title: 'Post the teaser on Friday',
+    why: 'Friday mornings get the most views.',
+    decided: true,
+    deciders: []
+  }
+  const nothing = () => {}
+  const notSaved = async () => false
+  return (
+    <Group
+      title="Your Bobbin logs decisions"
+      note="Under a message. @Bobbin logs it for everyone in the project; otherwise your Bobbin asks you first"
+    >
+      <div className="flex max-w-2xl flex-col gap-8">
+        <Specimen name="Logging" note="Since you asked with @Bobbin" className="block w-full">
+          <LogLine state="logging" onRetry={nothing} />
+        </Specimen>
+        <Specimen name="Logged" note="Edit and Archive for whoever asked" className="block w-full">
+          <LoggedBy decision={mine} by={ME.id} onOpen={nothing} />
+        </Specimen>
+        <Specimen name="Logged, a teammate’s" className="block w-full">
+          <LoggedBy decision={decision} by={decision.owner} onOpen={nothing} />
+        </Specimen>
+        {open && (
+          <Specimen name="Nothing decided yet" note="Logged as open" className="block w-full">
+            <LoggedBy decision={open} by={open.owner} onOpen={nothing} />
+          </Specimen>
+        )}
+        {clashing && (
+          <Specimen name="Goes against another" className="block w-full">
+            <LoggedBy decision={clashing} by={clashing.owner} onOpen={nothing} />
+          </Specimen>
+        )}
+        <Specimen name="Couldn’t log it" className="block w-full">
+          <LogLine state="failed" onRetry={nothing} />
+        </Specimen>
+        <Specimen name="Nothing to log" className="block w-full">
+          <LogLine state="nothing" onRetry={nothing} />
+        </Specimen>
+        <Specimen
+          name="Which project?"
+          note="It couldn’t tell, so it asks only you"
+          className="block w-full"
+        >
+          <WhichProject
+            ask={{ ...ask, id: 'ask-which', mode: 'asked', project: undefined, part: undefined }}
+            at={decision.at}
+            onPick={notSaved}
+          />
+        </Specimen>
+        <Specimen
+          name="Log this decision?"
+          note="Only for you. Edit changes it first"
+          className="block w-full"
+        >
+          <AskToLog ask={ask} onLog={notSaved} onDismiss={nothing} />
+        </Specimen>
+        <Specimen name="No why" note="Nothing asks for one" className="block w-full">
+          <AskToLog
+            ask={{ ...ask, id: 'ask-no-why', why: '' }}
+            onLog={notSaved}
+            onDismiss={nothing}
+          />
+        </Specimen>
+        <Specimen name="No project yet" note="Log it waits for one" className="block w-full">
+          <AskToLog
+            ask={{ ...ask, id: 'ask-where', project: undefined, part: undefined }}
+            onLog={notSaved}
+            onDismiss={nothing}
+          />
+        </Specimen>
+      </div>
+    </Group>
+  )
+}
+
 function Messages({ project }: { project: Project }) {
   const decision = DECISIONS.find(
     (d) => d.project === project.id && d.status === 'decided' && d.owner !== ME.id
@@ -2027,6 +2139,7 @@ function Messages({ project }: { project: Project }) {
           <NoData />
         )}
       </Group>
+      <LogSpecimens project={project} decision={decision} />
       <Group
         title="Your Bobbin’s draft"
         note="At the bottom of the chat, only for you, when your Bobbin is set to Draft for me. Send quotes the question; here it only shows Sending…"

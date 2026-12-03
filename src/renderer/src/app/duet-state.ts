@@ -79,6 +79,9 @@ export function useDuetActivity(projectId?: string): { asked: DuetLine[]; handle
 // reply for you to send, or pass every question straight to you.
 export type Level = 'answer' | 'draft' | 'off'
 export const levelNow = (): Level => SETTINGS?.duet_level ?? 'answer'
+// Whether your Bobbin asks under a message of yours to log a decision you made in it (your settings).
+// Asking it with @Bobbin works either way.
+export const asksToLog = (): boolean => SETTINGS?.duet_asks_to_log ?? true
 
 // The reply window (reply-dialog.tsx): which teammate's question is open. Today, While you were away
 // and the Duet tab all open the same one.

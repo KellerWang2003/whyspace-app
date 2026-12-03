@@ -182,7 +182,7 @@ export async function loadWorkspaceRows() {
     supabase
       .from('member_settings')
       .select(
-        'profile_id, duet_level, duet_answers_in_slack, email_decisions_to_confirm, email_updates_to_make, email_clashes, email_meeting_invites, email_mentions'
+        'profile_id, duet_level, duet_answers_in_slack, duet_asks_to_log, email_decisions_to_confirm, email_updates_to_make, email_clashes, email_meeting_invites, email_mentions'
       ),
     supabase.from('tool_chats').select('id, tool, title, started_at, last_logged_at, reviewed_at'),
     supabase
@@ -660,6 +660,66 @@ export async function askForReply(messageId: string): Promise<void> {
   } catch {
     // The person answers it themselves.
   }
+}
+
+// Your Bobbin logs decisions from chats (supabase/functions/duet/log). Right after you send a message,
+// your Bobbin looks at it. With @Bobbin in it, you asked: it logs what was decided right away, in your
+// name, or the open question when nothing was, and its card shows under your message. When it can't
+// tell the project, it asks you which one. Without @Bobbin, it asks under your message, only for you,
+// whether to log the decision it says you made (your setting in Settings › Bobbin). The why comes only
+// from what was said.
+export type LogAsk = ChatRows['asks'][number]
+export type LogAnswer =
+  | { log: 'logged'; decision_id: string; decided: boolean }
+  // It asks you: whether to log it, or which project.
+  | { log: 'asked'; ask: LogAsk }
+  // Nothing to log in it, or nothing more: it asks your Bobbin something else, nothing was decided,
+  // or it was looked at already.
+  | { log: 'quiet' | 'nothing' | 'skip' }
+  // Nothing usable came back, or Whyspace's AI couldn't be reached, so it can be tried again.
+  | { log: 'failed' }
+  // The owner turned AI off for the workspace.
+  | { log: 'off' }
+export async function logFromChat(messageId: string): Promise<LogAnswer> {
+  try {
+    const answer = await callFunction<LogAnswer>('duet', { job: 'log', message_id: messageId })
+    if (answer.log === 'logged' && answer.decided) decisionSaved(answer.decision_id)
+    return answer
+  } catch (e) {
+    if (e instanceof Refused && e.status === 403) return { log: 'off' }
+    // Not a message of yours anymore, like one you just deleted.
+    if (isGone(e)) return { log: 'skip' }
+    return { log: 'failed' }
+  }
+}
+
+// Log it: the decision your Bobbin asked you about, with the words, project and thread you chose,
+// from your message. Resolves to the decision's id.
+export async function logDecisionAsk(
+  ask: Pick<LogAsk, 'id' | 'decided'>,
+  input: { title: string; why: string; projectId: string; threadId: string | null }
+): Promise<string> {
+  const { data, error } = await supabase.rpc('log_decision_ask', {
+    p_ask_id: ask.id,
+    p_title: input.title.trim(),
+    p_why: input.why.trim(),
+    p_project_id: input.projectId,
+    ...(input.threadId && { p_thread_id: input.threadId })
+  })
+  fail(error)
+  if (ask.decided) decisionSaved(data!)
+  return data!
+}
+
+// Not a decision, or Undo: your answer to what your Bobbin asked you.
+export async function answerLogAsk(id: string, answer: 'dismissed' | null): Promise<void> {
+  const { data, error } = await supabase
+    .from('duet_log_asks')
+    .update({ answer })
+    .eq('id', id)
+    .select('id')
+  fail(error)
+  if (!data?.length) throw new Error('That isn’t yours to answer anymore.')
 }
 
 // One made-up chat, read by the same reads and saved nowhere (the testing page).
@@ -1507,16 +1567,25 @@ export async function loadChatRows() {
     supabase
       .from('chat_message_decisions')
       .select('message_id, decision_id, position')
-      .order('position')
+      .order('position'),
+    // What your Bobbin asks you about messages of yours and you haven't answered. Only you see them.
+    supabase
+      .from('duet_log_asks')
+      .select(
+        'id, chat_id, message_id, mode, project_id, thread_id, title, why, decided, deciders, created_at'
+      )
+      .is('answer', null)
+      .order('created_at')
   ])
   for (const r of q) fail(r.error)
-  const [chats, members, threads, messages, cards] = q
+  const [chats, members, threads, messages, cards, asks] = q
   return {
     chats: chats.data ?? [],
     members: members.data ?? [],
     threads: threads.data ?? [],
     messages: messages.data ?? [],
-    cards: cards.data ?? []
+    cards: cards.data ?? [],
+    asks: asks.data ?? []
   }
 }
 
@@ -2053,6 +2122,7 @@ export type SettingsPatch = Partial<
   Pick<
     Tables<'member_settings'>,
     | 'duet_level'
+    | 'duet_asks_to_log'
     | 'email_decisions_to_confirm'
     | 'email_updates_to_make'
     | 'email_clashes'
@@ -2081,7 +2151,8 @@ export async function saveDuetFace(profileId: string, face: object | null): Prom
   fail(error)
 }
 
-// Your own settings: how your Duet answers teammates, and what Whyspace emails you about.
+// Your own settings: how your Bobbin answers teammates, whether it asks to log decisions you make in
+// chats, and what Whyspace emails you about.
 export async function saveSettings(profileId: string, patch: SettingsPatch): Promise<void> {
   const { error } = await supabase
     .from('member_settings')

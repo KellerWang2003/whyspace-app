@@ -1637,6 +1637,123 @@ export type Database = {
           },
         ]
       }
+      duet_log_asks: {
+        Row: {
+          answer: string | null
+          answered_at: string | null
+          chat_id: string
+          created_at: string
+          decided: boolean
+          deciders: string[]
+          decision_id: string | null
+          id: string
+          message_id: string
+          mode: string
+          owner_id: string
+          project_id: string | null
+          thread_id: string | null
+          title: string
+          usage_id: string | null
+          why: string | null
+          workspace_id: string
+        }
+        Insert: {
+          answer?: string | null
+          answered_at?: string | null
+          chat_id: string
+          created_at?: string
+          decided?: boolean
+          deciders?: string[]
+          decision_id?: string | null
+          id?: string
+          message_id: string
+          mode: string
+          owner_id: string
+          project_id?: string | null
+          thread_id?: string | null
+          title: string
+          usage_id?: string | null
+          why?: string | null
+          workspace_id: string
+        }
+        Update: {
+          answer?: string | null
+          answered_at?: string | null
+          chat_id?: string
+          created_at?: string
+          decided?: boolean
+          deciders?: string[]
+          decision_id?: string | null
+          id?: string
+          message_id?: string
+          mode?: string
+          owner_id?: string
+          project_id?: string | null
+          thread_id?: string | null
+          title?: string
+          usage_id?: string | null
+          why?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "duet_log_asks_chat_id_fkey"
+            columns: ["chat_id"]
+            isOneToOne: false
+            referencedRelation: "chats"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "duet_log_asks_decision_id_fkey"
+            columns: ["decision_id"]
+            isOneToOne: false
+            referencedRelation: "decisions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "duet_log_asks_message_fkey"
+            columns: ["message_id", "chat_id"]
+            isOneToOne: false
+            referencedRelation: "chat_messages"
+            referencedColumns: ["id", "chat_id"]
+          },
+          {
+            foreignKeyName: "duet_log_asks_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "duet_log_asks_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "duet_log_asks_thread_id_fkey"
+            columns: ["thread_id"]
+            isOneToOne: false
+            referencedRelation: "threads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "duet_log_asks_usage_id_fkey"
+            columns: ["usage_id"]
+            isOneToOne: false
+            referencedRelation: "ai_usage"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "duet_log_asks_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       duet_message_refs: {
         Row: {
           artifact_id: string | null
@@ -2194,6 +2311,7 @@ export type Database = {
       member_settings: {
         Row: {
           duet_answers_in_slack: boolean
+          duet_asks_to_log: boolean
           duet_level: Database["public"]["Enums"]["duet_level"]
           email_clashes: boolean
           email_decisions_to_confirm: boolean
@@ -2205,6 +2323,7 @@ export type Database = {
         }
         Insert: {
           duet_answers_in_slack?: boolean
+          duet_asks_to_log?: boolean
           duet_level?: Database["public"]["Enums"]["duet_level"]
           email_clashes?: boolean
           email_decisions_to_confirm?: boolean
@@ -2216,6 +2335,7 @@ export type Database = {
         }
         Update: {
           duet_answers_in_slack?: boolean
+          duet_asks_to_log?: boolean
           duet_level?: Database["public"]["Enums"]["duet_level"]
           email_clashes?: boolean
           email_decisions_to_confirm?: boolean
@@ -3058,6 +3178,20 @@ export type Database = {
       }
       dismiss_clash: { Args: { p_clash_id: string }; Returns: undefined }
       duet_doc: { Args: { p_artifact_id: string }; Returns: Json }
+      duet_log_read: { Args: { p_message_id: string }; Returns: Json }
+      duet_log_saved: {
+        Args: {
+          p_by?: string[]
+          p_decided: boolean
+          p_message_id: string
+          p_project_id?: string
+          p_thread_id?: string
+          p_title: string
+          p_usage_id?: string
+          p_why?: string
+        }
+        Returns: Json
+      }
       duet_record: { Args: { p_workspace_id: string }; Returns: Json }
       duet_reply_read: { Args: { p_message_id: string }; Returns: Json }
       duet_reply_saved: {
@@ -3134,6 +3268,16 @@ export type Database = {
           p_requests?: number
           p_run_id?: string
           p_workspace_id: string
+        }
+        Returns: string
+      }
+      log_decision_ask: {
+        Args: {
+          p_ask_id: string
+          p_project_id: string
+          p_thread_id?: string
+          p_title: string
+          p_why: string
         }
         Returns: string
       }
