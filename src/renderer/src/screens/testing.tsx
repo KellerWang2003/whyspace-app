@@ -31,6 +31,7 @@ import { CONNECTOR_URL } from '@/lib/tools'
 import { ClashPairs } from '@/screens/test-clashes'
 import { ContextChecks } from '@/screens/test-context'
 import { DuetQuestions } from '@/screens/test-duet'
+import { LogChats } from '@/screens/test-log'
 import { ReplyChats } from '@/screens/test-replies'
 import {
   CLASHES,
@@ -49,7 +50,8 @@ import {
 // Components screen checks components. It reads through lib/data.ts like every screen, so the access
 // rules apply and nothing is mocked.
 // Each AI feature adds a section of its own, in a file of its own: your Duet's test questions are
-// in test-duet.tsx, and the clash check's test pairs in test-clashes.tsx.
+// in test-duet.tsx, the clash check's test pairs in test-clashes.tsx, and the chats your Bobbin logs
+// decisions from in test-log.tsx.
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 const IN_WHYSPACE = 'Logged in Whyspace'
@@ -138,6 +140,7 @@ export default function Testing() {
         </section>
         <DuetQuestions />
         <ReplyChats />
+        <LogChats />
         <ClashPairs />
         <ContextChecks />
       </div>

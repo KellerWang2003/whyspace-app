@@ -10,6 +10,8 @@ A tool can only do what its member can do in Whyspace, and the database checks i
 
 A logged decision is saved as a guess, "Decided by" the member, until they confirm it in Whyspace.
 
+The why is only what the member said. The tool never asks for one and never makes one up, and they can add one in Whyspace. An open question is logged only when they ask for one: `log_decision` with `open` saves the question with no why, through `connector_log_question`, and logging it again with its `decision_id` and the answer decides it. Whyspace checks a question for clashes once it is decided, and a decided one never goes back to open.
+
 Whyspace is the one judge of clashes. While a decision is logged, the connector asks Whyspace's `duet` function to check it against every confirmed decision in the project, and the answer goes back with `log_decision`: the confirmed decision it goes against, how the two clash in one sentence, and what to do next. The tool never judges a clash itself, and it never depends on the tool remembering to look. The tool stops, tells the person, and saves what they choose with `answer_clash`:
 
 - `use_theirs`: they follow the confirmed decision. Their decision is reworded to follow it (`new_title`), or dropped. Nothing shows as a clash.

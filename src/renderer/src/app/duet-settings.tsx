@@ -6,7 +6,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { saveSettings } from '@/lib/data'
 import { ME, change, useDataVersion } from '@/lib/workspace'
 import { DuetAvatar, DuetFaceMaker } from './duet-avatar'
-import { levelNow, type Level } from './duet-state'
+import { asksToLog, levelNow, type Level } from './duet-state'
 
 export const LEVELS: { value: Level; label: string; detail: string }[] = [
   {
@@ -57,12 +57,52 @@ export function DuetSettings({ legend = true }: { legend?: boolean }) {
   )
 }
 
-// Settings › Duet: your Duet's face on top, like your photo in Profile, then how it answers.
+// When you decide something in a chat, whether your Bobbin asks under your message to log it. Asking
+// it with @Bobbin works either way.
+const ASKS: { value: 'ask' | 'off'; label: string }[] = [
+  { value: 'ask', label: 'Ask me to log it' },
+  { value: 'off', label: 'Off' }
+]
+export function LogSettings() {
+  useDataVersion()
+  // Shows the pick at once while it saves.
+  const [picked, setPicked] = useState<boolean | null>(null)
+  const on = picked ?? asksToLog()
+  const pick = (next: boolean) => {
+    setPicked(next)
+    void change(() => saveSettings(ME.id, { duet_asks_to_log: next })).then(() => setPicked(null))
+  }
+  return (
+    <fieldset className="flex flex-col gap-3">
+      <legend className="mb-3 text-sm font-medium">When you decide something in a chat</legend>
+      <RadioGroup
+        value={on ? 'ask' : 'off'}
+        onValueChange={(v) => pick(v === 'ask')}
+        className="gap-2"
+      >
+        {ASKS.map((a) => (
+          <label
+            key={a.value}
+            htmlFor={`duet-asks-${a.value}`}
+            className="flex cursor-pointer items-center gap-3 rounded-lg border px-3.5 py-3 transition-colors hover:bg-muted/40 has-[[data-checked]]:border-foreground/40 has-[[data-checked]]:bg-muted/40"
+          >
+            <RadioGroupItem id={`duet-asks-${a.value}`} value={a.value} />
+            <span className="text-sm font-medium">{a.label}</span>
+          </label>
+        ))}
+      </RadioGroup>
+    </fieldset>
+  )
+}
+
+// Settings › Bobbin: your Bobbin's face on top, like your photo in Profile, then how it answers
+// teammates and whether it asks to log what you decide in chats.
 export function DuetSettingsPage() {
   return (
     <div className="flex max-w-xl flex-col gap-10">
       <DuetProfile />
       <DuetSettings />
+      <LogSettings />
     </div>
   )
 }

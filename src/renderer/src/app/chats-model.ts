@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import {
   addChatMembers,
   answerDuetQuestion,
+  answerLogAsk,
   askForReply,
   deleteChatMessage,
   editChatMessage,
@@ -10,6 +11,8 @@ import {
   leaveChat as leaveChatRow,
   listenToChatRows,
   loadChatRows,
+  logDecisionAsk,
+  logFromChat,
   markChatRead,
   renameChat as saveChatName,
   sendChatMessage,
@@ -17,7 +20,8 @@ import {
   startChat,
   talkAboutClash,
   type ChatNews,
-  type ChatRows
+  type ChatRows,
+  type LogAsk
 } from '@/lib/data'
 import { navigate } from '@/lib/router'
 import { useStore } from '@/lib/store'
@@ -38,7 +42,7 @@ import {
   type DuetLine,
   type Sure
 } from '@/lib/workspace'
-import { first, openReply, useDuetActivity } from './duet-state'
+import { asksToLog, first, openReply, useDuetActivity } from './duet-state'
 import { threadsNow } from './threads'
 import { UNDO_MS } from './work'
 
@@ -86,7 +90,33 @@ export type ChatMsg = {
   sending?: boolean
   // Its words were changed after it was sent.
   edited?: boolean
+  // What your Bobbin asks you about this message of yours, only for you: whether to log the decision
+  // it noticed in it, or which project the one you asked it to log goes in.
+  logAsk?: AskToLog
+  // What your Bobbin is doing with this message of yours since you asked it to log (@Bobbin), until
+  // its card or its question shows.
+  logging?: Logging
 }
+
+// What your Bobbin asks you about a message of yours (lib/data.ts, logFromChat).
+export type AskToLog = {
+  id: string
+  // noticed: "Log this decision?" under a message that says you decided something. asked: you asked
+  // it to log one, and it couldn't tell the project.
+  mode: 'asked' | 'noticed'
+  // Where it would log it. No project: it couldn't tell, so you pick one.
+  project?: string
+  part?: string
+  title: string
+  // Only when someone said why.
+  why: string
+  // False for an open question.
+  decided: boolean
+  // Others in the chat who decided it with you.
+  deciders: string[]
+}
+// Logging: on its way. Failed: it couldn't, so you can try again. Nothing: nothing to log yet.
+export type Logging = 'logging' | 'failed' | 'nothing'
 
 // A thread a chat talks about.
 export type Link = { project: string; part: string }
@@ -123,6 +153,10 @@ export type ChatsState = {
   gone: string[]
   last?: string
   openedFor?: { chat: string; what: string }
+  // What your Bobbin is doing with messages you asked it to log, by message id (logMessage).
+  logs: Record<string, Logging>
+  // What your Bobbin asked you that you're logging right now, by id (logAsk).
+  logging: string[]
 }
 const EMPTY: ChatsState = {
   status: 'idle',
@@ -132,7 +166,9 @@ const EMPTY: ChatsState = {
   links: {},
   names: {},
   edits: {},
-  gone: []
+  gone: [],
+  logs: {},
+  logging: []
 }
 let state: ChatsState = EMPTY
 const listeners = new Set<() => void>()
@@ -249,8 +285,11 @@ export function listenToChats(): () => void {
 // What was heard, and how many loads had started by then (`n`). A load that started later has it
 // already, so it's dropped once one of those lands. Until then, each load that lands gets it again
 // on top, since it may have read the database just before the change was saved.
-let heard: { n: number; news: ChatNews }[] = []
-function heardSince(n: number): ChatNews[] {
+// What your Bobbin asks you arrives with its answer (logMessage, noticeIn), and goes in the rows the
+// same way.
+type News = ChatNews | { kind: 'ask'; row: LogAsk }
+let heard: { n: number; news: News }[] = []
+function heardSince(n: number): News[] {
   heard = heard.filter((h) => h.n >= n)
   return heard.map((h) => h.news)
 }
@@ -260,8 +299,13 @@ const same = <T extends object>(a: T, b: T) =>
 
 // The rows with one change in them. A message in a chat you don't have yet waits for the load
 // that brings the chat and its people.
-function withNews(rows: ChatRows, news: ChatNews): ChatRows {
+function withNews(rows: ChatRows, news: News): ChatRows {
   switch (news.kind) {
+    case 'ask':
+      return rows.asks.some((a) => a.id === news.row.id) ||
+        !rows.chats.some((c) => c.id === news.row.chat_id)
+        ? rows
+        : { ...rows, asks: [...rows.asks, news.row] }
     case 'message': {
       const m = news.row
       const was = rows.messages.find((x) => x.id === m.id)
@@ -358,6 +402,25 @@ const byKey = <T, K extends keyof T>(rows: T[], key: K) => {
   return out
 }
 
+// An ask as the screens show it. A project you're no longer in, or a thread that's gone, is left
+// for you to pick again.
+function askOf(a?: LogAsk): AskToLog | undefined {
+  if (!a) return undefined
+  const project = MY_PROJECTS.some((p) => p.id === a.project_id) ? a.project_id! : undefined
+  const part =
+    project && threadsNow(project).some((t) => t.part === a.thread_id) ? a.thread_id! : undefined
+  return {
+    id: a.id,
+    mode: a.mode === 'asked' ? 'asked' : 'noticed',
+    project,
+    part,
+    title: a.title,
+    why: a.why ?? '',
+    decided: a.decided,
+    deciders: a.deciders
+  }
+}
+
 function shape(s: ChatsState): Chat[] {
   const rows = s.rows
   if (!rows) return []
@@ -369,6 +432,12 @@ function shape(s: ChatsState): Chat[] {
   const threadsOf = byKey(rows.threads, 'chat_id')
   const messagesOf = byKey(rows.messages, 'chat_id')
   const cardsOf = byKey(rows.cards, 'message_id')
+  // What your Bobbin asks you, by message, while AI is on for the workspace.
+  const asksOf = new Map(
+    WORKSPACE.aiOn
+      ? rows.asks.filter((a) => !s.gone.includes(a.id)).map((a) => [a.message_id, a])
+      : []
+  )
   // What loaded is your chats in every workspace you're in. These are the ones in this one.
   const here = rows.chats.filter((c) => c.workspace_id === WORKSPACE.id && !s.gone.includes(c.id))
   return here.map((c) => {
@@ -398,7 +467,9 @@ function shape(s: ChatsState): Chat[] {
       clash: m.clash_id ?? undefined,
       only: m.only_for_author || undefined,
       replyTo: m.reply_to_id ?? undefined,
-      sure: m.sure ?? undefined
+      sure: m.sure ?? undefined,
+      logAsk: askOf(asksOf.get(m.id)),
+      logging: s.logs[m.id]
     }))
     // A message of yours that's saved shows once, from its row, even while it's still on its way.
     const ids = new Set(messagesOf.get(c.id)?.map((m) => m.id))
@@ -438,7 +509,8 @@ const chatsOf = (s: ChatsState): Chat[] => {
     cache.state.links !== s.links ||
     cache.state.names !== s.names ||
     cache.state.edits !== s.edits ||
-    cache.state.gone !== s.gone
+    cache.state.gone !== s.gone ||
+    cache.state.logs !== s.logs
   )
     cache = { state: s, version, chats: shape(s) }
   return cache.chats
@@ -593,12 +665,108 @@ export async function sendChat(
   // To one person (a DM, or a group message that names someone with @): if they haven't seen it in a
   // few seconds and it asks them about the work, their Duet may answer from their decisions. The
   // server decides, and what it says arrives like any message. An answer to a question asks nothing.
-  if (ok && !ask && (chat.kind === 'dm' || /@\w/.test(words))) void askForReply(mine.id)
+  // @Bobbin names your own Bobbin, not a teammate.
+  if (ok && !ask && (chat.kind === 'dm' || /@\w/.test(words.replace(BOBBIN_G, ''))))
+    void askForReply(mine.id)
+  if (ok) lookToLog(mine.id, words, !!ask)
   const sent = () => ({ sending: sendingWithout(chat.id, mine.id) })
   // An answered question also leaves Today, which the workspace knows.
   await Promise.all([load(sent), ask ? loadWorkspace().catch(() => undefined) : undefined])
   return ok
 }
+
+// ---- Your Bobbin logs decisions -----------------------------------------------------
+
+// Right after you send a message, your Bobbin looks at it to log a decision (lib/data.ts, logFromChat).
+// With @Bobbin in it, you asked: what it does shows under your message until its card or its question
+// does. Without, it asks under your message only when you decided something, and only while your
+// setting says so (Settings › Bobbin). An answer to a teammate's question has its own way to be saved
+// as a decision, so it only logs when you ask. Nothing happens while AI is off.
+const BOBBIN = /(^|[^\p{L}\p{N}_])@bobbin(?![\p{L}\p{N}_])/iu
+const BOBBIN_G = /(^|[^\p{L}\p{N}_])@bobbin(?![\p{L}\p{N}_])/giu
+export const asksBobbin = (text: string) => BOBBIN.test(text)
+
+function lookToLog(id: string, words: string, answering: boolean) {
+  if (!WORKSPACE.aiOn) return
+  if (asksBobbin(words)) void logMessage(id)
+  else if (!answering && asksToLog()) void noticeIn(id)
+}
+
+// Something your Bobbin asks you, in the rows at once. A load that read the database just before it was
+// saved gets it again on top, like what's heard live.
+function note(news: News) {
+  heard.push({ n: started, news })
+  const rows = state.rows
+  const next = rows && withNews(rows, news)
+  if (next && next !== rows) set({ rows: next })
+}
+
+// You asked your Bobbin to log a decision from a message of yours, or to try again. Its card shows once
+// the decision and the message's link to it have both loaded, so the decision loads first.
+export async function logMessage(id: string): Promise<void> {
+  const who = person
+  set({ logs: { ...state.logs, [id]: 'logging' } })
+  const answer = await logFromChat(id)
+  if (who !== person) return
+  if (answer.log === 'logged') {
+    await loadWorkspace().catch(() => undefined)
+    await load()
+  } else if (answer.log === 'asked') note({ kind: 'ask', row: answer.ask })
+  else if (answer.log === 'skip') await load()
+  if (who !== person) return
+  const shown = answer.log === 'failed' || answer.log === 'nothing' ? answer.log : undefined
+  set({ logs: shown ? { ...state.logs, [id]: shown } : withoutKey(state.logs, id) })
+}
+
+// Your Bobbin noticed a message of yours. When it says you decided something, it asks under it.
+async function noticeIn(id: string): Promise<void> {
+  const who = person
+  const answer = await logFromChat(id)
+  if (who === person && answer.log === 'asked') note({ kind: 'ask', row: answer.ask })
+}
+
+// Log it: the decision your Bobbin asked you about, as you chose to log it. Its card takes the ask's
+// place once the decision has loaded. If it couldn't be logged, a toast says why and the ask stays.
+// Resolves to whether it's logged.
+export async function logAsk(
+  ask: AskToLog,
+  to: { title: string; why: string; project: string; part?: string }
+): Promise<boolean> {
+  const who = person
+  const done = () => {
+    if (who === person) set({ logging: state.logging.filter((x) => x !== ask.id) })
+  }
+  set({ logging: [...state.logging, ask.id] })
+  try {
+    await logDecisionAsk(ask, {
+      title: to.title,
+      why: to.why,
+      projectId: to.project,
+      threadId: to.part || null
+    })
+  } catch (e) {
+    toast.error(errorText(e))
+    // It may have been answered in another window.
+    await load()
+    done()
+    return false
+  }
+  if (who !== person) return true
+  await loadWorkspace().catch(() => undefined)
+  await load()
+  done()
+  return true
+}
+export const useLogging = (id: string) => useChatsState().logging.includes(id)
+
+// Not a decision: the ask leaves at once, and Undo brings it back for a few seconds.
+export function dismissAsk(ask: AskToLog) {
+  removeLater(ask.id, 'Not logged.', () => answerLogAsk(ask.id, 'dismissed'))
+}
+
+// The thread a chat talks about in a project, where something logged from it goes by default.
+export const linkedThread = (chat: Chat, project: string) =>
+  chat.links.find((l) => l.project === project)?.part
 
 // A new chat, in the workspace that's showing: one person and no name is your DM with them there
 // (the one you have, if any); anything else is a group. Resolves to the chat's id, or nothing when

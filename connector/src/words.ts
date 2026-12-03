@@ -1,19 +1,23 @@
 // What an AI tool reads about Whyspace: when to log, when to ask, and what each tool is for. This is
 // the capture model, so change it with care: decisions are logged as the person chats, and the tool
-// asks only when a decision has no why or Whyspace says it clashes with a confirmed one. Whyspace is
-// the one judge of clashes: it checks each decision as it's logged, and the tool passes its answer
-// on. Docs work the same way: Whyspace holds the newest version, so a tool reads it from here
-// before it uses a doc, and saves each change back on top of the version it read.
+// asks only when Whyspace says one clashes with a confirmed decision. The why is only what the
+// person said, and nothing asks for one (Keller, Dec 3). An open question is logged only when the
+// person asks for one. Whyspace is the one judge of clashes: it checks each decision as it's logged,
+// and the tool passes its answer on. Docs work the same way: Whyspace holds the newest version, so a
+// tool reads it from here before it uses a doc, and saves each change back on top of the version it
+// read.
 
 // Some tools only keep the start of this, so the first paragraph (under 512 characters) has to
 // stand without the rest.
-export const INSTRUCTIONS = `Whyspace remembers what this person's team decided and why, and keeps the newest version of their docs. Use it as you chat, without being asked. When they decide something about a project, call log_decision right away, then say in one short line what you logged. Ask only when a decision has no why, or when log_decision says it clashes with a confirmed decision. Call find_decisions before you advise on a project, and follow what the team confirmed. Call get_artifact before you use one of their docs.
+export const INSTRUCTIONS = `Whyspace remembers what this person's team decided and why, and keeps the newest version of their docs. Use it as you chat, without being asked. When they decide something about a project, call log_decision right away, then say in one short line what you logged. Ask only when log_decision says it clashes with a confirmed decision. Call find_decisions before you advise on a project, and follow what the team confirmed. Call get_artifact before you use one of their docs.
 
 More on each part:
 
 What counts as a decision. The person chose between options, settled an open question, or changed an earlier decision: "let's go with", "we'll use", "make it". An idea, a question, a to-do, or something you suggested that they haven't accepted is not a decision. Log only what was really decided.
 
-How to log one. The title states the choice in one short sentence, like "Use blue for the end card". The why is the person's own reason. If they gave none, log it without one and ask once for the reason, then call log_decision again with decision_id and the why. Never make up a why. Use list_projects to find the project and thread it belongs to. If you can't tell which project, ask.
+How to log one. The title states the choice in one short sentence, like "Use blue for the end card". The why is the person's own reason, only when they gave one. Don't ask for one, and never make one up: they can add it in Whyspace. Use list_projects to find the project and thread it belongs to. If you can't tell which project, ask.
+
+Open questions. Log one only when the person asks you to log something they haven't decided yet: call log_decision with open, the question as the title, like "Should the end card say Download or Get the app?", and no why. When they decide it in this conversation, call log_decision again with its decision_id and the answer as the title, with their reason if they gave one. That decides it.
 
 What logging does. The decision is saved as a guess, "Decided by" the person, and their teammates can see it. Only the person confirms it, in Whyspace. You can't confirm or delete anything.
 
@@ -60,7 +64,7 @@ export const TOOLS = {
   log_decision: {
     title: 'Log a decision',
     description:
-      'Saves a decision the person just made in this chat, as a guess "Decided by" them. Call it right away when they decide something about one of their projects, without asking first. Whyspace checks it against every decision the team confirmed. When it goes against one, the answer has a clash: stop, tell the person, and call answer_clash with what they choose. Call it again with decision_id to add the why, change the wording or say what it builds on. It never confirms or deletes.'
+      'Saves a decision the person just made in this chat, as a guess "Decided by" them. Call it right away when they decide something about one of their projects, without asking first. Whyspace checks it against every decision the team confirmed. When it goes against one, the answer has a clash: stop, tell the person, and call answer_clash with what they choose. Call it again with decision_id to change the wording, add a why they gave or say what it builds on. With open, it saves a question they asked you to log before deciding it, and logging it again with its decision_id and the answer decides it. It never deletes.'
   },
   answer_clash: {
     title: 'Answer a clash',
@@ -110,13 +114,14 @@ export const FIELDS = {
     project_id:
       'The project it belongs to, from list_projects. Leave it out only when you send decision_id.',
     title: 'The choice in one short sentence, like "Use blue for the end card".',
-    why: "The person's own reason. Leave it out when they gave none, and never make one up.",
+    why: "The person's own reason, only when they gave one. Never ask for one, and never make one up.",
     thread_id: 'The thread it belongs to, when one fits.',
     quote: "The person's own words where they decided it, copied exactly. A sentence or two.",
     chat_id: 'The chat_id your first log_decision in this conversation returned.',
     chat_title: 'A short name for this conversation, like "Promo video plan".',
     decision_id:
-      'A decision you logged earlier in this conversation and are changing, while it is still a guess.',
+      'A decision or open question you logged earlier in this conversation and are changing. For an open question, send the answer as the title to decide it.',
+    open: "True only when the person asks you to log a question they haven't decided yet. Send the question as the title, and no why.",
     builds_on: 'Up to five earlier decisions this one follows from.'
   },
   answer: {
@@ -159,6 +164,8 @@ export const PROBLEMS = {
   noTitle: 'A decision needs a title.',
   title: 'Keep the title under 200 characters, and put the reasons in the why.',
   why: 'Keep the why under 2,000 characters.',
+  openWhy: 'An open question has no why yet. Send the why with the answer, once they decide it.',
+  open: 'Send open as true or false.',
   quote: 'Keep the quote under 500 characters: only the sentence where they decided.',
   chatTitle: 'Keep the name under 120 characters.',
   answer: 'Answer use_theirs, use_mine, ask_why or not_a_clash.',
@@ -205,24 +212,31 @@ function clashSteps(clash: ClashSaid): string[] {
   ]
 }
 
-/** What to do next, sent back with every logged decision. */
+/** What to do next, sent back with every logged decision. Nothing asks for a why. */
 export function nextSteps(logged: {
+  /** new, updated, or decided: an open question got its answer. */
   saved: string
-  needs_why: boolean
+  /** It's an open question. */
+  open?: boolean
   clash?: ClashSaid
 }): string[] {
   const steps: string[] = []
   if (logged.clash) steps.push(...clashSteps(logged.clash))
-  // One question at a time: the why can wait until the clash has its answer.
-  if (logged.needs_why && !logged.clash?.waiting)
+  if (logged.open)
     steps.push(
-      'It has no why yet. Ask the person for the reason once, then call log_decision again with this decision_id and the why.'
+      logged.saved === 'new'
+        ? 'Tell the person in one short line that you logged it as an open question. When they decide it, call log_decision again with this decision_id and the answer as the title.'
+        : 'Tell the person in one short line what you changed. It is still an open question.'
     )
-  steps.push(
-    logged.saved === 'new'
-      ? 'Tell the person in one short line that you logged it. It is a guess until they confirm it in Whyspace.'
-      : 'Tell the person in one short line what you changed.'
-  )
+  else if (logged.saved === 'new')
+    steps.push(
+      'Tell the person in one short line that you logged it. It is a guess until they confirm it in Whyspace.'
+    )
+  else if (logged.saved === 'decided')
+    steps.push(
+      'Tell the person in one short line that you logged their answer, so the question is decided.'
+    )
+  else steps.push('Tell the person in one short line what you changed.')
   steps.push('Send this chat_id with every later log_decision in this conversation.')
   return steps
 }
@@ -235,7 +249,6 @@ export function answerSteps(answered: {
   did: Answered
   /** The teammate whose confirmed decision it went against. */
   teammate?: string
-  needs_why: boolean
   /** The reworded decision goes against another confirmed one. */
   clash?: ClashSaid
 }): string[] {
@@ -274,10 +287,6 @@ export function answerSteps(answered: {
       break
   }
   if (answered.clash) steps.push(...clashSteps(answered.clash))
-  else if (answered.needs_why && answered.did !== 'withdrawn')
-    steps.push(
-      'It has no why yet. Ask the person for the reason once, then call log_decision again with this decision_id and the why.'
-    )
   return steps
 }
 

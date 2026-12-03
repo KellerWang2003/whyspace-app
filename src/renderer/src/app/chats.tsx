@@ -10,6 +10,8 @@ import {
 import {
   ArrowLeft,
   ArrowUp,
+  Check,
+  ChevronDown,
   CircleCheck,
   FolderOpen,
   Link2,
@@ -61,12 +63,20 @@ import { Textarea } from '@/components/ui/textarea'
 import { AppShell } from '@/components/app/app-shell'
 import { CountBadge } from '@/components/app/count-badge'
 import { PersonAvatar } from '@/components/app/person'
+import { ProjectMark } from '@/components/app/project-mark'
 import { RenameDialog } from '@/components/app/rename-dialog'
-import { DecisionCard as Slip, DecisionRow } from '@/components/decisions/decision-card'
+import { StatusIcon } from '@/components/app/status-badge'
+import {
+  DecisionCard as Slip,
+  DecisionRow,
+  DecisionWhere,
+  SlipPaper
+} from '@/components/decisions/decision-card'
 import { PIGMENT, handPath } from '@/components/brand/hand'
 import { Illo } from '@/components/brand/illo/pieces'
 import { clockLabel, dayLabel, daysAgo, listWhen, sentence, toDay } from '@/lib/format'
 import { archiveNow } from '@/lib/decision-actions'
+import { stateLabel } from '@/lib/marks'
 import { navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
@@ -82,16 +92,18 @@ import {
   projectName,
   switchWorkspace,
   useDataVersion,
-  type Decision
+  type Decision,
+  type Status
 } from '@/lib/workspace'
 import { duetOf } from './duet'
-import { DuetReply } from './duet-reply'
+import { DuetReply, Strand } from './duet-reply'
 import { RepliedForYou } from './done-for-you'
 import { useNewCount } from './duet-seen'
 import { useRepliedForYou } from './done-model'
 import { first } from './duet-state'
 import { ThreadChip } from './hifi-kit'
-import { threadOf } from './threads'
+import { pigmentOf } from './hifi-model'
+import { threadOf, threadsNow } from './threads'
 import { answerSuggestion, saveAnswer, settleTogether, settlingOf, suggestionOf } from './together'
 import { useArtifactsOf } from './work'
 import {
@@ -103,6 +115,7 @@ import {
   chatFor,
   closeOpenedFor,
   deleteMessage,
+  dismissAsk,
   editMessage,
   foldReplies,
   isListed,
@@ -110,7 +123,10 @@ import {
   leaveChat,
   leftChats,
   linkOptions,
+  linkedThread,
   loadChats,
+  logAsk,
+  logMessage,
   makeChat,
   markRead,
   refreshChats,
@@ -121,11 +137,14 @@ import {
   teammates,
   useChats,
   useChatsState,
+  useLogging,
   usePending,
   useUnread,
+  type AskToLog as Ask,
   type Chat,
   type ChatMsg,
-  type Link
+  type Link,
+  type Logging
 } from './chats-model'
 
 // The Chats tab (see chats-model.ts): the list in a column inside the page, a chat, and the work it's about
@@ -562,6 +581,18 @@ function ChatView({ chat, item }: { chat: Chat; item?: string }) {
     const el = scrollRef.current
     if (el && (atEnd.current || yours)) el.scrollTo({ top: el.scrollHeight })
   }, [newest, yours])
+  // What grows while you're at the end keeps the end in view, like the card your Bobbin adds under a
+  // message once it's logged.
+  useEffect(() => {
+    const el = scrollRef.current
+    const list = el?.firstElementChild
+    if (!el || !list) return
+    const keep = new ResizeObserver(() => {
+      if (atEnd.current) el.scrollTo({ top: el.scrollHeight })
+    })
+    keep.observe(list)
+    return () => keep.disconnect()
+  }, [])
   // You're looking at it, so it's read: now, and when you come back to the window. What arrives
   // while you're in another window stays new until you're back.
   useEffect(() => {
@@ -630,6 +661,7 @@ function ChatView({ chat, item }: { chat: Chat; item?: string }) {
                 !prev.only &&
                 !m.only &&
                 !m.quote &&
+                prev.logAsk?.mode !== 'asked' &&
                 clockLabel(prev.at) === clockLabel(m.at)
               return (
                 <Fragment key={m.id}>
@@ -658,6 +690,20 @@ function ChatView({ chat, item }: { chat: Chat; item?: string }) {
                     onCancel={stopEditing}
                     onDelete={() => deleteMessage(m)}
                   />
+                  {m.logAsk?.mode === 'asked' && (
+                    <WhichProject
+                      ask={m.logAsk}
+                      at={m.at}
+                      onPick={(project) =>
+                        logAsk(m.logAsk!, {
+                          title: m.logAsk!.title,
+                          why: m.logAsk!.why,
+                          project,
+                          part: linkedThread(chat, project)
+                        })
+                      }
+                    />
+                  )}
                 </Fragment>
               )
             })}
@@ -1110,7 +1156,7 @@ export function Message({
         {m.from && decisionById(m.from) && (
           <p className="text-xs text-muted-foreground">{fromLine(m)}</p>
         )}
-        {m.caught && <Caught id={m.caught} onOpen={onOpen} />}
+        <LogUnder m={m} onOpen={onOpen} />
         {reply && <DuetReply reply={reply} askedAt={m.at} onChange={onQuote} />}
         {waiting && (
           <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">
@@ -1262,41 +1308,337 @@ function DecisionCard({
   )
 }
 
-// A decision said in a group, caught for whoever said it. It's decided the moment it's caught (Nov 25),
-// so the person who said it can fix its words (Edit, in the decision window) or archive it when it
-// wasn't a decision. Everyone else opens it to read it, or to change it there too.
-function Caught({ id, onOpen }: { id: string; onOpen: (to: string) => void }) {
-  const { openDecision } = useStore()
-  const d = standing(id)
-  if (!d) return null
+// Your Bobbin logs decisions from chats (chats-model.ts, logMessage). Under a message: the decision
+// logged from it, for everyone in its project; what your Bobbin asks you about it, only for you; or,
+// since you asked it to log one (@Bobbin), what it's doing until its card or its question shows.
+function LogUnder({ m, onOpen }: { m: ChatMsg; onOpen: (to: string) => void }) {
+  const d = standing(m.caught)
+  if (d) return <LoggedBy decision={d} by={m.who} onOpen={onOpen} />
+  if (m.logAsk?.mode === 'noticed') return <AskToLog ask={m.logAsk} onLog={logAsk} />
+  if (m.logging) return <LogLine state={m.logging} onRetry={() => void logMessage(m.id)} />
+  return null
+}
+
+// A line from a Bobbin on its strand: its face, then what it says.
+function BobbinSays({ who, children }: { who: string; children: ReactNode }) {
   return (
-    <Slip
-      decision={d}
-      onOpen={() => onOpen(d.id)}
-      className="w-full max-w-md"
-      action={
-        d.owner === ME.id && (
+    <span className="flex max-w-full items-center gap-2 py-0.5 text-xs">
+      <PersonAvatar id={who} agent className="size-5" />
+      {children}
+    </span>
+  )
+}
+
+// A decision your Bobbin logged from someone's message, on a strand in its thread's color like its
+// replies: "Logged by your Bobbin", then its slip. It's decided the moment it's logged, so whoever
+// asked can fix its words (Edit, in the decision window) or archive it when it wasn't a decision.
+// Everyone else opens it to read it, or to change it there too.
+export function LoggedBy({
+  decision: d,
+  by,
+  onOpen
+}: {
+  decision: Decision
+  // Whose message it was logged from, and so whose Bobbin logged it.
+  by: string
+  onOpen: (to: string) => void
+}) {
+  const { openDecision } = useStore()
+  return (
+    <Strand
+      color={pigmentOf(threadOf(d.project, d.part))}
+      className="flex flex-col items-start gap-1"
+    >
+      <BobbinSays who={by}>
+        <span className="font-medium">
+          Logged by {by === ME.id ? 'your Bobbin' : `${first(by)}’s Bobbin`}
+        </span>
+      </BobbinSays>
+      <Slip
+        decision={d}
+        onOpen={() => onOpen(d.id)}
+        className="w-full max-w-md"
+        action={
+          d.owner === ME.id && (
+            <>
+              <Button
+                size="xs"
+                variant="outline"
+                className="bg-background"
+                onClick={() => openDecision(d.id, { edit: 'title' })}
+              >
+                Edit
+              </Button>
+              <Button
+                size="xs"
+                variant="outline"
+                className="bg-background"
+                onClick={() => void archiveNow(d)}
+              >
+                Archive
+              </Button>
+            </>
+          )
+        }
+      />
+    </Strand>
+  )
+}
+
+const LOGGING: Record<Logging, string> = {
+  logging: 'Logging…',
+  failed: 'Couldn’t log it.',
+  nothing: 'Nothing to log yet.'
+}
+
+// What your Bobbin is doing since you asked it to log a decision, on a gray strand: nothing is logged.
+export function LogLine({ state, onRetry }: { state: Logging; onRetry: () => void }) {
+  return (
+    <Strand color="var(--border)">
+      <BobbinSays who={ME.id}>
+        <span className="text-muted-foreground">{LOGGING[state]}</span>
+        {state === 'failed' && (
+          <Button size="xs" variant="outline" className="bg-background" onClick={onRetry}>
+            Try again
+          </Button>
+        )}
+      </BobbinSays>
+    </Strand>
+  )
+}
+
+type LogTo = { title: string; why: string; project: string; part?: string }
+const listOf = (names: string[]) =>
+  names.length > 1
+    ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+    : (names[0] ?? '')
+
+// What your Bobbin asks under a message of yours, only for you: "Log this decision?", with the
+// decision as it would log it on a small slip, on a gray strand since nothing is logged yet. Edit
+// changes its words, project or thread first. With no project, you pick one before Log it. Not a
+// decision takes the ask away, with Undo.
+export function AskToLog({
+  ask,
+  onLog,
+  onDismiss = dismissAsk
+}: {
+  ask: Ask
+  onLog: (ask: Ask, to: LogTo) => Promise<boolean>
+  onDismiss?: (ask: Ask) => void
+}) {
+  const busy = useLogging(ask.id)
+  const [editing, setEditing] = useState(false)
+  const [where, setWhere] = useState<{ project?: string; part?: string }>({
+    project: ask.project,
+    part: ask.part
+  })
+  const [title, setTitle] = useState(ask.title)
+  const [why, setWhy] = useState(ask.why)
+  const words = editing ? { title: title.trim(), why: why.trim() } : ask
+  const can = !!where.project && !!words.title && !busy
+  const log = () => {
+    if (can)
+      void onLog(ask, {
+        title: words.title,
+        why: words.why,
+        project: where.project!,
+        part: where.part
+      })
+  }
+  const cancel = () => {
+    setTitle(ask.title)
+    setWhy(ask.why)
+    setWhere({ project: ask.project, part: ask.part })
+    setEditing(false)
+  }
+  const status: Status = ask.decided ? 'decided' : 'open'
+  const keys = (e: React.KeyboardEvent, enter: boolean) => {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      cancel()
+    } else if (
+      e.key === 'Enter' &&
+      (enter || e.metaKey || e.ctrlKey) &&
+      !e.nativeEvent.isComposing
+    ) {
+      e.preventDefault()
+      log()
+    }
+  }
+  return (
+    <Strand color="var(--border)" className="flex flex-col items-start gap-1">
+      <BobbinSays who={ME.id}>
+        <span className="shrink-0 font-medium">Log this decision?</span>
+        <span className="min-w-0 truncate text-muted-foreground">Only you can see this</span>
+      </BobbinSays>
+      <SlipPaper size="sm" className="w-full max-w-md">
+        <div className="flex min-h-5 items-center gap-2 text-xs text-muted-foreground">
+          {editing || !where.project ? (
+            <WherePicker
+              project={where.project}
+              part={where.part}
+              onPick={(project, part) => setWhere({ project, part })}
+            />
+          ) : (
+            <>
+              <DecisionWhere d={{ project: where.project, part: where.part ?? '' }} />
+              <span className="ml-auto shrink-0">Today</span>
+            </>
+          )}
+        </div>
+        {editing ? (
+          <div className="mt-2 flex flex-col gap-1.5">
+            <Textarea
+              autoFocus
+              rows={1}
+              value={title}
+              maxLength={200}
+              onChange={(e) => setTitle(e.target.value.replace(/\n/g, ' '))}
+              onKeyDown={(e) => keys(e, true)}
+              aria-label="Decision"
+              placeholder="What was decided?"
+              className="min-h-0 resize-none px-2.5 py-1.5 font-medium md:text-sm"
+            />
+            <Textarea
+              rows={2}
+              value={why}
+              maxLength={2000}
+              onChange={(e) => setWhy(e.target.value)}
+              onKeyDown={(e) => keys(e, false)}
+              aria-label="Why"
+              placeholder="Why was it decided?"
+              className="min-h-0 resize-none px-2.5 py-1.5 text-xs leading-relaxed md:text-xs"
+            />
+          </div>
+        ) : (
           <>
-            <Button
-              size="xs"
-              variant="outline"
-              className="bg-background"
-              onClick={() => openDecision(d.id, { edit: d.why ? 'title' : 'why' })}
-            >
-              Edit
-            </Button>
-            <Button
-              size="xs"
-              variant="outline"
-              className="bg-background"
-              onClick={() => void archiveNow(d)}
-            >
-              Archive
-            </Button>
+            <p className="mt-2 text-sm leading-snug font-medium">{ask.title}</p>
+            {ask.why && (
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{ask.why}</p>
+            )}
           </>
-        )
-      }
-    />
+        )}
+        <div className="mt-2.5 flex min-h-6 flex-wrap items-center gap-x-2 gap-y-2 text-xs text-muted-foreground">
+          <StatusIcon status={status} className="size-3.5 shrink-0" />
+          <span className="font-medium text-foreground">{stateLabel(status)}</span>
+          <span aria-hidden>·</span>
+          <span className="min-w-0 truncate font-medium text-foreground">
+            {listOf([ME.id, ...ask.deciders].map((id) => (id === ME.id ? 'You' : first(id))))}
+          </span>
+          <span className="ml-auto flex shrink-0 items-center gap-2">
+            {editing ? (
+              <Button size="xs" variant="ghost" onClick={cancel}>
+                Cancel
+              </Button>
+            ) : (
+              <>
+                <Button size="xs" variant="ghost" onClick={() => onDismiss(ask)}>
+                  Not a decision
+                </Button>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  className="bg-background"
+                  onClick={() => setEditing(true)}
+                >
+                  Edit
+                </Button>
+              </>
+            )}
+            <Button size="xs" disabled={!can} onClick={log}>
+              {busy ? 'Logging…' : 'Log it'}
+            </Button>
+          </span>
+        </div>
+      </SlipPaper>
+    </Strand>
+  )
+}
+
+// Where a decision goes: a project you're in, then one of its threads or none.
+function WherePicker({
+  project,
+  part,
+  onPick
+}: {
+  project?: string
+  part?: string
+  onPick: (project: string, part?: string) => void
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger className="-mx-1 flex min-w-0 items-center gap-1.5 rounded-md px-1 py-0.5 text-left outline-none hover:bg-muted/60 focus-ring">
+        {project ? (
+          <DecisionWhere d={{ project, part: part ?? '' }} />
+        ) : (
+          <span className="truncate">Pick a project</span>
+        )}
+        <ChevronDown className="size-3 shrink-0" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-64">
+        {MY_PROJECTS.map((p, i) => (
+          <Fragment key={p.id}>
+            {i > 0 && <DropdownMenuSeparator />}
+            <DropdownMenuItem onClick={() => onPick(p.id)}>
+              <ProjectMark project={p.id} className="size-4" />
+              <span className="truncate">{shortName(p.id)}</span>
+              {project === p.id && !part && <Check className="ml-auto" />}
+            </DropdownMenuItem>
+            {threadsNow(p.id).map((t) => (
+              <DropdownMenuItem key={t.part} className="pl-8" onClick={() => onPick(p.id, t.part)}>
+                <ThreadChip projectId={p.id} part={t.part} />
+                {project === p.id && part === t.part && <Check className="ml-auto" />}
+              </DropdownMenuItem>
+            ))}
+          </Fragment>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+// You asked your Bobbin to log a decision and it couldn't tell the project, so it asks which one,
+// only for you, right under your message: a button for each project you're in.
+export function WhichProject({
+  ask,
+  at,
+  onPick
+}: {
+  ask: Ask
+  // When you asked.
+  at: string
+  onPick: (project: string) => Promise<boolean>
+}) {
+  const busy = useLogging(ask.id)
+  return (
+    <div className="mt-2 flex gap-3 rounded-lg bg-muted/40 px-2 py-1">
+      <div className="w-8 shrink-0">
+        <PersonAvatar id={ME.id} agent className="size-8" />
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
+        <div className="flex items-baseline gap-2">
+          <span className="text-sm font-medium">Your Bobbin</span>
+          <span className="text-xs text-muted-foreground tabular-nums">{clockLabel(at)}</span>
+          <span className="text-xs text-muted-foreground">Only you can see this</span>
+        </div>
+        <p className="text-sm leading-relaxed">Which project?</p>
+        <div className="flex flex-wrap gap-2 pb-1">
+          {MY_PROJECTS.map((p) => (
+            <Button
+              key={p.id}
+              size="xs"
+              variant="outline"
+              className="bg-background"
+              disabled={busy}
+              onClick={() => void onPick(p.id)}
+            >
+              <ProjectMark project={p.id} className="size-4" />
+              {shortName(p.id)}
+            </Button>
+          ))}
+        </div>
+      </div>
+    </div>
   )
 }
 

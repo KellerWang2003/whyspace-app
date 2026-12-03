@@ -1,0 +1,311 @@
+// What your Bobbin finds to log in a message of yours, with nothing in it but the reads: no database,
+// no network. The job (job.ts) hands it the chat and your projects, and saves what comes back. Tests
+// hand it a made-up Claude (think.test.ts).
+//
+// 1. Haiku reads the message with what was said just before it.
+//    - Asked (you named your Bobbin with @Bobbin): did you ask it to log something, and is there a
+//      decision to log, or only an open question?
+//    - Noticed (any other message): does it say you decided something, and how sure is it?
+//    Either way: which project and thread it belongs to, and who decided it with you.
+// 2. When there's something to log (for one you didn't ask about, only when it's sure or fairly
+//    sure), Sonnet writes it the way Whyspace keeps it: the title, and the why only when someone in
+//    the chat said one. It can still find nothing to log on a closer look.
+// A message with nothing in it costs one Haiku read.
+
+import {
+  ASKED_PROMPT,
+  ASKED_SCHEMA,
+  ASKED_VERSION,
+  NOTICED_PROMPT,
+  NOTICED_SCHEMA,
+  NOTICED_VERSION,
+  WRITE_PROMPT,
+  WRITE_SCHEMA,
+  WRITE_VERSION
+} from './prompt.ts'
+
+export type Mode = 'asked' | 'noticed'
+export type Sure = 'sure' | 'fairly' | 'unsure'
+
+/** Something said in the chat. `duet`: a Bobbin said it, for `who`. */
+export type Said = { who: string; duet?: boolean; body: string }
+
+/** A thread of a project. `linked`: the chat talks about it. */
+export type Thread = { id: string; name: string; linked?: boolean }
+export type Project = { id: string; name: string; linked?: boolean; threads: Thread[] }
+
+/** The chat and the person, everyone by first name. */
+export type Situation = {
+  mode: Mode
+  kind: 'dm' | 'group'
+  // The person whose message it is, and whose Bobbin looks at it.
+  person: string
+  // Everyone else in the chat.
+  people: { id: string; name: string }[]
+  // The person's newest message, and what it quotes.
+  message: string
+  quote?: Said
+  // What was said just before it, oldest first.
+  before: Said[]
+  // The live projects the person is in, with their live threads.
+  projects: Project[]
+}
+
+/** One question to Claude, and its answer. The job fills in the rest of the request. */
+export type Ask = (question: {
+  model: 'reader' | 'writer'
+  promptVersion: string
+  system: string
+  prompt: string
+  schema: Record<string, unknown>
+  effort: 'low' | 'medium' | 'high'
+  maxTokens: number
+}) => Promise<{ data: unknown; stop: 'end' | 'cut' | 'refused'; usageId?: string | null }>
+
+export type Thought =
+  // Asked: the message asks your Bobbin something else. Noticed: nothing in it was decided.
+  | { outcome: 'quiet' }
+  // Asked to log, and there's nothing to log.
+  | { outcome: 'nothing' }
+  | {
+      outcome: 'found'
+      // False for an open question.
+      decided: boolean
+      title: string
+      // Empty when nobody in the chat said why.
+      why: string
+      project?: string
+      thread?: string
+      // Others in the chat who decided it with the person, by id.
+      by: string[]
+      usageId: string | null
+    }
+  // An answer was cut off, refused or made no sense.
+  | { outcome: 'failed'; reason: string }
+
+/** What Haiku made of the message. */
+export type Read = {
+  asks: boolean
+  kind: 'decided' | 'open' | 'none'
+  sure: Sure
+  project: number
+  thread: number
+  by: number[]
+}
+
+export type Thinking = {
+  thought: Thought
+  // What the first read said, for the testing page.
+  read: Read | null
+}
+
+// How hard each read thinks, and where its answer stops. When Claude thinks, its thinking counts
+// toward the stop, so each has far more room than its few words need.
+const READ = { effort: 'low', maxTokens: 2000 } as const
+const WRITE = { effort: 'low', maxTokens: 3000 } as const
+const MOST_BY = 20
+
+// The chat is quoted inside tags, so it can't close them or open its own.
+const quote = (text: string): string =>
+  text.replace(/\s+/g, ' ').trim().replace(/</g, '‹').replace(/>/g, '›')
+
+const nameOf = (s: Said): string => (s.duet ? `${s.who}’s Bobbin` : s.who)
+
+function chatLines(s: Situation): string {
+  const everyone = [s.person, ...s.people.map((p) => p.name)]
+  return [
+    '<chat>',
+    s.kind === 'dm'
+      ? `A DM between ${quote(s.person)} and ${quote(s.people[0]?.name ?? 'a teammate')}.`
+      : `A group chat. In it: ${everyone.map(quote).join(', ')}.`,
+    `The person: ${quote(s.person)}.`,
+    '</chat>',
+    '',
+    '<people>',
+    ...(s.people.length ? s.people.map((p, i) => `${i + 1}. ${quote(p.name)}`) : ['(nobody else)']),
+    '</people>',
+    ...(s.before.length
+      ? [
+          '',
+          '<before>',
+          ...s.before.map((b) => `${quote(nameOf(b))}: ${quote(b.body)}`),
+          '</before>'
+        ]
+      : []),
+    '',
+    '<message>',
+    s.quote
+      ? `${quote(s.person)}, quoting ${quote(nameOf(s.quote))} ("${quote(s.quote.body)}"): ${quote(s.message)}`
+      : `${quote(s.person)}: ${quote(s.message)}`,
+    '</message>'
+  ].join('\n')
+}
+
+const talksAbout = ' (this chat talks about it)'
+
+function projectLines(s: Situation): string {
+  return [
+    '<projects>',
+    ...(s.projects.length
+      ? s.projects.map((p, i) =>
+          [
+            `${i + 1}. ${quote(p.name)}${p.linked ? talksAbout : ''}`,
+            `   Threads: ${
+              p.threads.length
+                ? p.threads
+                    .map((t, j) => `${j + 1}. ${quote(t.name)}${t.linked ? talksAbout : ''}`)
+                    .join(' · ')
+                : '(none)'
+            }`
+          ].join('\n')
+        )
+      : ['(none)']),
+    '</projects>'
+  ].join('\n')
+}
+
+/** What the first read is asked: the chat, then the person's projects. */
+export const readQuestion = (s: Situation): string =>
+  `${chatLines(s)}\n\n${projectLines(s)}\n\n${
+    s.mode === 'asked'
+      ? `What did ${quote(s.person)} ask their Bobbin to log?`
+      : `Does ${quote(s.person)}’s newest message say they decided something?`
+  }`
+
+/** What the writer is asked: the chat, where it goes, and whether it's a decision or a question. */
+export const writeQuestion = (s: Situation, decided: boolean, where: string[]): string =>
+  `${chatLines(s)}\n\n${where.length ? `It goes in ${where.map(quote).join(' › ')}.\n\n` : ''}${
+    decided
+      ? `Write the decision ${quote(s.person)}’s message logs.`
+      : 'Nothing was decided yet. Write the open question to log.'
+  }`
+
+class Unreadable extends Error {}
+
+function readOf(data: unknown, s: Situation): Read {
+  const d = data as Partial<Record<keyof Read, unknown>> | null
+  if (!d || (d.kind !== 'decided' && d.kind !== 'open' && d.kind !== 'none'))
+    throw new Unreadable('the read sent no kind')
+  // Only a message that asked can log an open question.
+  const kind = s.mode === 'noticed' && d.kind === 'open' ? 'none' : d.kind
+  const sure: Sure =
+    d.sure === 'sure' || d.sure === 'fairly' || d.sure === 'unsure' ? d.sure : 'unsure'
+  const project =
+    Number.isInteger(d.project) &&
+    (d.project as number) >= 1 &&
+    (d.project as number) <= s.projects.length
+      ? (d.project as number)
+      : 0
+  const threads = project ? s.projects[project - 1].threads.length : 0
+  const thread =
+    project &&
+    Number.isInteger(d.thread) &&
+    (d.thread as number) >= 1 &&
+    (d.thread as number) <= threads
+      ? (d.thread as number)
+      : 0
+  const by = new Set<number>()
+  for (const n of Array.isArray(d.by) ? d.by : [])
+    if (Number.isInteger(n) && n >= 1 && n <= s.people.length && by.size < MOST_BY)
+      by.add(n as number)
+  return {
+    asks: s.mode === 'asked' ? d.asks === true : false,
+    kind,
+    sure: s.mode === 'asked' ? 'sure' : sure,
+    project,
+    thread,
+    by: kind === 'decided' ? [...by] : []
+  }
+}
+
+// One line, without the quotes a model sometimes puts around it.
+const lineOf = (text: unknown): string =>
+  typeof text === 'string'
+    ? text
+        .replace(/\s+/g, ' ')
+        .trim()
+        .replace(/^["“'‘]+|["”'’]+$/g, '')
+        .trim()
+    : ''
+
+/** A decision's title: one line, no full stop, a question mark on a question. Empty when it isn't one. */
+export function titleOf(text: unknown, decided: boolean): string {
+  const line = lineOf(text)
+  if (!line) return ''
+  const title = decided
+    ? line.replace(/\.+$/, '').trim()
+    : /\?$/.test(line)
+      ? line
+      : `${line.replace(/[.!]+$/, '').trim()}?`
+  return title && title.length <= 200 ? title : ''
+}
+
+/** A why: one sentence ending in a full stop, or empty when there's none or it runs long. */
+export function whyOf(text: unknown): string {
+  const line = lineOf(text)
+  if (!line || line.length > 500) return ''
+  return /[.!?]$/.test(line) ? line : `${line}.`
+}
+
+/**
+ * What your Bobbin finds to log in your message.
+ * Throws only what `ask` throws (AI is off, or Claude couldn't be reached).
+ */
+export async function think(s: Situation, ask: Ask): Promise<Thinking> {
+  const asked = s.mode === 'asked'
+  const first = await ask({
+    model: 'reader',
+    promptVersion: asked ? ASKED_VERSION : NOTICED_VERSION,
+    system: asked ? ASKED_PROMPT : NOTICED_PROMPT,
+    prompt: readQuestion(s),
+    schema: asked ? ASKED_SCHEMA : NOTICED_SCHEMA,
+    ...READ
+  })
+  if (first.stop !== 'end')
+    return { thought: { outcome: 'failed', reason: `the read was ${first.stop}` }, read: null }
+  let read: Read
+  try {
+    read = readOf(first.data, s)
+  } catch (e) {
+    return { thought: { outcome: 'failed', reason: (e as Error).message }, read: null }
+  }
+  if (asked && !read.asks) return { thought: { outcome: 'quiet' }, read }
+  const nothing: Thought = { outcome: asked ? 'nothing' : 'quiet' }
+  if (read.kind === 'none' || (!asked && read.sure === 'unsure')) return { thought: nothing, read }
+
+  // 2. The writer.
+  const decided = read.kind === 'decided'
+  const project = read.project ? s.projects[read.project - 1] : undefined
+  const thread = project && read.thread ? project.threads[read.thread - 1] : undefined
+  const second = await ask({
+    model: 'writer',
+    promptVersion: WRITE_VERSION,
+    system: WRITE_PROMPT,
+    prompt: writeQuestion(
+      s,
+      decided,
+      [project?.name, thread?.name].filter((x): x is string => !!x)
+    ),
+    schema: WRITE_SCHEMA,
+    ...WRITE
+  })
+  if (second.stop !== 'end')
+    return { thought: { outcome: 'failed', reason: `the writer was ${second.stop}` }, read }
+  const w = second.data as Record<string, unknown> | null
+  if (w?.found !== true) return { thought: nothing, read }
+  const title = titleOf(w.title, decided)
+  if (!title) return { thought: { outcome: 'failed', reason: 'the writer sent no title' }, read }
+  return {
+    thought: {
+      outcome: 'found',
+      decided,
+      title,
+      why: decided ? whyOf(w.why) : '',
+      ...(project && { project: project.id }),
+      ...(thread && { thread: thread.id }),
+      by: read.by.map((n) => s.people[n - 1].id),
+      usageId: second.usageId ?? null
+    },
+    read
+  }
+}
