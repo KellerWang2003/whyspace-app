@@ -9,6 +9,8 @@ import {
   useImperativeHandle,
   useSyncExternalStore,
   type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
   type Ref,
   type RefObject,
   type ReactNode
@@ -44,7 +46,7 @@ import { DuetAvatar } from './duet-avatar'
 import { lastDuetChat } from './duet-state'
 import { AccountFooter, DateGlyph, NAV_ROW, NavRow, ProjectMenu } from './main-nav'
 import { NewThreadDialog, ThreadIcon } from './thread-ui'
-import { inPinOrder, setPinned } from './pins'
+import { inPinOrder, orderPinned, setPinned } from './pins'
 import { useThreads } from './threads'
 import { useAllTasks, useArtifacts } from './work'
 import { hasUpdates, sinceWords, updatesOf } from './latest-updates'
@@ -116,6 +118,7 @@ export function ActiveNav() {
   const panel = useRef<HTMLDivElement>(null)
   const dots = useRef<HTMLDivElement>(null)
   const layout = useRef<NavLayout | null>(null)
+  const pageOrder = projects.map((p) => p.id).join()
   // Read once as the nav opens, again when the window, the nav or the projects change, and never while a frame is
   // drawn. Resizing the window or dragging the nav's edge reads it again before that frame is painted, so the page
   // and the cards never show at the size they had before.
@@ -148,8 +151,9 @@ export function ActiveNav() {
       ro.disconnect()
       cardRow?.removeEventListener('scroll', onScroll)
     }
-    // The page is drawn anew for every page you open, so it's found again each time.
-  }, [navW, projects.length, routeKey])
+    // The page is drawn anew for every page you open, so it's found again each time. Putting your pinned projects
+    // in a new order moves their dots, so they're read again then too.
+  }, [navW, pageOrder, routeKey])
   const draw = useCallback(
     (pos: number, into: number, free: number): Frame =>
       layout.current ? drawNav(layout.current, pos, into, free) : [],
@@ -276,6 +280,7 @@ export function ActiveNav() {
               hollow={visiting?.id}
               page={shown}
               onPage={turnTo}
+              redraw={() => pager.current?.redraw()}
               onOverview={() => {
                 if (landed.get()) return close()
                 pager.current?.go(0)
@@ -1549,12 +1554,17 @@ function Faces({ ids, max = 3 }: { ids: string[]; max?: number }) {
 // under them. The page you're on stretches into a pill. Each page already shows its project's mark beside its name,
 // so the dots stay plain. Tap one to turn there; Active projects' dot opens it, or closes it once you're there.
 // There's no Expand button: onboarding teaches the way in.
+// Drag a pinned project's dot to put your pinned projects in a new order (Keller picked it, Dec 4). The moment it
+// moves, every pinned dot turns into its project's icon so you see the order you're making, and the one in your
+// hand lifts, a little larger. A tap still turns the page. The order saves as the sidebar's does (`orderPinned`).
+// Active projects' dot, and the projects you haven't pinned, stay where they are.
 function PageDots({
   projects,
   hollow,
   page,
   onPage,
   onOverview,
+  redraw,
   row
 }: {
   projects: Project[]
@@ -1566,8 +1576,12 @@ function PageDots({
   row: RefObject<HTMLDivElement | null>
   onPage: (i: number) => void
   onOverview: () => void
+  /** Put the dots back where the pages say, after a drag that left the order as it was. */
+  redraw: () => void
 }) {
   const dots = [{ id: '', name: OVERVIEW }, ...projects]
+  const pinned = projects.filter((p) => p.pinned).map((p) => p.id)
+  const drag = useDotDrag(row, pinned, redraw)
   // Landing in Active projects marks its dot once the pages come to rest, without drawing the dots again.
   useEffect(() => {
     const mark = (): void => {
@@ -1610,6 +1624,8 @@ function PageDots({
       <div ref={row} className="relative h-6">
         {dots.map((p, k) => {
           const i = k - 1
+          const pin = pinned.includes(p.id)
+          const lifted = drag.icons !== null && pin
           return (
             <Tooltip key={p.id || 'overview'}>
               <TooltipTrigger
@@ -1617,14 +1633,51 @@ function PageDots({
                   <button
                     type="button"
                     data-dot
+                    data-dot-id={p.id || undefined}
                     data-rest={p.id ? 2 : 3}
                     aria-label={p.name}
-                    onClick={() => (i < 0 ? onOverview() : onPage(i))}
-                    className="group/dot absolute top-0 left-0 h-6 w-6 rounded-full outline-none will-change-transform focus-ring"
+                    aria-keyshortcuts={pin ? 'Alt+ArrowLeft Alt+ArrowRight' : undefined}
+                    onClick={() => {
+                      if (drag.justDropped()) return
+                      if (i < 0) onOverview()
+                      else onPage(i)
+                    }}
+                    {...(pin ? drag.handlers(p.id) : {})}
+                    className={cn(
+                      'group/dot absolute top-0 left-0 h-6 w-6 rounded-full outline-none will-change-transform focus-ring',
+                      pin && 'touch-none',
+                      drag.held === p.id && 'z-10 cursor-grabbing'
+                    )}
                   />
                 }
               >
-                {p.id ? <Dot project={p.id} hollow={p.id === hollow} /> : <CardsDot />}
+                {p.id ? (
+                  <Dot
+                    project={p.id}
+                    hollow={p.id === hollow}
+                    hidden={lifted && drag.icons === 'up'}
+                  />
+                ) : (
+                  <CardsDot />
+                )}
+                {lifted && (
+                  <span
+                    aria-hidden
+                    className={cn(
+                      'pointer-events-none absolute inset-0 flex items-center justify-center transition-[opacity,scale] duration-200 ease-out starting:scale-50 starting:opacity-0',
+                      drag.icons === 'down' && 'scale-50 opacity-0'
+                    )}
+                  >
+                    <ProjectMark
+                      project={p.id}
+                      look="tile"
+                      className={cn(
+                        'transition-[width,height] duration-200 ease-out',
+                        drag.held === p.id ? 'size-5.5 drop-shadow-sm' : 'size-4'
+                      )}
+                    />
+                  </span>
+                )}
               </TooltipTrigger>
               <TooltipContent side="top">{p.name}</TooltipContent>
             </Tooltip>
@@ -1633,6 +1686,170 @@ function PageDots({
       </div>
     </div>
   )
+}
+
+// Dragging the pinned dots (PageDots). The icons are this many px while you drag, the one in your hand larger and
+// lifted. A dot moves DRAG_START px before it's a drag and not a tap.
+const DRAG_ICON = 16
+const DRAG_HELD = 22
+const DRAG_LIFT = -6
+const DRAG_START = 4
+const DRAG_EASE = 'cubic-bezier(0.3, 1.3, 0.5, 1)'
+
+function useDotDrag(row: RefObject<HTMLDivElement | null>, pinned: string[], redraw: () => void) {
+  /** The dot in your hand. */
+  const [held, setHeld] = useState<string | null>(null)
+  /** The pinned dots show their icons ('up'), or are fading back to dots ('down'). */
+  const [icons, setIcons] = useState<'up' | 'down' | null>(null)
+  const press = useRef<{ id: string; x: number; px: number; order: string[]; on: boolean } | null>(
+    null
+  )
+  const droppedAt = useRef(-Infinity)
+  const now = useRef({ pinned, redraw })
+  useEffect(() => {
+    now.current = { pinned, redraw }
+  })
+
+  // Let go: the dots glide from where they were in your hand to their places in the new order, which the swipe
+  // draws again once it's read them.
+  const drop = (order: string[]): void => {
+    const r = row.current
+    if (!r) return
+    const buttons = [...r.querySelectorAll<HTMLElement>('[data-dot]')]
+    const was = new Map(buttons.map((b) => [b, b.getBoundingClientRect()]))
+    buttons.forEach((b) => (b.style.transition = ''))
+    setHeld(null)
+    setIcons('down')
+    window.setTimeout(() => setIcons(null), 200)
+    if (order.join() === now.current.pinned.join()) now.current.redraw()
+    else orderPinned(order)
+    requestAnimationFrame(() => {
+      for (const [b, from] of was) {
+        if (!b.isConnected) continue
+        const to = b.getBoundingClientRect()
+        const dx = from.left - to.left
+        const dy = from.top - to.top
+        if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue
+        b.animate([{ translate: `${dx}px ${dy}px` }, { translate: '0 0' }], {
+          duration: 240,
+          easing: DRAG_EASE
+        })
+      }
+    })
+  }
+
+  const handlers = (id: string) => ({
+    onPointerDown: (e: ReactPointerEvent<HTMLButtonElement>) => {
+      if (e.button !== 0 || now.current.pinned.length < 2) return
+      press.current = { id, x: e.clientX, px: 0, order: now.current.pinned, on: false }
+      e.currentTarget.setPointerCapture(e.pointerId)
+    },
+    onPointerMove: (e: ReactPointerEvent<HTMLButtonElement>) => {
+      const p = press.current
+      const r = row.current
+      if (!p || p.id !== id || !r) return
+      const x = e.clientX - r.getBoundingClientRect().left
+      if (!p.on) {
+        if (Math.abs(e.clientX - p.x) < DRAG_START) return
+        p.on = true
+        p.px = x
+        setHeld(id)
+        setIcons('up')
+        r.querySelectorAll<HTMLElement>('[data-dot]').forEach((b) => {
+          if (b.dataset.dotId !== id) b.style.transition = `transform 200ms ${DRAG_EASE}`
+        })
+      }
+      // The icon stays over the pinned ones, and takes a place as it passes the middle of the next.
+      let at = layDots(r, p.order, id, p.px)
+      p.px = Math.max(at[p.order[0]] - 4, Math.min(at[p.order[p.order.length - 1]] + 4, x))
+      for (;;) {
+        const k = p.order.indexOf(id)
+        const next = p.order[k + 1]
+        const prev = p.order[k - 1]
+        const to = next && p.px > at[next] ? k + 1 : prev && p.px < at[prev] ? k - 1 : -1
+        if (to < 0) break
+        p.order = moved(p.order, k, to)
+        at = layDots(r, p.order, id, p.px)
+      }
+      layDots(r, p.order, id, p.px)
+    },
+    onPointerUp: (e: ReactPointerEvent<HTMLButtonElement>) => end(id, e.timeStamp),
+    onPointerCancel: (e: ReactPointerEvent<HTMLButtonElement>) => end(id, e.timeStamp),
+    // Alt and an arrow moves it a place, for the keyboard.
+    onKeyDown: (e: ReactKeyboardEvent<HTMLButtonElement>) => {
+      if (!e.altKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return
+      const order = now.current.pinned
+      const k = order.indexOf(id)
+      const to = k + (e.key === 'ArrowLeft' ? -1 : 1)
+      if (to < 0 || to >= order.length) return
+      e.preventDefault()
+      orderPinned(moved(order, k, to))
+    }
+  })
+  const end = (id: string, at: number): void => {
+    const p = press.current
+    if (!p || p.id !== id) return
+    press.current = null
+    if (!p.on) return
+    droppedAt.current = at
+    drop(p.order)
+  }
+  return {
+    held,
+    icons,
+    handlers,
+    /** The click that follows letting go of a drag doesn't turn the page. */
+    justDropped: () => performance.now() - droppedAt.current < 400
+  }
+}
+
+// Lay the dots out for a drag: Active projects' dot and the unpinned ones as wide as the swipe last drew them, the
+// pinned ones as icons in `order`, and the one in your hand at `px`. Returns the middle of each one's place.
+function layDots(
+  r: HTMLElement,
+  order: string[],
+  held: string,
+  px: number
+): Record<string, number> {
+  const buttons = [...r.querySelectorAll<HTMLElement>('[data-dot]')]
+  const btn = buttons[0]?.offsetWidth ?? 0
+  const byId = new Map(buttons.map((b) => [b.dataset.dotId ?? '', b]))
+  const pins = new Set(order)
+  const list = [
+    byId.get(''),
+    ...order.map((id) => byId.get(id)),
+    ...buttons.filter((b) => b.dataset.dotId && !pins.has(b.dataset.dotId))
+  ].filter((b): b is HTMLElement => !!b)
+  // How wide the swipe drew a dot: its mark sits (button − width) / 2 in.
+  const drawn = (b: HTMLElement): number => {
+    const mark = b.querySelector<HTMLElement>('[data-dot-mark]')
+    const t = /translateX\((-?[\d.]+)px\)/.exec(mark?.style.transform ?? '')
+    return t ? btn - 2 * Number(t[1]) : (mark?.offsetWidth ?? 0)
+  }
+  const wide = list.map((b) => {
+    const id = b.dataset.dotId
+    if (!id || !pins.has(id)) return drawn(b)
+    return id === held ? DRAG_HELD : DRAG_ICON
+  })
+  let x = (r.offsetWidth - wide.reduce((sum, v) => sum + v + DOT_GAP, 0)) / 2
+  const at: Record<string, number> = {}
+  list.forEach((b, k) => {
+    const v = wide[k]
+    const id = b.dataset.dotId ?? ''
+    at[id] = x + (v + DOT_GAP) / 2
+    b.style.transform =
+      id === held
+        ? `translate(${px - btn / 2}px, ${DRAG_LIFT}px)`
+        : `translateX(${x + (v + DOT_GAP - btn) / 2}px)`
+    x += v + DOT_GAP
+  })
+  return at
+}
+
+const moved = (list: string[], from: number, to: number): string[] => {
+  const next = [...list]
+  next.splice(to, 0, ...next.splice(from, 1))
+  return next
 }
 
 // Active projects' dot (Keller, Dec 4): four painted dabs in a grid. They spread out and darken as you come to its
@@ -1696,7 +1913,8 @@ function CardsDot() {
 // A page dot, painted with the watercolor kit (Keller picked it, Dec 4): a small gray dab that grows into a longer
 // stroke in its project's color as you come to its page. Both are painted once; the swipe moves, stretches and fades
 // them.
-function Dot({ project, hollow }: { project: string; hollow?: boolean }) {
+// While you drag the pinned dots, each one's icon takes its place (`hidden`).
+function Dot({ project, hollow, hidden }: { project: string; hollow?: boolean; hidden?: boolean }) {
   const { color } = useProjectIcon(project)
   const id = `page-dot-${project}`
   const seed = (project.length % 5) + 2
@@ -1704,7 +1922,10 @@ function Dot({ project, hollow }: { project: string; hollow?: boolean }) {
     <span
       aria-hidden
       data-dot-mark
-      className="absolute top-1/2 left-0 h-2 w-5 -translate-y-1/2 will-change-transform"
+      className={cn(
+        'absolute top-1/2 left-0 h-2 w-5 -translate-y-1/2 transition-opacity duration-150 will-change-transform',
+        hidden && 'opacity-0'
+      )}
     >
       <span
         data-dot-dab
