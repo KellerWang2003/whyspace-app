@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type Ref,
   type RefObject,
@@ -97,100 +98,71 @@ export function ActiveNav() {
   const boardRef = useRef<HTMLDivElement>(null)
   const trayList = useRef<HTMLDivElement>(null)
   const intoRef = useRef(0)
-  // Out: the cards are drawn while you're anywhere in the overview; open: you've landed there.
-  const [out, setOut] = useState(false)
-  const [open, setOpen] = useState(false)
-  const reach = useCallback((into: number) => {
-    intoRef.current = into
+  const sizes = useRef<Sizes | null>(null)
+  const measure = useCallback(
+    () => measureLayout(navRef.current, boardRef.current, trayList.current),
+    []
+  )
+  useEffect(() => {
+    const onResize = (): void => {
+      if (intoRef.current > 0) sizes.current = measure()
+    }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [measure])
+  const reach = useCallback(
+    (into: number) => {
+      const was = intoRef.current
+      intoRef.current = into
+      if (!sizes.current || (was === 0 && into > 0)) sizes.current = measure()
+      const at = sizes.current
+      if (at) place(at, into, ring.current, trayList.current, boardRef.current)
+    },
+    [measure]
+  )
+  // The page is kept on a layer of its own and over the cards while the demo is on, so a swipe starts moving it at
+  // once, uncovering the cards as it goes, instead of first painting it anew. Leaving the demo puts it back.
+  useEffect(() => {
+    const sheet = navRef.current
+      ?.closest('[data-slot="sidebar-wrapper"]')
+      ?.querySelector<HTMLElement>('[data-slot="sidebar-inset"]')
+    if (sheet && matchMedia('(min-width: 768px)').matches) {
+      sheet.style.willChange = 'transform'
+      sheet.style.zIndex = '45'
+    }
+    reach(0)
+    return () => {
+      reach(0)
+      landed.set(false)
+      if (sheet) sheet.style.willChange = sheet.style.zIndex = ''
+    }
+  }, [reach])
+  // The cards are drawn ahead of time, hidden, so a swipe never waits for them; they take the nav's width along.
+  useLayoutEffect(() => {
     const nav = navRef.current
-    const shell = nav?.closest<HTMLElement>('[data-slot="sidebar-wrapper"]')
-    const sheet = shell?.querySelector<HTMLElement>('[data-slot="sidebar-inset"]')
-    if (!nav || !shell || !sheet) return
-    // The page's edge moves with your fingers, as far as they've swiped, up to the point where letting go lands
-    // in the overview. Past it, the rest of the swipe takes the page the whole way.
-    const navWide = nav.offsetWidth
-    const room = shell.clientWidth - navWide
-    const hand = Math.min(into, LAND_AT) * navWide
-    const rest = into > LAND_AT ? (into - LAND_AT) / (1 - LAND_AT) : 0
-    const push = hand + rest * (room - hand)
-    sheet.style.transform = into > 0 ? `translateX(${push}px)` : ''
-    sheet.style.willChange = into > 0 ? 'transform' : ''
-    const r = ring.current
-    if (r) {
-      r.style.setProperty('--pull', String(Math.min(1, into / LAND_AT)))
-      r.style.opacity = into > 0 && into < 0.98 ? String(Math.min(1, into * 8)) : '0'
-      r.style.transform = `translateY(-50%) translateX(calc(${navWide + push}px - 100% - 12px))`
-      r.dataset.ready = String(into >= LAND_AT)
-    }
-    const list = trayList.current
-    if (list) {
-      // It opens over the project's page, which stays where it is and slides away to the right underneath.
-      const h = into * list.scrollHeight
-      list.style.height = `${h}px`
-      list.style.opacity = String(into)
-      if (list.parentElement) list.parentElement.style.marginBottom = `${-h}px`
-    }
-    const board = boardRef.current
-    if (!board) return
-    // It lies over the nav too, so the nav stays in reach: only what's in it takes clicks, once you've landed.
-    for (const part of board.children)
-      (part as HTMLElement).style.pointerEvents = into >= 0.99 ? '' : 'none'
-    const side = matchMedia('(min-width: 768px)').matches
-    // On a phone the page doesn't move aside; the cards fade in over it instead.
-    const apart = Math.min(1, push / room)
-    board.style.opacity = side ? '' : String(into)
-    // Nothing is cut off at the nav: the cards fade out under it.
-    board.style.maskImage = side
-      ? `linear-gradient(to right, transparent ${navWide - 8 - 48 * apart}px, black ${navWide + 40 * (1 - apart)}px)`
-      : ''
-    // The cards keep clear of the ring at the page's edge until the ring has done its job.
-    const edge = navWide + push - RING_ROOM * (1 - apart)
-    for (const el of board.querySelectorAll<HTMLElement>('[data-card], [data-board-top]')) {
-      if (el.dataset.boardTop !== undefined) {
-        // Its title comes in as the page uncovers it.
-        el.style.opacity = side
-          ? String(Math.max(0, Math.min(1, (edge - navWide) / TITLE_IN)))
-          : String(apart)
-        continue
-      }
-      if (!side) {
-        el.style.transform = el.style.opacity = el.style.maskImage = ''
-        continue
-      }
-      // Each card waits at its own place, a little short of it, and comes in as the page uncovers it: it fades in
-      // and slides the last bit home with your fingers, its side by the page's edge fading too.
-      const w = el.offsetWidth
-      const shown = Math.max(0, Math.min(1, (edge - el.offsetLeft) / (w * 0.7)))
-      const shift = -CARD_SLIDE * (1 - shown)
-      const seen = edge - (el.offsetLeft + shift)
-      el.style.transform = shift ? `translateX(${shift}px)` : ''
-      el.style.opacity = shown < 1 ? String(shown) : ''
-      el.style.maskImage =
-        seen < w
-          ? `linear-gradient(to right, black ${seen - CARD_EDGE}px, transparent ${seen}px)`
-          : ''
-    }
+    if (!nav) return
+    const ro = new ResizeObserver(() => setNavW(`${nav.offsetWidth}px`))
+    ro.observe(nav)
+    return () => ro.disconnect()
   }, [])
-  // Leaving the demo puts the page back where it was.
-  useEffect(() => () => reach(0), [reach])
   const onReach = useCallback(
     (into: number) => {
       reach(into)
-      setOut(into > 0)
-      if (into >= 0.99) setOpen(true)
-      else if (into < 0.98) setOpen(false)
-      if (into > 0 && navRef.current) setNavW(`${navRef.current.offsetWidth}px`)
+      if (into >= 0.99) landed.set(true)
+      else if (into < 0.98) landed.set(false)
     },
     [reach]
   )
-  const onLead = useCallback(() => setOpen(true), [])
+  const onLead = useCallback(() => landed.set(true), [])
   // Turn to a project's page, from the overview too (which closes it, in reverse).
   const turnTo = (i: number) => {
     setPage(i)
     const el = box.current
     el?.scrollTo({ left: el.clientWidth * (i + 1), behavior: 'smooth' })
   }
-  const close = () => turnTo(pageRef.current)
+  const close = () => {
+    if (intoRef.current > 0) turnTo(pageRef.current)
+  }
 
   return (
     <Sidebar className="z-30">
@@ -230,10 +202,9 @@ export function ActiveNav() {
             <PageDots
               projects={projects}
               page={shown}
-              expanded={open}
               onPage={turnTo}
               onExpand={() => {
-                if (open) return close()
+                if (landed.get()) return close()
                 box.current?.scrollTo({ left: 0, behavior: 'smooth' })
               }}
             />
@@ -242,20 +213,107 @@ export function ActiveNav() {
         </nav>
       </SidebarContent>
       <PullRing ref={ring} />
-      {out && (
-        <Board
-          ref={boardRef}
-          projects={projects}
-          navW={navW}
-          route={route}
-          more={more}
-          onMore={toggleMore}
-          onReady={() => reach(intoRef.current)}
-          onClose={close}
-        />
-      )}
+      <Board
+        ref={boardRef}
+        projects={projects}
+        navW={navW}
+        route={route}
+        more={more}
+        onMore={toggleMore}
+        onClose={close}
+      />
     </Sidebar>
   )
+}
+
+// What the swipe into Active projects needs to know about the layout, read once as it starts (and again if the
+// window resizes), so each frame only moves things and never makes the browser lay the page out to answer.
+function measureLayout(
+  nav: HTMLElement | null,
+  board: HTMLElement | null,
+  list: HTMLElement | null
+): Sizes | null {
+  const shell = nav?.closest<HTMLElement>('[data-slot="sidebar-wrapper"]')
+  const sheet = shell?.querySelector<HTMLElement>('[data-slot="sidebar-inset"]')
+  if (!nav || !shell || !sheet) return null
+  const navWide = nav.offsetWidth
+  const side = matchMedia('(min-width: 768px)').matches
+  if (board) {
+    // Nothing is cut off at the nav: the cards fade out under it.
+    board.style.maskImage = side
+      ? `linear-gradient(to right, transparent ${navWide - 40}px, black ${navWide}px)`
+      : ''
+  }
+  return {
+    navWide,
+    room: shell.clientWidth - navWide,
+    sheet,
+    side,
+    list: list?.scrollHeight ?? 0,
+    cards: [...(board?.querySelectorAll<HTMLElement>('[data-card]') ?? [])].map((el) => ({
+      el,
+      left: el.offsetLeft,
+      wide: el.offsetWidth
+    })),
+    top: board?.querySelector<HTMLElement>('[data-board-top]') ?? null
+  }
+}
+
+// Places everything for how far the swipe into Active projects has come: only moves and fades, every frame.
+function place(
+  at: Sizes,
+  into: number,
+  r: HTMLElement | null,
+  list: HTMLElement | null,
+  board: HTMLElement | null
+): void {
+  const { navWide, room, sheet, side } = at
+  // The page's edge moves with your fingers, as far as they've swiped, up to the point where letting go lands
+  // in Active projects. Past it, the rest of the swipe takes the page the whole way.
+  const hand = Math.min(into, LAND_AT) * navWide
+  const rest = into > LAND_AT ? (into - LAND_AT) / (1 - LAND_AT) : 0
+  const push = hand + rest * (room - hand)
+  sheet.style.transform = into > 0 ? `translateX(${push}px)` : ''
+  if (r) {
+    r.style.setProperty('--pull', String(Math.min(1, into / LAND_AT)))
+    r.style.opacity = into > 0 && into < 0.98 ? String(Math.min(1, into * 8)) : '0'
+    r.style.transform = `translateY(-50%) translateX(${navWide + push - RING_SIZE - 12}px)`
+    r.dataset.ready = String(into >= LAND_AT)
+  }
+  if (list) {
+    // It opens over the project's page, which stays where it is and slides away to the right underneath.
+    const h = into * at.list
+    list.style.height = `${h}px`
+    list.style.opacity = String(into)
+    if (list.parentElement) list.parentElement.style.marginBottom = `${-h}px`
+  }
+  if (!board) return
+  // Until you've landed, nothing on it takes clicks or focus.
+  board.inert = into < 0.99
+  // Out of the way, it's see-through rather than hidden, so its cards are already painted when a swipe shows them.
+  // On a phone the page doesn't move aside; the cards fade in over it instead.
+  board.style.opacity = into === 0 ? '0' : side ? '' : String(into)
+  const apart = Math.min(1, push / room)
+  // The cards keep clear of the ring at the page's edge until the ring has done its job.
+  const edge = navWide + push - RING_ROOM * (1 - apart)
+  if (at.top) {
+    // The title comes in as the page uncovers it.
+    at.top.style.opacity = side
+      ? String(Math.max(0, Math.min(1, (edge - navWide) / TITLE_IN)))
+      : String(apart)
+  }
+  for (const { el, left, wide } of at.cards) {
+    if (!side) {
+      el.style.transform = el.style.opacity = ''
+      continue
+    }
+    // Each card waits at its own place, a little short of it, and comes in as the page uncovers it: it fades
+    // in and slides the last bit home with your fingers.
+    const shown = Math.max(0, Math.min(1, (edge - left) / (wide * 0.7)))
+    const shift = -CARD_SLIDE * (1 - shown)
+    el.style.transform = shift ? `translateX(${shift}px)` : ''
+    el.style.opacity = shown < 1 ? String(shown) : ''
+  }
 }
 
 // Rides the page's edge as you swipe into the overview and fills up; full means letting go lands there.
@@ -398,11 +456,39 @@ const FLICK_MIN_MS = 160
 const FLICK_MAX_MS = 420
 // What the overview is called, at the top of the window beside the nav and on its dot.
 const OVERVIEW = 'Active projects'
-// Room the cards leave at the page's edge for the pull ring (its size and a gap on each side).
-const RING_ROOM = 56
-// How far short of its place a card waits, and how soft its side is while the page uncovers it.
+// Whether you've landed in Active projects. Only the page dots draw it, so landing re-draws them and nothing else.
+const landed = (() => {
+  let on = false
+  const subs = new Set<() => void>()
+  return {
+    get: () => on,
+    set: (next: boolean) => {
+      if (next === on) return
+      on = next
+      subs.forEach((f) => f())
+    },
+    sub: (f: () => void) => {
+      subs.add(f)
+      return () => {
+        subs.delete(f)
+      }
+    }
+  }
+})()
+type Sizes = {
+  navWide: number
+  room: number
+  sheet: HTMLElement
+  side: boolean
+  list: number
+  cards: { el: HTMLElement; left: number; wide: number }[]
+  top: HTMLElement | null
+}
+// The pull ring's size, and the room the cards leave for it at the page's edge (a gap on each side).
+const RING_SIZE = 32
+const RING_ROOM = RING_SIZE + 24
+// How far short of its place a card waits.
 const CARD_SLIDE = 24
-const CARD_EDGE = 48
 // How much of the page's way the title takes to come in.
 const TITLE_IN = 200
 
@@ -565,7 +651,8 @@ function Pager({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [follow])
   // The pages bleed to the nav's edges while they slide, and each page pads itself back in.
-  const sheet = 'w-full shrink-0 snap-start snap-always overflow-y-auto px-2 [scrollbar-width:none]'
+  const sheet =
+    'w-full shrink-0 snap-start snap-always overflow-y-auto px-2 will-change-transform [scrollbar-width:none]'
   return (
     <div
       ref={scroller}
@@ -716,17 +803,16 @@ function Faces({ ids, max = 3 }: { ids: string[]; max?: number }) {
 function PageDots({
   projects,
   page,
-  expanded,
   onPage,
   onExpand
 }: {
   projects: Project[]
   /** The project page showing, or -1 for the overview. */
   page: number
-  expanded: boolean
   onPage: (i: number) => void
   onExpand: () => void
 }) {
+  const expanded = useSyncExternalStore(landed.sub, landed.get)
   const dots = [{ id: '', name: OVERVIEW }, ...projects]
   return (
     <div className="mt-1 grid h-11 shrink-0 grid-cols-[1fr_auto_1fr] items-center">
@@ -884,7 +970,6 @@ function Board({
   route,
   more,
   onMore,
-  onReady,
   onClose
 }: {
   ref: Ref<HTMLDivElement>
@@ -893,8 +978,6 @@ function Board({
   route: string[]
   more: Record<string, boolean>
   onMore: (id: string) => void
-  /** Drawn: place the cards for how far the swipe has come, before they show. */
-  onReady: () => void
   onClose: () => void
 }) {
   useEffect(() => {
@@ -906,15 +989,11 @@ function Board({
       window.removeEventListener('hashchange', onClose)
     }
   }, [onClose])
-  useLayoutEffect(() => {
-    onReady()
-    // Once, as it's drawn.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
   return createPortal(
     <div
       ref={ref}
-      style={navW ? ({ '--nav-w': navW } as CSSProperties) : undefined}
+      inert
+      style={{ '--nav-w': navW || undefined, opacity: 0 } as CSSProperties}
       className="pointer-events-none fixed inset-y-0 right-0 left-0 z-50 flex flex-col overflow-hidden bg-sidebar pr-2 pb-2 pl-2 text-sidebar-foreground md:z-40 md:bg-transparent md:pl-(--nav-w)"
     >
       <div
@@ -950,7 +1029,6 @@ function Board({
             project={p}
             route={route}
             index={i}
-            count={projects.length}
             showMore={!!more[p.id]}
             onMore={() => onMore(p.id)}
           />
@@ -971,14 +1049,12 @@ function ProjectCard({
   project,
   route,
   index,
-  count,
   showMore,
   onMore
 }: {
   project: Project
   route: string[]
   index: number
-  count: number
   showMore: boolean
   onMore: () => void
 }) {
@@ -990,8 +1066,6 @@ function ProjectCard({
     <section
       data-card={project.id}
       aria-label={project.name}
-      // Earlier cards lie on later ones: the first project leads the stack, and the next slides out from under it.
-      style={{ zIndex: count - index }}
       className="relative isolate grid overflow-hidden will-change-transform bg-(--panel-tint) [--muted-foreground:var(--muted-on-wash)]  min-w-(--active-card-w) flex-1 basis-(--active-card-w) snap-start grid-rows-[auto_auto_var(--active-since-h)_auto_minmax(0,1fr)_auto_var(--active-now-h)] rounded-sheet px-3 pb-3"
     >
       <CardWash color={projectWash(color)} seed={index + 3} />
