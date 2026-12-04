@@ -9,6 +9,7 @@ import {
   useImperativeHandle,
   useSyncExternalStore,
   type CSSProperties,
+  type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type Ref,
@@ -26,6 +27,7 @@ import {
   Maximize2,
   MessageCircle,
   Minimize2,
+  MoreHorizontal,
   Plus,
   Search
 } from 'lucide-react'
@@ -45,9 +47,10 @@ import { lastChat, useUnread } from './chats-model'
 import { DuetAvatar } from './duet-avatar'
 import { lastDuetChat } from './duet-state'
 import { AccountFooter, DateGlyph, NAV_ROW, NavRow, ProjectMenu } from './main-nav'
-import { NewThreadDialog, ThreadIcon } from './thread-ui'
+import { NewThreadDialog, ThreadIcon, ThreadMenu } from './thread-ui'
+import { pigmentOf } from './hifi-model'
 import { inPinOrder, orderPinned, setPinned } from './pins'
-import { useThreads } from './threads'
+import { moveThread, useThreads } from './threads'
 import { useAllTasks, useArtifacts } from './work'
 import { hasUpdates, sinceWords, updatesOf } from './latest-updates'
 import { useUpdatesSentence } from './updates-summary'
@@ -1468,13 +1471,19 @@ function ProjectColumn({
         </span>
         <span className="min-w-0 flex-1 truncate">Home</span>
       </a>
+      {/* Home is a group of its own; the threads sit under a small header (Keller, Dec 4). */}
+      <p className="mt-5 mb-1 flex h-7 shrink-0 items-center px-2.5 text-xs text-muted-foreground">
+        Threads
+      </p>
       <ThreadRows project={project} route={route} showMore={showMore} onMore={onMore} />
       <NewThreadDialog projectId={project.id} open={creating} onOpenChange={setCreating} />
     </div>
   )
 }
 
-// Your threads, with who's working in each; the others behind "N more threads".
+// Your threads, with who's working in each; the others behind "N more threads". Each wears its color on its icon,
+// as everywhere else, and on hover a ⋯ to rename it or change its icon (Keller, Dec 4). Drag a thread to move it
+// among its group; the order saves as the project's (`moveThread`).
 function ThreadRows({
   project,
   route,
@@ -1492,29 +1501,77 @@ function ThreadRows({
   const tasks = useAllTasks()
   const mine = useMemo(() => myThreads(project.id, tasks), [project.id, tasks])
   const [yours, rest] = splitThreads(threads, mine)
+  const reorder = useThreadDrag(
+    project.id,
+    threads.map((t) => t.id)
+  )
   const open = (id: string) =>
     route[0] === 'p' && route[1] === project.id && route[2] === 't' && route[3] === id
-  const row = (t: (typeof threads)[number], quiet?: boolean) => (
-    <a
+  const row = (t: (typeof threads)[number], group: string, quiet?: boolean) => (
+    <div
       key={t.id}
-      href={`#/p/${project.id}/t/${t.id}`}
-      onClick={onGo}
-      aria-current={open(t.id) ? 'page' : undefined}
-      className={cn(NAV_ROW, quiet && 'text-muted-foreground')}
+      data-thread={t.id}
+      data-group={group}
+      className={cn('group/thread relative', reorder.dragging === t.id && 'opacity-40')}
     >
-      <span className="flex size-5 shrink-0 items-center justify-center">
-        <ThreadIcon thread={t} className="size-4" />
-      </span>
-      <span className="min-w-0 flex-1 truncate">{t.name}</span>
-      <Faces ids={peopleIn(project.id, t.id, tasks)} />
-    </a>
+      <a
+        href={`#/p/${project.id}/t/${t.id}`}
+        onClick={onGo}
+        draggable
+        onDragStart={(e) => reorder.start(e, t.id, group)}
+        onDragEnd={reorder.end}
+        aria-current={open(t.id) ? 'page' : undefined}
+        // While one is held, the rows passing under it don't light up and their ⋯ stays hidden.
+        className={cn(
+          NAV_ROW,
+          quiet && 'text-muted-foreground',
+          !open(t.id) && 'in-data-dragging:hover:bg-transparent'
+        )}
+      >
+        <span className="flex size-5 shrink-0 items-center justify-center">
+          <ThreadIcon thread={t} className="size-4" style={{ color: pigmentOf(t) }} />
+        </span>
+        <span className="min-w-0 flex-1 truncate">{t.name}</span>
+        {/* Who's working here gives way to the ⋯ on hover. */}
+        <span className="flex shrink-0 group-focus-within/thread:opacity-0 group-hover/thread:opacity-0 group-has-data-popup-open/thread:opacity-0 in-data-dragging:opacity-100!">
+          <Faces ids={peopleIn(project.id, t.id, tasks)} />
+        </span>
+      </a>
+      <div className="absolute top-1/2 right-1 flex -translate-y-1/2 items-center opacity-0 group-focus-within/thread:opacity-100 group-hover/thread:opacity-100 has-data-popup-open:opacity-100 in-data-dragging:hidden">
+        <ThreadMenu
+          projectId={project.id}
+          thread={t}
+          move={false}
+          side="right"
+          trigger={
+            <button
+              type="button"
+              aria-label={`${t.name} options`}
+              className="flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-ring"
+            >
+              <MoreHorizontal className="size-3.5" />
+            </button>
+          }
+        />
+      </div>
+    </div>
+  )
+  const group = (name: string, list: typeof threads, quiet?: boolean) => (
+    <div
+      className="flex flex-col gap-0.5"
+      data-dragging={reorder.group === name ? '' : undefined}
+      onDragOver={reorder.over}
+      onDrop={reorder.drop}
+    >
+      {reorder.inOrder(name, list).map((t) => row(t, name, quiet))}
+    </div>
   )
   return (
     <>
-      {yours.map((t) => row(t))}
+      {group('yours', yours)}
       {rest.length > 0 && (
         <>
-          {showMore && rest.map((t) => row(t, true))}
+          {showMore && group('rest', rest, true)}
           <button
             type="button"
             onClick={onMore}
@@ -1537,6 +1594,77 @@ function ThreadRows({
       )}
     </>
   )
+}
+
+// Dragging a thread works like dragging a pinned project in the classic nav (`usePinDrag`): the rows make room as it
+// passes over them, within its own group, and the new order shows at once and saves on drop. Dropped anywhere else,
+// or Esc, puts it back.
+const THREAD_DRAG = 'whyspace/thread'
+function useThreadDrag(projectId: string, all: string[]) {
+  const [held, setHeld] = useState<{
+    id: string
+    group: string
+    from: string[]
+    order: string[]
+  } | null>(null)
+  const picked = useRef<string | null>(null)
+  const end = (): void => {
+    picked.current = null
+    setHeld(null)
+  }
+  return {
+    dragging: held?.id ?? null,
+    group: held?.group ?? null,
+    end,
+    /** A group's threads in the order the drag has made, or as they are. */
+    inOrder<T extends { id: string }>(group: string, list: T[]): T[] {
+      if (held?.group !== group) return list
+      return held.order.flatMap((id) => list.find((t) => t.id === id) ?? [])
+    },
+    start(e: ReactDragEvent<HTMLElement>, id: string, group: string): void {
+      e.dataTransfer.setData(THREAD_DRAG, id)
+      e.dataTransfer.effectAllowed = 'move'
+      const list = e.currentTarget.closest('[data-thread]')?.parentElement
+      const order = [...(list?.querySelectorAll<HTMLElement>('[data-thread]') ?? [])].map(
+        (el) => el.dataset.thread ?? ''
+      )
+      // The row fades a frame later, so the picture that follows the pointer is the whole row.
+      picked.current = id
+      requestAnimationFrame(
+        () => picked.current === id && setHeld({ id, group, from: order, order })
+      )
+    },
+    // Over another row of its group: the held one takes its place, above it in its top half and below it in its
+    // bottom half.
+    over(e: ReactDragEvent<HTMLElement>): void {
+      if (!e.dataTransfer.types.includes(THREAD_DRAG)) return
+      e.preventDefault()
+      e.dataTransfer.dropEffect = 'move'
+      const row = (e.target as HTMLElement).closest<HTMLElement>('[data-thread]')
+      const target = row?.dataset.thread
+      if (!held || !row || !target || target === held.id || row.dataset.group !== held.group) return
+      const box = row.getBoundingClientRect()
+      const rest = held.order.filter((x) => x !== held.id)
+      const at = rest.indexOf(target) + (e.clientY < box.top + box.height / 2 ? 0 : 1)
+      const next = [...rest.slice(0, at), held.id, ...rest.slice(at)]
+      if (next.join() !== held.order.join()) setHeld({ ...held, order: next })
+    },
+    drop(e: ReactDragEvent<HTMLElement>): void {
+      if (!e.dataTransfer.types.includes(THREAD_DRAG)) return
+      e.preventDefault()
+      const was = held
+      end()
+      if (!was) return
+      // Saved as "before this one" in the project's whole order: the thread after it in the group, or, at the
+      // group's end, the one that came after the thread now above it.
+      const i = was.order.indexOf(was.id)
+      const prev = was.order[i - 1]
+      const others = all.filter((x) => x !== was.id)
+      const before = was.order[i + 1] ?? (prev ? others[others.indexOf(prev) + 1] : undefined)
+      if (was.order.join() === was.from.join() || before === all[all.indexOf(was.id) + 1]) return
+      moveThread(projectId, was.id, before)
+    }
+  }
 }
 
 function Faces({ ids, max = 3 }: { ids: string[]; max?: number }) {
