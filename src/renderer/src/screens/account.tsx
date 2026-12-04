@@ -229,7 +229,7 @@ export function PhotoField() {
 
 // Connectors on the way. They sit under the list, grayed out, so people see what's coming;
 // none of them connects yet.
-const COMING_SOON = ['Slack', 'Cursor', 'Figma']
+const COMING_SOON = ['Slack', 'Figma']
 // A row of the list: a tool you connected, or one of the first tools, still to connect.
 type ToolRow = { key: string; name: string; provider?: Provider; tool?: ConnectedTool }
 

@@ -39,6 +39,7 @@ export const KIND_OF_SOURCE: Record<ArtifactSource, ArtifactKind> = {
   Claude: 'AI output',
   ChatGPT: 'AI output',
   Gemini: 'AI output',
+  'Grok Build': 'AI output',
   Markdown: 'Doc',
   Word: 'Doc',
   PDF: 'Doc',

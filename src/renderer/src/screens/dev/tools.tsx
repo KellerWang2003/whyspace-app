@@ -89,6 +89,34 @@ export function ToolsSection() {
           </Specimen>
           <Specimen
             name="AllowRequest"
+            note="Grok Build’s cloud agents, at its own address"
+            className="w-80"
+          >
+            <AllowRequest
+              className="min-h-0 p-0"
+              asking={{ from: 'maker', name: 'Grok Build', maker: 'SpaceXSI' }}
+              account={ME}
+              onAllow={nothing}
+              onCancel={nothing}
+              onSwitch={nothing}
+            />
+          </Specimen>
+          <Specimen
+            name="AllowRequest"
+            note="Grok Build’s desktop app, on this computer"
+            className="w-80"
+          >
+            <AllowRequest
+              className="min-h-0 p-0"
+              asking={{ from: 'this-computer', name: 'Grok Build' }}
+              account={ME}
+              onAllow={nothing}
+              onCancel={nothing}
+              onSwitch={nothing}
+            />
+          </Specimen>
+          <Specimen
+            name="AllowRequest"
             note="An app on this computer, when Whyspace isn’t answering"
             className="w-80"
           >

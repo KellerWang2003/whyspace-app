@@ -139,7 +139,8 @@ const AI_TOOLS: Record<string, ArtifactSource> = {
   Claude: 'Claude',
   'Claude Code': 'Claude',
   ChatGPT: 'ChatGPT',
-  Gemini: 'Gemini'
+  Gemini: 'Gemini',
+  'Grok Build': 'Grok Build'
 }
 
 // An AI tool's mark among an artifact's logos ("Claude Code" shows Claude's).
