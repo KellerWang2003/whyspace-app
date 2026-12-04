@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   useImperativeHandle,
+  useSyncExternalStore,
   type CSSProperties,
   type Ref,
   type RefObject,
@@ -1473,8 +1474,34 @@ function PageDots({
     mark()
     return landed.sub(mark)
   }, [page, row])
+  // Collapse sits at the right end of the dots row while you're in Active projects (Keller, Dec 4).
+  const open = useSyncExternalStore(landed.sub, landed.get)
   return (
-    <div data-dots className="mt-1 flex h-11 shrink-0 items-center justify-center">
+    <div data-dots className="relative mt-1 flex h-11 shrink-0 items-center justify-center">
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Collapse"
+              aria-hidden={!open}
+              tabIndex={open ? undefined : -1}
+              onClick={onOverview}
+              className={cn(
+                'absolute top-1/2 right-0 -translate-y-1/2 text-muted-foreground transition-opacity',
+                !open && 'pointer-events-none opacity-0'
+              )}
+            />
+          }
+        >
+          <Minimize2 />
+        </TooltipTrigger>
+        <TooltipContent side="top">
+          Collapse
+          <span className="ml-1.5 opacity-60">Esc</span>
+        </TooltipContent>
+      </Tooltip>
       <div ref={row} className="relative h-6">
         {dots.map((p, k) => {
           const i = k - 1
@@ -1662,25 +1689,6 @@ function Board({
         className="pointer-events-auto flex will-change-[opacity] h-(--titlebar-h) shrink-0 items-center justify-between pl-1"
       >
         <h1 className="type-heading">{OVERVIEW}</h1>
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Collapse"
-                onClick={onClose}
-                className="text-muted-foreground"
-              />
-            }
-          >
-            <Minimize2 />
-          </TooltipTrigger>
-          <TooltipContent side="bottom">
-            Collapse
-            <span className="ml-1.5 opacity-60">Esc</span>
-          </TooltipContent>
-        </Tooltip>
       </div>
       <div
         data-card-row
