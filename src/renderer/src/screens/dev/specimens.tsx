@@ -141,7 +141,7 @@ import { Count } from '@/app/home'
 import { NeedsFocus, Skipped } from '@/app/needs-focus'
 import { useNeedsItems, useNeedsQueue } from '@/app/needs-model'
 import { ProjectSearch } from '@/app/project-search'
-import { LatestUpdatesCard, hasUpdates, updatesOf, type Updates } from '@/app/latest-updates'
+import { LatestUpdatesCard, updatesOf, type Updates } from '@/app/latest-updates'
 import { CAUGHT_UP, NOTHING_NEW, plainSummary, type Said } from '@/app/updates-summary'
 import { accentOf } from '@/app/artifact-parts'
 import { ArtifactPicture } from '@/components/app/artifact-picture'
@@ -1579,7 +1579,6 @@ function LatestUpdatesStates({ projectId }: { projectId: string }) {
             updates={state.updates}
             said={state.said}
             defaultOpen={state.open}
-            onDismiss={hasUpdates(state.updates) ? () => toast('Dismissed') : undefined}
           />
         </Specimen>
       ))}

@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from 'react'
+import { PageWash } from './page-wash'
 import { ChevronRight, PanelRight } from 'lucide-react'
 import { PanelToggle } from '@/components/app/panel-toggle'
 import { ProjectMark } from '@/components/app/project-mark'
@@ -143,7 +144,8 @@ export function ProjectFrame({
     )
   return (
     <div className="flex min-h-0 flex-1">
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="relative isolate flex min-w-0 flex-1 flex-col">
+        <PageWash project={project.id} />
         {crumb ? (
           <ContentBar crumbs={crumbs} actions={library ? <LibraryButton /> : undefined} />
         ) : (
