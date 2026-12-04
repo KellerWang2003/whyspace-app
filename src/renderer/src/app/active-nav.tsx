@@ -288,7 +288,7 @@ type NavLayout = {
   room: number
   sheet: HTMLElement
   side: boolean
-  ring: { el: HTMLElement; arc: SVGElement; ready: HTMLElement } | null
+  ring: { el: HTMLElement; arc: SVGElement; ready: HTMLElement; label: HTMLElement } | null
   panel: HTMLElement | null
   grow: {
     row: HTMLElement
@@ -412,12 +412,13 @@ function measureLayout(
   }
   const arc = ring?.querySelector<SVGElement>('[data-ring-arc]')
   const ready = ring?.querySelector<HTMLElement>('[data-ring-ready]')
+  const label = ring?.querySelector<HTMLElement>('[data-ring-label]')
   return {
     navWide,
     room: shell.clientWidth - navWide,
     sheet,
     side,
-    ring: ring && arc && ready ? { el: ring, arc, ready } : null,
+    ring: ring && arc && ready && label ? { el: ring, arc, ready, label } : null,
     panel,
     grow,
     board,
@@ -436,8 +437,9 @@ function measureLayout(
 }
 
 // Everything around the pages, for where they are: `pos` in pages (0 is Active projects), how far into Active
-// projects (0 on the first project, 1 there), and `free`, how far the page may go past the ring (0 while your
-// fingers hold it, 1 once they let go). Only moves and fades, and the same things every time.
+// projects (0 on the first project, 1 there), and `free`, how much of opening has played (0 while fingers that
+// started on a project hold the pages, rising to 1 over LET_GO_MS once they let go past the ring, and 1 otherwise).
+// Only moves and fades, and the same things every time.
 function drawNav(at: NavLayout, pos: number, into: number, free: number): Frame {
   const { navWide, room, sheet, side } = at
   const f: Frame = []
@@ -446,32 +448,35 @@ function drawNav(at: NavLayout, pos: number, into: number, free: number): Frame 
   // letting go takes it the whole way (Keller, Dec 4).
   const hand = Math.min(into, LAND_AT) * navWide
   const rest = into > LAND_AT ? (into - LAND_AT) / (1 - LAND_AT) : 0
-  const push = hand + rest * (HOLD_GIVE + free * (room - hand - HOLD_GIVE))
-  // How far it has gone, for what follows the page.
-  const far = Math.min(into, LAND_AT) + (into - Math.min(into, LAND_AT)) * free
+  const push = hand + rest * (HOLD_GIVE + played(free, 0, SLIDE) * (room - hand - HOLD_GIVE))
   f.push([sheet, { transform: into > 0 ? `translateX(${push}px)` : '' }])
+  // While you pull, the room the page leaves shows only the ring and what letting go opens, in its middle; none of
+  // Active projects shows until letting go has decided to open it (Keller, Dec 4).
   if (at.ring) {
+    const gone = played(free, 0, RING_OUT)
     f.push([
       at.ring.el,
       {
-        opacity: into > 0 ? String(Math.min(1, into * 8) * (into < 0.98 ? 1 : 1 - free)) : '0',
-        transform: `translateY(-50%) translateX(${navWide + push - RING_SIZE - 12}px)`
+        opacity: into > 0 ? String(clamp((push - RING_SIZE) / RING_FADE) * (1 - gone)) : '0',
+        transform: `translateY(-50%) translateX(${navWide + push / 2 - RING_SIZE / 2}px)`
       }
     ])
+    f.push([at.ring.label, { opacity: String(clamp((push - RING_LABEL_AT) / RING_FADE)) }])
     f.push([at.ring.arc, { strokeDashoffset: String(1 - Math.min(1, into / LAND_AT)) }])
     f.push([at.ring.ready, { opacity: into >= LAND_AT ? '1' : '0' }])
   }
-  // The tray grows down over the project's page, which slides away to the right underneath, and All projects gives
-  // way to the list of every project.
+  // Once it's opening, the tray grows down over the project's page, which slides away to the right underneath,
+  // and All projects gives way to the list of every project. Leaving, they follow your fingers back.
   if (at.grow) {
     const { row, body, cap, from, full, round } = at.grow
-    const h = from + (full - from) * far
-    f.push([row, { opacity: String(1 - Math.min(1, far * 2)) }])
+    const grown = into * played(free, 0.05, 0.65)
+    const h = from + (full - from) * grown
+    f.push([row, { opacity: String(1 - Math.min(1, grown * 2)) }])
     f.push([body, { transform: `scaleY(${Math.max(0, h - round) / full})` }])
     f.push([cap, { transform: `translateY(${h - round}px)` }])
   }
   if (at.panel) {
-    const shown = Math.max(0, Math.min(1, (far - 0.35) / 0.65))
+    const shown = into * played(free, 0.3, 0.9)
     f.push([
       at.panel,
       { opacity: String(shown), transform: shown < 1 ? `translateY(${-(1 - shown) * 8}px)` : '' }
@@ -487,16 +492,20 @@ function drawNav(at: NavLayout, pos: number, into: number, free: number): Frame 
     if (at.top) {
       // The title comes in as the page uncovers it.
       const t = side ? Math.max(0, Math.min(1, (edge - navWide) / TITLE_IN)) : apart
-      f.push([at.top, { opacity: String(t) }])
+      f.push([at.top, { opacity: String(t * played(free, 0.25, 0.75)) }])
     }
-    for (const { el, left: unscrolled, wide } of at.cards) {
+    at.cards.forEach(({ el, left: unscrolled, wide }, k) => {
       // Each card waits at its own place, a little short of it, and comes in as the page uncovers it: it fades
       // in and slides the last bit home with your fingers.
       // A card that only peeks in at the window's edge, or sits past it until you scroll, is fully shown once the
       // page is all the way aside.
       const left = unscrolled - at.scroll
       const need = Math.max(1, Math.min(wide * 0.7, navWide + room - left))
-      const shown = !side || apart >= 1 ? 1 : Math.max(0, Math.min(1, (edge - left) / need))
+      // Opening, they come in one after another once it's decided.
+      const from = Math.min(0.6, 0.3 + k * 0.08)
+      const shown =
+        (!side || apart >= 1 ? 1 : Math.max(0, Math.min(1, (edge - left) / need))) *
+        played(free, from, from + 0.4)
       const shift = -CARD_SLIDE * (1 - shown)
       f.push([
         el,
@@ -505,7 +514,7 @@ function drawNav(at: NavLayout, pos: number, into: number, free: number): Frame 
           opacity: shown < 1 ? String(shown) : ''
         }
       ])
-    }
+    })
   }
   // The dots follow the swipe as it goes, not once it lands: each one grows and takes its color by how close the
   // pages are to its own. They stay the size they were painted at and only stretch, so their watercolor is never
@@ -535,10 +544,13 @@ function drawNav(at: NavLayout, pos: number, into: number, free: number): Frame 
   return f
 }
 
-// Rides the page's edge as you swipe into the overview and fills up; full means letting go lands there.
+// Sits in the middle of the room the page leaves as you swipe into the overview, says what letting go opens, and
+// fills up; full means letting go lands there.
 function PullRing({ ref }: { ref: Ref<HTMLDivElement> }) {
   // Drawn over the window, since the nav clips anything outside it. Ready (full) is a second drawing on top that
-  // fades in, rather than a new color, so nothing is restyled mid-swipe.
+  // fades in, rather than a new color, so nothing is restyled mid-swipe. The words below are drawn twice the same
+  // way.
+  const words = 'absolute top-full left-1/2 mt-2 w-24 -translate-x-1/2 text-center type-caption'
   return createPortal(
     <div
       ref={ref}
@@ -562,6 +574,9 @@ function PullRing({ ref }: { ref: Ref<HTMLDivElement> }) {
         />
       </svg>
       <Maximize2 className="size-3.5" />
+      <span data-ring-label className={cn(words, 'opacity-0 will-change-[opacity]')}>
+        Open {OVERVIEW}
+      </span>
       <span
         data-ring-ready
         className="absolute inset-0 flex items-center justify-center text-foreground opacity-0 will-change-[opacity]"
@@ -570,6 +585,7 @@ function PullRing({ ref }: { ref: Ref<HTMLDivElement> }) {
           <circle cx="16" cy="16" r="13" fill="none" strokeWidth="1.5" className="stroke-current" />
         </svg>
         <Maximize2 className="size-3.5 scale-110" />
+        <span className={words}>Open {OVERVIEW}</span>
       </span>
     </div>,
     document.body
@@ -706,10 +722,20 @@ const WEB_LIFT_MS = 300
 // A swipe shorter than this, over at least this far, is a flick however its last moves went.
 const QUICK_MS = 200
 const QUICK_PX = 30
-// How far the page gives past the ring while your fingers hold it, and how long it takes to go the rest of the way
-// once they let go.
+// How far the page gives past the ring while your fingers hold it. Letting go past it plays opening over
+// LET_GO_MS: the page goes the rest of the way in the first SLIDE of it and the ring fades in the first RING_OUT,
+// while the tray, the title and the cards come in after (drawNav).
 const HOLD_GIVE = 24
-const LET_GO_MS = 320
+const LET_GO_MS = 560
+const SLIDE = 0.57
+const RING_OUT = 0.3
+// How much of opening has played between a and b, eased out.
+function played(free: number, a: number, b: number): number {
+  return 1 - (1 - clamp((free - a) / (b - a))) ** 3
+}
+function clamp(v: number): number {
+  return Math.max(0, Math.min(1, v))
+}
 // What the overview is called, at the top of the window beside the nav and on its dot.
 const OVERVIEW = 'Active projects'
 // Whether you've landed in Active projects, set once the pages come to rest. Only the page dots read it.
@@ -734,6 +760,10 @@ const landed = (() => {
 // The pull ring's size, and the room the cards leave for it at the page's edge (a gap on each side).
 const RING_SIZE = 32
 const RING_ROOM = RING_SIZE + 24
+// The ring shows once the page has left room for it, and its words once there's room for them, each over this
+// many px.
+const RING_FADE = 32
+const RING_LABEL_AT = 56
 // How far short of its place a card waits, and how much of the next card shows when they don't all fit.
 const CARD_SLIDE = 24
 const CARD_PEEK = 0.35
@@ -871,7 +901,7 @@ function runPager(
   const sections = (): HTMLElement[] => [...track.children] as HTMLElement[]
   let w = view.clientWidth || 1
   let x = start * w
-  // How far the page may go past the ring: 0 while fingers that started on a project hold it, 1 otherwise.
+  // How much of opening has played: 0 while fingers that started on a project hold the pages, 1 otherwise.
   let free = 1
   const last = (): number => Math.max(0, sections().length - 1) * w
   const intoOf = (at: number): number => Math.max(0, Math.min(1, 1 - at / w))
@@ -891,7 +921,7 @@ function runPager(
 
   // The spring: x(t) = to + (x0 + (v0 + ωx0)t)e^(−ωt), critically damped, so it never rings. Its starting speed
   // is held to what still comes to rest without passing the page. Letting go past the ring also takes the page
-  // the rest of the way, over LET_GO_MS.
+  // the rest of the way and plays the rest of opening, over LET_GO_MS.
   let goal = -1
   let anims: Animation[] = []
   let ride: { to: number; x0: number; b: number; still: number; free0: number } | null = null
@@ -907,10 +937,10 @@ function runPager(
   const stateAt = (ms: number): { at: number; fr: number } => {
     if (!ride) return { at: x, fr: free }
     const { to, x0, b, still, free0 } = ride
-    const t = Math.min(1, ms / LET_GO_MS)
+    // Opening plays only when the pages are going to Active projects; going back, nothing of it shows.
     return {
       at: ms >= still ? to : to + offAt(ms / 1000, x0, b),
-      fr: free0 >= 1 ? 1 : free0 + (1 - free0) * (1 - (1 - t) ** 3)
+      fr: free0 >= 1 ? 1 : to === 0 ? free0 + (1 - free0) * Math.min(1, ms / LET_GO_MS) : free0
     }
   }
   const now = (): number => {
@@ -940,7 +970,7 @@ function runPager(
     if (b * x0 < 0) b = 0
     const still = Math.abs(x0) < 0.5 ? 0 : restsAt(x0, b) * 1000
     const free0 = free
-    const ms = Math.max(still, free0 < 1 ? LET_GO_MS : 0)
+    const ms = Math.max(still, free0 < 1 && to === 0 ? LET_GO_MS : 0)
     ride = { to, x0, b, still, free0 }
     // The whole turn, worked out ahead, a frame at a time, for the browser to play.
     const n = Math.max(2, Math.ceil((ms / 1000) * 60))
