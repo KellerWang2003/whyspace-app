@@ -763,7 +763,7 @@ function Board({
   return createPortal(
     <div
       style={navW ? ({ '--nav-w': navW } as CSSProperties) : undefined}
-      className="fixed inset-y-0 right-0 left-(--nav-w) z-40 flex flex-col overflow-hidden bg-sidebar pr-2 pb-2 text-sidebar-foreground"
+      className="fixed inset-y-0 right-0 left-0 z-50 flex flex-col overflow-hidden bg-sidebar pr-2 pb-2 pl-2 text-sidebar-foreground md:left-(--nav-w) md:z-40 md:pl-0"
     >
       <div data-title-bar className="flex h-(--titlebar-h) shrink-0 items-center justify-end">
         <Tooltip>
