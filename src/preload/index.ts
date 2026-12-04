@@ -28,8 +28,14 @@ const overlay: OverlayApi = {
   onNavigate: (listener) => hear<string>('app:navigate', listener)
 }
 
+// Every wheel event the window gets, while the page asks for them (src/main/index.ts, lib/platform.ts).
+const wheel = {
+  watch: (on: boolean) => ipcRenderer.send('app:wheel-watch', on),
+  onEvent: (listener: () => void) => hear<void>('app:wheel', listener)
+}
+
 // Custom APIs for renderer
-const api = { overlay }
+const api = { overlay, wheel }
 
 // Use `contextBridge` APIs to expose Electron APIs to
 // renderer only if context isolation is enabled, otherwise

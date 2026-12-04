@@ -5,6 +5,9 @@ declare global {
   interface Window {
     electron: ElectronAPI
     // Only in the desktop app. Screens reach it through lib/platform.ts, which the web app answers too.
-    api: { overlay: OverlayApi }
+    api: {
+      overlay: OverlayApi
+      wheel: { watch: (on: boolean) => void; onEvent: (listener: () => void) => () => void }
+    }
   }
 }

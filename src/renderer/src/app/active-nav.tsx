@@ -6,7 +6,6 @@ import {
   useRef,
   useState,
   useImperativeHandle,
-  useSyncExternalStore,
   type CSSProperties,
   type Ref,
   type RefObject,
@@ -61,8 +60,9 @@ import {
 
 // The active-projects nav (Keller, Dec 3, a demo the debug tab switches on). Today, Bobbin and Chats sit on a paper
 // tray a level above the projects. Below it, each of your active projects is a column of its threads, yours first;
-// swipe sideways or tap a project's mark to switch. The grid lists every project. Expand opens your active projects
-// side by side across the window as cards: what changed since you looked, the threads, and who's working on what.
+// swipe sideways or tap a dot to switch. Swiping past the first project (or its dot) opens Active projects: your
+// active projects side by side across the window as cards, with what changed since you looked, the threads, and
+// who's working on what.
 
 export function ActiveNav() {
   useDataVersion()
@@ -73,6 +73,7 @@ export function ActiveNav() {
   const navRef = useRef<HTMLElement>(null)
   const [navW, setNavW] = useState('')
   const onProject = route[0] === 'p' ? route[1] : undefined
+  const routeKey = route.join('/')
   const [page, setPage] = useState(() =>
     Math.max(
       0,
@@ -87,8 +88,12 @@ export function ActiveNav() {
   // Active projects (Keller, Dec 4; called the overview in code) is a page to the left of your first project.
   // Swiping into it pushes the page off to the right with your fingers, and a ring at the page's edge fills to the
   // point where letting go lands there. Each card fades in at its own place as the page uncovers it, the title
-  // comes in at the top, and All projects in the tray opens over the nav to list every project. Swiping back runs
-  // it in reverse. All of it follows the swipe, so a slow swipe scrubs it.
+  // comes in at the top, and the tray opens down to the dots to list every project. Swiping back runs it in reverse.
+  // All of it follows the swipe, so a slow swipe scrubs it.
+  //
+  // How it moves (Keller, Dec 4, one rebuild): the pager is the one engine, holding one position, and everything
+  // here is drawn from that position by `drawNav`. A frame only moves and fades things that are layers of their
+  // own; heights, sizes and attributes change only once the pages come to rest.
   const pageRef = useRef(shown)
   useEffect(() => {
     pageRef.current = shown
@@ -96,77 +101,43 @@ export function ActiveNav() {
   const pager = useRef<PagerApi>(null)
   const ring = useRef<HTMLDivElement>(null)
   const boardRef = useRef<HTMLDivElement>(null)
-  const trayList = useRef<HTMLDivElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
   const dots = useRef<HTMLDivElement>(null)
-  // The dots are painted from where the pages are, after anything re-draws them too.
+  const layout = useRef<NavLayout | null>(null)
+  // Read once as the nav opens, again when the window, the nav or the projects change, and never while a frame is
+  // drawn.
   useLayoutEffect(() => {
-    paintDots(dots.current, pager.current?.at() ?? 1)
-  })
-  const intoRef = useRef(0)
-  const sizes = useRef<Sizes | null>(null)
-  const measure = useCallback(
-    () => measureLayout(navRef.current, boardRef.current, trayList.current),
+    const read = (): void => {
+      layout.current = measureLayout(
+        navRef.current,
+        boardRef.current,
+        panel.current,
+        ring.current,
+        dots.current
+      )
+      pager.current?.redraw()
+    }
+    read()
+    window.addEventListener('resize', read)
+    return () => window.removeEventListener('resize', read)
+    // The page is drawn anew for every page you open, so it's found again each time.
+  }, [navW, projects.length, routeKey])
+  const draw = useCallback(
+    (pos: number, into: number, free: number): Frame =>
+      layout.current ? drawNav(layout.current, pos, into, free) : [],
     []
   )
+  // Leaving the demo puts the page back as it was.
   useEffect(() => {
-    const onResize = (): void => {
-      if (intoRef.current > 0) sizes.current = measure()
-    }
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [measure])
-  // Your fingers on the trackpad, from the pager. Letting go lets the page run the rest of the way.
-  const fingers = useRef(false)
-  const held = useRef({ on: false, free: 1 })
-  const release = useRef(0)
-  const reach = useCallback(
-    (into: number) => {
-      const was = intoRef.current
-      intoRef.current = into
-      if (!sizes.current || (was === 0 && into > 0)) sizes.current = measure()
-      const at = sizes.current
-      // A swipe that starts on a project is held back while your fingers stay down.
-      if (into === 0) held.current = { on: false, free: 1 }
-      else if (was === 0 && fingers.current) held.current = { on: true, free: 0 }
-      if (at) place(at, into, ring.current, trayList.current, boardRef.current, held.current.free)
-    },
-    [measure]
-  )
-  const onHold = useCallback(
-    (down: boolean) => {
-      fingers.current = down
-      const { on, free: from } = held.current
-      if (down || !on || from === 1) return
-      held.current = { on: false, free: from }
-      const start = performance.now()
-      cancelAnimationFrame(release.current)
-      const step = (now: number): void => {
-        const t = Math.min(1, (now - start) / LET_GO_MS)
-        held.current = { on: false, free: from + (1 - from) * (1 - (1 - t) ** 3) }
-        reach(intoRef.current)
-        if (t < 1) release.current = requestAnimationFrame(step)
-      }
-      release.current = requestAnimationFrame(step)
-    },
-    [reach]
-  )
-  // The page is kept on a layer of its own and over the cards while the demo is on, so a swipe starts moving it at
-  // once, uncovering the cards as it goes, instead of first painting it anew. Leaving the demo puts it back.
-  useEffect(() => {
-    const sheet = navRef.current
-      ?.closest('[data-slot="sidebar-wrapper"]')
-      ?.querySelector<HTMLElement>('[data-slot="sidebar-inset"]')
-    if (sheet && matchMedia('(min-width: 768px)').matches) {
-      sheet.style.willChange = 'transform'
-      sheet.style.zIndex = '45'
-    }
-    reach(0)
+    const nav = navRef.current
     return () => {
-      reach(0)
       landed.set(false)
-      if (sheet) sheet.style.willChange = sheet.style.zIndex = ''
+      const sheet = nav
+        ?.closest('[data-slot="sidebar-wrapper"]')
+        ?.querySelector<HTMLElement>('[data-slot="sidebar-inset"]')
+      if (sheet) sheet.style.willChange = sheet.style.zIndex = sheet.style.transform = ''
     }
-  }, [reach])
+  }, [])
   // The cards are drawn ahead of time, hidden, so a swipe never waits for them; they take the nav's width along.
   useLayoutEffect(() => {
     const nav = navRef.current
@@ -175,22 +146,13 @@ export function ActiveNav() {
     ro.observe(nav)
     return () => ro.disconnect()
   }, [])
-  const onReach = useCallback(
-    (into: number) => {
-      reach(into)
-      if (into >= 0.99) landed.set(true)
-      else if (into < 0.98) landed.set(false)
-    },
-    [reach]
-  )
-  const onLead = useCallback(() => landed.set(true), [])
   // Turn to a project's page, from the overview too (which closes it, in reverse).
   const turnTo = (i: number) => {
     setPage(i)
     pager.current?.go(i + 1)
   }
   const close = () => {
-    if (intoRef.current > 0) pager.current?.leave(pageRef.current + 1)
+    if ((pager.current?.into() ?? 0) > 0) pager.current?.leave(pageRef.current + 1)
   }
   // Turning to another project's page, by a swipe or a dot, opens that project on the page too: where you last were
   // in it, or its Home (Keller, Dec 4). Coming back to the page you were on, or following a project you opened
@@ -199,24 +161,45 @@ export function ActiveNav() {
   useEffect(() => {
     projectsRef.current = projects
   })
-  const onPage = useCallback((i: number) => {
-    const turned = i !== pageRef.current
-    setPage(i)
+  const open = useCallback((i: number) => {
     const p = projectsRef.current[i]
-    if (!turned || !p) return
+    if (i === pageRef.current || !p) return
     const now = window.location.hash.replace(/^#/, '')
     if (now.startsWith(`/p/${p.id}/`)) return
     navigate(lastIn.get(p.id) ?? `/p/${p.id}/home`)
   }, [])
+  // Once the pages come to rest: Active projects takes clicks only once you're in it, and the page you're on is
+  // marked. Nothing of this changes while they move.
+  const onRest = useCallback(
+    (k: number) => {
+      const there = k === 0
+      landed.set(there)
+      if (boardRef.current) boardRef.current.inert = !there
+      if (panel.current) {
+        panel.current.inert = !there
+        panel.current.style.pointerEvents = there ? 'auto' : ''
+      }
+      if (!there) {
+        open(k - 1)
+        setPage(k - 1)
+      }
+    },
+    [open]
+  )
+  // The page switches the moment a swipe or a dot decides where the pages go, not once they come to rest. Coming
+  // out of Active projects, it opens once the page has slid back, since opening draws the page anew.
+  const onAim = useCallback(
+    (k: number) => k > 0 && (pager.current?.into() ?? 0) === 0 && open(k - 1),
+    [open]
+  )
   // Anything else you open from the nav (Today, Bobbin, Chats, a thread) closes Active projects, which sits over
   // the page, so the page you opened shows. A project you opened turns to its own page instead.
-  const routeKey = route.join('/')
   const lastRoute = useRef(routeKey)
   useEffect(() => {
     if (routeKey.startsWith('p/')) lastIn.set(routeKey.split('/')[1], `/${routeKey}`)
     if (lastRoute.current === routeKey) return
     lastRoute.current = routeKey
-    if (intoRef.current > 0) pager.current?.leave(pageRef.current + 1)
+    if ((pager.current?.into() ?? 0) > 0) pager.current?.leave(pageRef.current + 1)
   }, [routeKey])
 
   return (
@@ -228,20 +211,18 @@ export function ActiveNav() {
           className="flex w-full shrink-0 flex-col px-2 pb-2 md:w-(--nav-w)"
         >
           <TitleStrip />
-          <PinnedTray route={route} list={trayList} />
-          <div className="mt-3.5 flex min-h-0 flex-1 flex-col">
+          <PinnedTray route={route} panel={panel} />
+          <div data-pages className="mt-3.5 flex min-h-0 flex-1 flex-col">
             {projects.length ? (
               <Pager
                 api={pager}
-                dots={dots}
                 projects={projects}
                 page={shown}
-                onPage={onPage}
                 follow={onProject}
-                onReach={onReach}
-                onLead={onLead}
-                onHold={onHold}
-                lead={null}
+                draw={draw}
+                onRest={onRest}
+                onAim={onAim}
+                onFollow={setPage}
                 render={(p) => (
                   <ProjectColumn
                     project={p}
@@ -261,7 +242,7 @@ export function ActiveNav() {
               projects={projects}
               page={shown}
               onPage={turnTo}
-              onExpand={() => {
+              onOverview={() => {
                 if (landed.get()) return close()
                 pager.current?.go(0)
               }}
@@ -284,51 +265,130 @@ export function ActiveNav() {
   )
 }
 
-// What the swipe into Active projects needs to know about the layout, read once as it starts (and again if the
-// window resizes), so each frame only moves things and never makes the browser lay the page out to answer.
+// What a frame of the swipe into Active projects moves. Read once (and again if the window, the nav or the projects
+// change), so a frame only moves things and never makes the browser lay the page out to answer.
+type NavLayout = {
+  navWide: number
+  room: number
+  sheet: HTMLElement
+  side: boolean
+  ring: { el: HTMLElement; arc: SVGElement; ready: HTMLElement } | null
+  panel: HTMLElement | null
+  board: HTMLElement | null
+  top: HTMLElement | null
+  cards: { el: HTMLElement; left: number; wide: number }[]
+  dots: {
+    button: HTMLElement
+    mark: HTMLElement
+    stroke: HTMLElement
+    dab: HTMLElement | null
+    ink: HTMLElement | null
+    rest: number
+    full: number
+    dabWide: number
+  }[]
+  dotsWide: number
+  dotButton: number
+}
 function measureLayout(
   nav: HTMLElement | null,
   board: HTMLElement | null,
-  list: HTMLElement | null
-): Sizes | null {
+  panel: HTMLElement | null,
+  ring: HTMLElement | null,
+  row: HTMLElement | null
+): NavLayout | null {
   const shell = nav?.closest<HTMLElement>('[data-slot="sidebar-wrapper"]')
   const sheet = shell?.querySelector<HTMLElement>('[data-slot="sidebar-inset"]')
   if (!nav || !shell || !sheet) return null
   const navWide = nav.offsetWidth
   const side = matchMedia('(min-width: 768px)').matches
-  if (board) {
-    // Nothing is cut off at the nav: the cards fade out under it.
-    board.style.maskImage = side
-      ? `linear-gradient(to right, transparent ${navWide - 40}px, black ${navWide}px)`
-      : ''
+  // The page is kept on a layer of its own and over the cards, so a swipe starts moving it at once, uncovering the
+  // cards as it goes, instead of painting it anew every frame.
+  if (side) {
+    sheet.style.willChange = 'transform'
+    sheet.style.zIndex = '45'
   }
+  // The tray's list of every project reaches down to the dots (Keller, Dec 4), sized here once: it fades in at its
+  // full size instead of growing.
+  const tray = panel?.parentElement
+  const allRow = tray?.querySelector<HTMLElement>('[data-all-row]')
+  const dotsRow = row?.closest<HTMLElement>('[data-dots]')
+  const pages = nav.querySelector<HTMLElement>('[data-pages]')
+  if (panel && tray && allRow && dotsRow && pages) {
+    const gap = parseFloat(getComputedStyle(pages).marginTop) || 0
+    const top = allRow.offsetTop
+    panel.style.top = `${top}px`
+    panel.style.height = `${Math.max(0, dotsRow.getBoundingClientRect().top - tray.getBoundingClientRect().top - top - gap)}px`
+  }
+  // The dots sit side by side, each as wide as how close the pages are to its own, all moved by transforms.
+  const dots = [...(row?.querySelectorAll<HTMLElement>('[data-dot]') ?? [])].flatMap((button) => {
+    const mark = button.querySelector<HTMLElement>('[data-dot-mark]')
+    const stroke = button.querySelector<HTMLElement>('[data-dot-stroke]')
+    if (!mark || !stroke) return []
+    const full = mark.offsetWidth
+    const dab = button.querySelector<HTMLElement>('[data-dot-dab]')
+    return [
+      {
+        button,
+        mark,
+        stroke,
+        dab,
+        dabWide: dab?.offsetWidth ?? 0,
+        ink: button.querySelector<HTMLElement>('[data-dot-ink]'),
+        rest: (Number(button.dataset.rest) * full) / DOT_FULL,
+        full
+      }
+    ]
+  })
+  const dotsWide =
+    dots.reduce((sum, d) => sum + d.rest + DOT_GAP, 0) +
+    Math.max(0, ...dots.map((d) => d.full - d.rest))
+  if (row) row.style.width = `${dotsWide}px`
+  // The cards never fill the row when there are more than fit (Keller, Dec 4): they narrow a little so part of the
+  // next one shows at the edge, which says the row scrolls. When they all fit, they keep their width.
+  const firstCard = board?.querySelector<HTMLElement>('[data-card]')
+  const cardRow = firstCard?.parentElement
+  if (board && cardRow) {
+    const room = cardRow.clientWidth
+    const gap = parseFloat(getComputedStyle(cardRow).columnGap) || 0
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+    const want =
+      (parseFloat(getComputedStyle(board).getPropertyValue('--active-card-w')) || 21) * rem
+    const count = cardRow.querySelectorAll('[data-card]').length
+    const fits = (room + gap) / (want + gap)
+    // How many whole cards show beside the part of the next one, keeping them close to their usual width.
+    const whole = Math.max(1, Math.round(fits - CARD_PEEK))
+    const wide = count > Math.floor(fits) ? (room - gap * whole) / (whole + CARD_PEEK) : want
+    board.style.setProperty('--active-card-fit', `${wide}px`)
+  }
+  const arc = ring?.querySelector<SVGElement>('[data-ring-arc]')
+  const ready = ring?.querySelector<HTMLElement>('[data-ring-ready]')
   return {
     navWide,
     room: shell.clientWidth - navWide,
     sheet,
     side,
-    list: list?.scrollHeight ?? 0,
-    row: list?.parentElement?.querySelector<HTMLElement>('[data-all-row]')?.scrollHeight ?? 0,
+    ring: ring && arc && ready ? { el: ring, arc, ready } : null,
+    panel,
+    board,
+    top: board?.querySelector<HTMLElement>('[data-board-top]') ?? null,
     cards: [...(board?.querySelectorAll<HTMLElement>('[data-card]') ?? [])].map((el) => ({
       el,
       left: el.offsetLeft,
       wide: el.offsetWidth
     })),
-    top: board?.querySelector<HTMLElement>('[data-board-top]') ?? null
+    dots,
+    dotsWide,
+    dotButton: dots[0]?.button.offsetWidth ?? 0
   }
 }
 
-// Places everything for how far the swipe into Active projects has come: only moves and fades, every frame.
-function place(
-  at: Sizes,
-  into: number,
-  r: HTMLElement | null,
-  list: HTMLElement | null,
-  board: HTMLElement | null,
-  /** How far the page may go past the ring: 0 while your fingers hold it, 1 once you let go. */
-  free: number
-): void {
+// Everything around the pages, for where they are: `pos` in pages (0 is Active projects), how far into Active
+// projects (0 on the first project, 1 there), and `free`, how far the page may go past the ring (0 while your
+// fingers hold it, 1 once they let go). Only moves and fades, and the same things every time.
+function drawNav(at: NavLayout, pos: number, into: number, free: number): Frame {
   const { navWide, room, sheet, side } = at
+  const f: Frame = []
   // The page's edge moves with your fingers, as far as they've swiped, up to the point where letting go lands
   // in Active projects, and fills the ring. While your fingers stay down past it, the page only gives a little;
   // letting go takes it the whole way (Keller, Dec 4).
@@ -337,67 +397,90 @@ function place(
   const push = hand + rest * (HOLD_GIVE + free * (room - hand - HOLD_GIVE))
   // How far it has gone, for what follows the page.
   const far = Math.min(into, LAND_AT) + (into - Math.min(into, LAND_AT)) * free
-  sheet.style.transform = into > 0 ? `translateX(${push}px)` : ''
-  if (r) {
-    r.style.setProperty('--pull', String(Math.min(1, into / LAND_AT)))
-    r.style.opacity = into > 0 ? String(Math.min(1, into * 8) * (into < 0.98 ? 1 : 1 - free)) : '0'
-    r.style.transform = `translateY(-50%) translateX(${navWide + push - RING_SIZE - 12}px)`
-    r.dataset.ready = String(into >= LAND_AT)
+  f.push([sheet, { transform: into > 0 ? `translateX(${push}px)` : '' }])
+  if (at.ring) {
+    f.push([
+      at.ring.el,
+      {
+        opacity: into > 0 ? String(Math.min(1, into * 8) * (into < 0.98 ? 1 : 1 - free)) : '0',
+        transform: `translateY(-50%) translateX(${navWide + push - RING_SIZE - 12}px)`
+      }
+    ])
+    f.push([at.ring.arc, { strokeDashoffset: String(1 - Math.min(1, into / LAND_AT)) }])
+    f.push([at.ring.ready, { opacity: into >= LAND_AT ? '1' : '0' }])
   }
-  if (list) {
-    // It opens over the project's page, which stays where it is and slides away to the right underneath.
-    const h = far * at.list
-    list.style.height = `${h}px`
-    list.style.opacity = String(far)
-    const row = list.parentElement?.querySelector<HTMLElement>('[data-all-row]')
-    if (row) {
-      row.style.height = far > 0 ? `${(1 - far) * at.row}px` : ''
-      row.style.opacity = String(1 - Math.min(1, far * 2))
+  // The tray's list opens over the project's page, which slides away to the right underneath.
+  if (at.panel) f.push([at.panel, { opacity: String(far) }])
+  if (at.board) {
+    // Out of the way, it's see-through rather than hidden, so its cards are already painted when a swipe shows
+    // them. On a phone the page doesn't move aside; the cards fade in over it instead.
+    f.push([at.board, { opacity: into === 0 ? '0' : side ? '' : String(into) }])
+    const apart = Math.min(1, push / room)
+    // The cards keep clear of the ring at the page's edge until the ring has done its job.
+    const edge = navWide + push - RING_ROOM * (1 - apart)
+    if (at.top) {
+      // The title comes in as the page uncovers it.
+      const t = side ? Math.max(0, Math.min(1, (edge - navWide) / TITLE_IN)) : apart
+      f.push([at.top, { opacity: String(t) }])
     }
-    if (list.parentElement) list.parentElement.style.marginBottom = `${-(h - far * at.row)}px`
-  }
-  if (!board) return
-  // Until you've landed, nothing on it takes clicks or focus.
-  board.inert = into < 0.99
-  // Out of the way, it's see-through rather than hidden, so its cards are already painted when a swipe shows them.
-  // On a phone the page doesn't move aside; the cards fade in over it instead.
-  board.style.opacity = into === 0 ? '0' : side ? '' : String(into)
-  const apart = Math.min(1, push / room)
-  // The cards keep clear of the ring at the page's edge until the ring has done its job.
-  const edge = navWide + push - RING_ROOM * (1 - apart)
-  if (at.top) {
-    // The title comes in as the page uncovers it.
-    at.top.style.opacity = side
-      ? String(Math.max(0, Math.min(1, (edge - navWide) / TITLE_IN)))
-      : String(apart)
-  }
-  for (const { el, left, wide } of at.cards) {
-    if (!side) {
-      el.style.transform = el.style.opacity = ''
-      continue
+    for (const { el, left, wide } of at.cards) {
+      // Each card waits at its own place, a little short of it, and comes in as the page uncovers it: it fades
+      // in and slides the last bit home with your fingers.
+      // A card that only peeks in at the window's edge is fully shown once the page is all the way aside.
+      const need = Math.max(1, Math.min(wide * 0.7, navWide + room - left))
+      const shown = side ? Math.max(0, Math.min(1, (edge - left) / need)) : 1
+      const shift = -CARD_SLIDE * (1 - shown)
+      f.push([
+        el,
+        {
+          transform: shift ? `translateX(${shift}px)` : '',
+          opacity: shown < 1 ? String(shown) : ''
+        }
+      ])
     }
-    // Each card waits at its own place, a little short of it, and comes in as the page uncovers it: it fades
-    // in and slides the last bit home with your fingers.
-    const shown = Math.max(0, Math.min(1, (edge - left) / (wide * 0.7)))
-    const shift = -CARD_SLIDE * (1 - shown)
-    el.style.transform = shift ? `translateX(${shift}px)` : ''
-    el.style.opacity = shown < 1 ? String(shown) : ''
   }
+  // The dots follow the swipe as it goes, not once it lands: each one grows and takes its color by how close the
+  // pages are to its own. They stay the size they were painted at and only stretch, so their watercolor is never
+  // painted again.
+  const wide = at.dots.map(
+    (d, k) => d.rest + (d.full - d.rest) * Math.max(0, 1 - Math.abs(pos - k))
+  )
+  let x = (at.dotsWide - wide.reduce((sum, v) => sum + v + DOT_GAP, 0)) / 2
+  at.dots.forEach((d, k) => {
+    const on = Math.max(0, 1 - Math.abs(pos - k))
+    const v = wide[k]
+    f.push([d.button, { transform: `translateX(${x + (v + DOT_GAP - at.dotButton) / 2}px)` }])
+    f.push([d.mark, { transform: `translateX(${(at.dotButton - v) / 2}px)` }])
+    f.push([d.stroke, { transform: `scaleX(${v / d.full})`, opacity: d.dab ? String(on) : '' }])
+    if (d.dab) {
+      f.push([
+        d.dab,
+        {
+          transform: `translateX(${(v - d.dabWide) / 2}px)`,
+          opacity: String(Math.max(0, 1 - on * 2))
+        }
+      ])
+    }
+    if (d.ink) f.push([d.ink, { opacity: String(on) }])
+    x += v + DOT_GAP
+  })
+  return f
 }
 
 // Rides the page's edge as you swipe into the overview and fills up; full means letting go lands there.
 function PullRing({ ref }: { ref: Ref<HTMLDivElement> }) {
-  // Drawn over the window, since the nav clips anything outside it.
+  // Drawn over the window, since the nav clips anything outside it. Ready (full) is a second drawing on top that
+  // fades in, rather than a new color, so nothing is restyled mid-swipe.
   return createPortal(
     <div
       ref={ref}
       aria-hidden
-      data-ready="false"
-      className="group/ring pointer-events-none fixed top-1/2 left-0 z-50 flex size-8 items-center opacity-0 justify-center text-muted-foreground transition-[color] data-[ready=true]:text-foreground"
+      className="pointer-events-none fixed top-1/2 left-0 z-50 flex size-8 items-center justify-center text-muted-foreground opacity-0 will-change-[transform,opacity]"
     >
       <svg viewBox="0 0 32 32" className="absolute inset-0 -rotate-90">
         <circle cx="16" cy="16" r="13" fill="none" strokeWidth="1.5" className="stroke-border" />
         <circle
+          data-ring-arc
           cx="16"
           cy="16"
           r="13"
@@ -406,11 +489,20 @@ function PullRing({ ref }: { ref: Ref<HTMLDivElement> }) {
           strokeLinecap="round"
           pathLength={1}
           strokeDasharray="1"
+          strokeDashoffset="1"
           className="stroke-current"
-          style={{ strokeDashoffset: 'calc(1 - var(--pull, 0))' }}
         />
       </svg>
-      <Maximize2 className="size-3.5 transition-transform group-data-[ready=true]/ring:scale-110" />
+      <Maximize2 className="size-3.5" />
+      <span
+        data-ring-ready
+        className="absolute inset-0 flex items-center justify-center text-foreground opacity-0 will-change-[opacity]"
+      >
+        <svg viewBox="0 0 32 32" className="absolute inset-0">
+          <circle cx="16" cy="16" r="13" fill="none" strokeWidth="1.5" className="stroke-current" />
+        </svg>
+        <Maximize2 className="size-3.5 scale-110" />
+      </span>
     </div>,
     document.body
   )
@@ -450,7 +542,7 @@ function TitleStrip() {
 // Search (desktop), Today, Bobbin, Chats and All projects on paper: the level above your projects.
 const TRAY_ROW =
   'rounded-nav-tray-inner hover:bg-sidebar aria-[current=page]:bg-sidebar aria-[current=page]:hover:bg-sidebar'
-function PinnedTray({ route, list }: { route: string[]; list: Ref<HTMLDivElement> }) {
+function PinnedTray({ route, panel }: { route: string[]; panel: Ref<HTMLDivElement> }) {
   const unread = Object.values(useUnread()).reduce((a, n) => a + n, 0)
   return (
     <div className="relative z-10 flex shrink-0 flex-col gap-0.5 rounded-sheet bg-background p-(--nav-tray-pad)">
@@ -476,7 +568,7 @@ function PinnedTray({ route, list }: { route: string[]; list: Ref<HTMLDivElement
         onClick={() => navigate(lastChat() ? `/chats/${lastChat()}` : '/chats')}
         className={TRAY_ROW}
       />
-      <div data-all-row className="overflow-hidden">
+      <div data-all-row>
         <NavRow
           icon={<LayoutGrid className="size-4" />}
           label="All projects"
@@ -485,12 +577,17 @@ function PinnedTray({ route, list }: { route: string[]; list: Ref<HTMLDivElement
           className={TRAY_ROW}
         />
       </div>
-      {/* In Active projects (Keller, Dec 4), All projects steps aside for a divider under Chats and a quiet
-          subhead you can't click, with every project listed under it, all following your swipe. */}
-      <div ref={list} className="h-0 overflow-hidden opacity-0">
-        <div className="flex flex-col gap-0.5">
-          <div className="mx-2.5 my-1.5 border-t" />
-          <p className="px-2.5 pt-0.5 pb-1 text-xs text-muted-foreground">All projects</p>
+      {/* In Active projects (Keller, Dec 4), All projects gives way to a divider under Chats and a quiet subhead you
+          can't click, with every project listed under it, down to the dots. It's drawn at that size from the start,
+          over the row, and only fades in with your swipe. */}
+      <div
+        ref={panel}
+        inert
+        className="pointer-events-none absolute inset-x-0 flex flex-col rounded-b-sheet bg-background px-(--nav-tray-pad) pb-(--nav-tray-pad) opacity-0 will-change-[opacity]"
+      >
+        <div className="mx-2.5 my-1.5 shrink-0 border-t" />
+        <p className="shrink-0 px-2.5 pt-0.5 pb-1 text-xs text-muted-foreground">All projects</p>
+        <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto [scrollbar-width:none]">
           {MY_PROJECTS.filter((p) => !p.archived).map((p) => (
             <NavRow
               key={p.id}
@@ -498,7 +595,7 @@ function PinnedTray({ route, list }: { route: string[]; list: Ref<HTMLDivElement
               label={p.name}
               active={route[0] === 'p' && route[1] === p.id}
               onClick={() => navigate(`/p/${p.id}/home`)}
-              className={TRAY_ROW}
+              className={cn(TRAY_ROW, 'shrink-0')}
             />
           ))}
         </div>
@@ -517,12 +614,17 @@ const LAND_AT = 0.5
 const FLICK_V = 0.3
 // How quickly the spring brings the pages to rest (per second): higher is snappier.
 const SPRING = 18
-// A pause this long between wheel events starts a new swipe.
+// A pause this long between wheel events starts a new swipe, unless your fingers are still holding the pages.
 const NEW_SWIPE_MS = 250
 // How far back your fingers' last moves count toward how fast they let go.
 const SPEED_WINDOW_MS = 80
-// Fingers still for this long have let go, when the trackpad doesn't say so with a glide.
-const LIFT_MS = 90
+// Fingers lifting off the trackpad: the desktop app hears it (lib/platform.ts) as a wheel event with no move this
+// close to it. Until it first does, and as a last resort after, fingers still for a while have let go. The web app
+// can't hear a lift, so there a long rest lets go too.
+const LIFT_NEAR_MS = 40
+const FIRST_LIFT_MS = 600
+const SAFE_LIFT_MS = 5000
+const WEB_LIFT_MS = 300
 // A swipe shorter than this, over at least this far, is a flick however its last moves went.
 const QUICK_MS = 200
 const QUICK_PX = 30
@@ -532,7 +634,7 @@ const HOLD_GIVE = 24
 const LET_GO_MS = 320
 // What the overview is called, at the top of the window beside the nav and on its dot.
 const OVERVIEW = 'Active projects'
-// Whether you've landed in Active projects. Only the page dots draw it, so landing re-draws them and nothing else.
+// Whether you've landed in Active projects, set once the pages come to rest. Only the page dots read it.
 const landed = (() => {
   let on = false
   const subs = new Set<() => void>()
@@ -551,23 +653,34 @@ const landed = (() => {
     }
   }
 })()
-type Sizes = {
-  navWide: number
-  room: number
-  sheet: HTMLElement
-  side: boolean
-  list: number
-  row: number
-  cards: { el: HTMLElement; left: number; wide: number }[]
-  top: HTMLElement | null
-}
 // The pull ring's size, and the room the cards leave for it at the page's edge (a gap on each side).
 const RING_SIZE = 32
 const RING_ROOM = RING_SIZE + 24
-// How far short of its place a card waits.
+// How far short of its place a card waits, and how much of the next card shows when they don't all fit.
 const CARD_SLIDE = 24
+const CARD_PEEK = 0.35
 // How much of the page's way the title takes to come in.
 const TITLE_IN = 200
+// A page dot at its fullest is this many spacing steps wide, with this many px between dots.
+const DOT_FULL = 5
+const DOT_GAP = 8
+
+// What a frame does: for each thing it moves, where it goes and how see-through it is.
+type Look = Partial<Record<'transform' | 'opacity' | 'strokeDashoffset', string>>
+type Frame = [HTMLElement | SVGElement, Look][]
+const CSS_NAME = {
+  transform: 'transform',
+  opacity: 'opacity',
+  strokeDashoffset: 'stroke-dashoffset'
+}
+const AT_REST = { transform: 'none', opacity: '1', strokeDashoffset: '0' }
+function put(frame: Frame): void {
+  for (const [el, look] of frame) {
+    for (const key of Object.keys(look) as (keyof Look)[]) {
+      el.style.setProperty(CSS_NAME[key], look[key] ?? '')
+    }
+  }
+}
 
 // The projects, one page each, side by side, with Active projects before the first: swipe with two fingers, or
 // tap a dot below. Opening a project elsewhere turns to its page.
@@ -575,30 +688,25 @@ function Pager({
   api,
   projects,
   page,
-  onPage,
   follow,
-  lead,
-  onReach,
-  onLead,
-  onHold,
-  dots,
+  draw,
+  onRest,
+  onAim,
+  onFollow,
   render
 }: {
   api: Ref<PagerApi>
   projects: Project[]
   page: number
-  onPage: (i: number) => void
   follow?: string
-  /** Active projects' page, before the first project. */
-  lead: ReactNode
-  /** How far into Active projects the pages are: 0 on the first project, 1 there. */
-  onReach: (into: number) => void
-  /** Your fingers went down on the trackpad, or let go. */
-  onHold: (down: boolean) => void
-  /** Landed on Active projects. */
-  onLead: () => void
-  /** The page dots, painted as the pages move. */
-  dots: RefObject<HTMLDivElement | null>
+  /** Everything around the pages, for where they are (`drawNav`). */
+  draw: (pos: number, into: number, free: number) => Frame
+  /** The pages came to rest on page k (0 is Active projects, 1 the first project). */
+  onRest: (k: number) => void
+  /** A swipe or a dot decided which page the pages are going to. */
+  onAim: (k: number) => void
+  /** You opened another project elsewhere. */
+  onFollow: (i: number) => void
   render: (p: Project) => ReactNode
 }) {
   const view = useRef<HTMLDivElement>(null)
@@ -607,25 +715,21 @@ function Pager({
   const startAt = useRef(page + 1)
   useLayoutEffect(() => {
     if (!view.current || !track.current) return
-    const run = runPager(view.current, track.current, startAt.current, {
-      onReach,
-      onHold,
-      onLead,
-      onPage,
-      dots
-    })
+    const run = runPager(view.current, track.current, startAt.current, { draw, onRest, onAim })
     engine.current = run
     return () => {
       run.stop()
       engine.current = null
     }
-  }, [onReach, onHold, onLead, onPage, dots])
+  }, [draw, onRest, onAim])
   useImperativeHandle(
     api,
     () => ({
       go: (k: number) => engine.current?.go(k),
       at: () => engine.current?.at() ?? startAt.current,
-      leave: (k: number) => engine.current?.leave(k)
+      into: () => engine.current?.into() ?? 0,
+      leave: (k: number) => engine.current?.leave(k),
+      redraw: () => engine.current?.redraw()
     }),
     []
   )
@@ -636,7 +740,7 @@ function Pager({
   }, [page])
   useEffect(() => {
     const at = projects.findIndex((p) => p.id === follow)
-    if (at >= 0) onPage(at)
+    if (at >= 0) onFollow(at)
     // Only when you open another project.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [follow])
@@ -646,9 +750,7 @@ function Pager({
   return (
     <div ref={view} data-pager className="-mx-2 min-h-0 flex-1 touch-pan-y overflow-clip">
       <div ref={track} data-pager-track className="flex h-full will-change-transform">
-        <section aria-label={OVERVIEW} className={sheet}>
-          {lead}
-        </section>
+        <section aria-label={OVERVIEW} className={sheet} />
         {projects.map((p) => (
           <section key={p.id} aria-label={p.name} className={sheet}>
             {render(p)}
@@ -663,132 +765,216 @@ export type PagerApi = {
   go: (k: number) => void
   /** Where the pages are, in pages. */
   at: () => number
+  /** How far into Active projects the pages are: 0 on a project, 1 there. */
+  into: () => number
   /** Out of Active projects to page k, unless a swipe or a turn is already taking it somewhere. */
   leave: (k: number) => void
+  /** Draw everything again where the pages are, after the layout was read anew. */
+  redraw: () => void
 }
 
-// The pager's motion (Keller, Dec 4). The nav moves the pages itself rather than leaving it to the browser's
-// scrolling, whose glide after a flick sails past pages. While your fingers are on the trackpad (or the screen), the
-// pages follow them exactly. The moment they let go, the trackpad's glide is ignored: a quick flick turns one page
-// in its direction, a slow let-go settles on the nearer page, and a long drag that crossed pages lands where your
-// fingers left it. One spring takes the pages there, starting at the speed your fingers had and coming to rest on
-// the page without ever going past it.
+// The pager's motion (Keller, Dec 4), the one engine of the nav. It holds one position, and every frame draws the
+// pages and everything around them (`draw`) from it. While your fingers are on the trackpad (or the screen), the
+// pages follow them exactly, and stay there while they rest. The moment they lift, the trackpad's glide is ignored:
+// a quick flick turns one page in its direction, a slow let-go settles on the nearer page, and a long drag that
+// crossed pages lands where your fingers left it. One spring takes the pages there, starting at the speed your
+// fingers had and coming to rest on the page without ever going past it. The browser plays that spring on its own
+// (the compositor), so nothing the page does at that moment, like opening the project you turned to, can hold it up.
 function runPager(
   view: HTMLElement,
   track: HTMLElement,
   start: number,
   on: {
-    onReach: (into: number) => void
-    onHold: (down: boolean) => void
-    onLead: () => void
-    onPage: (i: number) => void
-    dots: RefObject<HTMLDivElement | null>
+    draw: (pos: number, into: number, free: number) => Frame
+    onRest: (k: number) => void
+    onAim: (k: number) => void
   }
 ) {
   const sections = (): HTMLElement[] => [...track.children] as HTMLElement[]
   let w = view.clientWidth || 1
   let x = start * w
-  let reached = -1
+  // How far the page may go past the ring: 0 while fingers that started on a project hold it, 1 otherwise.
+  let free = 1
   const last = (): number => Math.max(0, sections().length - 1) * w
-  const show = (): void => {
-    track.style.transform = `translate3d(${-x}px, 0, 0)`
+  const intoOf = (at: number): number => Math.max(0, Math.min(1, 1 - at / w))
+  const frameAt = (at: number, fr: number): Frame => {
+    const f: Frame = [[track, { transform: `translate3d(${-at}px, 0, 0)` }]]
     // A page fades as it slides away and the next fades in, instead of being cut off at the nav's edges.
     sections().forEach((c, k) => {
-      const d = Math.abs(k * w - x) / w
-      c.style.opacity = d < 0.005 ? '' : String(Math.max(0, 1 - d * 1.4))
+      const d = Math.abs(k * w - at) / w
+      f.push([c, { opacity: d < 0.005 ? '' : String(Math.max(0, 1 - d * 1.4)) }])
     })
-    paintDots(on.dots.current, x / w)
-    const into = Math.max(0, Math.min(1, 1 - x / w))
-    if (into !== reached) {
-      reached = into
-      on.onReach(into)
-    }
+    return f.concat(on.draw(at / w, intoOf(at), fr))
+  }
+  const paint = (): void => {
+    if (intoOf(x) === 0) free = 1
+    put(frameAt(x, free))
   }
 
   // The spring: x(t) = to + (x0 + (v0 + ωx0)t)e^(−ωt), critically damped, so it never rings. Its starting speed
-  // is held to what still comes to rest without passing the page.
-  let frame = 0
+  // is held to what still comes to rest without passing the page. Letting go past the ring also takes the page
+  // the rest of the way, over LET_GO_MS.
   let goal = -1
-  const settle = (): void => {
+  let anims: Animation[] = []
+  let ride: { to: number; x0: number; b: number; still: number; free0: number } | null = null
+  const offAt = (t: number, x0: number, b: number): number => (x0 + b * t) * Math.exp(-SPRING * t)
+  const restsAt = (x0: number, b: number): number => {
+    for (let t = 1 / 240; t < 3; t += 1 / 240) {
+      const e = Math.exp(-SPRING * t)
+      if (Math.abs((x0 + b * t) * e) < 0.5 && Math.abs((b - SPRING * (x0 + b * t)) * e) < 20)
+        return t
+    }
+    return 3
+  }
+  const stateAt = (ms: number): { at: number; fr: number } => {
+    if (!ride) return { at: x, fr: free }
+    const { to, x0, b, still, free0 } = ride
+    const t = Math.min(1, ms / LET_GO_MS)
+    return {
+      at: ms >= still ? to : to + offAt(ms / 1000, x0, b),
+      fr: free0 >= 1 ? 1 : free0 + (1 - free0) * (1 - (1 - t) ** 3)
+    }
+  }
+  const now = (): number => {
+    const ms = anims[0]?.currentTime
+    return ride && typeof ms === 'number' ? stateAt(ms).at : x
+  }
+  const rest = (): void => {
     goal = -1
-    const k = Math.round(x / w)
-    if (k === 0) on.onLead()
-    else on.onPage(k - 1)
+    on.onRest(Math.round(x / w))
+  }
+  // Stops a turn wherever it is, leaving everything there.
+  const halt = (): void => {
+    if (!anims.length) return
+    const ms = anims[0].currentTime
+    if (typeof ms === 'number') ({ at: x, fr: free } = stateAt(ms))
+    put(frameAt(x, free))
+    anims.forEach((a) => a.cancel())
+    anims = []
+    ride = null
   }
   const springTo = (k: number, v0: number): void => {
-    cancelAnimationFrame(frame)
+    halt()
     const to = Math.max(0, Math.min(last(), k * w))
     goal = to / w
     const x0 = x - to
-    if (Math.abs(x0) < 0.5) {
-      x = to
-      show()
-      return settle()
-    }
     let b = v0 + SPRING * x0
     if (b * x0 < 0) b = 0
-    const begin = performance.now()
-    const step = (now: number): void => {
-      const t = (now - begin) / 1000
-      const e = Math.exp(-SPRING * t)
-      const off = (x0 + b * t) * e
-      const speed = (b - SPRING * (x0 + b * t)) * e
-      if (Math.abs(off) < 0.5 && Math.abs(speed) < 20) {
-        x = to
-        show()
-        return settle()
-      }
-      x = to + off
-      show()
-      frame = requestAnimationFrame(step)
+    const still = Math.abs(x0) < 0.5 ? 0 : restsAt(x0, b) * 1000
+    const free0 = free
+    const ms = Math.max(still, free0 < 1 ? LET_GO_MS : 0)
+    ride = { to, x0, b, still, free0 }
+    // The whole turn, worked out ahead, a frame at a time, for the browser to play.
+    const n = Math.max(2, Math.ceil((ms / 1000) * 60))
+    const frames = ms
+      ? Array.from({ length: n + 1 }, (_, i) => {
+          const s = i === n ? { at: to, fr: 1 } : stateAt((ms * i) / n)
+          return frameAt(s.at, s.fr)
+        })
+      : []
+    x = to
+    free = 1
+    if (!frames.length) {
+      ride = null
+      paint()
+      return rest()
     }
-    frame = requestAnimationFrame(step)
+    const timing = { duration: ms, fill: 'forwards' as const }
+    const mine: Animation[] = []
+    frames[0].forEach(([el, look], j) => {
+      const keys = Object.keys(look) as (keyof Look)[]
+      const moving = keys.filter((key) => frames.some((f) => f[j][1][key] !== look[key]))
+      // What doesn't change on the way is simply put there.
+      put([
+        [
+          el,
+          Object.fromEntries(
+            keys.filter((key) => !moving.includes(key)).map((key) => [key, look[key]])
+          )
+        ]
+      ])
+      if (!moving.length) return
+      const kfs = frames.map((f) =>
+        Object.fromEntries(moving.map((key) => [key, f[j][1][key] || AT_REST[key]]))
+      )
+      mine.push(el.animate(kfs, timing))
+    })
+    anims = mine
+    if (!mine.length) {
+      ride = null
+      paint()
+      return rest()
+    }
+    mine[0].onfinish = () => {
+      if (anims !== mine) return
+      put(frameAt(x, free))
+      mine.forEach((a) => a.cancel())
+      anims = []
+      ride = null
+      rest()
+    }
   }
 
   // Your fingers. Each swipe is either sideways (the pages) or up and down (the list on the page), decided by its
-  // first move and kept until it ends.
+  // first move and kept until it ends. Sideways, the pages stay under your fingers until they lift, however long
+  // they rest (Keller, Dec 4).
   let held = false
   let axis: 'x' | 'y' | '' = ''
   let prevAt = -Infinity
   let lift = 0
   let liftFrame = 0
-  // When the last swipe was ended by its fingers going still (not by a glide), and when its last move came.
+  // When the last swipe was ended by its fingers going still (not by a lift or a glide), and when its last move
+  // came, by the event's clock and by when the page got it.
   let stillAt = -Infinity
   let lastMove = -Infinity
+  let lastSeen = -Infinity
+  // Whether the desktop app has told us of a lift yet, which makes the wait for still fingers a last resort.
+  let heard = false
+  let heardCheck = 0
+  const liftWait = (): number =>
+    !platform.hearsWheel ? WEB_LIFT_MS : heard ? SAFE_LIFT_MS : FIRST_LIFT_MS
   let moves: { t: number; d: number }[] = []
   // The page a turn was still heading to when your fingers came back, so a second flick goes one past it.
   let aim = -1
-  const grab = (t: number): void => {
-    cancelAnimationFrame(frame)
+  const grab = (t: number, wheel: boolean): void => {
+    halt()
     // Moves that come right after fingers seemed to go still are the same swipe, held up by a busy moment, so
     // they don't count as a second flick.
-    aim = t - lastMove < LIFT_MS * 2 && stillAt >= lastMove ? -1 : goal
+    aim = t - lastMove < liftWait() * 2 && stillAt >= lastMove ? -1 : goal
     goal = -1
     held = true
     moves = []
-    on.onHold(true)
+    if (wheel) platform.watchWheel(true)
   }
   const drag = (d: number, t: number): void => {
     // Past the first or last page, the pages give less and less.
     const out = x < 0 || x > last() ? 0.35 : 1
+    const was = intoOf(x)
     x += d * out
+    // A swipe that starts on a project is held back past the ring while your fingers stay down.
+    if (was === 0 && intoOf(x) > 0) free = 0
     moves.push({ t, d })
     if (moves.length > 12) moves.shift()
-    show()
+    lastSeen = performance.now()
+    paint()
   }
   const letGo = (): void => {
     if (!held) return
     held = false
     clearTimeout(lift)
+    clearTimeout(heardCheck)
     cancelAnimationFrame(liftFrame)
-    on.onHold(false)
+    platform.watchWheel(false)
     const end = moves.at(-1)?.t ?? 0
     const late = moves.filter((m) => m.t >= end - SPEED_WINDOW_MS)
     const span = late.length ? Math.max(16, end - late[0].t + 16) : 1
     let v = late.reduce((sum, m) => sum + m.d, 0) / span
+    // Fingers that rested before lifting have no speed left, whatever their last moves were.
+    if (performance.now() - lastSeen > SPEED_WINDOW_MS * 2) v = 0
     // A short, quick swipe is a flick too, even when a busy moment made its last moves look slow.
     const all = moves.reduce((sum, m) => sum + m.d, 0)
     if (
+      v !== 0 &&
       moves.length &&
       end - moves[0].t < QUICK_MS &&
       Math.abs(all) > QUICK_PX &&
@@ -803,14 +989,30 @@ function runPager(
           ? Math.max(Math.floor(at + 0.001), aim > at ? aim : -Infinity) + 1
           : Math.min(Math.ceil(at - 0.001), aim >= 0 && aim < at ? aim : Infinity) - 1
     aim = -1
-    springTo(k, v * 1000)
+    const to = Math.max(0, Math.min(sections().length - 1, k))
+    springTo(to, v * 1000)
+    on.onAim(to)
   }
+
+  // In the desktop app, every wheel event the window gets is heard here too. The one that never reaches the page as
+  // a move is your fingers lifting: no move came near it.
+  const offWheel = platform.onWheel(() => {
+    if (!held || touch) return
+    const at = performance.now()
+    const before = lastSeen
+    clearTimeout(heardCheck)
+    heardCheck = window.setTimeout(() => {
+      if (!held || at - before < LIFT_NEAR_MS || lastSeen !== before) return
+      heard = true
+      letGo()
+    }, LIFT_NEAR_MS)
+  })
 
   let gliding = false
   const onWheel = (e: WheelEvent): void => {
     const glide = (e as WheelEvent & { momentum?: boolean }).momentum === true
-    // Fingers after a glide, or after a pause, start a new swipe.
-    if (!glide && (gliding || e.timeStamp - prevAt > NEW_SWIPE_MS)) axis = ''
+    // Fingers after a glide, or after a pause, start a new swipe. While they hold the pages, a pause doesn't.
+    if (!glide && (gliding || (!held && e.timeStamp - prevAt > NEW_SWIPE_MS))) axis = ''
     gliding = glide
     prevAt = e.timeStamp
     const still = e.deltaX === 0 && e.deltaY === 0
@@ -822,20 +1024,21 @@ function runPager(
     e.preventDefault()
     // The glide after you let go, or fingers that lift without moving, end the swipe.
     if (glide || still) return letGo()
-    if (!held) grab(e.timeStamp)
+    if (!held) grab(e.timeStamp, true)
     drag(e.deltaX, e.timeStamp)
-    // Where the trackpad doesn't mark its glide, fingers that stop moving have let go.
     lastMove = e.timeStamp
     clearTimeout(lift)
     cancelAnimationFrame(liftFrame)
-    // After the wait, one more frame, so moves held up by a busy moment arrive first and keep the swipe going.
+    // Without word of a lift, fingers still for a while have let go. After the wait, one more frame, so moves held
+    // up by a busy moment arrive first and keep the swipe going.
+    const wait = liftWait()
     lift = window.setTimeout(() => {
       liftFrame = requestAnimationFrame(() => {
-        if (performance.now() - lastMove < LIFT_MS) return
+        if (performance.now() - lastSeen < wait) return
         stillAt = lastMove
         letGo()
       })
-    }, LIFT_MS)
+    }, wait)
   }
 
   // A finger on a touch screen.
@@ -854,7 +1057,7 @@ function runPager(
       axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
       if (axis === 'x') {
         view.setPointerCapture(e.pointerId)
-        grab(e.timeStamp)
+        grab(e.timeStamp, false)
       }
     }
     if (axis !== 'x') return
@@ -869,23 +1072,33 @@ function runPager(
 
   // A new width keeps you on the same page.
   const resize = new ResizeObserver(() => {
-    const now = view.clientWidth
-    if (!now || now === w) return
-    x = (x / w) * now
-    w = now
-    show()
+    const wide = view.clientWidth
+    if (!wide || wide === w) return
+    const g = goal
+    halt()
+    x = (x / w) * wide
+    w = wide
+    paint()
+    if (g >= 0 && !held) springTo(Math.round(g), 0)
   })
   resize.observe(view)
-  view.addEventListener('wheel', onWheel, { passive: false })
+  // Sideways swipes work anywhere on the nav, so you can swipe back out of Active projects over its list too; a
+  // finger on a touch screen swipes the pages themselves.
+  const surface = view.closest<HTMLElement>('nav') ?? view
+  surface.addEventListener('wheel', onWheel, { passive: false })
   view.addEventListener('pointerdown', onDown)
   view.addEventListener('pointermove', onMove)
   view.addEventListener('pointerup', onUp)
   view.addEventListener('pointercancel', onUp)
-  show()
+  paint()
 
   return {
-    go: (k: number): void => springTo(k, 0),
-    at: (): number => x / w,
+    go: (k: number): void => {
+      springTo(k, 0)
+      on.onAim(k)
+    },
+    at: (): number => now() / w,
+    into: (): number => intoOf(now()),
     /** The page shown changed elsewhere: go there, unless a swipe or a turn is already on its way. */
     follow: (k: number): void => {
       if (held || goal === k) return
@@ -893,15 +1106,21 @@ function runPager(
       springTo(k, 0)
     },
     leave: (k: number): void => {
-      if (held || goal >= 1 || x / w >= 1) return
+      if (held || goal >= 1 || now() / w >= 1) return
       springTo(k, 0)
     },
+    redraw: (): void => {
+      if (!held && !anims.length) paint()
+    },
     stop: (): void => {
-      cancelAnimationFrame(frame)
+      halt()
       cancelAnimationFrame(liftFrame)
       clearTimeout(lift)
+      clearTimeout(heardCheck)
+      offWheel()
+      if (held) platform.watchWheel(false)
       resize.disconnect()
-      view.removeEventListener('wheel', onWheel)
+      surface.removeEventListener('wheel', onWheel)
       view.removeEventListener('pointerdown', onDown)
       view.removeEventListener('pointermove', onMove)
       view.removeEventListener('pointerup', onUp)
@@ -1038,29 +1257,29 @@ function Faces({ ids, max = 3 }: { ids: string[]; max?: number }) {
 }
 
 // Where you are among the pages (Keller, Dec 4): a dot for Active projects, then one per active project, centered
-// under them, with Expand on the right. The page you're on stretches into a pill. Each page already shows its
-// project's mark beside its name, so the dots stay plain. Tap one to turn there.
+// under them. The page you're on stretches into a pill. Each page already shows its project's mark beside its name,
+// so the dots stay plain. Tap one to turn there; Active projects' dot opens it, or closes it once you're there.
+// There's no Expand button: onboarding teaches the way in.
 function PageDots({
   projects,
   page,
   onPage,
-  onExpand,
+  onOverview,
   row
 }: {
   projects: Project[]
-  /** The project page showing, or -1 for the overview. */
+  /** The project page showing. */
   page: number
-  /** The dots, which the swipe paints as it goes. */
+  /** The dots, which the swipe moves as it goes. */
   row: RefObject<HTMLDivElement | null>
   onPage: (i: number) => void
-  onExpand: () => void
+  onOverview: () => void
 }) {
   const dots = [{ id: '', name: OVERVIEW }, ...projects]
-  // Landing in Active projects marks its dot without drawing the painted dots again, which would hold up the
-  // swipe's last frame.
+  // Landing in Active projects marks its dot once the pages come to rest, without drawing the dots again.
   useEffect(() => {
     const mark = (): void => {
-      row.current?.querySelectorAll('button').forEach((b, k) => {
+      row.current?.querySelectorAll('[data-dot]').forEach((b, k) => {
         if (landed.get() ? k === 0 : k - 1 === page) b.setAttribute('aria-current', 'true')
         else b.removeAttribute('aria-current')
       })
@@ -1069,9 +1288,8 @@ function PageDots({
     return landed.sub(mark)
   }, [page, row])
   return (
-    <div className="mt-1 grid h-11 shrink-0 grid-cols-[1fr_auto_1fr] items-center">
-      <span />
-      <div ref={row} className="flex items-center">
+    <div data-dots className="mt-1 flex h-11 shrink-0 items-center justify-center">
+      <div ref={row} className="relative h-6">
         {dots.map((p, k) => {
           const i = k - 1
           return (
@@ -1080,9 +1298,11 @@ function PageDots({
                 render={
                   <button
                     type="button"
+                    data-dot
+                    data-rest={p.id ? 2 : 3}
                     aria-label={p.name}
-                    onClick={() => (i < 0 ? onExpand() : onPage(i))}
-                    className="group/dot flex h-6 items-center justify-center px-1 outline-none focus-ring rounded-full"
+                    onClick={() => (i < 0 ? onOverview() : onPage(i))}
+                    className="group/dot absolute top-0 left-0 h-6 w-6 rounded-full outline-none will-change-transform focus-ring"
                   />
                 }
               >
@@ -1093,41 +1313,12 @@ function PageDots({
           )
         })}
       </div>
-      <div className="flex justify-end">
-        <ExpandToggle onExpand={onExpand} />
-      </div>
     </div>
   )
 }
 
-// Opens Active projects, or closes it once you're there.
-function ExpandToggle({ onExpand }: { onExpand: () => void }) {
-  const expanded = useSyncExternalStore(landed.sub, landed.get)
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <button
-            type="button"
-            aria-label="Expand"
-            aria-pressed={expanded}
-            onClick={onExpand}
-            className="group/expand flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-ring aria-[pressed=true]:bg-background aria-[pressed=true]:text-foreground"
-          />
-        }
-      >
-        {/* Both icons stay drawn and only one shows: swapping them, or the button's name, makes the browser
-            restyle the whole window (the theme's :has() rules), which held up the swipe's last frame. */}
-        <Maximize2 className="size-4 group-aria-pressed/expand:hidden" />
-        <Minimize2 className="hidden size-4 group-aria-pressed/expand:block" />
-      </TooltipTrigger>
-      <TooltipContent side="top">{expanded ? 'Collapse' : 'Expand'}</TooltipContent>
-    </Tooltip>
-  )
-}
-
 // Active projects' dot (Keller, Dec 4): three painted dabs standing side by side, like its cards. They spread out and
-// darken as you come to its page.
+// darken as you come to its page. Painted once at full width; the swipe only stretches it.
 function CardsDot() {
   const id = 'page-dot-cards'
   const bars = [0, 1, 2].map((k) =>
@@ -1144,28 +1335,43 @@ function CardsDot() {
   return (
     <span
       aria-hidden
-      data-dot="cards"
-      className="relative flex h-2.5 w-3 text-foreground/25 group-hover/dot:text-foreground/40"
+      data-dot-mark
+      className="absolute top-1/2 left-0 h-2.5 w-5 -translate-y-1/2 will-change-transform"
     >
-      <svg viewBox="0 0 40 20" preserveAspectRatio="none" className="absolute inset-0 size-full">
-        <defs>
-          <Paint id={id} level="soft" seed={4} />
-        </defs>
-        {bars.map((d) => (
-          <path key={d} d={d} fill="currentColor" filter={`url(#${id})`} />
-        ))}
-        <g className="text-foreground/60" style={{ opacity: 'var(--on, 0)' }}>
+      <span
+        data-dot-stroke
+        className="absolute inset-0 origin-left text-foreground/25 will-change-transform group-hover/dot:text-foreground/40"
+      >
+        <svg viewBox="0 0 40 20" preserveAspectRatio="none" className="absolute inset-0 size-full">
+          <defs>
+            <Paint id={id} level="soft" seed={4} />
+          </defs>
           {bars.map((d) => (
             <path key={d} d={d} fill="currentColor" filter={`url(#${id})`} />
           ))}
-        </g>
-      </svg>
+        </svg>
+        <span
+          data-dot-ink
+          className="absolute inset-0 text-foreground/60 opacity-0 will-change-[opacity]"
+        >
+          <svg
+            viewBox="0 0 40 20"
+            preserveAspectRatio="none"
+            className="absolute inset-0 size-full"
+          >
+            {bars.map((d) => (
+              <path key={d} d={d} fill="currentColor" filter={`url(#${id})`} />
+            ))}
+          </svg>
+        </span>
+      </span>
     </span>
   )
 }
 
 // A page dot, painted with the watercolor kit (Keller picked it, Dec 4): a small gray dab that grows into a longer
-// stroke in its project's color as you come to its page.
+// stroke in its project's color as you come to its page. Both are painted once; the swipe moves, stretches and fades
+// them.
 function Dot({ project }: { project: string }) {
   const { color } = useProjectIcon(project)
   const id = `page-dot-${project}`
@@ -1173,61 +1379,54 @@ function Dot({ project }: { project: string }) {
   return (
     <span
       aria-hidden
-      data-dot={project}
-      className="relative flex h-2 w-2 items-center justify-center text-foreground/25 group-hover/dot:text-foreground/40"
+      data-dot-mark
+      className="absolute top-1/2 left-0 h-2 w-5 -translate-y-1/2 will-change-transform"
     >
-      <svg viewBox="0 0 16 16" className="size-2" style={{ opacity: 'calc(1 - var(--on, 0) * 2)' }}>
-        <defs>
-          <Paint id={id} level="soft" seed={seed} />
-        </defs>
-        <path
-          d={handPath(
-            [
-              [2, 2],
-              [14, 2],
-              [14, 14],
-              [2, 14]
-            ],
-            { seed, radius: 6, wobble: 0.8 }
-          )}
-          fill="currentColor"
-          filter={`url(#${id})`}
-        />
-      </svg>
-      <svg
-        viewBox="0 0 40 16"
-        preserveAspectRatio="none"
-        className="absolute inset-0 size-full"
-        style={{ opacity: 'var(--on, 0)' }}
+      <span
+        data-dot-dab
+        className="absolute top-0 left-0 size-2 text-foreground/25 will-change-transform group-hover/dot:text-foreground/40"
       >
-        <path
-          d={handPath(
-            [
-              [2, 2],
-              [38, 2],
-              [38, 14],
-              [2, 14]
-            ],
-            { seed, radius: 6, wobble: 1.2 }
-          )}
-          fill={projectHex(color)}
-          filter={`url(#${id})`}
-        />
-      </svg>
+        <svg viewBox="0 0 16 16" className="size-2 overflow-visible">
+          <defs>
+            <Paint id={id} level="soft" seed={seed} />
+          </defs>
+          <path
+            d={handPath(
+              [
+                [2, 2],
+                [14, 2],
+                [14, 14],
+                [2, 14]
+              ],
+              { seed, radius: 6, wobble: 0.8 }
+            )}
+            fill="currentColor"
+            filter={`url(#${id})`}
+          />
+        </svg>
+      </span>
+      <span
+        data-dot-stroke
+        className="absolute inset-0 origin-left opacity-0 will-change-transform"
+      >
+        <svg viewBox="0 0 40 16" preserveAspectRatio="none" className="absolute inset-0 size-full">
+          <path
+            d={handPath(
+              [
+                [2, 2],
+                [38, 2],
+                [38, 14],
+                [2, 14]
+              ],
+              { seed, radius: 6, wobble: 1.2 }
+            )}
+            fill={projectHex(color)}
+            filter={`url(#${id})`}
+          />
+        </svg>
+      </span>
     </span>
   )
-}
-
-// The dots follow the swipe as it goes, not once it lands: each one grows and takes its color by how close the
-// pages are to its own (0 is Active projects, 1 the first project).
-function paintDots(row: HTMLElement | null, pos: number): void {
-  if (!row) return
-  row.querySelectorAll<HTMLElement>('[data-dot]').forEach((el, k) => {
-    const on = Math.max(0, 1 - Math.abs(pos - k))
-    const from = el.dataset.dot === 'cards' ? 3 : 2
-    el.style.width = `calc(var(--spacing) * ${from + (5 - from) * on})`
-    el.style.setProperty('--on', String(on))
-  })
 }
 
 // Active projects: side by side beside the nav, as cards with the same rows so they line up.
@@ -1263,12 +1462,12 @@ function Board({
       ref={ref}
       inert
       style={{ '--nav-w': navW || undefined, opacity: 0 } as CSSProperties}
-      className="pointer-events-none fixed inset-y-0 right-0 left-0 z-50 flex flex-col overflow-hidden bg-sidebar pr-2 pb-2 pl-2 text-sidebar-foreground md:z-40 md:bg-transparent md:pl-(--nav-w)"
+      className="pointer-events-none fixed will-change-[opacity] inset-y-0 right-0 left-0 z-50 flex flex-col overflow-hidden bg-sidebar pr-2 pb-2 pl-2 text-sidebar-foreground md:z-40 md:bg-transparent md:pl-(--nav-w)"
     >
       <div
         data-title-bar
         data-board-top
-        className="pointer-events-auto flex h-(--titlebar-h) shrink-0 items-center justify-between pl-1"
+        className="pointer-events-auto flex will-change-[opacity] h-(--titlebar-h) shrink-0 items-center justify-between pl-1"
       >
         <h1 className="type-heading">{OVERVIEW}</h1>
         <Tooltip>
@@ -1335,7 +1534,7 @@ function ProjectCard({
     <section
       data-card={project.id}
       aria-label={project.name}
-      className="relative isolate grid overflow-hidden will-change-transform bg-(--panel-tint) [--muted-foreground:var(--muted-on-wash)]  min-w-(--active-card-w) flex-1 basis-(--active-card-w) snap-start grid-rows-[auto_auto_var(--active-since-h)_auto_minmax(0,1fr)_auto_var(--active-now-h)] rounded-sheet px-3 pb-3"
+      className="relative isolate grid overflow-hidden will-change-[transform,opacity] bg-(--panel-tint) [--muted-foreground:var(--muted-on-wash)]  w-(--active-card-fit) flex-none snap-start grid-rows-[auto_auto_var(--active-since-h)_auto_minmax(0,1fr)_auto_var(--active-now-h)] rounded-sheet px-3 pb-3"
     >
       <CardWash color={projectWash(color)} seed={index + 3} />
       <header className="flex h-12 items-center gap-2.5 px-0.5">
