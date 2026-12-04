@@ -15,7 +15,6 @@ import {
   ArrowUpRight,
   ChevronDown,
   ChevronUp,
-  Columns3,
   House,
   LayoutGrid,
   Maximize2,
@@ -35,7 +34,7 @@ import { platform } from '@/lib/platform'
 import { navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
-import { ME, firstName, useDataVersion, type Project } from '@/lib/workspace'
+import { ME, MY_PROJECTS, firstName, useDataVersion, type Project } from '@/lib/workspace'
 import { lastChat, useUnread } from './chats-model'
 import { DuetAvatar } from './duet-avatar'
 import { lastDuetChat } from './duet-state'
@@ -83,11 +82,12 @@ export function ActiveNav() {
   const toggleMore = (id: string) => setMore((m) => ({ ...m, [id]: !m[id] }))
   const shown = Math.min(page, Math.max(0, projects.length - 1))
 
-  // The overview (Keller, Dec 4) is a page to the left of your first project. Swiping into it pushes the page off
-  // to the right with your fingers, and a ring at the page's edge fills to the point where letting go lands there.
-  // The cards come out from under the page's edge as it goes, stacked, and deal out to their places; swiping back
-  // runs it in reverse, scooping them up into a stack that slips away to the left as the page comes back. All of it
-  // follows the swipe, so a slow swipe scrubs it. The browser's own swiping does the following and snapping.
+  // Active projects (Keller, Dec 4; called the overview in code) is a page to the left of your first project.
+  // Swiping into it pushes the page off to the right with your fingers, and a ring at the page's edge fills to the
+  // point where letting go lands there. Each card fades in at its own place as the page uncovers it, the title
+  // comes in at the top, and All projects in the tray opens over the nav to list every project. Swiping back runs
+  // it in reverse. All of it follows the swipe, so a slow swipe scrubs it. The browser's own swiping does the
+  // following and snapping.
   const pageRef = useRef(shown)
   useEffect(() => {
     pageRef.current = shown
@@ -95,6 +95,7 @@ export function ActiveNav() {
   const box = useRef<HTMLDivElement>(null)
   const ring = useRef<HTMLDivElement>(null)
   const boardRef = useRef<HTMLDivElement>(null)
+  const trayList = useRef<HTMLDivElement>(null)
   const intoRef = useRef(0)
   // Out: the cards are drawn while you're anywhere in the overview; open: you've landed there.
   const [out, setOut] = useState(false)
@@ -121,20 +122,52 @@ export function ActiveNav() {
       r.style.transform = `translateY(-50%) translateX(calc(${navWide + push}px - 100% - 12px))`
       r.dataset.ready = String(into >= LAND_AT)
     }
+    const list = trayList.current
+    if (list) {
+      // It opens over the project's page, which stays where it is and slides away to the right underneath.
+      const h = into * list.scrollHeight
+      list.style.height = `${h}px`
+      list.style.opacity = String(into)
+      if (list.parentElement) list.parentElement.style.marginBottom = `${-h}px`
+    }
     const board = boardRef.current
     if (!board) return
-    board.style.pointerEvents = into >= 0.99 ? '' : 'none'
+    // It lies over the nav too, so the nav stays in reach: only what's in it takes clicks, once you've landed.
+    for (const part of board.children) (part as HTMLElement).style.pointerEvents = into >= 0.99 ? '' : 'none'
     const side = matchMedia('(min-width: 768px)').matches
     // On a phone the page doesn't move aside; the cards fade in over it instead.
+    const apart = Math.min(1, push / room)
     board.style.opacity = side ? '' : String(into)
+    // Nothing is cut off at the nav: the cards fade out under it.
+    board.style.maskImage = side
+      ? `linear-gradient(to right, transparent ${navWide - 8 - 48 * apart}px, black ${navWide + 40 * (1 - apart)}px)`
+      : ''
+    // The cards keep clear of the ring at the page's edge until the ring has done its job.
+    const edge = navWide + push - RING_ROOM * (1 - apart)
     for (const el of board.querySelectorAll<HTMLElement>('[data-card], [data-board-top]')) {
       if (el.dataset.boardTop !== undefined) {
-        el.style.opacity = String(push / room)
+        // Its title comes in as the page uncovers it.
+        el.style.opacity = side
+          ? String(Math.max(0, Math.min(1, (edge - navWide) / TITLE_IN)))
+          : String(apart)
         continue
       }
-      // Each card rides the page's edge until the edge passes its place, then stays there: a stack that deals out.
-      const lag = side ? Math.min(0, push - (el.offsetLeft + el.offsetWidth)) : 0
-      el.style.transform = lag ? `translateX(${lag}px)` : ''
+      if (!side) {
+        el.style.transform = el.style.opacity = el.style.maskImage = ''
+        continue
+      }
+      // Each card waits at its own place, a little short of it, and comes in as the page uncovers it: it fades in
+      // and slides the last bit home with your fingers, its side by the page's edge fading too.
+      const w = el.offsetWidth
+      const shown = Math.max(0, Math.min(1, (edge - el.offsetLeft) / (w * 0.7)))
+      const shift = -CARD_SLIDE * (1 - shown)
+      const seen = edge - (el.offsetLeft + shift)
+      el.style.transform = shift ? `translateX(${shift}px)` : ''
+      el.style.opacity = shown < 1 ? String(shown) : ''
+      el.style.maskImage =
+        seen < w
+          ? `linear-gradient(to right, black ${seen - CARD_EDGE}px, transparent ${seen}px)`
+          : ''
     }
   }, [])
   // Leaving the demo puts the page back where it was.
@@ -167,7 +200,7 @@ export function ActiveNav() {
           className="flex w-full shrink-0 flex-col px-2 pb-2 md:w-(--nav-w)"
         >
           <TitleStrip />
-          <PinnedTray route={route} />
+          <PinnedTray route={route} list={trayList} />
           <div className="mt-3.5 flex min-h-0 flex-1 flex-col">
             {projects.length ? (
               <Pager
@@ -178,7 +211,7 @@ export function ActiveNav() {
                 follow={onProject}
                 onReach={onReach}
                 onLead={onLead}
-                lead={<OverviewColumn projects={projects} onPick={turnTo} />}
+                lead={null}
                 render={(p) => (
                   <ProjectColumn
                     project={p}
@@ -232,7 +265,7 @@ function PullRing({ ref }: { ref: Ref<HTMLDivElement> }) {
       ref={ref}
       aria-hidden
       data-ready="false"
-      className="group/ring pointer-events-none fixed top-1/2 left-0 z-40 flex size-8 items-center opacity-0 justify-center text-muted-foreground transition-[color] data-[ready=true]:text-foreground"
+      className="group/ring pointer-events-none fixed top-1/2 left-0 z-50 flex size-8 items-center opacity-0 justify-center text-muted-foreground transition-[color] data-[ready=true]:text-foreground"
     >
       <svg viewBox="0 0 32 32" className="absolute inset-0 -rotate-90">
         <circle cx="16" cy="16" r="13" fill="none" strokeWidth="1.5" className="stroke-border" />
@@ -290,11 +323,11 @@ function TitleStrip() {
 // Search (desktop), Today, Bobbin, Chats and All projects on paper: the level above your projects.
 const TRAY_ROW =
   'rounded-nav-tray-inner hover:bg-sidebar aria-[current=page]:bg-sidebar aria-[current=page]:hover:bg-sidebar'
-function PinnedTray({ route }: { route: string[] }) {
+function PinnedTray({ route, list }: { route: string[]; list: Ref<HTMLDivElement> }) {
   const { setSearchOpen } = useStore()
   const unread = Object.values(useUnread()).reduce((a, n) => a + n, 0)
   return (
-    <div className="flex shrink-0 flex-col gap-0.5 rounded-sheet bg-background p-(--nav-tray-pad)">
+    <div className="relative z-10 flex shrink-0 flex-col gap-0.5 rounded-sheet bg-background p-(--nav-tray-pad)">
       {platform.kind !== 'web' && (
         <button
           type="button"
@@ -335,6 +368,21 @@ function PinnedTray({ route }: { route: string[] }) {
         onClick={() => navigate('/projects')}
         className={TRAY_ROW}
       />
+      {/* In Active projects, All projects opens up with your swipe and lists every project. */}
+      <div ref={list} className="h-0 overflow-hidden opacity-0">
+        <div className="flex flex-col gap-0.5 pt-0.5">
+          {MY_PROJECTS.filter((p) => !p.archived).map((p) => (
+            <NavRow
+              key={p.id}
+              icon={<ProjectMark project={p.id} look="tile" className="size-5" />}
+              label={p.name}
+              active={route[0] === 'p' && route[1] === p.id}
+              onClick={() => navigate(`/p/${p.id}/home`)}
+              className={TRAY_ROW}
+            />
+          ))}
+        </div>
+      </div>
     </div>
   )
 }
@@ -347,8 +395,15 @@ const FLICK_V = 0.35
 // How long a flick's last stretch to the next page takes, at least and at most.
 const FLICK_MIN_MS = 160
 const FLICK_MAX_MS = 420
-// What the overview is called, at the top of its page in the nav.
-const OVERVIEW = 'Overview'
+// What the overview is called, at the top of the window beside the nav and on its dot.
+const OVERVIEW = 'Active projects'
+// Room the cards leave at the page's edge for the pull ring (its size and a gap on each side).
+const RING_ROOM = 56
+// How far short of its place a card waits, and how soft its side is while the page uncovers it.
+const CARD_SLIDE = 24
+const CARD_EDGE = 48
+// How much of the page's way the title takes to come in.
+const TITLE_IN = 200
 
 // The projects, one page each, side by side, with the overview before the first: swipe with two fingers, or tap a
 // dot below. The browser does the swiping: it follows your fingers, stops at every page (`snap-always`), and lands
@@ -397,8 +452,17 @@ function Pager({
     const el = scroller.current
     if (!el) return
     let last = -1
+    // A page fades as it slides away and the next fades in, instead of being cut off at the nav's edges.
+    const fade = (): void => {
+      const w = el.clientWidth
+      ;[...el.children].forEach((c, k) => {
+        const d = Math.abs(k * w - el.scrollLeft) / w
+        ;(c as HTMLElement).style.opacity = d < 0.005 ? '' : String(Math.max(0, 1 - d * 1.4))
+      })
+    }
     const onScroll = (): void => {
       moving.current = true
+      fade()
       const into = Math.max(0, Math.min(1, 1 - el.scrollLeft / el.clientWidth))
       if (into === last) return
       last = into
@@ -513,32 +577,6 @@ function Pager({
         <section key={p.id} aria-label={p.name} className={sheet}>
           {render(p)}
         </section>
-      ))}
-    </div>
-  )
-}
-
-// The overview's page in the nav: its name where a project's name sits, and your active projects.
-function OverviewColumn({
-  projects,
-  onPick
-}: {
-  projects: Project[]
-  onPick: (i: number) => void
-}) {
-  return (
-    <div className="flex flex-col gap-0.5">
-      <div className="flex h-9 shrink-0 items-center gap-2.5 pr-1 pl-2.5">
-        <span className="flex size-5 shrink-0 items-center justify-center text-muted-foreground">
-          <Columns3 className="size-4" />
-        </span>
-        <span className="min-w-0 flex-1 truncate text-sm font-medium">{OVERVIEW}</span>
-      </div>
-      {projects.map((p, i) => (
-        <button key={p.id} type="button" onClick={() => onPick(i)} className={NAV_ROW}>
-          <ProjectMark project={p.id} look="tile" className="size-5" />
-          <span className="min-w-0 flex-1 truncate">{p.name}</span>
-        </button>
       ))}
     </div>
   )
@@ -671,7 +709,7 @@ function Faces({ ids, max = 3 }: { ids: string[]; max?: number }) {
   )
 }
 
-// Where you are among the pages (Keller, Dec 4): a dot for the overview, then one per active project, centered
+// Where you are among the pages (Keller, Dec 4): a dot for Active projects, then one per active project, centered
 // under them, with Expand on the right. The page you're on stretches into a pill. Each page already shows its
 // project's mark beside its name, so the dots stay plain. Tap one to turn there.
 function PageDots({
@@ -709,7 +747,7 @@ function PageDots({
                   />
                 }
               >
-                <Dot project={p.id} on={on} />
+                {p.id ? <Dot project={p.id} on={on} /> : <CardsDot on={on} />}
               </TooltipTrigger>
               <TooltipContent side="top">{p.name}</TooltipContent>
             </Tooltip>
@@ -735,6 +773,54 @@ function PageDots({
         </Tooltip>
       </div>
     </div>
+  )
+}
+
+// Active projects' dot (Keller, Dec 4): three painted dabs standing side by side, like its cards. They spread out on
+// the page you're on.
+function CardsDot({ on }: { on: boolean }) {
+  const id = 'page-dot-cards'
+  const wide = on ? 40 : 24
+  const bar = on ? 10 : 6
+  const gap = (wide - 4 - bar * 3) / 2
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'relative flex h-2.5 transition-[width] duration-200',
+        on ? 'w-5' : 'w-3',
+        on ? 'text-foreground/60' : 'text-foreground/25 group-hover/dot:text-foreground/40'
+      )}
+    >
+      <svg
+        viewBox={`0 0 ${wide} 20`}
+        preserveAspectRatio="none"
+        className="absolute inset-0 size-full"
+      >
+        <defs>
+          <Paint id={id} level="soft" seed={4} />
+        </defs>
+        {[0, 1, 2].map((k) => {
+          const x = 2 + k * (bar + gap)
+          return (
+            <path
+              key={k}
+              d={handPath(
+                [
+                  [x, 2],
+                  [x + bar, 2],
+                  [x + bar, 18],
+                  [x, 18]
+                ],
+                { seed: 3 + k, radius: 3, wobble: 0.6 }
+              )}
+              fill="currentColor"
+              filter={`url(#${id})`}
+            />
+          )
+        })}
+      </svg>
+    </span>
   )
 }
 
@@ -788,7 +874,7 @@ function Dot({ project, on }: { project: string; on: boolean }) {
   )
 }
 
-// The overview: your active projects side by side beside the nav, as cards with the same rows so they line up.
+// Active projects: side by side beside the nav, as cards with the same rows so they line up.
 // Where each card sits follows the swipe (`reach` in ActiveNav), so it has no motion of its own.
 function Board({
   ref,
@@ -827,18 +913,15 @@ function Board({
   return createPortal(
     <div
       ref={ref}
-      style={
-        navW
-          ? ({ '--nav-w': navW, pointerEvents: 'none' } as CSSProperties)
-          : { pointerEvents: 'none' }
-      }
-      className="fixed inset-y-0 right-0 left-0 z-50 flex flex-col overflow-hidden bg-sidebar pr-2 pb-2 pl-2 text-sidebar-foreground md:left-(--nav-w) md:z-40 md:bg-transparent md:pl-0"
+      style={navW ? ({ '--nav-w': navW } as CSSProperties) : undefined}
+      className="pointer-events-none fixed inset-y-0 right-0 left-0 z-50 flex flex-col overflow-hidden bg-sidebar pr-2 pb-2 pl-2 text-sidebar-foreground md:z-40 md:bg-transparent md:pl-(--nav-w)"
     >
       <div
         data-title-bar
         data-board-top
-        className="flex h-(--titlebar-h) shrink-0 items-center justify-end"
+        className="flex h-(--titlebar-h) shrink-0 items-center justify-between pl-1"
       >
+        <h1 className="type-heading">{OVERVIEW}</h1>
         <Tooltip>
           <TooltipTrigger
             render={
