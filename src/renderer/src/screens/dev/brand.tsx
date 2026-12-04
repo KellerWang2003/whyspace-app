@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { RotateCcw } from 'lucide-react'
-import { WhyspaceIcon, WhyspaceLockup, WhyspaceMark, WhyspaceThread } from '@/components/brand/logo'
+import { WhyspaceIcon, WhyspaceLockup, WhyspaceMark, WhyspaceRunOn } from '@/components/brand/logo'
 import { LoadingRibbon, ThinkingLoop } from '@/components/brand/ribbons'
 import { SpotArt } from '@/components/brand/spot-art'
 import { ILLO, ILLO_COLORS, ILLO_RULES, Illo, type IlloName } from '@/components/brand/illo/pieces'
@@ -8,17 +8,17 @@ import { Group, Row, Specimen } from './kit'
 
 /* ---------- Logo ---------- */
 
-// The final mark (Nov 12 2026), from components/brand/logo.tsx, the one component every place in the
+// The painted w (Dec 3 2026), from components/brand/logo.tsx, the one component every place in the
 // app draws it with.
 
 const USES: [string, string][] = [
   ['Rail and overlays', 'the bare mark in forest'],
   ['Among other apps', 'the app icon tile'],
   ['Sign-in and brand pages', 'the stacked lockup, app icon over the name'],
-  ['Launch', 'the hand-written appear']
+  ['Launch', 'the pen writes the w']
 ]
 
-// The appear at 0.3s steps of its 1.5s, for the stills row.
+// The appear at 0.32s steps of its 1.6s, for the stills row.
 const STILLS = [0.2, 0.4, 0.6, 0.8, 1]
 
 export function LogoSection() {
@@ -26,7 +26,7 @@ export function LogoSection() {
   const [run, setRun] = useState(0)
   return (
     <>
-      <Group title="Mark" note="The W in one stroke">
+      <Group title="Mark" note="The painted w">
         <Row className="items-center">
           <Specimen name="96px">
             <WhyspaceMark className="w-24" />
@@ -70,8 +70,8 @@ export function LogoSection() {
           <Specimen name="App icon">
             <WhyspaceIcon key={`i${run}`} appear loop className="size-23" />
           </Specimen>
-          <Specimen name="Run-on thread">
-            <WhyspaceThread key={`t${run}`} loop delay={0} className="w-75" />
+          <Specimen name="Run-on">
+            <WhyspaceRunOn key={`r${run}`} className="w-75" />
           </Specimen>
           <button
             type="button"
@@ -83,10 +83,10 @@ export function LogoSection() {
           </button>
         </Row>
       </Group>
-      <Group title="Stills" note="The appear, every 0.3s">
+      <Group title="Stills" note="The appear, every 0.32s">
         <Row className="items-end gap-x-8">
           {STILLS.map((k) => (
-            <Specimen key={k} name={`${(k * 1.5).toFixed(1)}s`}>
+            <Specimen key={k} name={`${(k * 1.6).toFixed(2)}s`}>
               <WhyspaceMark still={k} title={null} className="w-20" />
             </Specimen>
           ))}
