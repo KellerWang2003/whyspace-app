@@ -17,6 +17,7 @@ import { createPortal } from 'react-dom'
 import {
   ArrowUpRight,
   ChevronDown,
+  Pin,
   ChevronUp,
   House,
   LayoutGrid,
@@ -43,7 +44,7 @@ import { DuetAvatar } from './duet-avatar'
 import { lastDuetChat } from './duet-state'
 import { AccountFooter, DateGlyph, NAV_ROW, NavRow, ProjectMenu } from './main-nav'
 import { NewThreadDialog, ThreadIcon } from './thread-ui'
-import { inPinOrder } from './pins'
+import { inPinOrder, setPinned } from './pins'
 import { useThreads } from './threads'
 import { useAllTasks, useArtifacts } from './work'
 import { hasUpdates, sinceWords, updatesOf } from './latest-updates'
@@ -71,7 +72,15 @@ import {
 export function ActiveNav() {
   useDataVersion()
   const route = useRoute()
-  const projects = activeProjects()
+  const active = activeProjects()
+  // A project you open that isn't one of your pages, from All projects say, visits (Keller, Dec 4): it gets a page
+  // after the others, with an outlined dot and a Pin button, until you leave it.
+  const visitId = route[0] === 'p' ? route[1] : undefined
+  const visiting =
+    visitId && !active.some((p) => p.id === visitId)
+      ? MY_PROJECTS.find((p) => p.id === visitId && !p.archived)
+      : undefined
+  const projects = visiting ? [...active, visiting] : active
   // The expanded view draws over the whole window, outside the shell that sets the nav's width, so it takes it along.
   const navRef = useRef<HTMLElement>(null)
   const [navW, setNavW] = useState('')
@@ -248,6 +257,7 @@ export function ActiveNav() {
                 onFollow={setPage}
                 render={(p) => (
                   <ProjectColumn
+                    visiting={p.id === visiting?.id}
                     project={p}
                     route={route}
                     showMore={!!more[p.id]}
@@ -263,6 +273,7 @@ export function ActiveNav() {
             <PageDots
               row={dots}
               projects={projects}
+              hollow={visiting?.id}
               page={shown}
               onPage={turnTo}
               onOverview={() => {
@@ -911,9 +922,9 @@ function Pager({
   useEffect(() => {
     const at = projects.findIndex((p) => p.id === follow)
     if (at >= 0) onFollow(at)
-    // Only when you open another project.
+    // Only when you open another project, or its page moves (a visiting project you pin joins the pinned ones).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [follow])
+  }, [follow, projects.map((p) => p.id).join()])
   // The pages aren't cut off at the nav's edges while they slide (Keller, Dec 4): the page beside the nav covers
   // them, and each one pads itself back in.
   const sheet =
@@ -1400,8 +1411,10 @@ function ProjectColumn({
   project,
   route,
   showMore,
-  onMore
+  onMore,
+  visiting
 }: {
+  visiting?: boolean
   project: Project
   route: string[]
   showMore: boolean
@@ -1420,6 +1433,16 @@ function ProjectColumn({
         >
           {project.name}
         </a>
+        {visiting && (
+          <button
+            type="button"
+            onClick={() => setPinned(project.id, true)}
+            aria-label={`Pin ${project.name}`}
+            className="flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-ring"
+          >
+            <Pin className="size-3.5" />
+          </button>
+        )}
         <ProjectMenu id={project.id} name={project.name} />
         <button
           type="button"
@@ -1528,12 +1551,15 @@ function Faces({ ids, max = 3 }: { ids: string[]; max?: number }) {
 // There's no Expand button: onboarding teaches the way in.
 function PageDots({
   projects,
+  hollow,
   page,
   onPage,
   onOverview,
   row
 }: {
   projects: Project[]
+  /** The project only visiting, whose dot is outlined. */
+  hollow?: string
   /** The project page showing. */
   page: number
   /** The dots, which the swipe moves as it goes. */
@@ -1598,7 +1624,7 @@ function PageDots({
                   />
                 }
               >
-                {p.id ? <Dot project={p.id} /> : <CardsDot />}
+                {p.id ? <Dot project={p.id} hollow={p.id === hollow} /> : <CardsDot />}
               </TooltipTrigger>
               <TooltipContent side="top">{p.name}</TooltipContent>
             </Tooltip>
@@ -1670,7 +1696,7 @@ function CardsDot() {
 // A page dot, painted with the watercolor kit (Keller picked it, Dec 4): a small gray dab that grows into a longer
 // stroke in its project's color as you come to its page. Both are painted once; the swipe moves, stretches and fades
 // them.
-function Dot({ project }: { project: string }) {
+function Dot({ project, hollow }: { project: string; hollow?: boolean }) {
   const { color } = useProjectIcon(project)
   const id = `page-dot-${project}`
   const seed = (project.length % 5) + 2
@@ -1698,7 +1724,9 @@ function Dot({ project }: { project: string }) {
               ],
               { seed, radius: 6, wobble: 0.8 }
             )}
-            fill="currentColor"
+            fill={hollow ? 'none' : 'currentColor'}
+            stroke={hollow ? 'currentColor' : undefined}
+            strokeWidth={hollow ? 2.5 : undefined}
             filter={`url(#${id})`}
           />
         </svg>
@@ -1718,7 +1746,10 @@ function Dot({ project }: { project: string }) {
               ],
               { seed, radius: 6, wobble: 1.2 }
             )}
-            fill={projectHex(color)}
+            fill={hollow ? 'none' : projectHex(color)}
+            stroke={hollow ? projectHex(color) : undefined}
+            strokeWidth={hollow ? 2.5 : undefined}
+            vectorEffect={hollow ? 'non-scaling-stroke' : undefined}
             filter={`url(#${id})`}
           />
         </svg>
