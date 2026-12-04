@@ -140,7 +140,7 @@ export function ActiveNav() {
         <nav
           ref={navRef}
           aria-label="Main"
-          className="flex w-(--nav-w) shrink-0 flex-col px-2 pb-2"
+          className="flex w-full shrink-0 flex-col px-2 pb-2 md:w-(--nav-w)"
         >
           <TitleStrip />
           <PinnedTray route={route} />
@@ -606,8 +606,14 @@ function Switcher({
 }) {
   const strip = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    const mark = strip.current?.children[page] as HTMLElement | undefined
-    mark?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' })
+    // Scroll only the row of marks: scrollIntoView would also scroll whatever holds the nav (the drawer on a phone).
+    const row = strip.current
+    const mark = row?.children[page] as HTMLElement | undefined
+    if (row && mark)
+      row.scrollTo({
+        left: mark.offsetLeft - (row.clientWidth - mark.offsetWidth) / 2,
+        behavior: 'smooth'
+      })
   }, [page])
   const square =
     'flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-ring aria-[pressed=true]:bg-background aria-[pressed=true]:text-foreground'
