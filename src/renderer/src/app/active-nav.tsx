@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type Ref,
   type ReactNode
 } from 'react'
 import { createPortal } from 'react-dom'
@@ -79,6 +80,43 @@ export function ActiveNav() {
   const toggleMore = (id: string) => setMore((m) => ({ ...m, [id]: !m[id] }))
   const shown = Math.min(page, Math.max(0, projects.length - 1))
 
+  // Pulling past the first project (Keller, Dec 4): the nav grows with your fingers and pushes the page's edge, its
+  // rows staying at their width so the new room is empty. A ring at the page's edge fills up to the point where
+  // letting go expands it; the cards are then thrown in. Short of it, the nav slides back.
+  const ring = useRef<HTMLDivElement>(null)
+  const [thrown, setThrown] = useState(false)
+  const showPull = useCallback((px: number) => {
+    const shell = navRef.current?.closest<HTMLElement>('[data-slot="sidebar-wrapper"]')
+    const r = ring.current
+    if (!shell || !r) return
+    const room = px <= PULL_FAR ? px : PULL_FAR + (px - PULL_FAR) * 0.3
+    shell.style.setProperty('--sidebar-duration', '0ms')
+    shell.style.setProperty('--sidebar-width', `calc(var(--nav-w) + ${room}px)`)
+    r.style.setProperty('--pull', String(Math.min(1, px / PULL_FAR)))
+    r.dataset.ready = String(px >= PULL_FAR)
+  }, [])
+  const endPull = useCallback((px: number) => {
+    const shell = navRef.current?.closest<HTMLElement>('[data-slot="sidebar-wrapper"]')
+    if (ring.current) {
+      ring.current.style.setProperty('--pull', '0')
+      ring.current.dataset.ready = 'false'
+    }
+    if (!shell) return
+    if (px < PULL_FAR) {
+      shell.style.removeProperty('--sidebar-duration')
+      shell.style.setProperty('--sidebar-width', 'var(--nav-w)')
+      return
+    }
+    setNavW(navRef.current ? `${navRef.current.offsetWidth}px` : '')
+    setThrown(true)
+    setWide(true)
+    // Under the cards, the nav goes back to its width at once.
+    requestAnimationFrame(() => {
+      shell.style.setProperty('--sidebar-width', 'var(--nav-w)')
+      requestAnimationFrame(() => shell.style.removeProperty('--sidebar-duration'))
+    })
+  }, [])
+
   return (
     <Sidebar className="z-30">
       <SidebarContent className="flex-row gap-0">
@@ -106,6 +144,8 @@ export function ActiveNav() {
                 page={shown}
                 onPage={setPage}
                 follow={onProject}
+                onPull={showPull}
+                onPullEnd={endPull}
                 render={(p) => (
                   <ProjectColumn
                     project={p}
@@ -131,6 +171,7 @@ export function ActiveNav() {
               onList={() => setListing((on) => !on)}
               onExpand={() => {
                 setNavW(navRef.current ? `${navRef.current.offsetWidth}px` : '')
+                setThrown(false)
                 setWide(true)
               }}
             />
@@ -138,10 +179,12 @@ export function ActiveNav() {
           <AccountFooter />
         </nav>
       </SidebarContent>
+      <PullRing ref={ring} />
       {wide && (
         <Board
           projects={projects}
           navW={navW}
+          thrown={thrown}
           route={route}
           more={more}
           onMore={toggleMore}
@@ -153,6 +196,36 @@ export function ActiveNav() {
         />
       )}
     </Sidebar>
+  )
+}
+
+// Fills as you pull the nav wider, at the page's edge in the room the pull opens; full means letting go expands it.
+function PullRing({ ref }: { ref: Ref<HTMLDivElement> }) {
+  return (
+    <div
+      ref={ref}
+      aria-hidden
+      data-ready="false"
+      style={{ opacity: 'min(1, calc(var(--pull, 0) * 4))' }}
+      className="group/ring pointer-events-none absolute top-1/2 right-2 flex size-8 -translate-y-1/2 items-center justify-center text-muted-foreground transition-[color] data-[ready=true]:text-foreground"
+    >
+      <svg viewBox="0 0 32 32" className="absolute inset-0 -rotate-90">
+        <circle cx="16" cy="16" r="13" fill="none" strokeWidth="1.5" className="stroke-border" />
+        <circle
+          cx="16"
+          cy="16"
+          r="13"
+          fill="none"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          pathLength={1}
+          strokeDasharray="1"
+          className="stroke-current"
+          style={{ strokeDashoffset: 'calc(1 - var(--pull, 0))' }}
+        />
+      </svg>
+      <Maximize2 className="size-3.5 transition-transform group-data-[ready=true]/ring:scale-110" />
+    </div>
   )
 }
 
@@ -238,6 +311,8 @@ function PinnedTray({ route }: { route: string[] }) {
 const TURN_SHARE = 0.3
 const FLICK = 28
 const LET_GO_MS = 120
+// How far you pull the nav past the first project before letting go expands it into cards.
+const PULL_FAR = 120
 
 // The projects, one page each, side by side: swipe with two fingers, or tap a mark below. Opening a project
 // elsewhere turns to its page.
@@ -246,13 +321,18 @@ function Pager({
   page,
   onPage,
   follow,
-  render
+  render,
+  onPull,
+  onPullEnd
 }: {
   projects: Project[]
   page: number
   onPage: (i: number) => void
   follow?: string
   render: (p: Project) => ReactNode
+  /** Swiping on past the first project pulls the nav wider by this much; letting go says how far it got. */
+  onPull: (px: number) => void
+  onPullEnd: (px: number) => void
 }) {
   const box = useRef<HTMLDivElement>(null)
   const strip = useRef<HTMLDivElement>(null)
@@ -275,6 +355,7 @@ function Pager({
     const el = box.current
     if (!el) return
     let drag = 0
+    let pulling = false
     let held = false
     let coasting = false
     let peak = 0
@@ -286,6 +367,13 @@ function Pager({
       if (!held) return
       held = false
       coasting = true
+      if (pulling) {
+        pulling = false
+        const far = -drag
+        drag = 0
+        place(0, false)
+        return onPullEnd(far)
+      }
       const far =
         Math.abs(drag) > el.clientWidth * TURN_SHARE ||
         (Math.abs(drag) > el.clientWidth * 0.06 && peak >= FLICK)
@@ -325,18 +413,25 @@ function Pager({
       // Steadily smaller pushes, well under the fastest one: the fingers have lifted.
       fading = size <= prev && size < peak * 0.5 ? fading + 1 : 0
       if (fading >= 3 && peak > 8) return letGo()
-      drag = Math.max(-el.clientWidth, Math.min(el.clientWidth, drag + e.deltaX))
-      // Past the first or last project it gives, but only a little.
-      const edge =
-        (drag < 0 && pageRef.current === 0) || (drag > 0 && pageRef.current === count - 1)
-      place(edge ? drag * 0.25 : drag, false)
+      drag = Math.max(-el.clientWidth * 1.5, Math.min(el.clientWidth, drag + e.deltaX))
+      // Past the first project the nav itself gets pulled wider; past the last it gives, but only a little.
+      if (drag < 0 && pageRef.current === 0) {
+        pulling = true
+        place(0, false)
+        return onPull(-drag)
+      }
+      if (pulling) {
+        pulling = false
+        onPull(0)
+      }
+      place(drag > 0 && pageRef.current === count - 1 ? drag * 0.25 : drag, false)
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => {
       el.removeEventListener('wheel', onWheel)
       window.clearTimeout(quiet)
     }
-  }, [count, onPage, place])
+  }, [count, onPage, onPull, onPullEnd, place])
   useEffect(() => {
     const at = projects.findIndex((p) => p.id === follow)
     if (at >= 0) onPage(at)
@@ -613,6 +708,7 @@ function AllProjects({ active, onPick }: { active: Project[]; onPick: (id: strin
 function Board({
   projects,
   navW,
+  thrown,
   route,
   more,
   onMore,
@@ -621,6 +717,8 @@ function Board({
 }: {
   projects: Project[]
   navW: string
+  /** Opened by pulling: the cards are thrown in rather than sliding in. */
+  thrown: boolean
   route: string[]
   more: Record<string, boolean>
   onMore: (id: string) => void
@@ -628,6 +726,13 @@ function Board({
   onAll: () => void
 }) {
   const cards = useRef<HTMLDivElement>(null)
+  // While the cards fly in, the row doesn't clip them.
+  const [landing, setLanding] = useState(thrown)
+  useEffect(() => {
+    if (!landing) return
+    const t = window.setTimeout(() => setLanding(false), THROW_MS + projects.length * THROW_GAP_MS)
+    return () => window.clearTimeout(t)
+  }, [landing, projects.length])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', onKey)
@@ -692,13 +797,18 @@ function Board({
             </TooltipContent>
           </Tooltip>
         </div>
-        <div ref={cards} className="flex min-h-0 flex-1 snap-x gap-2 overflow-x-auto">
+        <div
+          ref={cards}
+          data-landing={landing || undefined}
+          className="flex min-h-0 flex-1 snap-x gap-2 overflow-x-auto data-landing:overflow-visible"
+        >
           {projects.map((p, i) => (
             <ProjectCard
               key={p.id}
               project={p}
               route={route}
               index={i}
+              thrown={thrown}
               showMore={!!more[p.id]}
               onMore={() => onMore(p.id)}
             />
@@ -716,28 +826,61 @@ function Board({
 // One project, expanded. Every card has the same rows at the same heights: what changed since you looked, the
 // threads, and who's working on what (two people; the rest fold into faces).
 const SHOWN_NOW = 2
+const THROW_MS = 620
+const THROW_GAP_MS = 85
 function ProjectCard({
   project,
   route,
   index,
+  thrown,
   showMore,
   onMore
 }: {
   project: Project
   route: string[]
   index: number
+  thrown: boolean
   showMore: boolean
   onMore: () => void
 }) {
   const tasks = useAllTasks()
   const now = workingNow(project.id, tasks)
   const go = (path: string) => navigate(path)
+  // Thrown in from the left, one after another, landing with a little bounce.
+  const card = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const el = card.current
+    if (!thrown || !el || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const at = el.getBoundingClientRect()
+    el.animate(
+      [
+        {
+          transform: `translate(${-at.left - at.width * 0.4}px, ${48 + index * 24}px) rotate(${index * 3 - 12}deg) scale(0.88)`,
+          opacity: 0
+        },
+        { opacity: 1, offset: 0.3 },
+        { transform: 'none', opacity: 1 }
+      ],
+      {
+        duration: THROW_MS,
+        delay: index * THROW_GAP_MS,
+        easing: 'cubic-bezier(.22,1.25,.36,1)',
+        fill: 'backwards'
+      }
+    )
+    // Only as it opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   return (
     <section
+      ref={card}
       data-card={project.id}
       aria-label={project.name}
-      style={{ animationDelay: `${index * 40}ms`, animationFillMode: 'both' }}
-      className="grid min-w-(--active-card-w) flex-1 basis-(--active-card-w) snap-start animate-in grid-rows-[auto_auto_var(--active-since-h)_auto_minmax(0,1fr)_auto_var(--active-now-h)] rounded-sheet bg-(--panel-tint) px-3 pb-3 duration-300 fade-in slide-in-from-left-6"
+      style={thrown ? undefined : { animationDelay: `${index * 40}ms`, animationFillMode: 'both' }}
+      className={cn(
+        'grid min-w-(--active-card-w) flex-1 basis-(--active-card-w) snap-start grid-rows-[auto_auto_var(--active-since-h)_auto_minmax(0,1fr)_auto_var(--active-now-h)] rounded-sheet bg-(--panel-tint) px-3 pb-3',
+        !thrown && 'animate-in duration-300 fade-in slide-in-from-left-6'
+      )}
     >
       <header className="flex h-12 items-center gap-2.5 px-0.5">
         <ProjectMark project={project.id} look="tile" className="size-5" />
