@@ -381,6 +381,15 @@ function Pill({
   }, [])
   // Where the press started, and whether it has turned into a drag.
   const press = useRef<{ x: number; y: number; moved: boolean } | null>(null)
+  // The press ends once, however the page hears of it. The window follows the pointer a frame behind, so on a
+  // quick drag the button can come up outside it: then the page gets no pointerup, only the capture let go
+  // (Dec 4). Without this the drag never ended, the pill never settled, and it kept following the pointer.
+  const release = (click: boolean) => {
+    const p = press.current
+    press.current = null
+    if (p?.moved) overlay.drag('end')
+    else if (p && click) overlay.open()
+  }
   const label = foldLabel(count)
   return (
     <OverlayPill
@@ -404,23 +413,17 @@ function Pill({
       onPointerMove={(e) => {
         const p = press.current
         if (!p) return
+        // The button is already up: a release the page missed.
+        if (e.buttons === 0) return release(false)
         if (!p.moved && Math.hypot(e.screenX - p.x, e.screenY - p.y) > 4) {
           p.moved = true
           overlay.drag('start')
         }
         if (p.moved) overlay.drag('move')
       }}
-      onPointerUp={() => {
-        const p = press.current
-        press.current = null
-        if (p?.moved) overlay.drag('end')
-        else if (p) overlay.open()
-      }}
-      onPointerCancel={() => {
-        const p = press.current
-        press.current = null
-        if (p?.moved) overlay.drag('end')
-      }}
+      onPointerUp={() => release(true)}
+      onPointerCancel={() => release(false)}
+      onLostPointerCapture={() => release(false)}
       // The keyboard opens it too. A pointer opens it on release, above.
       onClick={(e) => {
         if (e.detail === 0) overlay.open()
