@@ -86,7 +86,7 @@ function Canvas({
 
 /** The marker filter from the illustration map: a flat, cut stroke with a slightly rough edge,
     pigment pooling in the middle, paper grain showing through and a darker rim. */
-function Marker({ id }: { id: string }) {
+export function Marker({ id }: { id: string }) {
   return (
     <filter id={id} x="-20%" y="-40%" width="140%" height="180%" colorInterpolationFilters="sRGB">
       <feTurbulence
