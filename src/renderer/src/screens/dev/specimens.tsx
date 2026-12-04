@@ -1737,6 +1737,10 @@ function Decisions({ project }: { project: Project }) {
   const all = DECISIONS.filter((d) => d.project === project.id)
   const d = all.find((x) => x.owner === ME.id && x.why && x.part) ?? all[0]
   const edited = all.find((x) => x.version > 1)
+  // The why is optional: a decision without one shows a field under Why to add it.
+  const noWhy =
+    all.find((x) => !x.why && x.status !== 'open') ??
+    DECISIONS.find((x) => !x.why && x.status !== 'open' && !x.archivedAt)
   // The window's states can come from another project when this one has none, like an open question.
   const question =
     all.find((x) => x.status === 'open') ??
@@ -1807,6 +1811,13 @@ function Decisions({ project }: { project: Project }) {
               Open
             </Button>
           </Specimen>
+          {noWhy && (
+            <Specimen name="No why" note="Add a reason, in place">
+              <Button variant="outline" size="sm" onClick={() => openDecision(noWhy.id)}>
+                Open
+              </Button>
+            </Specimen>
+          )}
           <Specimen name="Editing" note="Its title and why, in place">
             <Button
               variant="outline"
@@ -2211,7 +2222,7 @@ function Messages({ project }: { project: Project }) {
                 {
                   id: 'reason',
                   who: 'ai',
-                  text: decision.why ? sentence(decision.why) : 'This decision has no reason yet.',
+                  text: decision.why ? sentence(decision.why) : 'Nobody said why.',
                   refs: [decision.id],
                   at: decision.at
                 },

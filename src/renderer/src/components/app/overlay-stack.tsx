@@ -24,7 +24,7 @@ type Saved = void | Promise<boolean>
 // An answer, plus the note it leaves (`flash`, given what you typed, when it asks you to type).
 export type OverlayAnswer = Omit<Answer, 'run' | 'input'> & {
   run?: () => Saved
-  input?: { placeholder: string; save: string; run: (text: string) => Saved }
+  input?: { placeholder: string; save: string; run: (text: string) => Saved; optional?: boolean }
   flash?: (text?: string) => Flash
 }
 export type OverlayItem = {
@@ -164,7 +164,7 @@ export function OverlayStack({
             onText={setText}
             onSubmit={() => {
               const words = text.trim()
-              if (!writing?.input || !words) return
+              if (!writing?.input || (!words && !writing.input.optional)) return
               const { flash: note } = writing
               leave(writing.input.run(words), note && (() => note(words)))
               stop()
@@ -323,7 +323,7 @@ function Card({
               aria-label={writing.placeholder}
               className="h-7 min-w-0 flex-1 basis-full text-xs"
             />
-            <Button type="submit" size="xs" disabled={!text.trim()}>
+            <Button type="submit" size="xs" disabled={!text.trim() && !writing.optional}>
               {writing.save}
             </Button>
             <Button
