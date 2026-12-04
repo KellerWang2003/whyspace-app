@@ -1,4 +1,6 @@
-import { ChevronRight, ImageUp, Pin, Plus, Sparkles } from 'lucide-react'
+import { ChevronRight, ImageUp, LayoutGrid, List, Pin, Plus, Sparkles } from 'lucide-react'
+import { useState } from 'react'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -130,6 +132,8 @@ function PinButton({ id, name }: { id: string; name: string }) {
 // Every project you're in. For a member of the workspace that's every project there is. With
 // limited access it's the ones you were added to, and there's no "New project": starting one is
 // for members.
+const VIEW_KEY = 'whyspace.projects-view'
+
 export function Projects() {
   useDataVersion()
   const { current, setNewProjectOpen } = useStore()
@@ -139,6 +143,22 @@ export function Projects() {
     (b.archivedAt ?? '').localeCompare(a.archivedAt ?? '')
   )
   const canStart = !current?.limited
+  // Grid or list, remembered on this computer.
+  const [view, setView] = useState(() => {
+    try {
+      return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'grid'
+    } catch {
+      return 'grid'
+    }
+  })
+  const pickView = (v: string) => {
+    setView(v)
+    try {
+      localStorage.setItem(VIEW_KEY, v)
+    } catch {
+      // Without storage it still switches, just for now.
+    }
+  }
 
   return (
     <AppShell crumbs={[{ label: current?.name ?? '' }, { label: 'All projects' }]}>
@@ -147,12 +167,28 @@ export function Projects() {
         <PageHeader
           title="All projects"
           actions={
-            canStart && (
-              <Button onClick={() => setNewProjectOpen(true)}>
-                <Plus />
-                New project
-              </Button>
-            )
+            <>
+              <ToggleGroup
+                variant="outline"
+                size="sm"
+                value={[view]}
+                onValueChange={([v]) => v && pickView(v)}
+                aria-label="View"
+              >
+                <ToggleGroupItem value="grid" aria-label="Grid" className="px-2.5">
+                  <LayoutGrid />
+                </ToggleGroupItem>
+                <ToggleGroupItem value="list" aria-label="List" className="px-2.5">
+                  <List />
+                </ToggleGroupItem>
+              </ToggleGroup>
+              {canStart && (
+                <Button onClick={() => setNewProjectOpen(true)}>
+                  <Plus />
+                  New project
+                </Button>
+              )}
+            </>
           }
         />
         {projects.length === 0 ? (
@@ -170,6 +206,8 @@ export function Projects() {
               </EmptyContent>
             )}
           </Empty>
+        ) : view === 'list' ? (
+          <ProjectList projects={projects} />
         ) : (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,380px),1fr))] items-start gap-6">
             {projects.map((project) => (
@@ -222,5 +260,52 @@ export function ArchivedProjects({
         </ul>
       </CollapsibleContent>
     </Collapsible>
+  )
+}
+
+// All projects as a list (Keller, Dec 4): a row per project with its painted cover, its name and when it changed,
+// what needs you, and its pin.
+function ProjectList({ projects }: { projects: Project[] }) {
+  return (
+    <div className="flex flex-col gap-2">
+      {projects.map((p) => (
+        <ProjectRow key={p.id} project={p} />
+      ))}
+    </div>
+  )
+}
+
+export function ProjectRow({ project }: { project: Project }) {
+  const waiting = useNeedsYou(project.id).length
+  const ask = `#/p/${project.id}/home`
+  return (
+    <div className="flex items-center gap-4 rounded-xl border bg-card p-2 pr-4 text-sm">
+      {/* Its corners sit 8px inside the row's, so they take the row's radius minus that. */}
+      <a
+        href={ask}
+        aria-label={`Open ${project.name}`}
+        className="block w-28 shrink-0 overflow-hidden rounded-sm focus-ring"
+      >
+        <ProjectCover id={project.id} name={project.name} className="h-16" />
+      </a>
+      <div className="min-w-0 flex-1">
+        <a href={ask} className="block truncate type-heading hover:underline">
+          {project.name}
+        </a>
+        {project.updated && (
+          <p className="text-xs text-muted-foreground">Updated {project.updated}</p>
+        )}
+      </div>
+      <a
+        href={ask}
+        className={cn(
+          'shrink-0',
+          waiting ? 'font-medium hover:underline' : 'text-muted-foreground'
+        )}
+      >
+        {waiting ? `${waiting} need you` : 'All clear'}
+      </a>
+      <PinButton id={project.id} name={project.name} />
+    </div>
   )
 }

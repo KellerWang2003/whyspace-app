@@ -308,6 +308,7 @@ function measureLayout(
     sheet,
     side,
     list: list?.scrollHeight ?? 0,
+    row: list?.parentElement?.querySelector<HTMLElement>('[data-all-row]')?.scrollHeight ?? 0,
     cards: [...(board?.querySelectorAll<HTMLElement>('[data-card]') ?? [])].map((el) => ({
       el,
       left: el.offsetLeft,
@@ -348,7 +349,12 @@ function place(
     const h = far * at.list
     list.style.height = `${h}px`
     list.style.opacity = String(far)
-    if (list.parentElement) list.parentElement.style.marginBottom = `${-h}px`
+    const row = list.parentElement?.querySelector<HTMLElement>('[data-all-row]')
+    if (row) {
+      row.style.height = far > 0 ? `${(1 - far) * at.row}px` : ''
+      row.style.opacity = String(1 - Math.min(1, far * 2))
+    }
+    if (list.parentElement) list.parentElement.style.marginBottom = `${-(h - far * at.row)}px`
   }
   if (!board) return
   // Until you've landed, nothing on it takes clicks or focus.
@@ -483,16 +489,21 @@ function PinnedTray({ route, list }: { route: string[]; list: Ref<HTMLDivElement
         onClick={() => navigate(lastChat() ? `/chats/${lastChat()}` : '/chats')}
         className={TRAY_ROW}
       />
-      <NavRow
-        icon={<LayoutGrid className="size-4" />}
-        label="All projects"
-        active={route[0] === 'projects'}
-        onClick={() => navigate('/projects')}
-        className={TRAY_ROW}
-      />
-      {/* In Active projects, All projects opens up with your swipe and lists every project. */}
+      <div data-all-row className="overflow-hidden">
+        <NavRow
+          icon={<LayoutGrid className="size-4" />}
+          label="All projects"
+          active={route[0] === 'projects'}
+          onClick={() => navigate('/projects')}
+          className={TRAY_ROW}
+        />
+      </div>
+      {/* In Active projects (Keller, Dec 4), All projects steps aside for a divider under Chats and a quiet
+          subhead you can't click, with every project listed under it, all following your swipe. */}
       <div ref={list} className="h-0 overflow-hidden opacity-0">
-        <div className="flex flex-col gap-0.5 pt-0.5">
+        <div className="flex flex-col gap-0.5">
+          <div className="mx-2.5 my-1.5 border-t" />
+          <p className="px-2.5 pt-0.5 pb-1 text-xs text-muted-foreground">All projects</p>
           {MY_PROJECTS.filter((p) => !p.archived).map((p) => (
             <NavRow
               key={p.id}
@@ -559,6 +570,7 @@ type Sizes = {
   sheet: HTMLElement
   side: boolean
   list: number
+  row: number
   cards: { el: HTMLElement; left: number; wide: number }[]
   top: HTMLElement | null
 }

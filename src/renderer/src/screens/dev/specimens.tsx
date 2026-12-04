@@ -90,7 +90,7 @@ import {
 import { SUGGESTIONS } from '@/components/app/conversation'
 import { CountBadge, NeedsDot } from '@/components/app/count-badge'
 import { PersonAvatar } from '@/components/app/person'
-import { ArchivedProjects, ProjectCard } from '@/screens/projects'
+import { ArchivedProjects, ProjectCard, ProjectRow } from '@/screens/projects'
 import { ProjectCover } from '@/components/app/project-cover'
 import { MARK_COLORS } from '@/components/app/project-icon'
 import { ProjectIconButton } from '@/components/app/project-icon-picker'
@@ -1446,6 +1446,13 @@ function Places({ project }: { project: Project }) {
             className="block w-full max-w-sm"
           >
             <ProjectCard project={project} />
+          </Specimen>
+          <Specimen
+            name="Project row"
+            note="All projects in list mode: its cover, name and when it changed, what needs you, and its pin."
+            className="block w-full max-w-2xl"
+          >
+            <ProjectRow project={project} />
           </Specimen>
         </div>
       </Group>
