@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useImperativeHandle,
   useSyncExternalStore,
   type CSSProperties,
   type Ref,
@@ -87,21 +88,19 @@ export function ActiveNav() {
   // Swiping into it pushes the page off to the right with your fingers, and a ring at the page's edge fills to the
   // point where letting go lands there. Each card fades in at its own place as the page uncovers it, the title
   // comes in at the top, and All projects in the tray opens over the nav to list every project. Swiping back runs
-  // it in reverse. All of it follows the swipe, so a slow swipe scrubs it. The browser's own swiping does the
-  // following and snapping.
+  // it in reverse. All of it follows the swipe, so a slow swipe scrubs it.
   const pageRef = useRef(shown)
   useEffect(() => {
     pageRef.current = shown
   }, [shown])
-  const box = useRef<HTMLDivElement>(null)
+  const pager = useRef<PagerApi>(null)
   const ring = useRef<HTMLDivElement>(null)
   const boardRef = useRef<HTMLDivElement>(null)
   const trayList = useRef<HTMLDivElement>(null)
   const dots = useRef<HTMLDivElement>(null)
   // The dots are painted from where the pages are, after anything re-draws them too.
   useLayoutEffect(() => {
-    const el = box.current
-    paintDots(dots.current, el?.clientWidth ? el.scrollLeft / el.clientWidth : 1)
+    paintDots(dots.current, pager.current?.at() ?? 1)
   })
   const intoRef = useRef(0)
   const sizes = useRef<Sizes | null>(null)
@@ -188,12 +187,20 @@ export function ActiveNav() {
   // Turn to a project's page, from the overview too (which closes it, in reverse).
   const turnTo = (i: number) => {
     setPage(i)
-    const el = box.current
-    el?.scrollTo({ left: el.clientWidth * (i + 1), behavior: 'smooth' })
+    pager.current?.go(i + 1)
   }
   const close = () => {
     if (intoRef.current > 0) turnTo(pageRef.current)
   }
+  // Anything else you open from the nav (Today, Bobbin, Chats, a thread) closes Active projects, which sits over
+  // the page, so the page you opened shows. A project you opened turns to its own page instead.
+  const routeKey = route.join('/')
+  const lastRoute = useRef(routeKey)
+  useEffect(() => {
+    if (lastRoute.current === routeKey) return
+    lastRoute.current = routeKey
+    if (intoRef.current > 0) pager.current?.leave(pageRef.current + 1)
+  }, [routeKey])
 
   return (
     <Sidebar className="z-30">
@@ -208,7 +215,7 @@ export function ActiveNav() {
           <div className="mt-3.5 flex min-h-0 flex-1 flex-col">
             {projects.length ? (
               <Pager
-                scroller={box}
+                api={pager}
                 dots={dots}
                 projects={projects}
                 page={shown}
@@ -239,7 +246,7 @@ export function ActiveNav() {
               onPage={turnTo}
               onExpand={() => {
                 if (landed.get()) return close()
-                box.current?.scrollTo({ left: 0, behavior: 'smooth' })
+                pager.current?.go(0)
               }}
             />
           </div>
@@ -485,20 +492,19 @@ function PinnedTray({ route, list }: { route: string[]; list: Ref<HTMLDivElement
   )
 }
 
-// Past this much of the way into the overview, letting go lands there (the browser snaps to the nearer page).
+// Past this much of the way into Active projects, letting go lands there.
 const LAND_AT = 0.5
-// A glide faster than this many px per ms after the fingers lift is a flick: it turns one page. Slower, the browser
-// lands on the nearer page.
-const FLICK_V = 0.35
-// How long a flick's last stretch to the next page takes, at least and at most.
-const FLICK_MIN_MS = 160
-const FLICK_MAX_MS = 420
+// Fingers letting go faster than this many px per ms flick: the pages turn one page that way. Slower, they settle
+// on the nearer page.
+const FLICK_V = 0.3
+// How quickly the spring brings the pages to rest (per second): higher is snappier.
+const SPRING = 18
 // A pause this long between wheel events starts a new swipe.
 const NEW_SWIPE_MS = 250
 // How far back your fingers' last moves count toward how fast they let go.
 const SPEED_WINDOW_MS = 80
 // Fingers still for this long have let go, when the trackpad doesn't say so with a glide.
-const LIFT_MS = 120
+const LIFT_MS = 90
 // How far the page gives past the ring while your fingers hold it, and how long it takes to go the rest of the way
 // once they let go.
 const HOLD_GIVE = 24
@@ -541,11 +547,10 @@ const CARD_SLIDE = 24
 // How much of the page's way the title takes to come in.
 const TITLE_IN = 200
 
-// The projects, one page each, side by side, with the overview before the first: swipe with two fingers, or tap a
-// dot below. The browser does the swiping: it follows your fingers, stops at every page (`snap-always`), and lands
-// on the nearer one when you let go. Opening a project elsewhere turns to its page.
+// The projects, one page each, side by side, with Active projects before the first: swipe with two fingers, or
+// tap a dot below. Opening a project elsewhere turns to its page.
 function Pager({
-  scroller,
+  api,
   projects,
   page,
   onPage,
@@ -557,190 +562,56 @@ function Pager({
   dots,
   render
 }: {
-  scroller: RefObject<HTMLDivElement | null>
+  api: Ref<PagerApi>
   projects: Project[]
   page: number
   onPage: (i: number) => void
   follow?: string
-  /** The overview's page, before the first project. */
+  /** Active projects' page, before the first project. */
   lead: ReactNode
-  /** How far into the overview the swipe is: 0 on the first project, 1 there. */
+  /** How far into Active projects the pages are: 0 on the first project, 1 there. */
   onReach: (into: number) => void
   /** Your fingers went down on the trackpad, or let go. */
   onHold: (down: boolean) => void
-  /** Landed on the overview. */
+  /** Landed on Active projects. */
   onLead: () => void
-  /** The page dots, painted as the swipe goes. */
+  /** The page dots, painted as the pages move. */
   dots: RefObject<HTMLDivElement | null>
   render: (p: Project) => ReactNode
 }) {
-  const pageRef = useRef(page)
-  // Start on the page that's showing.
+  const view = useRef<HTMLDivElement>(null)
+  const track = useRef<HTMLDivElement>(null)
+  const engine = useRef<ReturnType<typeof runPager> | null>(null)
+  const startAt = useRef(page + 1)
   useLayoutEffect(() => {
-    const el = scroller.current
-    el?.scrollTo({ left: el.clientWidth * (pageRef.current + 1), behavior: 'instant' })
-  }, [scroller])
-  // A swipe is under way, between its first move and where it lands; nothing else turns the page meanwhile.
-  const moving = useRef(false)
-  // Turn to a page picked elsewhere (a project you opened).
-  useEffect(() => {
-    pageRef.current = page
-    const el = scroller.current
-    if (!el || moving.current) return
-    const left = el.clientWidth * (page + 1)
-    if (Math.abs(el.scrollLeft - left) > 2) el.scrollTo({ left, behavior: 'smooth' })
-  }, [page, scroller])
-  useEffect(() => {
-    const el = scroller.current
-    if (!el) return
-    let last = -1
-    // A page fades as it slides away and the next fades in, instead of being cut off at the nav's edges.
-    const fade = (): void => {
-      const w = el.clientWidth
-      ;[...el.children].forEach((c, k) => {
-        const d = Math.abs(k * w - el.scrollLeft) / w
-        ;(c as HTMLElement).style.opacity = d < 0.005 ? '' : String(Math.max(0, 1 - d * 1.4))
-      })
-    }
-    const onScroll = (): void => {
-      moving.current = true
-      fade()
-      paintDots(dots.current, el.scrollLeft / el.clientWidth)
-      const into = Math.max(0, Math.min(1, 1 - el.scrollLeft / el.clientWidth))
-      if (into === last) return
-      last = into
-      onReach(into)
-    }
-    const onEnd = (): void => {
-      clearTimeout(lift)
-      onHold(false)
-      if (gliding) return
-      moving.current = false
-      const at = Math.round(el.scrollLeft / el.clientWidth) - 1
-      if (at < 0) return onLead()
-      if (at !== pageRef.current) {
-        pageRef.current = at
-        onPage(at)
-      }
-    }
-    // A flick turns one page, and a long drag follows your fingers across pages (Keller, Dec 4). The browser follows
-    // your fingers while they're down and lands on the nearer page, but on a Mac the trackpad's glide after a flick
-    // sails past every page. Chromium marks the glide's events (`momentum`), so from the glide's first event the
-    // pager takes over: it carries on at the glide's speed and eases into the next page in that direction (the
-    // nearer page, for a slow one), while the rest of the glide is ignored. Your fingers back on the trackpad hand it straight back to the browser.
-    // Where browsers don't mark the glide (Safari, Firefox), the browser's own snapping does it all.
-    let gliding = false
-    let frame = 0
-    let prevAt = 0
-    let glideAt = 0
-    const handBack = (): void => {
-      cancelAnimationFrame(frame)
-      gliding = false
-      el.style.overflowX = ''
-      el.style.scrollSnapType = ''
-    }
-    // On the page: let go once the glide has died away, so its last events don't push on. Snapping stays off
-    // until then: turned back on while the glide's events still come, the browser snaps back to the last page it
-    // snapped to itself, which may be the page the swipe started on.
-    const settle = (on: number): void => {
-      const letGo = (): void => {
-        if (!gliding) return
-        if (performance.now() - glideAt < 90) frame = requestAnimationFrame(letGo)
-        else {
-          handBack()
-          // Moving the page a hair and back with snapping on makes this page the one the browser keeps.
-          el.scrollLeft = on > 0 ? on - 1 : on + 1
-          el.scrollLeft = on
-          onEnd()
-        }
-      }
-      frame = requestAnimationFrame(letGo)
-    }
-    const easeTo = (to: number, v0: number): void => {
-      const from = el.scrollLeft
-      const d = to - from
-      if (Math.abs(d) < 1) return settle(to)
-      // A gentle curve out of the glide's speed that comes to rest on the page, never past it.
-      const T = Math.min(FLICK_MAX_MS, Math.max(FLICK_MIN_MS, (2 * Math.abs(d)) / Math.abs(v0)))
-      const vT = Math.sign(d) * Math.min(Math.abs(v0) * T, 3 * Math.abs(d))
-      const start = performance.now()
-      const step = (now: number): void => {
-        const t = Math.min(1, (now - start) / T)
-        el.scrollLeft = from + (t * t * t - 2 * t * t + t) * vT + (-2 * t * t * t + 3 * t * t) * d
-        if (t < 1) frame = requestAnimationFrame(step)
-        else {
-          el.scrollLeft = to
-          settle(to)
-        }
-      }
-      frame = requestAnimationFrame(step)
-    }
-    // Where your fingers left the pages: where the swipe started plus how far they moved it. Read from the events
-    // themselves rather than from the pages, which the browser may have carried on past that by the time a busy
-    // frame lets this code see the glide.
-    let from = 0
-    let moved = 0
-    let lift = 0
-    let recent: { t: number; d: number }[] = []
-    let wasGlide = false
-    const onWheel = (e: WheelEvent): void => {
-      const dt = e.timeStamp - prevAt
-      prevAt = e.timeStamp
-      const glide = (e as WheelEvent & { momentum?: boolean }).momentum === true
-      const after = wasGlide
-      wasGlide = glide
-      if (!glide) {
-        if (gliding || after || dt > NEW_SWIPE_MS) {
-          handBack()
-          from = el.scrollLeft
-          moved = 0
-          recent = []
-        }
-        moved += e.deltaX
-        recent.push({ t: e.timeStamp, d: e.deltaX })
-        if (recent.length > 8) recent.shift()
-        onHold(true)
-        clearTimeout(lift)
-        lift = window.setTimeout(() => onHold(false), LIFT_MS)
-        return
-      }
-      if (!after) {
-        clearTimeout(lift)
-        onHold(false)
-      }
-      glideAt = performance.now()
-      if (gliding || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return
-      // How fast the pages were going as your fingers let go, from their last moves, or the glide's own speed if
-      // that's quicker. A single event's timing can mislead, so it takes the better of the two.
-      const last = recent.at(-1)?.t ?? e.timeStamp
-      const late = recent.filter((m) => m.t >= last - SPEED_WINDOW_MS)
-      const fingers = late.length
-        ? Math.abs(late.reduce((sum, m) => sum + m.d, 0)) / Math.max(16, last - late[0].t + 16)
-        : 0
-      const v = Math.max(fingers, Math.abs(e.deltaX) / Math.min(40, Math.max(8, dt)))
-      const w = el.clientWidth
-      const at = Math.max(0, Math.min(el.scrollWidth - w, from + moved)) / w
-      // Every glide is taken over, since a slow one sails past pages too: a quick one turns to the next page in its
-      // direction, a slow one settles on the nearer page.
-      const page =
-        v < FLICK_V ? Math.round(at) : e.deltaX > 0 ? Math.ceil(at + 0.02) : Math.floor(at - 0.02)
-      const to = Math.max(0, Math.min(el.scrollWidth - w, page * w))
-      gliding = true
-      el.style.overflowX = 'hidden'
-      el.style.scrollSnapType = 'none'
-      easeTo(to, Math.sign(e.deltaX) * v)
-    }
-    el.addEventListener('scroll', onScroll, { passive: true })
-    el.addEventListener('scrollend', onEnd)
-    el.addEventListener('wheel', onWheel, { passive: true })
+    if (!view.current || !track.current) return
+    const run = runPager(view.current, track.current, startAt.current, {
+      onReach,
+      onHold,
+      onLead,
+      onPage,
+      dots
+    })
+    engine.current = run
     return () => {
-      el.removeEventListener('scroll', onScroll)
-      el.removeEventListener('scrollend', onEnd)
-      el.removeEventListener('wheel', onWheel)
-      handBack()
-      clearTimeout(lift)
+      run.stop()
+      engine.current = null
     }
-  }, [scroller, onPage, onReach, onLead, onHold, dots])
+  }, [onReach, onHold, onLead, onPage, dots])
+  useImperativeHandle(
+    api,
+    () => ({
+      go: (k: number) => engine.current?.go(k),
+      at: () => engine.current?.at() ?? startAt.current,
+      leave: (k: number) => engine.current?.leave(k)
+    }),
+    []
+  )
+  // Turn to a page picked elsewhere (a project you opened), unless a swipe is under way.
+  useEffect(() => {
+    startAt.current = page + 1
+    engine.current?.follow(page + 1)
+  }, [page])
   useEffect(() => {
     const at = projects.findIndex((p) => p.id === follow)
     if (at >= 0) onPage(at)
@@ -749,22 +620,246 @@ function Pager({
   }, [follow])
   // The pages bleed to the nav's edges while they slide, and each page pads itself back in.
   const sheet =
-    'w-full shrink-0 snap-start snap-always overflow-y-auto px-2 will-change-transform [scrollbar-width:none]'
+    'h-full w-full shrink-0 overflow-y-auto px-2 will-change-transform [scrollbar-width:none]'
   return (
-    <div
-      ref={scroller}
-      className="-mx-2 flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none]"
-    >
-      <section aria-label={OVERVIEW} className={sheet}>
-        {lead}
-      </section>
-      {projects.map((p) => (
-        <section key={p.id} aria-label={p.name} className={sheet}>
-          {render(p)}
+    <div ref={view} data-pager className="-mx-2 min-h-0 flex-1 touch-pan-y overflow-clip">
+      <div ref={track} data-pager-track className="flex h-full will-change-transform">
+        <section aria-label={OVERVIEW} className={sheet}>
+          {lead}
         </section>
-      ))}
+        {projects.map((p) => (
+          <section key={p.id} aria-label={p.name} className={sheet}>
+            {render(p)}
+          </section>
+        ))}
+      </div>
     </div>
   )
+}
+export type PagerApi = {
+  /** Turn to page k (0 is Active projects, 1 the first project). */
+  go: (k: number) => void
+  /** Where the pages are, in pages. */
+  at: () => number
+  /** Out of Active projects to page k, unless a swipe or a turn is already taking it somewhere. */
+  leave: (k: number) => void
+}
+
+// The pager's motion (Keller, Dec 4). The nav moves the pages itself rather than leaving it to the browser's
+// scrolling, whose glide after a flick sails past pages. While your fingers are on the trackpad (or the screen), the
+// pages follow them exactly. The moment they let go, the trackpad's glide is ignored: a quick flick turns one page
+// in its direction, a slow let-go settles on the nearer page, and a long drag that crossed pages lands where your
+// fingers left it. One spring takes the pages there, starting at the speed your fingers had and coming to rest on
+// the page without ever going past it.
+function runPager(
+  view: HTMLElement,
+  track: HTMLElement,
+  start: number,
+  on: {
+    onReach: (into: number) => void
+    onHold: (down: boolean) => void
+    onLead: () => void
+    onPage: (i: number) => void
+    dots: RefObject<HTMLDivElement | null>
+  }
+) {
+  const sections = (): HTMLElement[] => [...track.children] as HTMLElement[]
+  let w = view.clientWidth || 1
+  let x = start * w
+  let reached = -1
+  const last = (): number => Math.max(0, sections().length - 1) * w
+  const show = (): void => {
+    track.style.transform = `translate3d(${-x}px, 0, 0)`
+    // A page fades as it slides away and the next fades in, instead of being cut off at the nav's edges.
+    sections().forEach((c, k) => {
+      const d = Math.abs(k * w - x) / w
+      c.style.opacity = d < 0.005 ? '' : String(Math.max(0, 1 - d * 1.4))
+    })
+    paintDots(on.dots.current, x / w)
+    const into = Math.max(0, Math.min(1, 1 - x / w))
+    if (into !== reached) {
+      reached = into
+      on.onReach(into)
+    }
+  }
+
+  // The spring: x(t) = to + (x0 + (v0 + ωx0)t)e^(−ωt), critically damped, so it never rings. Its starting speed
+  // is held to what still comes to rest without passing the page.
+  let frame = 0
+  let goal = -1
+  const settle = (): void => {
+    goal = -1
+    const k = Math.round(x / w)
+    if (k === 0) on.onLead()
+    else on.onPage(k - 1)
+  }
+  const springTo = (k: number, v0: number): void => {
+    cancelAnimationFrame(frame)
+    const to = Math.max(0, Math.min(last(), k * w))
+    goal = to / w
+    const x0 = x - to
+    if (Math.abs(x0) < 0.5) {
+      x = to
+      show()
+      return settle()
+    }
+    let b = v0 + SPRING * x0
+    if (b * x0 < 0) b = 0
+    const begin = performance.now()
+    const step = (now: number): void => {
+      const t = (now - begin) / 1000
+      const e = Math.exp(-SPRING * t)
+      const off = (x0 + b * t) * e
+      const speed = (b - SPRING * (x0 + b * t)) * e
+      if (Math.abs(off) < 0.5 && Math.abs(speed) < 20) {
+        x = to
+        show()
+        return settle()
+      }
+      x = to + off
+      show()
+      frame = requestAnimationFrame(step)
+    }
+    frame = requestAnimationFrame(step)
+  }
+
+  // Your fingers. Each swipe is either sideways (the pages) or up and down (the list on the page), decided by its
+  // first move and kept until it ends.
+  let held = false
+  let axis: 'x' | 'y' | '' = ''
+  let prevAt = -Infinity
+  let lift = 0
+  let moves: { t: number; d: number }[] = []
+  // The page a turn was still heading to when your fingers came back, so a second flick goes one past it.
+  let aim = -1
+  const grab = (): void => {
+    cancelAnimationFrame(frame)
+    aim = goal
+    goal = -1
+    held = true
+    moves = []
+    on.onHold(true)
+  }
+  const drag = (d: number, t: number): void => {
+    // Past the first or last page, the pages give less and less.
+    const out = x < 0 || x > last() ? 0.35 : 1
+    x += d * out
+    moves.push({ t, d })
+    if (moves.length > 12) moves.shift()
+    show()
+  }
+  const letGo = (): void => {
+    if (!held) return
+    held = false
+    clearTimeout(lift)
+    on.onHold(false)
+    const end = moves.at(-1)?.t ?? 0
+    const late = moves.filter((m) => m.t >= end - SPEED_WINDOW_MS)
+    const span = late.length ? Math.max(16, end - late[0].t + 16) : 1
+    const v = late.reduce((sum, m) => sum + m.d, 0) / span
+    const at = x / w
+    const k =
+      Math.abs(v) < FLICK_V
+        ? Math.round(at)
+        : v > 0
+          ? Math.max(Math.floor(at + 0.001), aim > at ? aim : -Infinity) + 1
+          : Math.min(Math.ceil(at - 0.001), aim >= 0 && aim < at ? aim : Infinity) - 1
+    aim = -1
+    springTo(k, v * 1000)
+  }
+
+  let gliding = false
+  const onWheel = (e: WheelEvent): void => {
+    const glide = (e as WheelEvent & { momentum?: boolean }).momentum === true
+    // Fingers after a glide, or after a pause, start a new swipe.
+    if (!glide && (gliding || e.timeStamp - prevAt > NEW_SWIPE_MS)) axis = ''
+    gliding = glide
+    prevAt = e.timeStamp
+    const still = e.deltaX === 0 && e.deltaY === 0
+    if (!axis) {
+      if (glide || still) return
+      axis = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? 'x' : 'y'
+    }
+    if (axis !== 'x') return
+    e.preventDefault()
+    // The glide after you let go, or fingers that lift without moving, end the swipe.
+    if (glide || still) return letGo()
+    if (!held) grab()
+    drag(e.deltaX, e.timeStamp)
+    // Where the trackpad doesn't mark its glide, fingers that stop moving have let go.
+    clearTimeout(lift)
+    lift = window.setTimeout(letGo, LIFT_MS)
+  }
+
+  // A finger on a touch screen.
+  let touch: { id: number; x: number; y: number } | null = null
+  const onDown = (e: PointerEvent): void => {
+    if (e.pointerType !== 'touch' || touch) return
+    touch = { id: e.pointerId, x: e.clientX, y: e.clientY }
+    axis = ''
+  }
+  const onMove = (e: PointerEvent): void => {
+    if (!touch || e.pointerId !== touch.id) return
+    const dx = e.clientX - touch.x
+    if (!axis) {
+      const dy = e.clientY - touch.y
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return
+      axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
+      if (axis === 'x') {
+        view.setPointerCapture(e.pointerId)
+        grab()
+      }
+    }
+    if (axis !== 'x') return
+    drag(-(e.clientX - touch.x), e.timeStamp)
+    touch.x = e.clientX
+  }
+  const onUp = (e: PointerEvent): void => {
+    if (!touch || e.pointerId !== touch.id) return
+    touch = null
+    if (axis === 'x') letGo()
+  }
+
+  // A new width keeps you on the same page.
+  const resize = new ResizeObserver(() => {
+    const now = view.clientWidth
+    if (!now || now === w) return
+    x = (x / w) * now
+    w = now
+    show()
+  })
+  resize.observe(view)
+  view.addEventListener('wheel', onWheel, { passive: false })
+  view.addEventListener('pointerdown', onDown)
+  view.addEventListener('pointermove', onMove)
+  view.addEventListener('pointerup', onUp)
+  view.addEventListener('pointercancel', onUp)
+  show()
+
+  return {
+    go: (k: number): void => springTo(k, 0),
+    at: (): number => x / w,
+    /** The page shown changed elsewhere: go there, unless a swipe or a turn is already on its way. */
+    follow: (k: number): void => {
+      if (held || goal === k) return
+      if (goal < 0 && Math.abs(x - k * w) < 0.5) return
+      springTo(k, 0)
+    },
+    leave: (k: number): void => {
+      if (held || goal >= 1 || x / w >= 1) return
+      springTo(k, 0)
+    },
+    stop: (): void => {
+      cancelAnimationFrame(frame)
+      clearTimeout(lift)
+      resize.disconnect()
+      view.removeEventListener('wheel', onWheel)
+      view.removeEventListener('pointerdown', onDown)
+      view.removeEventListener('pointermove', onMove)
+      view.removeEventListener('pointerup', onUp)
+      view.removeEventListener('pointercancel', onUp)
+    }
+  }
 }
 
 // One project in the nav: its name, Home, your threads, and the rest folded away.
@@ -1105,7 +1200,7 @@ function Board({
       <div
         data-title-bar
         data-board-top
-        className="flex h-(--titlebar-h) shrink-0 items-center justify-between pl-1"
+        className="pointer-events-auto flex h-(--titlebar-h) shrink-0 items-center justify-between pl-1"
       >
         <h1 className="type-heading">{OVERVIEW}</h1>
         <Tooltip>
@@ -1128,7 +1223,7 @@ function Board({
           </TooltipContent>
         </Tooltip>
       </div>
-      <div className="flex min-h-0 flex-1 snap-x gap-2 overflow-x-auto">
+      <div className="pointer-events-auto flex min-h-0 flex-1 snap-x gap-2 overflow-x-auto">
         {projects.map((p, i) => (
           <ProjectCard
             key={p.id}
