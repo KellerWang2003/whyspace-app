@@ -2,6 +2,7 @@ import type { ComponentProps } from 'react'
 import ReactMarkdown, { type Components, type Options } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Checkbox } from '@/components/ui/checkbox'
+import { BloomImage } from '@/components/brand/bloom'
 import { platform } from '@/lib/platform'
 import { cn } from '@/lib/utils'
 
@@ -150,13 +151,20 @@ const COMPONENTS: Components = {
   td: ({ className, ...props }) => (
     <td className={cn('border-b py-2 pr-3 align-top', className)} {...bare(props)} />
   ),
-  img: ({ className, alt, ...props }) => (
-    <img
-      alt={alt ?? ''}
-      className={cn('my-2 max-w-full rounded-card-inner', className)}
-      {...bare(props)}
-    />
-  )
+  // A picture develops through a bloom as it arrives; until then a painted wash holds a place for it.
+  img: ({ className, alt, src, ...props }) =>
+    typeof src === 'string' && src ? (
+      <BloomImage
+        src={src}
+        alt={alt ?? ''}
+        className={cn(
+          'my-2 w-fit max-w-full rounded-card-inner data-waiting:h-40 data-waiting:w-full',
+          className
+        )}
+        imgClassName="h-auto w-auto max-w-full"
+        {...bare(props)}
+      />
+    ) : null
 }
 
 export function Markdown({

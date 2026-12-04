@@ -1625,3 +1625,24 @@ export function needsYou(projectId: string, tasks: Task[] = TASKS): NeedsYou[] {
     ...mine.map((task) => ({ kind: 'do' as const, id: task.id, task }))
   ]
 }
+
+// The pictures that show first (project covers, people's photos), fetched while Whyspace opens so they're there
+// when the page is: nothing develops on its own after the opening (Keller, Dec 2). It waits at most `ms`, and keeps
+// the pictures so the browser holds them while the app is open.
+const warm = new Map<string, HTMLImageElement>()
+export function warmPictures(ms = 2500): Promise<void> {
+  const urls = [
+    ...PROJECTS.flatMap((p) => (p.cover ? [p.cover] : [])),
+    ...Object.values(PEOPLE).flatMap((p) => (p.photo ? [p.photo] : []))
+  ].filter((u) => !warm.has(u))
+  if (!urls.length) return Promise.resolve()
+  const all = Promise.all(
+    urls.map((url) => {
+      const img = new Image()
+      img.src = url
+      warm.set(url, img)
+      return img.decode().catch(() => undefined)
+    })
+  )
+  return Promise.race([all.then(() => undefined), new Promise<void>((r) => setTimeout(r, ms))])
+}

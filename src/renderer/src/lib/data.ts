@@ -282,15 +282,32 @@ export async function loadWorkspaceRows() {
 export type WorkspaceRows = Awaited<ReturnType<typeof loadWorkspaceRows>>
 
 // Links to private files (profile photos, project covers) that work for an hour.
+// A link is kept and given out again for most of its hour, so a picture keeps the same address between loads and
+// the browser shows it from its cache instead of downloading it again (Keller, Dec 2). A changed picture is a new
+// path, so it gets its own link.
+const LINK_S = 3600
+const REUSE_MS = (LINK_S - 600) * 1000
+const kept = new Map<string, { url: string; at: number }>()
 export async function signedLinks(
   bucket: string,
   paths: string[]
 ): Promise<Record<string, string>> {
   if (!paths.length) return {}
-  const { data, error } = await supabase.storage.from(bucket).createSignedUrls(paths, 3600)
-  fail(error)
   const links: Record<string, string> = {}
-  for (const item of data ?? []) if (item.path && item.signedUrl) links[item.path] = item.signedUrl
+  const now = Date.now()
+  const missing = [...new Set(paths)].filter((path) => {
+    const k = kept.get(`${bucket}/${path}`)
+    if (k && now - k.at < REUSE_MS) links[path] = k.url
+    return !links[path]
+  })
+  if (!missing.length) return links
+  const { data, error } = await supabase.storage.from(bucket).createSignedUrls(missing, LINK_S)
+  fail(error)
+  for (const item of data ?? [])
+    if (item.path && item.signedUrl) {
+      links[item.path] = item.signedUrl
+      kept.set(`${bucket}/${item.path}`, { url: item.signedUrl, at: now })
+    }
   return links
 }
 

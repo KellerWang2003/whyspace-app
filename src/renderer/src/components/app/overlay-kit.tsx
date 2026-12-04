@@ -51,34 +51,31 @@ export function OverlayWhere({
 }
 
 // The folded pill's inside (Nov 13): upright on the screen's edge. On top, the mark of the project where
-// something waits. When several projects have something, their marks stack, the first two in front, then
-// "+1" for the rest. Under them, how many things wait, a clash among them (Nov 25: no clash mark).
+// something waits. When several projects have something, two smaller marks share one mark's footprint on a
+// diagonal (Nov 24), the second cut out of the first in the pill's color; past two, "+1" takes the second spot.
+// Under them, how many things wait, a clash among them (Nov 25: no clash mark).
 // Nothing waiting: the mark alone. With no project to show yet, the Whyspace mark.
 export function OverlayFold({ projects, count }: { projects: string[]; count: number }) {
-  const shown = projects.slice(0, 2)
-  const extra = projects.length - shown.length
+  const [first, second] = projects
+  const extra = projects.length - 1
   return (
     <span className="flex flex-col items-center gap-2">
-      {shown.length === 0 ? (
+      {!first ? (
         <WhyspaceMark title={null} className="w-6" />
-      ) : shown.length === 1 ? (
-        <ProjectMark project={shown[0]} look="tile" className="size-7" />
+      ) : !second ? (
+        <ProjectMark project={first} look="tile" className="size-7" />
       ) : (
-        <span className="flex flex-col items-center">
-          {shown.map((p, i) => (
-            <span
-              key={p}
-              style={{ zIndex: shown.length - i }}
-              className={cn('relative rounded-lg bg-layer p-0.5', i > 0 && '-mt-2.5')}
-            >
-              <ProjectMark project={p} look="tile" className="size-6" />
-            </span>
-          ))}
-          {extra > 0 && (
-            <span className="relative -mt-2.5 grid size-7 place-items-center rounded-lg border-2 border-layer bg-muted text-xs font-semibold text-muted-foreground tabular-nums">
-              +{extra}
-            </span>
-          )}
+        <span className="relative size-8">
+          <ProjectMark project={first} look="tile" className="absolute top-0 left-0 size-5" />
+          <span data-pill-cut className="absolute right-0 bottom-0 flex rounded-md p-0.5">
+            {extra === 1 ? (
+              <ProjectMark project={second} look="tile" className="size-5" />
+            ) : (
+              <span className="grid size-5 place-items-center rounded-full bg-muted text-xs font-semibold tracking-tight text-muted-foreground tabular-nums">
+                +{extra}
+              </span>
+            )}
+          </span>
         </span>
       )}
       {count > 0 && (
