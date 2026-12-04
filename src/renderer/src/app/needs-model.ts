@@ -49,7 +49,7 @@ export type Answer = {
   icon?: AnswerIcon
   run?: () => void
   // Answers you write yourself, like an open question decided.
-  input?: { placeholder: string; save: string; run: (text: string) => void }
+  input?: { placeholder: string; save: string; run: (text: string) => void; optional?: boolean }
 }
 // Where the item comes from: who raised it and how ("Your Duet" "caught this in", tool "Claude").
 export type Source = { face: string; agent?: boolean; who: string; what: string; tool?: string }
@@ -335,9 +335,10 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
                 input: {
                   placeholder: here ? `Why keep yours? ${name} will see it.` : 'Why keep yours?',
                   save: 'Keep mine',
+                  optional: true,
                   run: (why) => {
-                    settleClash(d.id, 'mine', sentence(why))
-                    toast(here ? `Kept yours. ${name} will see why.` : 'Kept yours')
+                    settleClash(d.id, 'mine', why.trim() ? sentence(why) : undefined)
+                    toast(here && why.trim() ? `Kept yours. ${name} will see why.` : 'Kept yours')
                   }
                 }
               },

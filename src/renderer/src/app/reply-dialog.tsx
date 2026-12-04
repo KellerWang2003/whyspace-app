@@ -281,7 +281,7 @@ function SaveAsDecision({
         <Input
           value={why}
           onChange={(e) => setWhy(e.target.value)}
-          placeholder="Why? It’s the part people forget first."
+          placeholder="Why"
           aria-label="Why"
           className="h-8 flex-1 bg-background text-sm"
         />

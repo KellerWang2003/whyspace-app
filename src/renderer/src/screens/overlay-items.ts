@@ -166,14 +166,16 @@ export function useOverlay(where: Where | undefined): {
         input: {
           placeholder: here ? `Why keep yours? ${name} will see it.` : 'Why keep yours?',
           save: 'Keep mine',
+          // The reason is optional: Keep mine works with the field empty.
+          optional: true,
           run: (why) =>
-            answer(r, () => answerClash(id, 'kept_mine', sentence(why)), {
+            answer(r, () => answerClash(id, 'kept_mine', why.trim() ? sentence(why) : undefined), {
               mark: markOf(d.status),
               title: d.title,
-              note: sentence(why)
+              note: why.trim() ? sentence(why) : undefined
             })
         },
-        flash: (why) => ({ text: 'Kept yours', note: why && sentence(why) })
+        flash: (why) => ({ text: 'Kept yours', note: why?.trim() ? sentence(why) : undefined })
       },
       {
         label: 'Create a knot',
@@ -210,7 +212,7 @@ export function useOverlay(where: Where | undefined): {
           ? {
               face: other.owner,
               name,
-              text: 'This decision has no reason yet.',
+              text: `${name} didn’t say why.`,
               why: other.why,
               when: dayOf(other.when),
               send: () => void talkOver(d, other)

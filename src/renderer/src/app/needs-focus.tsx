@@ -414,7 +414,7 @@ export function NeedsFocus({
               className="mt-5 flex flex-wrap gap-2"
               onSubmit={(e) => {
                 e.preventDefault()
-                if (!text.trim()) return
+                if (!text.trim() && !writing.optional) return
                 const value = text
                 finish(() => {
                   writing.run(value)
@@ -430,7 +430,7 @@ export function NeedsFocus({
                 aria-label={writing.placeholder}
                 className={cn('min-w-0 flex-1 basis-56 text-sm', compact ? 'h-7' : 'h-8')}
               />
-              <Button type="submit" size={size} disabled={!text.trim()}>
+              <Button type="submit" size={size} disabled={!text.trim() && !writing.optional}>
                 {writing.save}
               </Button>
               <Button
