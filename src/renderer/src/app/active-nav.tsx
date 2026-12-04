@@ -105,9 +105,15 @@ export function ActiveNav() {
   const dots = useRef<HTMLDivElement>(null)
   const layout = useRef<NavLayout | null>(null)
   // Read once as the nav opens, again when the window, the nav or the projects change, and never while a frame is
-  // drawn.
+  // drawn. Resizing the window or dragging the nav's edge reads it again before that frame is painted, so the page
+  // and the cards never show at the size they had before.
   useLayoutEffect(() => {
+    const nav = navRef.current
+    const shell = nav?.closest<HTMLElement>('[data-slot="sidebar-wrapper"]')
+    const cardRow = boardRef.current?.querySelector<HTMLElement>('[data-card-row]')
     const read = (): void => {
+      // The cards sit beside the nav in the same frame, not once React has heard its new width.
+      if (nav) boardRef.current?.style.setProperty('--nav-w', `${nav.offsetWidth}px`)
       layout.current = measureLayout(
         navRef.current,
         boardRef.current,
@@ -118,8 +124,18 @@ export function ActiveNav() {
       pager.current?.redraw()
     }
     read()
-    window.addEventListener('resize', read)
-    return () => window.removeEventListener('resize', read)
+    const ro = new ResizeObserver(read)
+    if (shell) ro.observe(shell)
+    if (nav) ro.observe(nav)
+    // Where the row of cards is scrolled to, for where each card comes in the next time the page slides aside.
+    const onScroll = (): void => {
+      if (layout.current && cardRow) layout.current.scroll = cardRow.scrollLeft
+    }
+    cardRow?.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      ro.disconnect()
+      cardRow?.removeEventListener('scroll', onScroll)
+    }
     // The page is drawn anew for every page you open, so it's found again each time.
   }, [navW, projects.length, routeKey])
   const draw = useCallback(
@@ -286,6 +302,8 @@ type NavLayout = {
   board: HTMLElement | null
   top: HTMLElement | null
   cards: { el: HTMLElement; left: number; wide: number }[]
+  /** How far the row of cards is scrolled. */
+  scroll: number
   dots: {
     button: HTMLElement
     mark: HTMLElement
@@ -374,10 +392,10 @@ function measureLayout(
     dots.reduce((sum, d) => sum + d.rest + DOT_GAP, 0) +
     Math.max(0, ...dots.map((d) => d.full - d.rest))
   if (row) row.style.width = `${dotsWide}px`
-  // The cards never fill the row when there are more than fit (Keller, Dec 4): they narrow a little so part of the
-  // next one shows at the edge, which says the row scrolls. When they all fit, they keep their width.
-  const firstCard = board?.querySelector<HTMLElement>('[data-card]')
-  const cardRow = firstCard?.parentElement
+  // The cards never fill the row when there are more than fit (Keller, Dec 4): they narrow a little, never widen,
+  // so part of the next one always shows at the edge, which says the row scrolls. When they all fit, they keep
+  // their width.
+  const cardRow = board?.querySelector<HTMLElement>('[data-card-row]')
   if (board && cardRow) {
     const room = cardRow.clientWidth
     const gap = parseFloat(getComputedStyle(cardRow).columnGap) || 0
@@ -386,8 +404,9 @@ function measureLayout(
       (parseFloat(getComputedStyle(board).getPropertyValue('--active-card-w')) || 21) * rem
     const count = cardRow.querySelectorAll('[data-card]').length
     const fits = (room + gap) / (want + gap)
-    // How many whole cards show beside the part of the next one, keeping them close to their usual width.
-    const whole = Math.max(1, Math.round(fits - CARD_PEEK))
+    // How many whole cards show beside the part of the next one: as many as keep them at or just under their
+    // usual width.
+    const whole = Math.max(1, Math.ceil(fits - CARD_PEEK))
     const wide = count > Math.floor(fits) ? (room - gap * whole) / (whole + CARD_PEEK) : want
     board.style.setProperty('--active-card-fit', `${wide}px`)
   }
@@ -403,11 +422,13 @@ function measureLayout(
     grow,
     board,
     top: board?.querySelector<HTMLElement>('[data-board-top]') ?? null,
-    cards: [...(board?.querySelectorAll<HTMLElement>('[data-card]') ?? [])].map((el) => ({
+    // Where each card sits in the window with the row unscrolled (the row is the cards' offset parent).
+    cards: [...(cardRow?.querySelectorAll<HTMLElement>('[data-card]') ?? [])].map((el) => ({
       el,
-      left: el.offsetLeft,
+      left: (cardRow?.offsetLeft ?? 0) + el.offsetLeft,
       wide: el.offsetWidth
     })),
+    scroll: cardRow?.scrollLeft ?? 0,
     dots,
     dotsWide,
     dotButton: dots[0]?.button.offsetWidth ?? 0
@@ -468,12 +489,14 @@ function drawNav(at: NavLayout, pos: number, into: number, free: number): Frame 
       const t = side ? Math.max(0, Math.min(1, (edge - navWide) / TITLE_IN)) : apart
       f.push([at.top, { opacity: String(t) }])
     }
-    for (const { el, left, wide } of at.cards) {
+    for (const { el, left: unscrolled, wide } of at.cards) {
       // Each card waits at its own place, a little short of it, and comes in as the page uncovers it: it fades
       // in and slides the last bit home with your fingers.
-      // A card that only peeks in at the window's edge is fully shown once the page is all the way aside.
+      // A card that only peeks in at the window's edge, or sits past it until you scroll, is fully shown once the
+      // page is all the way aside.
+      const left = unscrolled - at.scroll
       const need = Math.max(1, Math.min(wide * 0.7, navWide + room - left))
-      const shown = side ? Math.max(0, Math.min(1, (edge - left) / need)) : 1
+      const shown = !side || apart >= 1 ? 1 : Math.max(0, Math.min(1, (edge - left) / need))
       const shift = -CARD_SLIDE * (1 - shown)
       f.push([
         el,
@@ -1551,7 +1574,10 @@ function Board({
           </TooltipContent>
         </Tooltip>
       </div>
-      <div className="pointer-events-auto flex min-h-0 flex-1 snap-x gap-2 overflow-x-auto">
+      <div
+        data-card-row
+        className="pointer-events-auto relative flex min-h-0 flex-1 snap-x gap-2 overflow-x-auto"
+      >
         {projects.map((p, i) => (
           <ProjectCard
             key={p.id}
