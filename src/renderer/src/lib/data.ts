@@ -784,10 +784,17 @@ export type DryLog =
         asks: boolean
         kind: 'decided' | 'open' | 'none'
         sure: 'sure' | 'fairly' | 'unsure'
-        project: number
-        thread: number
         by: number[]
       } | null
+      // What the writer said about where it goes ("2.1" is the first thread of the second project),
+      // and where it went.
+      where?: {
+        about: string
+        fits: string[]
+        project: number
+        thread: number
+        place: { project: number; thread: number }
+      }
       reason?: string
       versions?: { read: string; write: string }
     }
