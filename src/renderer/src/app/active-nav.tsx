@@ -740,6 +740,11 @@ const LAND_AT = 0.5
 const FLICK_V = 0.3
 // How quickly the spring brings the pages to rest (per second): higher is snappier.
 const SPRING = 18
+// A flick doesn't follow your fingers (Keller, Dec 4): on the trackpad the pages never move faster than this many
+// px per ms, however fast your fingers go, and a flick's turn goes the rest of the way at this speed, easing to a
+// stop over the last TURN_EASE_PX, so you see the switch. Slow pans stay under your fingers.
+const TURN_V = 0.8
+const TURN_EASE_PX = 48
 // A pause this long between wheel events starts a new swipe, unless your fingers are still holding the pages.
 const NEW_SWIPE_MS = 250
 // How far back your fingers' last moves count toward how fast they let go.
@@ -941,8 +946,9 @@ export type PagerApi = {
 // pages and everything around them (`draw`) from it. While your fingers are on the trackpad (or the screen), the
 // pages follow them exactly, and stay there while they rest. The moment they lift, the trackpad's glide is ignored:
 // a quick flick turns one page in its direction, a slow let-go settles on the nearer page, and a long drag that
-// crossed pages lands where your fingers left it. One spring takes the pages there, starting at the speed your
-// fingers had and coming to rest on the page without ever going past it. The browser plays that spring on its own
+// crossed pages lands where your fingers left it. A flick turns at one set speed (TURN_V), whatever your fingers
+// did; otherwise one spring takes the pages there, starting at the speed your fingers had and coming to rest on the
+// page without ever going past it. The browser plays the turn on its own
 // (the compositor), so nothing the page does at that moment, like opening the project you turned to, can hold it up.
 function runPager(
   view: HTMLElement,
@@ -982,8 +988,27 @@ function runPager(
   // the rest of the way and plays the rest of opening, over LET_GO_MS.
   let goal = -1
   let anims: Animation[] = []
-  let ride: { to: number; x0: number; b: number; still: number; free0: number } | null = null
+  let ride: {
+    to: number
+    x0: number
+    b: number
+    still: number
+    free0: number
+    turn: boolean
+  } | null = null
   const offAt = (t: number, x0: number, b: number): number => (x0 + b * t) * Math.exp(-SPRING * t)
+  // A flick's turn: TURN_V all the way, then slowing evenly to a stop over the last TURN_EASE_PX.
+  const turnEase = (x0: number): number => Math.min(Math.abs(x0), TURN_EASE_PX)
+  const turnMs = (x0: number): number => (Math.abs(x0) + turnEase(x0)) / TURN_V
+  const turnOff = (ms: number, x0: number): number => {
+    const ease = turnEase(x0)
+    const cruise = (Math.abs(x0) - ease) / TURN_V
+    const left =
+      ms < cruise
+        ? Math.abs(x0) - TURN_V * ms
+        : ease * (1 - Math.min(1, (ms - cruise) / ((2 * ease) / TURN_V))) ** 2
+    return Math.sign(x0) * left
+  }
   const restsAt = (x0: number, b: number): number => {
     for (let t = 1 / 240; t < 3; t += 1 / 240) {
       const e = Math.exp(-SPRING * t)
@@ -994,10 +1019,10 @@ function runPager(
   }
   const stateAt = (ms: number): { at: number; fr: number } => {
     if (!ride) return { at: x, fr: free }
-    const { to, x0, b, still, free0 } = ride
+    const { to, x0, b, still, free0, turn } = ride
     // Opening plays only when the pages are going to Active projects; going back, nothing of it shows.
     return {
-      at: ms >= still ? to : to + offAt(ms / 1000, x0, b),
+      at: ms >= still ? to : to + (turn ? turnOff(ms, x0) : offAt(ms / 1000, x0, b)),
       fr: free0 >= 1 ? 1 : to === 0 ? free0 + (1 - free0) * Math.min(1, ms / LET_GO_MS) : free0
     }
   }
@@ -1019,17 +1044,18 @@ function runPager(
     anims = []
     ride = null
   }
-  const springTo = (k: number, v0: number): void => {
+  // `turn`: a flick's turn at TURN_V instead of the spring.
+  const springTo = (k: number, v0: number, turn = false): void => {
     halt()
     const to = Math.max(0, Math.min(last(), k * w))
     goal = to / w
     const x0 = x - to
     let b = v0 + SPRING * x0
     if (b * x0 < 0) b = 0
-    const still = Math.abs(x0) < 0.5 ? 0 : restsAt(x0, b) * 1000
+    const still = Math.abs(x0) < 0.5 ? 0 : turn ? turnMs(x0) : restsAt(x0, b) * 1000
     const free0 = free
     const ms = Math.max(still, free0 < 1 && to === 0 ? LET_GO_MS : 0)
-    ride = { to, x0, b, still, free0 }
+    ride = { to, x0, b, still, free0, turn }
     // The whole turn, worked out ahead, a frame at a time, for the browser to play.
     const n = Math.max(2, Math.ceil((ms / 1000) * 60))
     const frames = ms
@@ -1099,7 +1125,10 @@ function runPager(
   let heardCheck = 0
   const liftWait = (): number =>
     !platform.hearsWheel ? WEB_LIFT_MS : heard ? SAFE_LIFT_MS : FIRST_LIFT_MS
-  let moves: { t: number; d: number }[] = []
+  // Each move: when, how far your fingers went (d) and how far the pages went (s).
+  let moves: { t: number; d: number; s: number }[] = []
+  // Whether the swipe is on the trackpad, where a flick doesn't follow your fingers.
+  let byWheel = false
   // The page a swipe starts from: one swipe turns at most one page from it, however far your fingers travel, and
   // past the page beside it the pages give less and less (Keller, Dec 4). Fingers back while a turn is still going
   // start from where it was going, so a second flick goes one further.
@@ -1113,16 +1142,21 @@ function runPager(
     goal = -1
     held = true
     moves = []
+    byWheel = wheel
     if (wheel) platform.watchWheel(true)
   }
   const drag = (d: number, t: number): void => {
     // Past the first or last page, or the pages beside the one the swipe started from, they give less and less.
     const out = x < Math.max(0, (from - 1) * w) || x > Math.min(last(), (from + 1) * w) ? 0.35 : 1
     const was = intoOf(x)
-    x += d * out
+    // On the trackpad the pages go no faster than TURN_V; what your fingers go past it is left behind.
+    const dt = moves.length ? Math.min(50, Math.max(4, t - moves[moves.length - 1].t)) : 16
+    const cap = byWheel ? TURN_V * dt : Infinity
+    const s = Math.max(-cap, Math.min(cap, d * out))
+    x += s
     // A swipe that starts on a project is held back past the ring while your fingers stay down.
     if (was === 0 && intoOf(x) > 0) free = 0
-    moves.push({ t, d })
+    moves.push({ t, d, s })
     if (moves.length > 16) moves.shift()
     lastSeen = performance.now()
     paint()
@@ -1133,7 +1167,7 @@ function runPager(
     if (!held) return
     held = false
     const gone = glide > 0 ? moves.splice(moves.length - glide) : []
-    const back = gone.reduce((sum, m) => sum + m.d, 0)
+    const back = gone.reduce((sum, m) => sum + m.s, 0)
     if (lifted)
       trail = {
         sign: Math.sign(moves.at(-1)?.d ?? back),
@@ -1164,12 +1198,15 @@ function runPager(
       v = Math.sign(all) * Math.max(Math.abs(v), FLICK_V)
     const at = (x - back) / w
     // A flick turns one page its way from where the swipe started; a slow let-go settles on the nearer page.
-    const k = Math.abs(v) < FLICK_V ? Math.round(at) : from + Math.sign(v)
+    const flick = Math.abs(v) >= FLICK_V
+    const k = flick ? from + Math.sign(v) : Math.round(at)
     const to = Math.max(
       0,
       Math.min(sections().length - 1, Math.max(from - 1, Math.min(from + 1, k)))
     )
-    springTo(to, v * 1000)
+    // A flick on the trackpad turns at TURN_V; anything else springs from your fingers' speed.
+    if (flick && byWheel) springTo(to, 0, true)
+    else springTo(to, v * 1000)
     on.onAim(to)
   }
 
