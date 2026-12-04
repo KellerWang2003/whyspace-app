@@ -17,16 +17,17 @@ export const ALLOW_PATH = '/oauth/consent'
 
 // The tools Whyspace connects first, under the names the database gives them once it has checked
 // where they take people (private.tool_name in supabase/migrations). `page` is where each one adds
-// a connector, and `where` the way from there to pasting its address. `instructionsPage` is where
-// it keeps the instructions it follows in every chat, and `instructions` the way there. In ChatGPT
-// a project with its own instructions follows those instead (`projectsReplace`), so the standing
-// line goes there too. (Claude's and OpenAI's own help pages, November 2026.)
+// a connector, and `where` the way from there to pasting its address. `instructions` is the way to
+// the instructions it follows in every chat, and `instructionsPage` the page they're on, when it
+// has one of its own. In ChatGPT a project with its own instructions follows those instead
+// (`projectsReplace`), so the standing line goes there too. (Claude's, OpenAI's and Google's own
+// help pages, November and December 2026.)
 export type Provider = {
   name: string
   page: string
   where: string
   instructions: string
-  instructionsPage: string
+  instructionsPage?: string
   projectsReplace: boolean
 }
 export const PROVIDERS: Provider[] = [
@@ -45,6 +46,17 @@ export const PROVIDERS: Provider[] = [
     instructions: 'Settings › Personalization › Custom instructions',
     instructionsPage: 'https://chatgpt.com/#settings/Personalization',
     projectsReplace: true
+  },
+  // Gemini's custom apps: personal Google accounts, 18 and older, in the US, in English, with
+  // History on, and added on the web. Both settings are on the web app's own page, with no address
+  // of their own (Google's Gemini Apps Help, December 2026).
+  {
+    name: 'Gemini',
+    page: 'https://gemini.google.com/app',
+    where: 'Settings › Connected Apps › Add a custom app',
+    instructions: 'Settings › Personal Intelligence › Instructions for Gemini',
+    instructionsPage: 'https://gemini.google.com/app',
+    projectsReplace: false
   }
 ]
 
@@ -65,7 +77,7 @@ export function allowRequest(): { id: string | null; tool?: string } | null {
   return { id: usable ? encodeURIComponent(raw) : null, tool: sentBy() }
 }
 
-// Claude or ChatGPT, when the browser came here from its website: the browser names the page it
+// A tool Whyspace knows, when the browser came here from its website: the browser names the page it
 // came from, and Supabase's sign-in server passes it along. Signing in names the tool for sure,
 // since only then can the request be read. Until then this is only a hint, for the words on
 // sign-in, and anything else, like an app that opened the browser, names no one.
@@ -74,21 +86,61 @@ function sentBy(): string | undefined {
   return came.from === 'maker' ? came.name : undefined
 }
 
-const MAKERS = new Map([
-  ['claude.ai', { name: 'Claude', maker: 'Anthropic' }],
-  ['claude.com', { name: 'Claude', maker: 'Anthropic' }],
-  ['chatgpt.com', { name: 'ChatGPT', maker: 'OpenAI' }],
-  ['chat.openai.com', { name: 'ChatGPT', maker: 'OpenAI' }]
-])
+// The tools Whyspace knows by their maker's own address. A host its maker keeps for itself counts
+// whole. A host its maker shares with other products counts only at `paths`, the ones that lead to
+// that tool, matched on the whole path. private.tool_name in supabase/migrations (through
+// private.address_maker) names tools by the same rules, so keep the two in step.
+type Maker = { host: string; paths?: RegExp[]; name: string; maker: string }
+const MAKERS: Maker[] = [
+  { host: 'claude.ai', name: 'Claude', maker: 'Anthropic' },
+  { host: 'claude.com', name: 'Claude', maker: 'Anthropic' },
+  { host: 'chatgpt.com', name: 'ChatGPT', maker: 'OpenAI' },
+  { host: 'chat.openai.com', name: 'ChatGPT', maker: 'OpenAI' },
+  // Google's sign-in relay passes /r/<id> on to the Google Cloud project with that id, for any
+  // Google product. Gemini's custom apps come back at user_bound_custom-mcp-<id>-<host>, one per
+  // person and connector, and no Cloud project's id can hold an underscore, so only Gemini answers
+  // there (Google's MCP sign-in guide, and Gemini's own registrations, December 2026).
+  {
+    host: 'oauth-redirect.googleusercontent.com',
+    paths: [/^\/r\/user_bound_custom-mcp-[A-Za-z0-9._~-]+$/],
+    name: 'Gemini',
+    maker: 'Google'
+  },
+  // Grok Build, which was Cursor until November 30, 2026: its cloud agents and Grok Bot come back
+  // on cursor.com, at these two paths only.
+  {
+    host: 'www.cursor.com',
+    paths: [/^\/agents\/mcp\/oauth\/callback$/, /^\/bot\/mcp\/oauth\/callback$/],
+    name: 'Grok Build',
+    maker: 'SpaceXSI'
+  }
+]
+
+/** The tools Whyspace knows by their maker's address, each once, in the order above. */
+export const KNOWN_TOOLS = [...new Set(MAKERS.map((m) => m.name))]
+
+/** Those tools in words, like "Claude, ChatGPT and Gemini". */
+export const KNOWN_TOOLS_TEXT =
+  KNOWN_TOOLS.length > 1
+    ? `${KNOWN_TOOLS.slice(0, -1).join(', ')} and ${KNOWN_TOOLS[KNOWN_TOOLS.length - 1]}`
+    : KNOWN_TOOLS.join('')
+
+// The maker an address belongs to: its host, and its path where the host is shared.
+const makerAt = (url: URL): Maker | undefined =>
+  MAKERS.find(
+    (m) =>
+      m.host === url.hostname.toLowerCase() &&
+      (!m.paths || m.paths.some((path) => path.test(url.pathname)))
+  )
 
 // An address on the person's own computer: only an app running there can receive what's sent to it.
 const THIS_COMPUTER = new Set(['localhost', '127.0.0.1', '[::1]'])
 
 export type Asking =
-  // Claude or ChatGPT, at its maker's own address.
+  // A tool Whyspace knows, like Claude or Gemini, at its maker's own address (MAKERS).
   | { from: 'maker'; name: string; maker: string }
   // An app on this computer, like Claude Code. Whyspace can't check its name, so it never gets to
-  // call itself Claude or ChatGPT.
+  // call itself by a known tool's name.
   | { from: 'this-computer'; name: string }
   // Anywhere else. Whyspace doesn't connect it.
   | { from: 'elsewhere'; where: string }
@@ -97,10 +149,11 @@ export type Asking =
 export const UNNAMED_TOOL = 'AI tool'
 
 // The name a tool gave itself, made safe to show: no invisible characters, one line, 40 letters,
-// and never one of the two names that belong to someone else.
+// and never the name of a tool Whyspace knows by its address (KNOWN_TOOLS).
 function ownName(registered: string): string {
   const name = registered.replace(/\p{C}/gu, '').replace(/\s+/g, ' ').trim().slice(0, 40).trim()
-  return ['', 'claude', 'chatgpt'].includes(name.toLowerCase()) ? UNNAMED_TOOL : name
+  const taken = KNOWN_TOOLS.some((known) => known.toLowerCase() === name.toLowerCase())
+  return name === '' || taken ? UNNAMED_TOOL : name
 }
 
 /** Who is asking, from the address the tool takes people back to and the name it registered. */
@@ -113,9 +166,9 @@ export function whoIsAsking(backTo: string, registered = ''): Asking {
   }
   const host = url.hostname.toLowerCase()
   const web = url.protocol === 'https:' || url.protocol === 'http:'
-  const maker = MAKERS.get(host)
+  const maker = makerAt(url)
   if (maker && url.protocol === 'https:' && !url.username && !url.password)
-    return { from: 'maker', ...maker }
+    return { from: 'maker', name: maker.name, maker: maker.maker }
   if (web && THIS_COMPUTER.has(host)) return { from: 'this-computer', name: ownName(registered) }
   return { from: 'elsewhere', where: web && url.host ? url.host : `${url.protocol}//` }
 }

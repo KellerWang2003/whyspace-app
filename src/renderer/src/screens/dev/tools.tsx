@@ -8,7 +8,7 @@ import { ToolsList } from '@/app/needs-tools'
 import { TOOLS_CARD, type Row as NeedsRow } from '@/app/today-model'
 import { TOOLS_PREVIEW, useCameIn, type ToolSession } from '@/app/tools-model'
 import { connectedTools, type ConnectedTool, type ToolSignIn } from '@/lib/data'
-import { PROVIDERS, UNNAMED_TOOL, type Provider } from '@/lib/tools'
+import { KNOWN_TOOLS, KNOWN_TOOLS_TEXT, PROVIDERS, UNNAMED_TOOL, type Provider } from '@/lib/tools'
 import { ME } from '@/lib/workspace'
 import { ConnectDialog, ManageDialog } from '@/screens/account'
 import { AllowRequest, LoadingRequest, SignInToConnect } from '@/screens/allow-tool'
@@ -29,7 +29,7 @@ export function ToolsSection() {
       >
         <Row>
           <Specimen name="ToolLogo" className="gap-4">
-            {['Claude', 'ChatGPT', UNNAMED_TOOL].map((tool) => (
+            {[...KNOWN_TOOLS, UNNAMED_TOOL].map((tool) => (
               <ToolLogo key={tool} tool={tool} className="size-5" />
             ))}
           </Specimen>
@@ -46,7 +46,7 @@ export function ToolsSection() {
       <Dialogs />
       <Group
         title="Allow a tool"
-        note="The page Claude or ChatGPT opens when you add Whyspace to it. Signed out, you sign in on it first, then only the words change."
+        note={`The page ${KNOWN_TOOLS_TEXT} open when you add Whyspace to one of them. Signed out, you sign in on it first, then only the words change.`}
       >
         <Row>
           {/* Signing in here would really sign in, so these only show it. */}
@@ -71,6 +71,16 @@ export function ToolsSection() {
             <AllowRequest
               className="min-h-0 p-0"
               asking={{ from: 'maker', name: 'Claude', maker: 'Anthropic' }}
+              account={ME}
+              onAllow={nothing}
+              onCancel={nothing}
+              onSwitch={nothing}
+            />
+          </Specimen>
+          <Specimen name="AllowRequest" note="Gemini, at Google’s sign-in relay" className="w-80">
+            <AllowRequest
+              className="min-h-0 p-0"
+              asking={{ from: 'maker', name: 'Gemini', maker: 'Google' }}
               account={ME}
               onAllow={nothing}
               onCancel={nothing}
