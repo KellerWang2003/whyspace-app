@@ -190,13 +190,30 @@ export function ActiveNav() {
     pager.current?.go(i + 1)
   }
   const close = () => {
-    if (intoRef.current > 0) turnTo(pageRef.current)
+    if (intoRef.current > 0) pager.current?.leave(pageRef.current + 1)
   }
+  // Turning to another project's page, by a swipe or a dot, opens that project on the page too: where you last were
+  // in it, or its Home (Keller, Dec 4). Coming back to the page you were on, or following a project you opened
+  // elsewhere, leaves the page as it is.
+  const projectsRef = useRef(projects)
+  useEffect(() => {
+    projectsRef.current = projects
+  })
+  const onPage = useCallback((i: number) => {
+    const turned = i !== pageRef.current
+    setPage(i)
+    const p = projectsRef.current[i]
+    if (!turned || !p) return
+    const now = window.location.hash.replace(/^#/, '')
+    if (now.startsWith(`/p/${p.id}/`)) return
+    navigate(lastIn.get(p.id) ?? `/p/${p.id}/home`)
+  }, [])
   // Anything else you open from the nav (Today, Bobbin, Chats, a thread) closes Active projects, which sits over
   // the page, so the page you opened shows. A project you opened turns to its own page instead.
   const routeKey = route.join('/')
   const lastRoute = useRef(routeKey)
   useEffect(() => {
+    if (routeKey.startsWith('p/')) lastIn.set(routeKey.split('/')[1], `/${routeKey}`)
     if (lastRoute.current === routeKey) return
     lastRoute.current = routeKey
     if (intoRef.current > 0) pager.current?.leave(pageRef.current + 1)
@@ -219,7 +236,7 @@ export function ActiveNav() {
                 dots={dots}
                 projects={projects}
                 page={shown}
-                onPage={setPage}
+                onPage={onPage}
                 follow={onProject}
                 onReach={onReach}
                 onLead={onLead}
@@ -492,6 +509,9 @@ function PinnedTray({ route, list }: { route: string[]; list: Ref<HTMLDivElement
   )
 }
 
+// Where you last were in each project, so turning back to its page opens it there.
+const lastIn = new Map<string, string>()
+
 // Past this much of the way into Active projects, letting go lands there.
 const LAND_AT = 0.5
 // Fingers letting go faster than this many px per ms flick: the pages turn one page that way. Slower, they settle
@@ -505,6 +525,9 @@ const NEW_SWIPE_MS = 250
 const SPEED_WINDOW_MS = 80
 // Fingers still for this long have let go, when the trackpad doesn't say so with a glide.
 const LIFT_MS = 90
+// A swipe shorter than this, over at least this far, is a flick however its last moves went.
+const QUICK_MS = 200
+const QUICK_PX = 30
 // How far the page gives past the ring while your fingers hold it, and how long it takes to go the rest of the way
 // once they let go.
 const HOLD_GIVE = 24
@@ -729,12 +752,18 @@ function runPager(
   let axis: 'x' | 'y' | '' = ''
   let prevAt = -Infinity
   let lift = 0
+  let liftFrame = 0
+  // When the last swipe was ended by its fingers going still (not by a glide), and when its last move came.
+  let stillAt = -Infinity
+  let lastMove = -Infinity
   let moves: { t: number; d: number }[] = []
   // The page a turn was still heading to when your fingers came back, so a second flick goes one past it.
   let aim = -1
-  const grab = (): void => {
+  const grab = (t: number): void => {
     cancelAnimationFrame(frame)
-    aim = goal
+    // Moves that come right after fingers seemed to go still are the same swipe, held up by a busy moment, so
+    // they don't count as a second flick.
+    aim = t - lastMove < LIFT_MS * 2 && stillAt >= lastMove ? -1 : goal
     goal = -1
     held = true
     moves = []
@@ -752,11 +781,21 @@ function runPager(
     if (!held) return
     held = false
     clearTimeout(lift)
+    cancelAnimationFrame(liftFrame)
     on.onHold(false)
     const end = moves.at(-1)?.t ?? 0
     const late = moves.filter((m) => m.t >= end - SPEED_WINDOW_MS)
     const span = late.length ? Math.max(16, end - late[0].t + 16) : 1
-    const v = late.reduce((sum, m) => sum + m.d, 0) / span
+    let v = late.reduce((sum, m) => sum + m.d, 0) / span
+    // A short, quick swipe is a flick too, even when a busy moment made its last moves look slow.
+    const all = moves.reduce((sum, m) => sum + m.d, 0)
+    if (
+      moves.length &&
+      end - moves[0].t < QUICK_MS &&
+      Math.abs(all) > QUICK_PX &&
+      Math.sign(all) !== -Math.sign(v)
+    )
+      v = Math.sign(all) * Math.max(Math.abs(v), FLICK_V)
     const at = x / w
     const k =
       Math.abs(v) < FLICK_V
@@ -784,11 +823,20 @@ function runPager(
     e.preventDefault()
     // The glide after you let go, or fingers that lift without moving, end the swipe.
     if (glide || still) return letGo()
-    if (!held) grab()
+    if (!held) grab(e.timeStamp)
     drag(e.deltaX, e.timeStamp)
     // Where the trackpad doesn't mark its glide, fingers that stop moving have let go.
+    lastMove = e.timeStamp
     clearTimeout(lift)
-    lift = window.setTimeout(letGo, LIFT_MS)
+    cancelAnimationFrame(liftFrame)
+    // After the wait, one more frame, so moves held up by a busy moment arrive first and keep the swipe going.
+    lift = window.setTimeout(() => {
+      liftFrame = requestAnimationFrame(() => {
+        if (performance.now() - lastMove < LIFT_MS) return
+        stillAt = lastMove
+        letGo()
+      })
+    }, LIFT_MS)
   }
 
   // A finger on a touch screen.
@@ -807,7 +855,7 @@ function runPager(
       axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
       if (axis === 'x') {
         view.setPointerCapture(e.pointerId)
-        grab()
+        grab(e.timeStamp)
       }
     }
     if (axis !== 'x') return
@@ -851,6 +899,7 @@ function runPager(
     },
     stop: (): void => {
       cancelAnimationFrame(frame)
+      cancelAnimationFrame(liftFrame)
       clearTimeout(lift)
       resize.disconnect()
       view.removeEventListener('wheel', onWheel)
@@ -1003,19 +1052,29 @@ function PageDots({
   /** The project page showing, or -1 for the overview. */
   page: number
   /** The dots, which the swipe paints as it goes. */
-  row: Ref<HTMLDivElement>
+  row: RefObject<HTMLDivElement | null>
   onPage: (i: number) => void
   onExpand: () => void
 }) {
-  const expanded = useSyncExternalStore(landed.sub, landed.get)
   const dots = [{ id: '', name: OVERVIEW }, ...projects]
+  // Landing in Active projects marks its dot without drawing the painted dots again, which would hold up the
+  // swipe's last frame.
+  useEffect(() => {
+    const mark = (): void => {
+      row.current?.querySelectorAll('button').forEach((b, k) => {
+        if (landed.get() ? k === 0 : k - 1 === page) b.setAttribute('aria-current', 'true')
+        else b.removeAttribute('aria-current')
+      })
+    }
+    mark()
+    return landed.sub(mark)
+  }, [page, row])
   return (
     <div className="mt-1 grid h-11 shrink-0 grid-cols-[1fr_auto_1fr] items-center">
       <span />
       <div ref={row} className="flex items-center">
         {dots.map((p, k) => {
           const i = k - 1
-          const on = expanded ? i === -1 : i === page
           return (
             <Tooltip key={p.id || 'overview'}>
               <TooltipTrigger
@@ -1023,7 +1082,6 @@ function PageDots({
                   <button
                     type="button"
                     aria-label={p.name}
-                    aria-current={on ? 'true' : undefined}
                     onClick={() => (i < 0 ? onExpand() : onPage(i))}
                     className="group/dot flex h-6 items-center justify-center px-1 outline-none focus-ring rounded-full"
                   />
@@ -1037,24 +1095,35 @@ function PageDots({
         })}
       </div>
       <div className="flex justify-end">
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <button
-                type="button"
-                aria-label={expanded ? 'Collapse' : 'Expand'}
-                aria-pressed={expanded}
-                onClick={onExpand}
-                className="flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-ring aria-[pressed=true]:bg-background aria-[pressed=true]:text-foreground"
-              />
-            }
-          >
-            {expanded ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
-          </TooltipTrigger>
-          <TooltipContent side="top">{expanded ? 'Collapse' : 'Expand'}</TooltipContent>
-        </Tooltip>
+        <ExpandToggle onExpand={onExpand} />
       </div>
     </div>
+  )
+}
+
+// Opens Active projects, or closes it once you're there.
+function ExpandToggle({ onExpand }: { onExpand: () => void }) {
+  const expanded = useSyncExternalStore(landed.sub, landed.get)
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <button
+            type="button"
+            aria-label="Expand"
+            aria-pressed={expanded}
+            onClick={onExpand}
+            className="group/expand flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-ring aria-[pressed=true]:bg-background aria-[pressed=true]:text-foreground"
+          />
+        }
+      >
+        {/* Both icons stay drawn and only one shows: swapping them, or the button's name, makes the browser
+            restyle the whole window (the theme's :has() rules), which held up the swipe's last frame. */}
+        <Maximize2 className="size-4 group-aria-pressed/expand:hidden" />
+        <Minimize2 className="hidden size-4 group-aria-pressed/expand:block" />
+      </TooltipTrigger>
+      <TooltipContent side="top">{expanded ? 'Collapse' : 'Expand'}</TooltipContent>
+    </Tooltip>
   )
 }
 
