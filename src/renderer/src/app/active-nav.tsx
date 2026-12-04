@@ -341,7 +341,7 @@ const LAND_AT = 0.5
 // How long the cards take to leave.
 const CLOSE_MS = 200
 // What the overview is called, at the top of its page in the nav.
-const OVERVIEW = 'Loom'
+const OVERVIEW = 'Overview'
 
 // The projects, one page each, side by side, with the overview before the first: swipe with two fingers, or tap a
 // mark below. The browser does the swiping: it follows your fingers, stops at every page (`snap-always`), and lands
