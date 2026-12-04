@@ -3,6 +3,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, CircleCheck, X } from 'lucide-r
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Bloom, useArrived } from '@/components/brand/bloom'
 import { PersonAvatar } from '@/components/app/person'
 import { StatusIcon } from '@/components/app/status-badge'
 import { TaskSheet } from '@/components/app/tasks'
@@ -287,6 +288,7 @@ export function LatestUpdatesCard({
   now?: Date
 }) {
   const { artifacts, changes } = updates
+  const arrived = useArrived(said.state === 'writing')
   const [open, setOpen] = useState(defaultOpen)
   const listId = useId()
   const counts = countsOf(changes)
@@ -334,13 +336,13 @@ export function LatestUpdatesCard({
                 level with the face; two lines grow past it and start at its top. */}
             <div aria-live="polite" className="flex min-h-8 min-w-0 flex-1 items-center">
               {said.state === 'writing' ? (
-                <div className="flex w-full max-w-2xl flex-col gap-3 py-1.5">
+                <Bloom mode="write" className="flex w-full max-w-2xl flex-col gap-3 py-1.5">
                   <span className="sr-only">Your Bobbin is writing.</span>
-                  <Skeleton className="h-3.5 w-full" />
-                  <Skeleton className="h-3.5 w-3/5" />
-                </div>
+                  <Skeleton className="h-3.5 w-full rounded-full" />
+                  <Skeleton className="h-3.5 w-3/5 rounded-full" />
+                </Bloom>
               ) : (
-                <p className="max-w-2xl type-prose">{said.text}</p>
+                <p className={cn('max-w-2xl type-prose', arrived && 'bloom-settle')}>{said.text}</p>
               )}
             </div>
           </div>

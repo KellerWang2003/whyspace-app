@@ -7,7 +7,7 @@ import {
   EmptyTitle
 } from '@/components/ui/empty'
 import { AppShell } from '@/components/app/app-shell'
-import { LoadingRibbon } from '@/components/brand/ribbons'
+import { OpeningSkeleton } from '@/app/opening-skeleton'
 import { Illo } from '@/components/brand/illo/pieces'
 import { setOffline, useOffline } from '@/lib/connection'
 import { navigate } from '@/lib/router'
@@ -41,18 +41,9 @@ export function WentWrong({ title = 'Something went wrong' }: { title?: string }
   )
 }
 
-// Opening Whyspace: the ribbon being drawn while your workspace loads. The allow page waits on a
-// tool's request the same way, with its own label.
+// Opening Whyspace: the page you're opening, as a painted skeleton, while your workspace loads (app/opening-skeleton.tsx).
 export function Opening({ label = 'Opening Whyspace' }: { label?: string }) {
-  return (
-    <div
-      className="flex h-svh items-center justify-center bg-background"
-      role="status"
-      aria-label={label}
-    >
-      <LoadingRibbon className="w-64" />
-    </div>
-  )
+  return <OpeningSkeleton label={label} />
 }
 
 // Before the app can reach Supabase: what's missing from .env.local.

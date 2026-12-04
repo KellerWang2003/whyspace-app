@@ -146,6 +146,8 @@ import {
   type Link,
   type Logging
 } from './chats-model'
+import { Bloom } from '@/components/brand/bloom'
+import { ChatList, Conversation } from '@/app/opening-skeleton'
 
 // The Chats tab (see chats-model.ts): the list in a column inside the page, a chat, and the work it's about
 // opening beside it. Your Duet has its own tab, so the list holds only people.
@@ -201,9 +203,9 @@ export function ChatsPanel({ route }: { route: string[] }) {
       </ListHeader>
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
         {!s.rows && s.status !== 'error' && (
-          <p className="px-2 text-sm text-muted-foreground" role="status">
-            Loading…
-          </p>
+          <Bloom role="status" aria-label="Loading chats">
+            <ChatList />
+          </Bloom>
         )}
         <div className="flex flex-col gap-4">
           <RepliedCard active={openId === REPLIED} />
@@ -427,9 +429,9 @@ function ChatPage({ id, item }: { id?: string; item?: string }) {
         {chat ? (
           <ChatView key={chat.id} chat={chat} item={item} />
         ) : (!s.rows && s.status !== 'error') || elsewhere ? (
-          <p className="p-6 text-sm text-muted-foreground sm:p-8" role="status">
-            Loading…
-          </p>
+          <Bloom role="status" aria-label="Loading chat">
+            <Conversation />
+          </Bloom>
         ) : (
           <div className="p-6 sm:p-8">
             <Empty className="border border-dashed py-16">

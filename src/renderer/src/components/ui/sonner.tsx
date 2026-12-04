@@ -1,12 +1,7 @@
 import { useSyncExternalStore } from 'react'
-import {
-  CircleCheckIcon,
-  InfoIcon,
-  Loader2Icon,
-  OctagonXIcon,
-  TriangleAlertIcon
-} from 'lucide-react'
+import { CircleCheckIcon, InfoIcon, OctagonXIcon, TriangleAlertIcon } from 'lucide-react'
 import { Toaster as Sonner, type ToasterProps } from 'sonner'
+import { ThinkingLoop } from '@/components/brand/ribbons'
 
 // Room for a card that floats where toasts show, at the window's bottom right: a new project's start
 // (app/project-start.tsx). While it's there, toasts sit above it at its width and on its right edge, so the two
@@ -46,7 +41,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
         info: <InfoIcon className="size-4" />,
         warning: <TriangleAlertIcon className="size-4" />,
         error: <OctagonXIcon className="size-4" />,
-        loading: <Loader2Icon className="size-4 animate-spin" />
+        // A small wait keeps the thread loop, not a spinner (Keller, Dec 2).
+        loading: <ThinkingLoop className="-my-1 h-4 w-7 shrink-0" />
       }}
       style={
         {

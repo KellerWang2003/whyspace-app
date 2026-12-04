@@ -188,7 +188,7 @@ export function IllustrationsSection() {
       ))}
       <Group title="Waiting">
         <Grid>
-          <Tile label="Loading" where="Opening Whyspace">
+          <Tile label="Loading" where="The overlay and the allow page">
             <LoadingRibbon className="w-full" />
           </Tile>
           <Tile label="Bobbin is working" where="While your Bobbin thinks">

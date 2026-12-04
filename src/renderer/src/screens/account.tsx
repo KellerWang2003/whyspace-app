@@ -66,6 +66,8 @@ import {
   useDataVersion
 } from '@/lib/workspace'
 import { Illo } from '@/components/brand/illo/pieces'
+import { Bloom } from '@/components/brand/bloom'
+import { Skeleton } from '@/components/ui/skeleton'
 
 // Your own settings: Profile, Connectors and Notifications (Duet's are in app/duet-settings.tsx).
 
@@ -287,9 +289,23 @@ export function AiTools() {
     return <p className="text-sm text-muted-foreground">Your connectors didn’t load. {error}</p>
   if (!tools)
     return (
-      <p className="text-sm text-muted-foreground" role="status">
-        Loading…
-      </p>
+      <Bloom role="status" aria-label="Loading connectors" className="max-w-2xl">
+        <ItemGroup className="gap-3">
+          {['w-14', 'w-16'].map((w) => (
+            <Item key={w} variant="outline">
+              <ItemMedia variant="icon">
+                <Skeleton className="size-4 rounded-sm" />
+              </ItemMedia>
+              <ItemContent>
+                <Skeleton className={cn('h-2.5 rounded-full', w)} />
+              </ItemContent>
+              <ItemActions>
+                <Skeleton className="h-8 w-20 rounded-lg" />
+              </ItemActions>
+            </Item>
+          ))}
+        </ItemGroup>
+      </Bloom>
     )
   // The tools Whyspace connects first, then anything else you connected. A tool goes by the name
   // the database checked, so nothing else can sit in Claude’s or ChatGPT’s row.
