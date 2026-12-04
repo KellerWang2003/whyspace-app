@@ -47,6 +47,7 @@ import { useAllTasks, useArtifacts } from './work'
 import { hasUpdates, sinceWords, updatesOf } from './latest-updates'
 import { useUpdatesSentence } from './updates-summary'
 import { peekSinceOf } from './caught-model'
+import { projectWash, useProjectIcon } from '@/components/app/project-icon'
 import {
   activeProjects,
   myThreads,
@@ -837,6 +838,13 @@ function ProjectCard({
   const now = workingNow(project.id, tasks)
   const go = (path: string) => navigate(path)
   const card = useRef<HTMLElement>(null)
+  // The project's color sits behind the card's header and fades into its gray (Keller, Dec 4); the quiet
+  // words go darker so they stay readable on the wash, as on Latest updates.
+  const { color } = useProjectIcon(project.id)
+  const tint = {
+    background: `linear-gradient(to bottom, ${projectWash(color)}, var(--panel-tint) var(--active-tint-reach))`,
+    '--muted-foreground': 'var(--muted-on-wash)'
+  } as CSSProperties
   useEffect(() => {
     const el = card.current
     if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return
@@ -863,7 +871,8 @@ function ProjectCard({
       ref={card}
       data-card={project.id}
       aria-label={project.name}
-      className="grid min-w-(--active-card-w) flex-1 basis-(--active-card-w) snap-start grid-rows-[auto_auto_var(--active-since-h)_auto_minmax(0,1fr)_auto_var(--active-now-h)] rounded-sheet bg-(--panel-tint) px-3 pb-3"
+      style={tint}
+      className="grid min-w-(--active-card-w) flex-1 basis-(--active-card-w) snap-start grid-rows-[auto_auto_var(--active-since-h)_auto_minmax(0,1fr)_auto_var(--active-now-h)] rounded-sheet px-3 pb-3"
     >
       <header className="flex h-12 items-center gap-2.5 px-0.5">
         <ProjectMark project={project.id} look="tile" className="size-5" />
