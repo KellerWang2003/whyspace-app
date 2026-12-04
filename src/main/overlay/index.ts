@@ -52,6 +52,11 @@ import {
 const SHORTCUT = 'CommandOrControl+Shift+Y'
 // The longest the page may take to play out (the panel folding away), before the window changes anyway.
 const PLAY_OUT_MS = 600
+// How long the folded pill's window stays see-through after it moves from the panel's place to the pill's. A Mac
+// draws a see-through window's new size before its new place, so for a frame or two the pill showed at the
+// panel's top left and then jumped (Nov 24): it shows once the window has landed. The pill already faded in under
+// the folding panel, and draws in the new window while it can't be seen, so this is the only gap.
+const LAND_MS = 70
 
 type Options = {
   // Brings Whyspace's own window forward, on a page when given one.
@@ -184,9 +189,16 @@ export function setupOverlay({ showApp, mainWindow, load }: Options): void {
           }
         }
         const target = want
+        const landing = target === 'pill' && view === 'panel' && win.isVisible()
+        if (landing) win.setOpacity(0)
         place(target, wantFocus)
         view = target
         tell()
+        if (landing) {
+          await new Promise((resolve) => setTimeout(resolve, LAND_MS))
+          if (win.isDestroyed()) return
+          win.setOpacity(1)
+        }
       }
     } finally {
       settling = false
@@ -288,6 +300,8 @@ export function setupOverlay({ showApp, mainWindow, load }: Options): void {
     if (size.width === sizes[which].width && size.height === sizes[which].height) return
     sizes[which] = size
     if (view === which) refit()
+    // The pill, out of sight while the panel is open, changed: the panel folds into its new size.
+    else if (which === 'pill' && view === 'panel' && !next) tell()
   })
   ipcMain.on('overlay:drag', (e, phase: 'start' | 'move' | 'end') => {
     if (fromOverlay(e) && view === 'pill') dragPill(win, phase, sizes.pill)
