@@ -274,6 +274,15 @@ type NavLayout = {
   side: boolean
   ring: { el: HTMLElement; arc: SVGElement; ready: HTMLElement } | null
   panel: HTMLElement | null
+  grow: {
+    row: HTMLElement
+    body: HTMLElement
+    cap: HTMLElement
+    /** The tray's height below the top of All projects at rest, and once it has grown down to the dots. */
+    from: number
+    full: number
+    round: number
+  } | null
   board: HTMLElement | null
   top: HTMLElement | null
   cards: { el: HTMLElement; left: number; wide: number }[]
@@ -308,17 +317,38 @@ function measureLayout(
     sheet.style.willChange = 'transform'
     sheet.style.zIndex = '45'
   }
-  // The tray's list of every project reaches down to the dots (Keller, Dec 4), sized here once: it fades in at its
-  // full size instead of growing.
+  // The tray grows down to the dots to list every project (Keller, Dec 4). Everything is sized here once at its
+  // full height; the paper grows by stretching from the top with its rounded bottom riding the edge, and the list
+  // fades in over it.
   const tray = panel?.parentElement
-  const allRow = tray?.querySelector<HTMLElement>('[data-all-row]')
+  const allRow = tray?.querySelector<HTMLElement>('[data-all-row]') ?? null
+  const paper = tray?.querySelector<HTMLElement>('[data-tray-paper]')
   const dotsRow = row?.closest<HTMLElement>('[data-dots]')
   const pages = nav.querySelector<HTMLElement>('[data-pages]')
-  if (panel && tray && allRow && dotsRow && pages) {
+  let grow: NavLayout['grow'] = null
+  if (panel && tray && allRow && paper && dotsRow && pages) {
     const gap = parseFloat(getComputedStyle(pages).marginTop) || 0
     const top = allRow.offsetTop
-    panel.style.top = `${top}px`
-    panel.style.height = `${Math.max(0, dotsRow.getBoundingClientRect().top - tray.getBoundingClientRect().top - top - gap)}px`
+    const full = Math.max(
+      0,
+      dotsRow.getBoundingClientRect().top - tray.getBoundingClientRect().top - top - gap
+    )
+    for (const el of [panel, paper]) {
+      el.style.top = `${top}px`
+      el.style.height = `${full}px`
+    }
+    const body = paper.querySelector<HTMLElement>('[data-tray-body]')
+    const cap = paper.querySelector<HTMLElement>('[data-tray-cap]')
+    if (body && cap) {
+      grow = {
+        row: allRow,
+        body,
+        cap,
+        from: tray.offsetHeight - top,
+        full,
+        round: cap.offsetHeight
+      }
+    }
   }
   // The dots sit side by side, each as wide as how close the pages are to its own, all moved by transforms.
   const dots = [...(row?.querySelectorAll<HTMLElement>('[data-dot]') ?? [])].flatMap((button) => {
@@ -370,6 +400,7 @@ function measureLayout(
     side,
     ring: ring && arc && ready ? { el: ring, arc, ready } : null,
     panel,
+    grow,
     board,
     top: board?.querySelector<HTMLElement>('[data-board-top]') ?? null,
     cards: [...(board?.querySelectorAll<HTMLElement>('[data-card]') ?? [])].map((el) => ({
@@ -409,8 +440,22 @@ function drawNav(at: NavLayout, pos: number, into: number, free: number): Frame 
     f.push([at.ring.arc, { strokeDashoffset: String(1 - Math.min(1, into / LAND_AT)) }])
     f.push([at.ring.ready, { opacity: into >= LAND_AT ? '1' : '0' }])
   }
-  // The tray's list opens over the project's page, which slides away to the right underneath.
-  if (at.panel) f.push([at.panel, { opacity: String(far) }])
+  // The tray grows down over the project's page, which slides away to the right underneath, and All projects gives
+  // way to the list of every project.
+  if (at.grow) {
+    const { row, body, cap, from, full, round } = at.grow
+    const h = from + (full - from) * far
+    f.push([row, { opacity: String(1 - Math.min(1, far * 2)) }])
+    f.push([body, { transform: `scaleY(${Math.max(0, h - round) / full})` }])
+    f.push([cap, { transform: `translateY(${h - round}px)` }])
+  }
+  if (at.panel) {
+    const shown = Math.max(0, Math.min(1, (far - 0.35) / 0.65))
+    f.push([
+      at.panel,
+      { opacity: String(shown), transform: shown < 1 ? `translateY(${-(1 - shown) * 8}px)` : '' }
+    ])
+  }
   if (at.board) {
     // Out of the way, it's see-through rather than hidden, so its cards are already painted when a swipe shows
     // them. On a phone the page doesn't move aside; the cards fade in over it instead.
@@ -568,7 +613,18 @@ function PinnedTray({ route, panel }: { route: string[]; panel: Ref<HTMLDivEleme
         onClick={() => navigate(lastChat() ? `/chats/${lastChat()}` : '/chats')}
         className={TRAY_ROW}
       />
-      <div data-all-row>
+      {/* The paper the tray grows by, behind its rows. At rest it's exactly the tray's own bottom. */}
+      <div data-tray-paper aria-hidden className="pointer-events-none absolute inset-x-0 -z-10">
+        <div
+          data-tray-body
+          className="absolute inset-x-0 top-0 h-full origin-top bg-background will-change-transform"
+        />
+        <div
+          data-tray-cap
+          className="absolute inset-x-0 top-0 h-(--sheet-radius) rounded-b-sheet bg-background will-change-transform"
+        />
+      </div>
+      <div data-all-row className="will-change-[opacity]">
         <NavRow
           icon={<LayoutGrid className="size-4" />}
           label="All projects"
@@ -578,12 +634,11 @@ function PinnedTray({ route, panel }: { route: string[]; panel: Ref<HTMLDivEleme
         />
       </div>
       {/* In Active projects (Keller, Dec 4), All projects gives way to a divider under Chats and a quiet subhead you
-          can't click, with every project listed under it, down to the dots. It's drawn at that size from the start,
-          over the row, and only fades in with your swipe. */}
+          can't click, with every project listed under it, down to the dots. It fades in as the tray grows. */}
       <div
         ref={panel}
         inert
-        className="pointer-events-none absolute inset-x-0 flex flex-col rounded-b-sheet bg-background px-(--nav-tray-pad) pb-(--nav-tray-pad) opacity-0 will-change-[opacity]"
+        className="pointer-events-none absolute inset-x-0 flex flex-col px-(--nav-tray-pad) pb-(--nav-tray-pad) opacity-0 will-change-[transform,opacity]"
       >
         <div className="mx-2.5 my-1.5 shrink-0 border-t" />
         <p className="shrink-0 px-2.5 pt-0.5 pb-1 text-xs text-muted-foreground">All projects</p>
