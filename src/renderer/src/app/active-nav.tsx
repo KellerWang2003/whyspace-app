@@ -307,7 +307,7 @@ type NavLayout = {
     round: number
   } | null
   board: HTMLElement | null
-  top: HTMLElement | null
+  tops: HTMLElement[]
   cards: { el: HTMLElement; left: number; wide: number }[]
   /** How far the row of cards is scrolled. */
   scroll: number
@@ -429,7 +429,7 @@ function measureLayout(
     panel,
     grow,
     board,
-    top: board?.querySelector<HTMLElement>('[data-board-top]') ?? null,
+    tops: [...(board?.querySelectorAll<HTMLElement>('[data-board-top]') ?? [])],
     // Where each card sits in the window with the row unscrolled (the row is the cards' offset parent).
     cards: [...(cardRow?.querySelectorAll<HTMLElement>('[data-card]') ?? [])].map((el) => ({
       el,
@@ -496,11 +496,9 @@ function drawNav(at: NavLayout, pos: number, into: number, free: number): Frame 
     const apart = Math.min(1, push / room)
     // The cards keep clear of the ring at the page's edge until the ring has done its job.
     const edge = navWide + push - RING_ROOM * (1 - apart)
-    if (at.top) {
-      // The title comes in as the page uncovers it.
-      const t = side ? Math.max(0, Math.min(1, (edge - navWide) / TITLE_IN)) : apart
-      f.push([at.top, { opacity: String(t * played(free, 0.25, 0.75)) }])
-    }
+    // The group labels come in as the page uncovers them.
+    const t = side ? Math.max(0, Math.min(1, (edge - navWide) / TITLE_IN)) : apart
+    at.tops.forEach((el) => f.push([el, { opacity: String(t * played(free, 0.25, 0.75)) }]))
     at.cards.forEach(({ el, left: unscrolled, wide }, k) => {
       // Each card waits at its own place, a little short of it, and comes in as the page uncovers it: it fades
       // in and slides the last bit home with your fingers.
@@ -1705,33 +1703,48 @@ function Board({
       window.removeEventListener('hashchange', onClose)
     }
   }, [onClose])
+  // Pinned projects, then the ones your agent is working in, each under its label on the window's top strip, in
+  // line with the nav's (Keller, Dec 4). A pinned project your agent isn't in goes gray.
+  const groups = [
+    { label: 'Pinned', quiet: true, projects: projects.filter((p) => p.pinned) },
+    { label: 'Active', quiet: false, projects: projects.filter((p) => !p.pinned) }
+  ].filter((g) => g.projects.length)
   return createPortal(
     <div
       ref={ref}
       inert
+      role="region"
+      aria-label={OVERVIEW}
       style={{ '--nav-w': navW || undefined, opacity: 0 } as CSSProperties}
       className="pointer-events-none fixed will-change-[opacity] inset-y-0 right-0 left-0 z-50 flex flex-col overflow-hidden bg-sidebar pr-2 pb-2 pl-2 text-sidebar-foreground md:z-40 md:bg-transparent md:pl-(--nav-w)"
     >
       <div
-        data-title-bar
-        data-board-top
-        className="pointer-events-auto flex will-change-[opacity] h-(--titlebar-h) shrink-0 items-center justify-between pl-1"
-      >
-        <h1 className="type-heading">{OVERVIEW}</h1>
-      </div>
-      <div
         data-card-row
         className="pointer-events-auto relative flex min-h-0 flex-1 snap-x gap-2 overflow-x-auto"
       >
-        {projects.map((p, i) => (
-          <ProjectCard
-            key={p.id}
-            project={p}
-            route={route}
-            index={i}
-            showMore={!!more[p.id]}
-            onMore={() => onMore(p.id)}
-          />
+        {groups.map((g, n) => (
+          <div key={g.label} className={cn('flex flex-none flex-col', n > 0 && 'ml-4')}>
+            <h2
+              data-title-bar
+              data-board-top
+              className="flex h-(--titlebar-h) shrink-0 items-center pl-3.5 type-caption text-muted-foreground will-change-[opacity]"
+            >
+              {g.label}
+            </h2>
+            <div className="flex min-h-0 flex-1 gap-2">
+              {g.projects.map((p) => (
+                <ProjectCard
+                  key={p.id}
+                  project={p}
+                  route={route}
+                  index={projects.indexOf(p)}
+                  quiet={g.quiet && !agentWorking(p.id)}
+                  showMore={!!more[p.id]}
+                  onMore={() => onMore(p.id)}
+                />
+              ))}
+            </div>
+          </div>
         ))}
         {!projects.length && (
           <p className="p-4 text-sm text-muted-foreground">Pin a project to see it here.</p>
@@ -1749,12 +1762,14 @@ function ProjectCard({
   project,
   route,
   index,
+  quiet,
   showMore,
   onMore
 }: {
   project: Project
   route: string[]
   index: number
+  quiet: boolean
   showMore: boolean
   onMore: () => void
 }) {
@@ -1768,9 +1783,13 @@ function ProjectCard({
       aria-label={project.name}
       className="relative isolate grid overflow-hidden will-change-[transform,opacity] bg-(--panel-tint) [--muted-foreground:var(--muted-on-wash)]  w-(--active-card-fit) flex-none snap-start grid-rows-[auto_auto_var(--active-since-h)_auto_minmax(0,1fr)_auto_var(--active-now-h)] rounded-sheet px-3 pb-3"
     >
-      <CardWash color={projectWash(color)} seed={index + 3} />
+      <CardWash color={projectWash(color)} seed={index + 3} quiet={quiet} />
       <header className="flex h-12 items-center gap-2.5 px-0.5">
-        <ProjectMark project={project.id} look="tile" className="size-5" />
+        <ProjectMark
+          project={project.id}
+          look="tile"
+          className={cn('size-5', quiet && 'grayscale')}
+        />
         <h2 className="min-w-0 flex-1 truncate type-heading">{project.name}</h2>
         {agentWorking(project.id) && <AgentDot />}
         <Faces ids={project.members} max={4} />
@@ -1798,7 +1817,7 @@ function ProjectCard({
 // The project's color painted across the top of its card, fading out by --active-tint-reach (Keller, Dec 4):
 // the watercolor kit's pigment, with its blooms and grain. The quiet words on the card go darker so they
 // stay readable on it, as on Latest updates.
-function CardWash({ color, seed }: { color: string; seed: number }) {
+function CardWash({ color, seed, quiet }: { color: string; seed: number; quiet: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   const [[w, h], setSize] = useState<[number, number]>([0, 0])
   useLayoutEffect(() => {
@@ -1815,7 +1834,10 @@ function CardWash({ color, seed }: { color: string; seed: number }) {
     <div
       ref={box}
       aria-hidden
-      className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-(--active-tint-reach) mask-b-from-30%"
+      className={cn(
+        'pointer-events-none absolute inset-x-0 top-0 -z-10 h-(--active-tint-reach) mask-b-from-30%',
+        quiet && 'grayscale'
+      )}
     >
       {w > 0 && (
         <svg width={w} height={h} className="absolute inset-0">
