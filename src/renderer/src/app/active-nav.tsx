@@ -1554,10 +1554,10 @@ function Faces({ ids, max = 3 }: { ids: string[]; max?: number }) {
 // under them. The page you're on stretches into a pill. Each page already shows its project's mark beside its name,
 // so the dots stay plain. Tap one to turn there; Active projects' dot opens it, or closes it once you're there.
 // There's no Expand button: onboarding teaches the way in.
-// Drag a pinned project's dot to put your pinned projects in a new order (Keller picked it, Dec 4). The moment it
-// moves, every pinned dot turns into its project's icon so you see the order you're making, and the one in your
-// hand lifts, a little larger. A tap still turns the page. The order saves as the sidebar's does (`orderPinned`).
-// Active projects' dot, and the projects you haven't pinned, stay where they are.
+// Drag a pinned project's dot to put your pinned projects in a new order (Keller picked it, Dec 4). Hold one down and
+// the moment it counts as a long press, every pinned dot turns into its project's icon so you see the order you're
+// making, and the one in your hand lifts, a little larger. A tap still turns the page. The order saves as the
+// sidebar's does (`orderPinned`). Active projects' dot, and the projects you haven't pinned, stay where they are.
 function PageDots({
   projects,
   hollow,
@@ -1689,11 +1689,13 @@ function PageDots({
 }
 
 // Dragging the pinned dots (PageDots). The icons are this many px while you drag, the one in your hand larger and
-// lifted. A dot moves DRAG_START px before it's a drag and not a tap.
+// lifted. Holding a dot DRAG_HOLD ms picks it up (Keller, Dec 4: the icons show as the long press is felt, before
+// you move); moving it more than DRAG_SLOP px first lets it go.
 const DRAG_ICON = 16
 const DRAG_HELD = 22
 const DRAG_LIFT = -6
-const DRAG_START = 4
+const DRAG_HOLD = 300
+const DRAG_SLOP = 4
 const DRAG_EASE = 'cubic-bezier(0.3, 1.3, 0.5, 1)'
 
 function useDotDrag(row: RefObject<HTMLDivElement | null>, pinned: string[], redraw: () => void) {
@@ -1701,9 +1703,14 @@ function useDotDrag(row: RefObject<HTMLDivElement | null>, pinned: string[], red
   const [held, setHeld] = useState<string | null>(null)
   /** The pinned dots show their icons ('up'), or are fading back to dots ('down'). */
   const [icons, setIcons] = useState<'up' | 'down' | null>(null)
-  const press = useRef<{ id: string; x: number; px: number; order: string[]; on: boolean } | null>(
-    null
-  )
+  const press = useRef<{
+    id: string
+    x: number
+    px: number
+    order: string[]
+    on: boolean
+    timer: number
+  } | null>(null)
   const droppedAt = useRef(-Infinity)
   const now = useRef({ pinned, redraw })
   useEffect(() => {
@@ -1740,8 +1747,28 @@ function useDotDrag(row: RefObject<HTMLDivElement | null>, pinned: string[], red
 
   const handlers = (id: string) => ({
     onPointerDown: (e: ReactPointerEvent<HTMLButtonElement>) => {
-      if (e.button !== 0 || now.current.pinned.length < 2) return
-      press.current = { id, x: e.clientX, px: 0, order: now.current.pinned, on: false }
+      const r = row.current
+      if (e.button !== 0 || now.current.pinned.length < 2 || !r) return
+      const p = {
+        id,
+        x: e.clientX,
+        px: e.clientX - r.getBoundingClientRect().left,
+        order: now.current.pinned,
+        on: false,
+        timer: 0
+      }
+      // Held long enough: it's picked up, and the pinned dots turn into their icons where they are.
+      p.timer = window.setTimeout(() => {
+        if (press.current !== p || !row.current) return
+        p.on = true
+        setHeld(id)
+        setIcons('up')
+        row.current.querySelectorAll<HTMLElement>('[data-dot]').forEach((b) => {
+          if (b.dataset.dotId !== id) b.style.transition = `transform 200ms ${DRAG_EASE}`
+        })
+        layDots(row.current, p.order, id, p.px)
+      }, DRAG_HOLD)
+      press.current = p
       e.currentTarget.setPointerCapture(e.pointerId)
     },
     onPointerMove: (e: ReactPointerEvent<HTMLButtonElement>) => {
@@ -1750,14 +1777,12 @@ function useDotDrag(row: RefObject<HTMLDivElement | null>, pinned: string[], red
       if (!p || p.id !== id || !r) return
       const x = e.clientX - r.getBoundingClientRect().left
       if (!p.on) {
-        if (Math.abs(e.clientX - p.x) < DRAG_START) return
-        p.on = true
-        p.px = x
-        setHeld(id)
-        setIcons('up')
-        r.querySelectorAll<HTMLElement>('[data-dot]').forEach((b) => {
-          if (b.dataset.dotId !== id) b.style.transition = `transform 200ms ${DRAG_EASE}`
-        })
+        // Moved before the long press counted: not a pickup.
+        if (Math.abs(e.clientX - p.x) > DRAG_SLOP) {
+          window.clearTimeout(p.timer)
+          press.current = null
+        }
+        return
       }
       // The icon stays over the pinned ones, and takes a place as it passes the middle of the next.
       let at = layDots(r, p.order, id, p.px)
@@ -1790,6 +1815,7 @@ function useDotDrag(row: RefObject<HTMLDivElement | null>, pinned: string[], red
     const p = press.current
     if (!p || p.id !== id) return
     press.current = null
+    window.clearTimeout(p.timer)
     if (!p.on) return
     droppedAt.current = at
     drop(p.order)
