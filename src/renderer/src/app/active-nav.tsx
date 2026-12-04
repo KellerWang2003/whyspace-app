@@ -743,7 +743,7 @@ const SPRING = 18
 // A flick doesn't follow your fingers (Keller, Dec 4): on the trackpad the pages never move faster than this many
 // px per ms, however fast your fingers go, and a flick's turn goes the rest of the way at this speed, easing to a
 // stop over the last TURN_EASE_PX, so you see the switch. Slow pans stay under your fingers.
-const TURN_V = 0.8
+const TURN_V = 1.2
 const TURN_EASE_PX = 48
 // A pause this long between wheel events starts a new swipe, unless your fingers are still holding the pages.
 const NEW_SWIPE_MS = 250
