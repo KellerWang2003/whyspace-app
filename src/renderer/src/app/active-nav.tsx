@@ -419,31 +419,30 @@ function PullRing({ ref }: { ref: Ref<HTMLDivElement> }) {
 // The window's own buttons sit in this strip on the desktop app; the web app shows the mark and Search there.
 function TitleStrip() {
   const { setSearchOpen } = useStore()
-  const web = platform.kind === 'web'
+  // Search is an icon at the right of this strip, level with the window's buttons (Keller, Dec 4), not a row of
+  // its own in the tray.
   return (
     <div data-title-bar className="flex h-(--titlebar-h) shrink-0 items-center px-2.5">
       {!platform.titleBar && <WhyspaceMark className="w-[20px]" />}
-      {web && (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Search"
-                onClick={() => setSearchOpen(true)}
-                className="-mr-2.5 ml-auto text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
-              />
-            }
-          >
-            <Search />
-          </TooltipTrigger>
-          <TooltipContent side="bottom">
-            Search
-            <span className="ml-1.5 opacity-60">⌘K</span>
-          </TooltipContent>
-        </Tooltip>
-      )}
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Search"
+              onClick={() => setSearchOpen(true)}
+              className="-mr-2.5 ml-auto text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+            />
+          }
+        >
+          <Search />
+        </TooltipTrigger>
+        <TooltipContent side="bottom">
+          Search
+          <span className="ml-1.5 opacity-60">⌘K</span>
+        </TooltipContent>
+      </Tooltip>
     </div>
   )
 }
@@ -452,21 +451,9 @@ function TitleStrip() {
 const TRAY_ROW =
   'rounded-nav-tray-inner hover:bg-sidebar aria-[current=page]:bg-sidebar aria-[current=page]:hover:bg-sidebar'
 function PinnedTray({ route, list }: { route: string[]; list: Ref<HTMLDivElement> }) {
-  const { setSearchOpen } = useStore()
   const unread = Object.values(useUnread()).reduce((a, n) => a + n, 0)
   return (
     <div className="relative z-10 flex shrink-0 flex-col gap-0.5 rounded-sheet bg-background p-(--nav-tray-pad)">
-      {platform.kind !== 'web' && (
-        <button
-          type="button"
-          onClick={() => setSearchOpen(true)}
-          className="mb-0.5 flex h-(--nav-row-h) shrink-0 items-center gap-2.5 rounded-nav-tray-inner bg-sidebar px-2.5 text-sm text-muted-foreground outline-none focus-ring"
-        >
-          <Search className="size-4" />
-          <span className="flex-1 text-left">Search</span>
-          <kbd className="font-sans text-xs opacity-80">⌘K</kbd>
-        </button>
-      )}
       <NavRow
         icon={<DateGlyph day={new Date().getDate()} />}
         label="Today"
