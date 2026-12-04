@@ -1135,12 +1135,8 @@ function runPager(
     )
       v = Math.sign(all) * Math.max(Math.abs(v), FLICK_V)
     const at = (x - back) / w
-    const k =
-      Math.abs(v) < FLICK_V
-        ? Math.round(at)
-        : v > 0
-          ? Math.floor(at + 0.001) + 1
-          : Math.ceil(at - 0.001) - 1
+    // A flick turns one page its way from where the swipe started; a slow let-go settles on the nearer page.
+    const k = Math.abs(v) < FLICK_V ? Math.round(at) : from + Math.sign(v)
     const to = Math.max(
       0,
       Math.min(sections().length - 1, Math.max(from - 1, Math.min(from + 1, k)))
