@@ -1,11 +1,13 @@
 import {
   useCallback,
+  useLayoutEffect,
   useEffect,
   useMemo,
   useRef,
   useState,
   type CSSProperties,
   type Ref,
+  type RefObject,
   type ReactNode
 } from 'react'
 import { createPortal } from 'react-dom'
@@ -13,6 +15,7 @@ import {
   ArrowUpRight,
   ChevronDown,
   ChevronUp,
+  Columns3,
   House,
   LayoutGrid,
   Maximize2,
@@ -64,7 +67,6 @@ export function ActiveNav() {
   const tasks = useAllTasks()
   const projects = activeProjects(tasks)
   const [listing, setListing] = useState(false)
-  const [wide, setWide] = useState(false)
   // The expanded view draws over the whole window, outside the shell that sets the nav's width, so it takes it along.
   const navRef = useRef<HTMLElement>(null)
   const [navW, setNavW] = useState('')
@@ -80,42 +82,57 @@ export function ActiveNav() {
   const toggleMore = (id: string) => setMore((m) => ({ ...m, [id]: !m[id] }))
   const shown = Math.min(page, Math.max(0, projects.length - 1))
 
-  // Pulling past the first project (Keller, Dec 4): the nav grows with your fingers and pushes the page's edge, its
-  // rows staying at their width so the new room is empty. A ring at the page's edge fills up to the point where
-  // letting go expands it; the cards are then thrown in. Short of it, the nav slides back.
+  // The overview (Keller, Dec 4) is a page to the left of your first project. Swiping into it pushes the page off
+  // to the right, following your fingers, and a ring at the page's edge fills to the point where letting go lands
+  // there; the cards then pan in. Swiping back closes it. The browser's own swiping does the following and snapping.
+  const pageRef = useRef(shown)
+  useEffect(() => {
+    pageRef.current = shown
+  }, [shown])
+  const box = useRef<HTMLDivElement>(null)
   const ring = useRef<HTMLDivElement>(null)
-  const [thrown, setThrown] = useState(false)
-  const showPull = useCallback((px: number) => {
-    const shell = navRef.current?.closest<HTMLElement>('[data-slot="sidebar-wrapper"]')
+  const [board, setBoard] = useState<'off' | 'on' | 'closing'>('off')
+  const reach = useCallback((into: number) => {
+    const nav = navRef.current
+    const shell = nav?.closest<HTMLElement>('[data-slot="sidebar-wrapper"]')
+    const sheet = shell?.querySelector<HTMLElement>('[data-slot="sidebar-inset"]')
+    if (!nav || !shell || !sheet) return
+    const push = into * (shell.clientWidth - nav.offsetWidth)
+    sheet.style.transform = into > 0 ? `translateX(${push}px)` : ''
     const r = ring.current
-    if (!shell || !r) return
-    const room = px <= PULL_FAR ? px : PULL_FAR + (px - PULL_FAR) * 0.3
-    shell.style.setProperty('--sidebar-duration', '0ms')
-    shell.style.setProperty('--sidebar-width', `calc(var(--nav-w) + ${room}px)`)
-    r.style.setProperty('--pull', String(Math.min(1, px / PULL_FAR)))
-    r.dataset.ready = String(px >= PULL_FAR)
+    if (!r) return
+    r.style.setProperty('--pull', String(Math.min(1, into / LAND_AT)))
+    r.style.opacity = into > 0 && into < 0.98 ? String(Math.min(1, into * 8)) : '0'
+    r.style.transform = `translateY(-50%) translateX(calc(${nav.offsetWidth + push}px - 100% - 12px))`
+    r.dataset.ready = String(into >= LAND_AT)
   }, [])
-  const endPull = useCallback((px: number) => {
-    const shell = navRef.current?.closest<HTMLElement>('[data-slot="sidebar-wrapper"]')
-    if (ring.current) {
-      ring.current.style.setProperty('--pull', '0')
-      ring.current.dataset.ready = 'false'
-    }
-    if (!shell) return
-    if (px < PULL_FAR) {
-      shell.style.removeProperty('--sidebar-duration')
-      shell.style.setProperty('--sidebar-width', 'var(--nav-w)')
-      return
-    }
+  // Leaving the demo puts the page back where it was.
+  useEffect(() => () => reach(0), [reach])
+  const open = useCallback(() => {
     setNavW(navRef.current ? `${navRef.current.offsetWidth}px` : '')
-    setThrown(true)
-    setWide(true)
-    // Under the cards, the nav goes back to its width at once.
-    requestAnimationFrame(() => {
-      shell.style.setProperty('--sidebar-width', 'var(--nav-w)')
-      requestAnimationFrame(() => shell.style.removeProperty('--sidebar-duration'))
-    })
+    setBoard('on')
   }, [])
+  const close = useCallback((back: boolean) => {
+    setBoard((b) => (b === 'on' ? 'closing' : b))
+    const el = box.current
+    if (back && el)
+      el.scrollTo({ left: el.clientWidth * (pageRef.current + 1), behavior: 'smooth' })
+  }, [])
+  // Swiping back from the overview closes the cards as soon as it starts.
+  const onReach = useCallback(
+    (into: number) => {
+      reach(into)
+      // The cards come in as the page leaves, without waiting for the swipe to settle.
+      if (into >= 0.99) open()
+      else if (into < 0.98) setBoard((b) => (b === 'on' ? 'closing' : b))
+    },
+    [reach, open]
+  )
+  useEffect(() => {
+    if (board !== 'closing') return
+    const t = window.setTimeout(() => setBoard('off'), CLOSE_MS)
+    return () => window.clearTimeout(t)
+  }, [board])
 
   return (
     <Sidebar className="z-30">
@@ -140,12 +157,22 @@ export function ActiveNav() {
               />
             ) : projects.length ? (
               <Pager
+                scroller={box}
                 projects={projects}
                 page={shown}
                 onPage={setPage}
                 follow={onProject}
-                onPull={showPull}
-                onPullEnd={endPull}
+                onReach={onReach}
+                onLead={open}
+                lead={
+                  <OverviewColumn
+                    projects={projects}
+                    onPick={(i) => {
+                      close(false)
+                      setPage(i)
+                    }}
+                  />
+                }
                 render={(p) => (
                   <ProjectColumn
                     project={p}
@@ -162,17 +189,23 @@ export function ActiveNav() {
             )}
             <Switcher
               projects={projects}
-              page={listing ? -1 : shown}
+              page={listing || board !== 'off' ? -1 : shown}
               listing={listing}
+              expanded={board === 'on'}
               onPage={(i) => {
                 setListing(false)
+                if (board !== 'off') close(false)
                 setPage(i)
               }}
-              onList={() => setListing((on) => !on)}
+              onList={() => {
+                if (board !== 'off') close(false)
+                setListing((on) => !on)
+              }}
               onExpand={() => {
-                setNavW(navRef.current ? `${navRef.current.offsetWidth}px` : '')
-                setThrown(false)
-                setWide(true)
+                if (board === 'on') return close(true)
+                const el = box.current
+                if (el && !listing) el.scrollTo({ left: 0, behavior: 'smooth' })
+                else open()
               }}
             />
           </div>
@@ -180,34 +213,30 @@ export function ActiveNav() {
         </nav>
       </SidebarContent>
       <PullRing ref={ring} />
-      {wide && (
+      {board !== 'off' && (
         <Board
           projects={projects}
           navW={navW}
-          thrown={thrown}
+          closing={board === 'closing'}
           route={route}
           more={more}
           onMore={toggleMore}
-          onClose={() => setWide(false)}
-          onAll={() => {
-            setWide(false)
-            setListing(true)
-          }}
+          onClose={() => close(true)}
         />
       )}
     </Sidebar>
   )
 }
 
-// Fills as you pull the nav wider, at the page's edge in the room the pull opens; full means letting go expands it.
+// Rides the page's edge as you swipe into the overview and fills up; full means letting go lands there.
 function PullRing({ ref }: { ref: Ref<HTMLDivElement> }) {
-  return (
+  // Drawn over the window, since the nav clips anything outside it.
+  return createPortal(
     <div
       ref={ref}
       aria-hidden
       data-ready="false"
-      style={{ opacity: 'min(1, calc(var(--pull, 0) * 4))' }}
-      className="group/ring pointer-events-none absolute top-1/2 right-2 flex size-8 -translate-y-1/2 items-center justify-center text-muted-foreground transition-[color] data-[ready=true]:text-foreground"
+      className="group/ring pointer-events-none fixed top-1/2 left-0 z-40 flex size-8 items-center opacity-0 justify-center text-muted-foreground transition-[color] data-[ready=true]:text-foreground"
     >
       <svg viewBox="0 0 32 32" className="absolute inset-0 -rotate-90">
         <circle cx="16" cy="16" r="13" fill="none" strokeWidth="1.5" className="stroke-border" />
@@ -225,7 +254,8 @@ function PullRing({ ref }: { ref: Ref<HTMLDivElement> }) {
         />
       </svg>
       <Maximize2 className="size-3.5 transition-transform group-data-[ready=true]/ring:scale-110" />
-    </div>
+    </div>,
+    document.body
   )
 }
 
@@ -306,154 +336,125 @@ function PinnedTray({ route }: { route: string[] }) {
   )
 }
 
-// The swipe between projects follows your fingers. Let go past this share of the nav's width (or flick) and it
-// turns to that project; short of it, it slides back. How long the trackpad stays still counts as letting go.
-const TURN_SHARE = 0.3
-const FLICK = 28
-const LET_GO_MS = 120
-// How far you pull the nav past the first project before letting go expands it into cards.
-const PULL_FAR = 120
+// Past this much of the way into the overview, letting go lands there (the browser snaps to the nearer page).
+const LAND_AT = 0.5
+// How long the cards take to leave.
+const CLOSE_MS = 200
+// What the overview is called, at the top of its page in the nav.
+const OVERVIEW = 'Loom'
 
-// The projects, one page each, side by side: swipe with two fingers, or tap a mark below. Opening a project
-// elsewhere turns to its page.
+// The projects, one page each, side by side, with the overview before the first: swipe with two fingers, or tap a
+// mark below. The browser does the swiping: it follows your fingers, stops at every page (`snap-always`), and lands
+// on the nearer one when you let go. Opening a project elsewhere turns to its page.
 function Pager({
+  scroller,
   projects,
   page,
   onPage,
   follow,
-  render,
-  onPull,
-  onPullEnd
+  lead,
+  onReach,
+  onLead,
+  render
 }: {
+  scroller: RefObject<HTMLDivElement | null>
   projects: Project[]
   page: number
   onPage: (i: number) => void
   follow?: string
+  /** The overview's page, before the first project. */
+  lead: ReactNode
+  /** How far into the overview the swipe is: 0 on the first project, 1 there. */
+  onReach: (into: number) => void
+  /** Landed on the overview. */
+  onLead: () => void
   render: (p: Project) => ReactNode
-  /** Swiping on past the first project pulls the nav wider by this much; letting go says how far it got. */
-  onPull: (px: number) => void
-  onPullEnd: (px: number) => void
 }) {
-  const box = useRef<HTMLDivElement>(null)
-  const strip = useRef<HTMLDivElement>(null)
   const pageRef = useRef(page)
-  const count = projects.length
-  // Where the strip sits: on its page, moved by how far your fingers have dragged it.
-  const place = useCallback((drag: number, slide: boolean) => {
-    const el = strip.current
-    if (!el) return
-    el.dataset.slide = slide ? 'true' : 'false'
-    el.style.transform = `translateX(calc(${-pageRef.current * 100}% - ${drag}px))`
-  }, [])
+  // Start on the page that's showing.
+  useLayoutEffect(() => {
+    const el = scroller.current
+    el?.scrollTo({ left: el.clientWidth * (pageRef.current + 1), behavior: 'instant' })
+  }, [scroller])
+  // Turn to a page picked elsewhere (a mark, a project you opened).
   useEffect(() => {
     pageRef.current = page
-    place(0, true)
-  }, [page, place])
-  // A trackpad swipe moves the strip with your fingers. Once they lift, the swipe coasts on by itself: that part
-  // is ignored, and the strip settles on the nearer project. Touch and mouse use the marks below.
-  useEffect(() => {
-    const el = box.current
+    const el = scroller.current
     if (!el) return
-    let drag = 0
-    let pulling = false
-    let held = false
-    let coasting = false
-    let peak = 0
-    let fading = 0
-    let last = 0
-    let lastSize = 0
-    let quiet: number | undefined
-    const letGo = (): void => {
-      if (!held) return
-      held = false
-      coasting = true
-      if (pulling) {
-        pulling = false
-        const far = -drag
-        drag = 0
-        place(0, false)
-        return onPullEnd(far)
-      }
-      const far =
-        Math.abs(drag) > el.clientWidth * TURN_SHARE ||
-        (Math.abs(drag) > el.clientWidth * 0.06 && peak >= FLICK)
-      const next = far
-        ? Math.min(count - 1, Math.max(0, pageRef.current + Math.sign(drag)))
-        : pageRef.current
-      drag = 0
-      if (next !== pageRef.current) {
-        pageRef.current = next
-        onPage(next)
-      }
-      place(0, true)
+    const left = el.clientWidth * (page + 1)
+    if (Math.abs(el.scrollLeft - left) > 2) el.scrollTo({ left, behavior: 'smooth' })
+  }, [page, scroller])
+  useEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    let last = -1
+    const onScroll = (): void => {
+      const into = Math.max(0, Math.min(1, 1 - el.scrollLeft / el.clientWidth))
+      if (into === last) return
+      last = into
+      onReach(into)
     }
-    const onWheel = (e: WheelEvent): void => {
-      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return
-      e.preventDefault()
-      const size = Math.abs(e.deltaX)
-      // A new swipe: after a pause, or a push that grows again while the last one is still coasting.
-      const fresh = e.timeStamp - last > LET_GO_MS || (coasting && size > lastSize * 2 && size > 12)
-      const prev = lastSize
-      last = e.timeStamp
-      lastSize = size
-      window.clearTimeout(quiet)
-      quiet = window.setTimeout(() => {
-        letGo()
-        coasting = false
-      }, LET_GO_MS)
-      if (fresh) {
-        coasting = false
-        held = true
-        drag = 0
-        peak = 0
-        fading = 0
+    const onEnd = (): void => {
+      const at = Math.round(el.scrollLeft / el.clientWidth) - 1
+      if (at < 0) return onLead()
+      if (at !== pageRef.current) {
+        pageRef.current = at
+        onPage(at)
       }
-      if (coasting) return
-      peak = Math.max(peak, size)
-      // Steadily smaller pushes, well under the fastest one: the fingers have lifted.
-      fading = size <= prev && size < peak * 0.5 ? fading + 1 : 0
-      if (fading >= 3 && peak > 8) return letGo()
-      drag = Math.max(-el.clientWidth * 1.5, Math.min(el.clientWidth, drag + e.deltaX))
-      // Past the first project the nav itself gets pulled wider; past the last it gives, but only a little.
-      if (drag < 0 && pageRef.current === 0) {
-        pulling = true
-        place(0, false)
-        return onPull(-drag)
-      }
-      if (pulling) {
-        pulling = false
-        onPull(0)
-      }
-      place(drag > 0 && pageRef.current === count - 1 ? drag * 0.25 : drag, false)
     }
-    el.addEventListener('wheel', onWheel, { passive: false })
+    el.addEventListener('scroll', onScroll, { passive: true })
+    el.addEventListener('scrollend', onEnd)
     return () => {
-      el.removeEventListener('wheel', onWheel)
-      window.clearTimeout(quiet)
+      el.removeEventListener('scroll', onScroll)
+      el.removeEventListener('scrollend', onEnd)
     }
-  }, [count, onPage, onPull, onPullEnd, place])
+  }, [scroller, onPage, onReach, onLead])
   useEffect(() => {
     const at = projects.findIndex((p) => p.id === follow)
     if (at >= 0) onPage(at)
     // Only when you open another project.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [follow])
+  const sheet = 'w-full shrink-0 snap-start snap-always overflow-y-auto [scrollbar-width:none]'
   return (
-    <div ref={box} className="flex min-h-0 flex-1 overflow-hidden">
-      <div
-        ref={strip}
-        className="flex w-full min-w-0 data-[slide=true]:transition-transform data-[slide=true]:duration-300 data-[slide=true]:ease-out"
-      >
-        {projects.map((p) => (
-          <section
-            key={p.id}
-            aria-label={p.name}
-            className="w-full shrink-0 overflow-y-auto [scrollbar-width:none]"
-          >
-            {render(p)}
-          </section>
-        ))}
+    <div
+      ref={scroller}
+      className="flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none]"
+    >
+      <section aria-label={OVERVIEW} className={sheet}>
+        {lead}
+      </section>
+      {projects.map((p) => (
+        <section key={p.id} aria-label={p.name} className={sheet}>
+          {render(p)}
+        </section>
+      ))}
+    </div>
+  )
+}
+
+// The overview's page in the nav: its name where a project's name sits, and your active projects.
+function OverviewColumn({
+  projects,
+  onPick
+}: {
+  projects: Project[]
+  onPick: (i: number) => void
+}) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <div className="flex h-9 shrink-0 items-center gap-2.5 pr-1 pl-2.5">
+        <span className="flex size-5 shrink-0 items-center justify-center text-muted-foreground">
+          <Columns3 className="size-4" />
+        </span>
+        <span className="min-w-0 flex-1 truncate text-sm font-medium">{OVERVIEW}</span>
       </div>
+      {projects.map((p, i) => (
+        <button key={p.id} type="button" onClick={() => onPick(i)} className={NAV_ROW}>
+          <ProjectMark project={p.id} look="tile" className="size-5" />
+          <span className="min-w-0 flex-1 truncate">{p.name}</span>
+        </button>
+      ))}
     </div>
   )
 }
@@ -590,6 +591,7 @@ function Switcher({
   projects,
   page,
   listing,
+  expanded,
   onPage,
   onList,
   onExpand
@@ -597,6 +599,7 @@ function Switcher({
   projects: Project[]
   page: number
   listing: boolean
+  expanded: boolean
   onPage: (i: number) => void
   onList: () => void
   onExpand: () => void
@@ -652,12 +655,18 @@ function Switcher({
       <Tooltip>
         <TooltipTrigger
           render={
-            <button type="button" aria-label="Expand" onClick={onExpand} className={square} />
+            <button
+              type="button"
+              aria-label={expanded ? 'Collapse' : 'Expand'}
+              aria-pressed={expanded}
+              onClick={onExpand}
+              className={square}
+            />
           }
         >
-          <Maximize2 className="size-4" />
+          {expanded ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
         </TooltipTrigger>
-        <TooltipContent side="top">Expand</TooltipContent>
+        <TooltipContent side="top">{expanded ? 'Collapse' : 'Expand'}</TooltipContent>
       </Tooltip>
     </div>
   )
@@ -704,35 +713,26 @@ function AllProjects({ active, onPick }: { active: Project[]; onPick: (id: strin
   )
 }
 
-// Expanded: your active projects side by side across the window, as cards with the same rows so they line up.
+// The overview: your active projects side by side beside the nav, as cards with the same rows so they line up. They
+// pan in from the nav's edge one after another, and slip back into it when it closes.
 function Board({
   projects,
   navW,
-  thrown,
+  closing,
   route,
   more,
   onMore,
-  onClose,
-  onAll
+  onClose
 }: {
   projects: Project[]
   navW: string
-  /** Opened by pulling: the cards are thrown in rather than sliding in. */
-  thrown: boolean
+  closing: boolean
   route: string[]
   more: Record<string, boolean>
   onMore: (id: string) => void
   onClose: () => void
-  onAll: () => void
 }) {
   const cards = useRef<HTMLDivElement>(null)
-  // While the cards fly in, the row doesn't clip them.
-  const [landing, setLanding] = useState(thrown)
-  useEffect(() => {
-    if (!landing) return
-    const t = window.setTimeout(() => setLanding(false), THROW_MS + projects.length * THROW_GAP_MS)
-    return () => window.clearTimeout(t)
-  }, [landing, projects.length])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', onKey)
@@ -742,81 +742,64 @@ function Board({
       window.removeEventListener('hashchange', onClose)
     }
   }, [onClose])
+  useEffect(() => {
+    if (!closing || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const all = [...(cards.current?.children ?? [])] as HTMLElement[]
+    all.forEach((el, i) =>
+      el.animate(
+        [
+          { transform: 'none', opacity: 1 },
+          { transform: `translateX(${-PAN_PX}px)`, opacity: 0 }
+        ],
+        {
+          duration: CLOSE_MS - (all.length - 1 - i) * 20,
+          delay: (all.length - 1 - i) * 20,
+          easing: 'ease-in',
+          fill: 'forwards'
+        }
+      )
+    )
+  }, [closing])
   return createPortal(
     <div
       style={navW ? ({ '--nav-w': navW } as CSSProperties) : undefined}
-      className="fixed inset-0 z-40 flex bg-sidebar text-sidebar-foreground"
+      className="fixed inset-y-0 right-0 left-(--nav-w) z-40 flex flex-col overflow-hidden bg-sidebar pr-2 pb-2 text-sidebar-foreground"
     >
-      <div className="flex w-(--nav-w) shrink-0 flex-col px-2 pb-2">
-        <TitleStrip />
-        <PinnedTray route={route} />
-        <div className="mt-3.5 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
-          {projects.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() =>
-                cards.current
-                  ?.querySelector(`[data-card="${p.id}"]`)
-                  ?.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' })
-              }
-              className={NAV_ROW}
-            >
-              <ProjectMark project={p.id} look="tile" className="size-5" />
-              <span className="min-w-0 flex-1 truncate">{p.name}</span>
-            </button>
-          ))}
-          <button type="button" onClick={onAll} className={cn(NAV_ROW, 'text-muted-foreground')}>
-            <span className="flex size-5 shrink-0 items-center justify-center">
-              <LayoutGrid className="size-4" />
-            </span>
-            <span className="min-w-0 flex-1 truncate">All projects</span>
-          </button>
-        </div>
-        <AccountFooter />
+      <div data-title-bar className="flex h-(--titlebar-h) shrink-0 items-center justify-end">
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Collapse"
+                onClick={onClose}
+                className="text-muted-foreground"
+              />
+            }
+          >
+            <Minimize2 />
+          </TooltipTrigger>
+          <TooltipContent side="bottom">
+            Collapse
+            <span className="ml-1.5 opacity-60">Esc</span>
+          </TooltipContent>
+        </Tooltip>
       </div>
-      <div className="flex min-w-0 flex-1 flex-col pr-2 pb-2">
-        <div data-title-bar className="flex h-(--titlebar-h) shrink-0 items-center justify-end">
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Collapse"
-                  onClick={onClose}
-                  className="text-muted-foreground"
-                />
-              }
-            >
-              <Minimize2 />
-            </TooltipTrigger>
-            <TooltipContent side="bottom">
-              Collapse
-              <span className="ml-1.5 opacity-60">Esc</span>
-            </TooltipContent>
-          </Tooltip>
-        </div>
-        <div
-          ref={cards}
-          data-landing={landing || undefined}
-          className="flex min-h-0 flex-1 snap-x gap-2 overflow-x-auto data-landing:overflow-visible"
-        >
-          {projects.map((p, i) => (
-            <ProjectCard
-              key={p.id}
-              project={p}
-              route={route}
-              index={i}
-              thrown={thrown}
-              showMore={!!more[p.id]}
-              onMore={() => onMore(p.id)}
-            />
-          ))}
-          {!projects.length && (
-            <p className="p-4 text-sm text-muted-foreground">Pin a project to see it here.</p>
-          )}
-        </div>
+      <div ref={cards} className="flex min-h-0 flex-1 snap-x gap-2 overflow-x-auto">
+        {projects.map((p, i) => (
+          <ProjectCard
+            key={p.id}
+            project={p}
+            route={route}
+            index={i}
+            showMore={!!more[p.id]}
+            onMore={() => onMore(p.id)}
+          />
+        ))}
+        {!projects.length && (
+          <p className="p-4 text-sm text-muted-foreground">Pin a project to see it here.</p>
+        )}
       </div>
     </div>,
     document.body
@@ -826,45 +809,42 @@ function Board({
 // One project, expanded. Every card has the same rows at the same heights: what changed since you looked, the
 // threads, and who's working on what (two people; the rest fold into faces).
 const SHOWN_NOW = 2
-const THROW_MS = 620
-const THROW_GAP_MS = 85
+// The cards pan in from the left one after another, flat.
+const PAN_MS = 420
+const PAN_GAP_MS = 60
+const PAN_PX = 48
 function ProjectCard({
   project,
   route,
   index,
-  thrown,
   showMore,
   onMore
 }: {
   project: Project
   route: string[]
   index: number
-  thrown: boolean
   showMore: boolean
   onMore: () => void
 }) {
   const tasks = useAllTasks()
   const now = workingNow(project.id, tasks)
   const go = (path: string) => navigate(path)
-  // Thrown in from the left, one after another, landing with a little bounce.
   const card = useRef<HTMLElement>(null)
   useEffect(() => {
     const el = card.current
-    if (!thrown || !el || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const at = el.getBoundingClientRect()
+    if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    // From the nav's edge: as far left as the card sits from it, plus a little.
+    const from =
+      el.getBoundingClientRect().left - (el.parentElement?.getBoundingClientRect().left ?? 0)
     el.animate(
       [
-        {
-          transform: `translate(${-at.left - at.width * 0.4}px, ${48 + index * 24}px) rotate(${index * 3 - 12}deg) scale(0.88)`,
-          opacity: 0
-        },
-        { opacity: 1, offset: 0.3 },
+        { transform: `translateX(${-from - PAN_PX}px)`, opacity: 0 },
         { transform: 'none', opacity: 1 }
       ],
       {
-        duration: THROW_MS,
-        delay: index * THROW_GAP_MS,
-        easing: 'cubic-bezier(.22,1.25,.36,1)',
+        duration: PAN_MS,
+        delay: index * PAN_GAP_MS,
+        easing: 'cubic-bezier(.2,.8,.2,1)',
         fill: 'backwards'
       }
     )
@@ -876,11 +856,7 @@ function ProjectCard({
       ref={card}
       data-card={project.id}
       aria-label={project.name}
-      style={thrown ? undefined : { animationDelay: `${index * 40}ms`, animationFillMode: 'both' }}
-      className={cn(
-        'grid min-w-(--active-card-w) flex-1 basis-(--active-card-w) snap-start grid-rows-[auto_auto_var(--active-since-h)_auto_minmax(0,1fr)_auto_var(--active-now-h)] rounded-sheet bg-(--panel-tint) px-3 pb-3',
-        !thrown && 'animate-in duration-300 fade-in slide-in-from-left-6'
-      )}
+      className="grid min-w-(--active-card-w) flex-1 basis-(--active-card-w) snap-start grid-rows-[auto_auto_var(--active-since-h)_auto_minmax(0,1fr)_auto_var(--active-now-h)] rounded-sheet bg-(--panel-tint) px-3 pb-3"
     >
       <header className="flex h-12 items-center gap-2.5 px-0.5">
         <ProjectMark project={project.id} look="tile" className="size-5" />
