@@ -35,8 +35,10 @@ export function ContentBar({
     <div
       data-title-bar
       data-page-bar
+      // The hairline under the bar multiplies into what's behind it (Keller, Dec 4), so over the project's bloom it
+      // deepens the bloom's own color instead of laying a gray line on it. On paper it looks the same as a border.
       className={cn(
-        'flex h-(--content-bar-h) shrink-0 items-center gap-2 border-b border-border pr-1 pl-5 text-sm',
+        'relative flex h-(--content-bar-h) shrink-0 items-center gap-2 pr-1 pl-5 text-sm after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-border after:mix-blend-multiply',
         GLIDE,
         roomForButtons && 'pl-(--titlebar-controls-w)',
         roomForTrigger && 'pl-13'
