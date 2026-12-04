@@ -225,6 +225,10 @@ function PinnedTray({ route }: { route: string[] }) {
   )
 }
 
+// How far a sideways swipe goes before it turns the page, and how long it stays still before the next one counts.
+const TURN_PUSH = 24
+const TURN_QUIET_MS = 180
+
 // The projects, one page each, side by side: swipe with two fingers, or tap a mark below. Opening a project
 // elsewhere turns to its page.
 function Pager({
@@ -249,6 +253,54 @@ function Pager({
     const left = el.clientWidth * page
     if (Math.abs(el.scrollLeft - left) > 2) el.scrollTo({ left, behavior: 'smooth' })
   }, [page])
+  // One swipe turns one page, like switching in Slack: a trackpad swipe sideways turns to the next project and
+  // the rest of that swipe (its momentum) is ignored, so it never flies past. Touch keeps the native swipe, which
+  // `snap-always` stops at every page.
+  const pageRef = useRef(page)
+  useEffect(() => {
+    pageRef.current = page
+  }, [page])
+  const count = projects.length
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    let push = 0
+    let locked = false
+    let last = 0
+    let lastSize = 0
+    let quiet: number | undefined
+    const onWheel = (e: WheelEvent): void => {
+      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return
+      e.preventDefault()
+      const size = Math.abs(e.deltaX)
+      // A new swipe: a pause, or a push that grows again while the last one is still coasting.
+      if (e.timeStamp - last > TURN_QUIET_MS || (locked && size > lastSize * 2 && size > 12)) {
+        locked = false
+        push = 0
+      }
+      last = e.timeStamp
+      lastSize = size
+      window.clearTimeout(quiet)
+      quiet = window.setTimeout(() => {
+        locked = false
+        push = 0
+      }, TURN_QUIET_MS)
+      if (locked) return
+      push += e.deltaX
+      if (Math.abs(push) < TURN_PUSH) return
+      const next = Math.min(count - 1, Math.max(0, pageRef.current + Math.sign(push)))
+      locked = true
+      push = 0
+      if (next === pageRef.current) return
+      pageRef.current = next
+      onPage(next)
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => {
+      el.removeEventListener('wheel', onWheel)
+      window.clearTimeout(quiet)
+    }
+  }, [count, onPage])
   useEffect(() => {
     const at = projects.findIndex((p) => p.id === follow)
     if (at >= 0) onPage(at)
@@ -273,7 +325,7 @@ function Pager({
         <section
           key={p.id}
           aria-label={p.name}
-          className="w-full shrink-0 snap-start overflow-y-auto [scrollbar-width:none]"
+          className="w-full shrink-0 snap-start snap-always overflow-y-auto [scrollbar-width:none]"
         >
           {render(p)}
         </section>
