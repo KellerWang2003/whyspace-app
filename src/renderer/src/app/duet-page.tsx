@@ -69,6 +69,9 @@ import {
   useGivenBack,
   type DuetChat as Chat
 } from './duet-state'
+import { Bloom } from '@/components/brand/bloom'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Conversation } from '@/app/opening-skeleton'
 
 // The Duet tab (Keller, Nov 23, option A): one column, your chat with your Duet. The page's top bar says "Duet ›" and
 // the chat's name, and that name opens the list of your chats, with search. Beside it: a new chat, and the ⋯ for the
@@ -202,9 +205,11 @@ function ChatPicker({ chat }: { chat?: Chat }) {
             </Button>
           </div>
         ) : (
-          <p className="p-3 text-sm text-muted-foreground" role="status">
-            Loading…
-          </p>
+          <Bloom role="status" aria-label="Loading chats" className="flex flex-col gap-3 p-3">
+            <Skeleton className="h-2.5 w-3/4 rounded-full" />
+            <Skeleton className="h-2.5 w-1/2 rounded-full" />
+            <Skeleton className="h-2.5 w-2/3 rounded-full" />
+          </Bloom>
         )}
       </PopoverContent>
     </Popover>
@@ -248,9 +253,9 @@ function DuetChat({ id }: { id?: string }) {
   if (id && !chat) {
     if ((!s.rows && s.status !== 'error') || elsewhere)
       return (
-        <p className="p-6 text-sm text-muted-foreground sm:p-8" role="status">
-          Loading…
-        </p>
+        <Bloom role="status" aria-label="Loading chat">
+          <Conversation />
+        </Bloom>
       )
     return (
       <div className="p-6 sm:p-8">

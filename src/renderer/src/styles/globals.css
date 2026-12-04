@@ -56,6 +56,10 @@
   --color-layer: #eef0eb;
   /* Count badges and needs-you dots: ink, so they don't fight the painted project tiles. */
   --color-badge: #2b2b27;
+  /* Loading (Keller, Dec 2): placeholders are painted in a gray-green wash that blooms in (components/brand/bloom.tsx).
+     The wet tint pools at a drop's spreading edge and dries away. */
+  --color-skeleton: #e2e5dc;
+  --color-skeleton-wet: #b9bfae;
 }
 
 /* shadcn's roles (new-york, neutral), pointed at the brand: paper surfaces, Forest primary, rose ink
@@ -498,6 +502,24 @@ html[data-resizing] * {
 }
 @media (prefers-reduced-motion: reduce) {
   .shimmer-text { animation: none; background: none; color: var(--foreground); }
+}
+
+/* Loading (Keller, Dec 2, components/brand/bloom.tsx): what was waiting settles in as the wash lifts, from a touch
+   soft to sharp; the skeleton screen over it lifts away. Reduced motion: a quick fade. */
+.bloom-settle { animation: bloom-settle 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.bloom-lift { animation: bloom-lift 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes bloom-settle {
+  from { opacity: 0; filter: blur(1.5px); }
+  to { opacity: 1; filter: blur(0); }
+}
+@keyframes bloom-lift {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bloom-settle { animation: bloom-settle-still 0.15s linear both; }
+  .bloom-lift { animation-duration: 0.15s; }
+  @keyframes bloom-settle-still { from { opacity: 0; } to { opacity: 1; } }
 }
 
 /* The pill's one alert: when a possible misalignment arrives, a short yellow line runs once around its edge. */

@@ -5,6 +5,7 @@ import { PersonAvatar } from '@/components/app/person'
 import { ToolLogo } from '@/components/app/tool-logo'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Bloom, useArrived } from '@/components/brand/bloom'
 import { cn } from '@/lib/utils'
 import type { DocVersion } from '@/lib/workspace'
 import {
@@ -24,7 +25,7 @@ import type { Item } from '@/app/work'
 
 function Lines({ className }: { className?: string }) {
   return (
-    <div className={cn('flex flex-col gap-3', className)} aria-label="Loading">
+    <Bloom className={cn('flex flex-col gap-3', className)} aria-label="Loading">
       <Skeleton className="h-6 w-1/2" />
       <Skeleton className="h-3.5 w-full" />
       <Skeleton className="h-3.5 w-11/12" />
@@ -32,7 +33,7 @@ function Lines({ className }: { className?: string }) {
       <Skeleton className="mt-3 h-4 w-1/3" />
       <Skeleton className="h-3.5 w-10/12" />
       <Skeleton className="h-3.5 w-3/4" />
-    </div>
+    </Bloom>
   )
 }
 
@@ -49,7 +50,7 @@ function Failed({ reason, retry }: { reason: string; retry: () => void }) {
 
 const Empty = () => <p className="text-sm text-muted-foreground">This doc is empty.</p>
 
-// A doc's words in each state: lines while they load, the reason and Try again when they won't, or "This doc is
+// A doc's words in each state: painted lines while they load (components/brand/bloom.tsx), the reason and Try again when they won't, or "This doc is
 // empty."
 // `previous` is the version before it, to shade what this one added.
 export function DocBody({
@@ -61,13 +62,16 @@ export function DocBody({
   previous?: string
   className?: string
 }) {
+  // The words settle in as the painted lines lift, only when they had to load.
+  const arrived = useArrived(!doc || doc.state === 'loading')
   if (!doc || doc.state === 'loading') return <Lines className={className} />
   if (doc.state === 'error') return <Failed reason={doc.reason} retry={doc.retry} />
   if (!doc.text.trim()) return <Empty />
+  const settle = arrived ? 'bloom-settle' : undefined
   return previous == null ? (
-    <Markdown text={doc.text} />
+    <Markdown text={doc.text} className={settle} />
   ) : (
-    <Markdown data-doc-changes text={doc.text} plugins={[markAdded(previous)]} />
+    <Markdown data-doc-changes text={doc.text} plugins={[markAdded(previous)]} className={settle} />
   )
 }
 

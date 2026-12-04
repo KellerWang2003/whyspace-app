@@ -1,9 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { isAuthRetryableFetchError } from '@supabase/supabase-js'
-import { CircleUserRound, Eye, Loader2, PenLine } from 'lucide-react'
+import { CircleUserRound, Eye, PenLine } from 'lucide-react'
 import { Rare } from '@/app/rare-states'
 import { Pair } from '@/components/app/tool-pair'
-import { LoadingRibbon } from '@/components/brand/ribbons'
+import { LoadingRibbon, ThinkingLoop } from '@/components/brand/ribbons'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
@@ -315,7 +315,9 @@ export function AllowRequest({
           Cancel
         </Button>
         <Button className="flex-1" onClick={onAllow} disabled={!!busy}>
-          {busy === 'allow' && <Loader2 className="animate-spin" />}
+          {busy === 'allow' && (
+            <ThinkingLoop color="currentColor" className="-my-1 h-4 w-7 shrink-0" />
+          )}
           Allow
         </Button>
       </div>

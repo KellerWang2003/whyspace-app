@@ -18,6 +18,7 @@ import {
 } from './dev/foundations'
 import { Section } from './dev/kit'
 import { PressedSection } from './dev/pressed'
+import { LoadingSection } from './dev/loading'
 import {
   BadgesSection,
   BoardSection,
@@ -97,7 +98,8 @@ const PARTS: Part[] = [
   { id: 'overlay', label: 'Overlay', group: 'Components', render: () => <OverlaySection /> },
   { id: 'table', label: 'Knot table', group: 'Components', render: () => <TableSection /> },
   { id: 'board', label: 'Knot board', group: 'Components', render: () => <BoardSection /> },
-  { id: 'empty', label: 'Empty states', group: 'Components', render: () => <EmptySection /> }
+  { id: 'empty', label: 'Empty states', group: 'Components', render: () => <EmptySection /> },
+  { id: 'loading', label: 'Loading', group: 'Components', render: () => <LoadingSection /> }
 ]
 const GROUPS = ['Foundations', 'Components'] as const
 const IDS = PARTS.map((p) => p.id)

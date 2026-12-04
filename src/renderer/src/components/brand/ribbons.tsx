@@ -217,7 +217,14 @@ export function LoadingRibbon({
 }
 
 /** Thinking: the leaf loop drawing itself and letting go, as on the illustration map. */
-export function ThinkingLoop({ className }: { className?: string }) {
+// `color`: the thread's pigment; currentColor on a filled button, so it reads like the button's words.
+export function ThinkingLoop({
+  className,
+  color = MARK.leaf
+}: {
+  className?: string
+  color?: string
+}) {
   const id = usePaintId()
   const path = useRef<SVGPathElement>(null)
   useFrames((t) => {
@@ -235,7 +242,7 @@ export function ThinkingLoop({ className }: { className?: string }) {
           pathLength={100}
           strokeDasharray="100 100"
           fill="none"
-          stroke={MARK.leaf}
+          stroke={color}
           strokeWidth={15}
           strokeLinecap="butt"
           opacity={0.9}
