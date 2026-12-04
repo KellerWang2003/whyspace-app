@@ -84,60 +84,79 @@ export function ActiveNav() {
   const shown = Math.min(page, Math.max(0, projects.length - 1))
 
   // The overview (Keller, Dec 4) is a page to the left of your first project. Swiping into it pushes the page off
-  // to the right, following your fingers, and a ring at the page's edge fills to the point where letting go lands
-  // there; the cards then pan in. Swiping back closes it. The browser's own swiping does the following and snapping.
+  // to the right with your fingers, and a ring at the page's edge fills to the point where letting go lands there.
+  // The cards come out from under the page's edge as it goes, stacked, and deal out to their places; swiping back
+  // runs it in reverse, scooping them up into a stack that slips away to the left as the page comes back. All of it
+  // follows the swipe, so a slow swipe scrubs it. The browser's own swiping does the following and snapping.
   const pageRef = useRef(shown)
   useEffect(() => {
     pageRef.current = shown
   }, [shown])
   const box = useRef<HTMLDivElement>(null)
   const ring = useRef<HTMLDivElement>(null)
-  const [board, setBoard] = useState<'off' | 'on' | 'closing'>('off')
+  const boardRef = useRef<HTMLDivElement>(null)
+  const intoRef = useRef(0)
+  // Out: the cards are drawn while you're anywhere in the overview; open: you've landed there.
+  const [out, setOut] = useState(false)
+  const [open, setOpen] = useState(false)
   const reach = useCallback((into: number) => {
+    intoRef.current = into
     const nav = navRef.current
     const shell = nav?.closest<HTMLElement>('[data-slot="sidebar-wrapper"]')
     const sheet = shell?.querySelector<HTMLElement>('[data-slot="sidebar-inset"]')
     if (!nav || !shell || !sheet) return
     // The page's edge moves with your fingers, as far as they've swiped, up to the point where letting go lands
-    // in the overview (Keller, Dec 4). Past it, the rest of the swipe takes the page the whole way.
-    const hand = Math.min(into, LAND_AT) * nav.offsetWidth
+    // in the overview. Past it, the rest of the swipe takes the page the whole way.
+    const navWide = nav.offsetWidth
+    const room = shell.clientWidth - navWide
+    const hand = Math.min(into, LAND_AT) * navWide
     const rest = into > LAND_AT ? (into - LAND_AT) / (1 - LAND_AT) : 0
-    const push = hand + rest * (shell.clientWidth - nav.offsetWidth - hand)
+    const push = hand + rest * (room - hand)
     sheet.style.transform = into > 0 ? `translateX(${push}px)` : ''
+    sheet.style.willChange = into > 0 ? 'transform' : ''
     const r = ring.current
-    if (!r) return
-    r.style.setProperty('--pull', String(Math.min(1, into / LAND_AT)))
-    r.style.opacity = into > 0 && into < 0.98 ? String(Math.min(1, into * 8)) : '0'
-    r.style.transform = `translateY(-50%) translateX(calc(${nav.offsetWidth + push}px - 100% - 12px))`
-    r.dataset.ready = String(into >= LAND_AT)
+    if (r) {
+      r.style.setProperty('--pull', String(Math.min(1, into / LAND_AT)))
+      r.style.opacity = into > 0 && into < 0.98 ? String(Math.min(1, into * 8)) : '0'
+      r.style.transform = `translateY(-50%) translateX(calc(${navWide + push}px - 100% - 12px))`
+      r.dataset.ready = String(into >= LAND_AT)
+    }
+    const board = boardRef.current
+    if (!board) return
+    board.style.pointerEvents = into >= 0.99 ? '' : 'none'
+    const side = matchMedia('(min-width: 768px)').matches
+    // On a phone the page doesn't move aside; the cards fade in over it instead.
+    board.style.opacity = side ? '' : String(into)
+    for (const el of board.querySelectorAll<HTMLElement>('[data-card], [data-board-top]')) {
+      if (el.dataset.boardTop !== undefined) {
+        el.style.opacity = String(push / room)
+        continue
+      }
+      // Each card rides the page's edge until the edge passes its place, then stays there: a stack that deals out.
+      const lag = side ? Math.min(0, push - (el.offsetLeft + el.offsetWidth)) : 0
+      el.style.transform = lag ? `translateX(${lag}px)` : ''
+    }
   }, [])
   // Leaving the demo puts the page back where it was.
   useEffect(() => () => reach(0), [reach])
-  const open = useCallback(() => {
-    setNavW(navRef.current ? `${navRef.current.offsetWidth}px` : '')
-    setBoard('on')
-  }, [])
-  const close = useCallback((back: boolean) => {
-    setBoard((b) => (b === 'on' ? 'closing' : b))
-    const el = box.current
-    if (back && el)
-      el.scrollTo({ left: el.clientWidth * (pageRef.current + 1), behavior: 'smooth' })
-  }, [])
-  // Swiping back from the overview closes the cards as soon as it starts.
   const onReach = useCallback(
     (into: number) => {
       reach(into)
-      // The cards come in as the page leaves, without waiting for the swipe to settle.
-      if (into >= 0.99) open()
-      else if (into < 0.98) setBoard((b) => (b === 'on' ? 'closing' : b))
+      setOut(into > 0)
+      if (into >= 0.99) setOpen(true)
+      else if (into < 0.98) setOpen(false)
+      if (into > 0 && navRef.current) setNavW(`${navRef.current.offsetWidth}px`)
     },
-    [reach, open]
+    [reach]
   )
-  useEffect(() => {
-    if (board !== 'closing') return
-    const t = window.setTimeout(() => setBoard('off'), CLOSE_MS)
-    return () => window.clearTimeout(t)
-  }, [board])
+  const onLead = useCallback(() => setOpen(true), [])
+  // Turn to a project's page, from the overview too (which closes it, in reverse).
+  const turnTo = (i: number) => {
+    setPage(i)
+    const el = box.current
+    el?.scrollTo({ left: el.clientWidth * (i + 1), behavior: 'smooth' })
+  }
+  const close = () => turnTo(pageRef.current)
 
   return (
     <Sidebar className="z-30">
@@ -158,16 +177,8 @@ export function ActiveNav() {
                 onPage={setPage}
                 follow={onProject}
                 onReach={onReach}
-                onLead={open}
-                lead={
-                  <OverviewColumn
-                    projects={projects}
-                    onPick={(i) => {
-                      close(false)
-                      setPage(i)
-                    }}
-                  />
-                }
+                onLead={onLead}
+                lead={<OverviewColumn projects={projects} onPick={turnTo} />}
                 render={(p) => (
                   <ProjectColumn
                     project={p}
@@ -185,13 +196,10 @@ export function ActiveNav() {
             <PageDots
               projects={projects}
               page={shown}
-              expanded={board === 'on'}
-              onPage={(i) => {
-                if (board !== 'off') close(false)
-                setPage(i)
-              }}
+              expanded={open}
+              onPage={turnTo}
               onExpand={() => {
-                if (board === 'on') return close(true)
+                if (open) return close()
                 box.current?.scrollTo({ left: 0, behavior: 'smooth' })
               }}
             />
@@ -200,15 +208,16 @@ export function ActiveNav() {
         </nav>
       </SidebarContent>
       <PullRing ref={ring} />
-      {board !== 'off' && (
+      {out && (
         <Board
+          ref={boardRef}
           projects={projects}
           navW={navW}
-          closing={board === 'closing'}
           route={route}
           more={more}
           onMore={toggleMore}
-          onClose={() => close(true)}
+          onReady={() => reach(intoRef.current)}
+          onClose={close}
         />
       )}
     </Sidebar>
@@ -332,21 +341,17 @@ function PinnedTray({ route }: { route: string[] }) {
 
 // Past this much of the way into the overview, letting go lands there (the browser snaps to the nearer page).
 const LAND_AT = 0.5
-// How long the cards take to leave.
-const CLOSE_MS = 200
-// A swipe glides once GLIDE_STEPS steps in a row each get a little smaller (never by more than GLIDE_EASE of the
-// one before), ending at most GLIDE_DROP of the first. Steps under GLIDE_MIN px are too slow for a flick. A pause
-// of GLIDE_QUIET_MS ends the glide.
-const GLIDE_STEPS = 6
-const GLIDE_DROP = 0.92
-const GLIDE_EASE = 0.7
-const GLIDE_MIN = 6
-const GLIDE_QUIET_MS = 140
+// A glide faster than this many px per ms after the fingers lift is a flick: it turns one page. Slower, the browser
+// lands on the nearer page.
+const FLICK_V = 0.35
+// How long a flick's last stretch to the next page takes, at least and at most.
+const FLICK_MIN_MS = 160
+const FLICK_MAX_MS = 420
 // What the overview is called, at the top of its page in the nav.
 const OVERVIEW = 'Overview'
 
 // The projects, one page each, side by side, with the overview before the first: swipe with two fingers, or tap a
-// mark below. The browser does the swiping: it follows your fingers, stops at every page (`snap-always`), and lands
+// dot below. The browser does the swiping: it follows your fingers, stops at every page (`snap-always`), and lands
 // on the nearer one when you let go. Opening a project elsewhere turns to its page.
 function Pager({
   scroller,
@@ -378,11 +383,13 @@ function Pager({
     const el = scroller.current
     el?.scrollTo({ left: el.clientWidth * (pageRef.current + 1), behavior: 'instant' })
   }, [scroller])
-  // Turn to a page picked elsewhere (a mark, a project you opened).
+  // A swipe is under way, between its first move and where it lands; nothing else turns the page meanwhile.
+  const moving = useRef(false)
+  // Turn to a page picked elsewhere (a project you opened).
   useEffect(() => {
     pageRef.current = page
     const el = scroller.current
-    if (!el) return
+    if (!el || moving.current) return
     const left = el.clientWidth * (page + 1)
     if (Math.abs(el.scrollLeft - left) > 2) el.scrollTo({ left, behavior: 'smooth' })
   }, [page, scroller])
@@ -391,12 +398,15 @@ function Pager({
     if (!el) return
     let last = -1
     const onScroll = (): void => {
+      moving.current = true
       const into = Math.max(0, Math.min(1, 1 - el.scrollLeft / el.clientWidth))
       if (into === last) return
       last = into
       onReach(into)
     }
     const onEnd = (): void => {
+      if (gliding) return
+      moving.current = false
       const at = Math.round(el.scrollLeft / el.clientWidth) - 1
       if (at < 0) return onLead()
       if (at !== pageRef.current) {
@@ -404,52 +414,74 @@ function Pager({
         onPage(at)
       }
     }
-    // A flick turns one page (Keller, Dec 4). The browser follows your fingers while they're down, but a trackpad's
-    // glide after a quick flick can sail past several pages. So when the swipe starts to glide (its steps only get
-    // smaller), the pager holds still and turns to the next page in that direction itself, then lets go once the
-    // glide has died away. A long, steady drag never glides, so it keeps following your fingers across pages.
-    let steps: number[] = []
-    let lastAt = 0
-    let held = false
-    const glidingTo = (dx: number): number | null => {
-      if (steps.length < GLIDE_STEPS) return null
-      const first = steps[0]
-      const last = steps[steps.length - 1]
-      if (first < GLIDE_MIN || last > first * GLIDE_DROP) return null
-      // A glide slows a little each step; fingers coming to a stop drop off sharply, and stay where they are.
-      for (let i = 1; i < steps.length; i++)
-        if (steps[i] > steps[i - 1] || steps[i] < steps[i - 1] * GLIDE_EASE) return null
-      const at = el.scrollLeft / el.clientWidth
-      return (dx > 0 ? Math.ceil(at + 0.02) : Math.floor(at - 0.02)) * el.clientWidth
+    // A flick turns one page, and a long drag follows your fingers across pages (Keller, Dec 4). The browser follows
+    // your fingers while they're down and lands on the nearer page, but on a Mac the trackpad's glide after a flick
+    // sails past every page. Chromium marks the glide's events (`momentum`), so from the glide's first event the
+    // pager takes over: it carries on at the glide's speed and eases into the next page in that direction, while
+    // the rest of the glide is ignored. Your fingers back on the trackpad hand it straight back to the browser.
+    // Where browsers don't mark the glide (Safari, Firefox), the browser's own snapping does it all.
+    let gliding = false
+    let frame = 0
+    let prevAt = 0
+    let glideAt = 0
+    const handBack = (): void => {
+      cancelAnimationFrame(frame)
+      gliding = false
+      el.style.overflowX = ''
+      el.style.scrollSnapType = ''
+    }
+    // On the page: let go once the glide has died away, so its last events don't push on.
+    const settle = (): void => {
+      el.style.scrollSnapType = ''
+      const letGo = (): void => {
+        if (!gliding) return
+        if (performance.now() - glideAt < 90) frame = requestAnimationFrame(letGo)
+        else {
+          handBack()
+          onEnd()
+        }
+      }
+      frame = requestAnimationFrame(letGo)
+    }
+    const easeTo = (to: number, v0: number): void => {
+      const from = el.scrollLeft
+      const d = to - from
+      if (Math.abs(d) < 1) return settle()
+      // A gentle curve out of the glide's speed that comes to rest on the page, never past it.
+      const T = Math.min(FLICK_MAX_MS, Math.max(FLICK_MIN_MS, (2 * Math.abs(d)) / Math.abs(v0)))
+      const vT = Math.sign(d) * Math.min(Math.abs(v0) * T, 3 * Math.abs(d))
+      const start = performance.now()
+      const step = (now: number): void => {
+        const t = Math.min(1, (now - start) / T)
+        el.scrollLeft = from + (t * t * t - 2 * t * t + t) * vT + (-2 * t * t * t + 3 * t * t) * d
+        if (t < 1) frame = requestAnimationFrame(step)
+        else {
+          el.scrollLeft = to
+          settle()
+        }
+      }
+      frame = requestAnimationFrame(step)
     }
     const onWheel = (e: WheelEvent): void => {
-      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return
-      if (e.timeStamp - lastAt > GLIDE_QUIET_MS) {
-        steps = []
-        if (held) {
-          held = false
-          el.style.overflowX = ''
-        }
+      const dt = e.timeStamp - prevAt
+      prevAt = e.timeStamp
+      const glide = (e as WheelEvent & { momentum?: boolean }).momentum === true
+      if (!glide) {
+        if (gliding) handBack()
+        return
       }
-      lastAt = e.timeStamp
-      if (held) return
-      steps = [...steps, Math.abs(e.deltaX)].slice(-GLIDE_STEPS)
-      const to = glidingTo(e.deltaX)
-      if (to === null) return
-      held = true
-      const left = Math.max(0, Math.min(to, el.scrollWidth - el.clientWidth))
+      glideAt = performance.now()
+      if (gliding || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return
+      const v = Math.abs(e.deltaX) / Math.min(40, Math.max(8, dt))
+      if (v < FLICK_V) return
+      const w = el.clientWidth
+      const at = el.scrollLeft / w
+      const page = e.deltaX > 0 ? Math.ceil(at + 0.02) : Math.floor(at - 0.02)
+      const to = Math.max(0, Math.min(el.scrollWidth - w, page * w))
+      gliding = true
       el.style.overflowX = 'hidden'
-      el.scrollTo({ left, behavior: 'smooth' })
-      // Let go once the glide's steps have stopped coming.
-      const letGo = (): void => {
-        if (performance.now() - lastAt < GLIDE_QUIET_MS) {
-          window.setTimeout(letGo, GLIDE_QUIET_MS)
-          return
-        }
-        held = false
-        el.style.overflowX = ''
-      }
-      window.setTimeout(letGo, GLIDE_QUIET_MS)
+      el.style.scrollSnapType = 'none'
+      easeTo(to, Math.sign(e.deltaX) * v)
     }
     el.addEventListener('scroll', onScroll, { passive: true })
     el.addEventListener('scrollend', onEnd)
@@ -458,7 +490,7 @@ function Pager({
       el.removeEventListener('scroll', onScroll)
       el.removeEventListener('scrollend', onEnd)
       el.removeEventListener('wheel', onWheel)
-      el.style.overflowX = ''
+      handBack()
     }
   }, [scroller, onPage, onReach, onLead])
   useEffect(() => {
@@ -756,26 +788,28 @@ function Dot({ project, on }: { project: string; on: boolean }) {
   )
 }
 
-// The overview: your active projects side by side beside the nav, as cards with the same rows so they line up. They
-// pan in from the nav's edge one after another, and slip back into it when it closes.
+// The overview: your active projects side by side beside the nav, as cards with the same rows so they line up.
+// Where each card sits follows the swipe (`reach` in ActiveNav), so it has no motion of its own.
 function Board({
+  ref,
   projects,
   navW,
-  closing,
   route,
   more,
   onMore,
+  onReady,
   onClose
 }: {
+  ref: Ref<HTMLDivElement>
   projects: Project[]
   navW: string
-  closing: boolean
   route: string[]
   more: Record<string, boolean>
   onMore: (id: string) => void
+  /** Drawn: place the cards for how far the swipe has come, before they show. */
+  onReady: () => void
   onClose: () => void
 }) {
-  const cards = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', onKey)
@@ -785,30 +819,26 @@ function Board({
       window.removeEventListener('hashchange', onClose)
     }
   }, [onClose])
-  useEffect(() => {
-    if (!closing || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const all = [...(cards.current?.children ?? [])] as HTMLElement[]
-    all.forEach((el, i) =>
-      el.animate(
-        [
-          { transform: 'none', opacity: 1 },
-          { transform: `translateX(${-PAN_PX}px)`, opacity: 0 }
-        ],
-        {
-          duration: CLOSE_MS - (all.length - 1 - i) * 20,
-          delay: (all.length - 1 - i) * 20,
-          easing: 'ease-in',
-          fill: 'forwards'
-        }
-      )
-    )
-  }, [closing])
+  useLayoutEffect(() => {
+    onReady()
+    // Once, as it's drawn.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   return createPortal(
     <div
-      style={navW ? ({ '--nav-w': navW } as CSSProperties) : undefined}
-      className="fixed inset-y-0 right-0 left-0 z-50 flex flex-col overflow-hidden bg-sidebar pr-2 pb-2 pl-2 text-sidebar-foreground md:left-(--nav-w) md:z-40 md:pl-0"
+      ref={ref}
+      style={
+        navW
+          ? ({ '--nav-w': navW, pointerEvents: 'none' } as CSSProperties)
+          : { pointerEvents: 'none' }
+      }
+      className="fixed inset-y-0 right-0 left-0 z-50 flex flex-col overflow-hidden bg-sidebar pr-2 pb-2 pl-2 text-sidebar-foreground md:left-(--nav-w) md:z-40 md:bg-transparent md:pl-0"
     >
-      <div data-title-bar className="flex h-(--titlebar-h) shrink-0 items-center justify-end">
+      <div
+        data-title-bar
+        data-board-top
+        className="flex h-(--titlebar-h) shrink-0 items-center justify-end"
+      >
         <Tooltip>
           <TooltipTrigger
             render={
@@ -829,13 +859,14 @@ function Board({
           </TooltipContent>
         </Tooltip>
       </div>
-      <div ref={cards} className="flex min-h-0 flex-1 snap-x gap-2 overflow-x-auto">
+      <div className="flex min-h-0 flex-1 snap-x gap-2 overflow-x-auto">
         {projects.map((p, i) => (
           <ProjectCard
             key={p.id}
             project={p}
             route={route}
             index={i}
+            count={projects.length}
             showMore={!!more[p.id]}
             onMore={() => onMore(p.id)}
           />
@@ -852,55 +883,32 @@ function Board({
 // One project, expanded. Every card has the same rows at the same heights: what changed since you looked, the
 // threads, and who's working on what (two people; the rest fold into faces).
 const SHOWN_NOW = 2
-// The cards pan in from the left one after another, flat.
-const PAN_MS = 420
-const PAN_GAP_MS = 60
-const PAN_PX = 48
 function ProjectCard({
   project,
   route,
   index,
+  count,
   showMore,
   onMore
 }: {
   project: Project
   route: string[]
   index: number
+  count: number
   showMore: boolean
   onMore: () => void
 }) {
   const tasks = useAllTasks()
   const now = workingNow(project.id, tasks)
   const go = (path: string) => navigate(path)
-  const card = useRef<HTMLElement>(null)
   const { color } = useProjectIcon(project.id)
-  useEffect(() => {
-    const el = card.current
-    if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    // From the nav's edge: as far left as the card sits from it, plus a little.
-    const from =
-      el.getBoundingClientRect().left - (el.parentElement?.getBoundingClientRect().left ?? 0)
-    el.animate(
-      [
-        { transform: `translateX(${-from - PAN_PX}px)`, opacity: 0 },
-        { transform: 'none', opacity: 1 }
-      ],
-      {
-        duration: PAN_MS,
-        delay: index * PAN_GAP_MS,
-        easing: 'cubic-bezier(.2,.8,.2,1)',
-        fill: 'backwards'
-      }
-    )
-    // Only as it opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
   return (
     <section
-      ref={card}
       data-card={project.id}
       aria-label={project.name}
-      className="relative isolate grid overflow-hidden bg-(--panel-tint) [--muted-foreground:var(--muted-on-wash)]  min-w-(--active-card-w) flex-1 basis-(--active-card-w) snap-start grid-rows-[auto_auto_var(--active-since-h)_auto_minmax(0,1fr)_auto_var(--active-now-h)] rounded-sheet px-3 pb-3"
+      // Earlier cards lie on later ones: the first project leads the stack, and the next slides out from under it.
+      style={{ zIndex: count - index }}
+      className="relative isolate grid overflow-hidden will-change-transform bg-(--panel-tint) [--muted-foreground:var(--muted-on-wash)]  min-w-(--active-card-w) flex-1 basis-(--active-card-w) snap-start grid-rows-[auto_auto_var(--active-since-h)_auto_minmax(0,1fr)_auto_var(--active-now-h)] rounded-sheet px-3 pb-3"
     >
       <CardWash color={projectWash(color)} seed={index + 3} />
       <header className="flex h-12 items-center gap-2.5 px-0.5">
