@@ -22,8 +22,7 @@ import {
   MessageCircle,
   Minimize2,
   Plus,
-  Search,
-  X
+  Search
 } from 'lucide-react'
 import { WhyspaceMark } from '@/components/brand/logo'
 import { ProjectMark } from '@/components/app/project-mark'
@@ -36,7 +35,7 @@ import { platform } from '@/lib/platform'
 import { navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
-import { ME, MY_PROJECTS, firstName, useDataVersion, type Project } from '@/lib/workspace'
+import { ME, firstName, useDataVersion, type Project } from '@/lib/workspace'
 import { lastChat, useUnread } from './chats-model'
 import { DuetAvatar } from './duet-avatar'
 import { lastDuetChat } from './duet-state'
@@ -47,9 +46,9 @@ import { useAllTasks, useArtifacts } from './work'
 import { hasUpdates, sinceWords, updatesOf } from './latest-updates'
 import { useUpdatesSentence } from './updates-summary'
 import { peekSinceOf } from './caught-model'
-import { projectWash, useProjectIcon } from '@/components/app/project-icon'
+import { projectHex, projectWash, useProjectIcon } from '@/components/app/project-icon'
 import { Paint } from '@/components/brand/paint'
-import { handPath } from '@/components/brand/hand'
+import { blobPath, handPath } from '@/components/brand/hand'
 import {
   activeProjects,
   myThreads,
@@ -69,7 +68,6 @@ export function ActiveNav() {
   const route = useRoute()
   const tasks = useAllTasks()
   const projects = activeProjects(tasks)
-  const [listing, setListing] = useState(false)
   // The expanded view draws over the whole window, outside the shell that sets the nav's width, so it takes it along.
   const navRef = useRef<HTMLElement>(null)
   const [navW, setNavW] = useState('')
@@ -100,7 +98,11 @@ export function ActiveNav() {
     const shell = nav?.closest<HTMLElement>('[data-slot="sidebar-wrapper"]')
     const sheet = shell?.querySelector<HTMLElement>('[data-slot="sidebar-inset"]')
     if (!nav || !shell || !sheet) return
-    const push = into * (shell.clientWidth - nav.offsetWidth)
+    // The page's edge moves with your fingers, as far as they've swiped, up to the point where letting go lands
+    // in the overview (Keller, Dec 4). Past it, the rest of the swipe takes the page the whole way.
+    const hand = Math.min(into, LAND_AT) * nav.offsetWidth
+    const rest = into > LAND_AT ? (into - LAND_AT) / (1 - LAND_AT) : 0
+    const push = hand + rest * (shell.clientWidth - nav.offsetWidth - hand)
     sheet.style.transform = into > 0 ? `translateX(${push}px)` : ''
     const r = ring.current
     if (!r) return
@@ -148,17 +150,7 @@ export function ActiveNav() {
           <TitleStrip />
           <PinnedTray route={route} />
           <div className="mt-3.5 flex min-h-0 flex-1 flex-col">
-            {listing ? (
-              <AllProjects
-                active={projects}
-                onPick={(id) => {
-                  const at = projects.findIndex((p) => p.id === id)
-                  if (at >= 0) setPage(at)
-                  setListing(false)
-                  navigate(`/p/${id}/home`)
-                }}
-              />
-            ) : projects.length ? (
+            {projects.length ? (
               <Pager
                 scroller={box}
                 projects={projects}
@@ -190,25 +182,17 @@ export function ActiveNav() {
                 Pin a project to keep it here.
               </p>
             )}
-            <Switcher
+            <PageDots
               projects={projects}
-              page={listing || board !== 'off' ? -1 : shown}
-              listing={listing}
+              page={shown}
               expanded={board === 'on'}
               onPage={(i) => {
-                setListing(false)
                 if (board !== 'off') close(false)
                 setPage(i)
               }}
-              onList={() => {
-                if (board !== 'off') close(false)
-                setListing((on) => !on)
-              }}
               onExpand={() => {
                 if (board === 'on') return close(true)
-                const el = box.current
-                if (el && !listing) el.scrollTo({ left: 0, behavior: 'smooth' })
-                else open()
+                box.current?.scrollTo({ left: 0, behavior: 'smooth' })
               }}
             />
           </div>
@@ -294,7 +278,7 @@ function TitleStrip() {
   )
 }
 
-// Search (desktop), Today, Bobbin and Chats on paper: the level above your projects.
+// Search (desktop), Today, Bobbin, Chats and All projects on paper: the level above your projects.
 const TRAY_ROW =
   'rounded-nav-tray-inner hover:bg-sidebar aria-[current=page]:bg-sidebar aria-[current=page]:hover:bg-sidebar'
 function PinnedTray({ route }: { route: string[] }) {
@@ -335,6 +319,13 @@ function PinnedTray({ route }: { route: string[] }) {
         onClick={() => navigate(lastChat() ? `/chats/${lastChat()}` : '/chats')}
         className={TRAY_ROW}
       />
+      <NavRow
+        icon={<LayoutGrid className="size-4" />}
+        label="All projects"
+        active={route[0] === 'projects'}
+        onClick={() => navigate('/projects')}
+        className={TRAY_ROW}
+      />
     </div>
   )
 }
@@ -343,6 +334,14 @@ function PinnedTray({ route }: { route: string[] }) {
 const LAND_AT = 0.5
 // How long the cards take to leave.
 const CLOSE_MS = 200
+// A swipe glides once GLIDE_STEPS steps in a row each get a little smaller (never by more than GLIDE_EASE of the
+// one before), ending at most GLIDE_DROP of the first. Steps under GLIDE_MIN px are too slow for a flick. A pause
+// of GLIDE_QUIET_MS ends the glide.
+const GLIDE_STEPS = 6
+const GLIDE_DROP = 0.92
+const GLIDE_EASE = 0.7
+const GLIDE_MIN = 6
+const GLIDE_QUIET_MS = 140
 // What the overview is called, at the top of its page in the nav.
 const OVERVIEW = 'Overview'
 
@@ -405,11 +404,61 @@ function Pager({
         onPage(at)
       }
     }
+    // A flick turns one page (Keller, Dec 4). The browser follows your fingers while they're down, but a trackpad's
+    // glide after a quick flick can sail past several pages. So when the swipe starts to glide (its steps only get
+    // smaller), the pager holds still and turns to the next page in that direction itself, then lets go once the
+    // glide has died away. A long, steady drag never glides, so it keeps following your fingers across pages.
+    let steps: number[] = []
+    let lastAt = 0
+    let held = false
+    const glidingTo = (dx: number): number | null => {
+      if (steps.length < GLIDE_STEPS) return null
+      const first = steps[0]
+      const last = steps[steps.length - 1]
+      if (first < GLIDE_MIN || last > first * GLIDE_DROP) return null
+      // A glide slows a little each step; fingers coming to a stop drop off sharply, and stay where they are.
+      for (let i = 1; i < steps.length; i++)
+        if (steps[i] > steps[i - 1] || steps[i] < steps[i - 1] * GLIDE_EASE) return null
+      const at = el.scrollLeft / el.clientWidth
+      return (dx > 0 ? Math.ceil(at + 0.02) : Math.floor(at - 0.02)) * el.clientWidth
+    }
+    const onWheel = (e: WheelEvent): void => {
+      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return
+      if (e.timeStamp - lastAt > GLIDE_QUIET_MS) {
+        steps = []
+        if (held) {
+          held = false
+          el.style.overflowX = ''
+        }
+      }
+      lastAt = e.timeStamp
+      if (held) return
+      steps = [...steps, Math.abs(e.deltaX)].slice(-GLIDE_STEPS)
+      const to = glidingTo(e.deltaX)
+      if (to === null) return
+      held = true
+      const left = Math.max(0, Math.min(to, el.scrollWidth - el.clientWidth))
+      el.style.overflowX = 'hidden'
+      el.scrollTo({ left, behavior: 'smooth' })
+      // Let go once the glide's steps have stopped coming.
+      const letGo = (): void => {
+        if (performance.now() - lastAt < GLIDE_QUIET_MS) {
+          window.setTimeout(letGo, GLIDE_QUIET_MS)
+          return
+        }
+        held = false
+        el.style.overflowX = ''
+      }
+      window.setTimeout(letGo, GLIDE_QUIET_MS)
+    }
     el.addEventListener('scroll', onScroll, { passive: true })
     el.addEventListener('scrollend', onEnd)
+    el.addEventListener('wheel', onWheel, { passive: true })
     return () => {
       el.removeEventListener('scroll', onScroll)
       el.removeEventListener('scrollend', onEnd)
+      el.removeEventListener('wheel', onWheel)
+      el.style.overflowX = ''
     }
   }, [scroller, onPage, onReach, onLead])
   useEffect(() => {
@@ -590,136 +639,123 @@ function Faces({ ids, max = 3 }: { ids: string[]; max?: number }) {
   )
 }
 
-// The marks of your active projects, then every project and Expand.
-function Switcher({
+// Where you are among the pages (Keller, Dec 4): a dot for the overview, then one per active project, centered
+// under them, with Expand on the right. The page you're on stretches into a pill. Each page already shows its
+// project's mark beside its name, so the dots stay plain. Tap one to turn there.
+function PageDots({
   projects,
   page,
-  listing,
   expanded,
   onPage,
-  onList,
   onExpand
 }: {
   projects: Project[]
+  /** The project page showing, or -1 for the overview. */
   page: number
-  listing: boolean
   expanded: boolean
   onPage: (i: number) => void
-  onList: () => void
   onExpand: () => void
 }) {
-  const strip = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    // Scroll only the row of marks: scrollIntoView would also scroll whatever holds the nav (the drawer on a phone).
-    const row = strip.current
-    const mark = row?.children[page] as HTMLElement | undefined
-    if (row && mark)
-      row.scrollTo({
-        left: mark.offsetLeft - (row.clientWidth - mark.offsetWidth) / 2,
-        behavior: 'smooth'
-      })
-  }, [page])
-  const square =
-    'flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-ring aria-[pressed=true]:bg-background aria-[pressed=true]:text-foreground'
+  const look = new URLSearchParams(location.search).get('dots') ?? 'B' // MOCK until Keller picks: ?dots=A|B|C
+  const dots = [{ id: '', name: OVERVIEW }, ...projects]
   return (
-    <div className="mt-1 flex h-11 shrink-0 items-center gap-0.5">
-      <div
-        ref={strip}
-        className="flex min-w-0 flex-1 gap-0.5 overflow-x-auto [scrollbar-width:none]"
-      >
-        {projects.map((p, i) => (
-          <Tooltip key={p.id}>
-            <TooltipTrigger
-              render={
-                <button
-                  type="button"
-                  aria-label={p.name}
-                  aria-current={i === page ? 'true' : undefined}
-                  onClick={() => onPage(i)}
-                  className={cn(square, 'aria-[current=true]:bg-background')}
-                />
-              }
-            >
-              <ProjectMark project={p.id} look="tile" className="size-5" />
-            </TooltipTrigger>
-            <TooltipContent side="top">{p.name}</TooltipContent>
-          </Tooltip>
-        ))}
+    <div className="mt-1 grid h-11 shrink-0 grid-cols-[1fr_auto_1fr] items-center">
+      <span />
+      <div className="flex items-center">
+        {dots.map((p, k) => {
+          const i = k - 1
+          const on = expanded ? i === -1 : i === page
+          return (
+            <Tooltip key={p.id || 'overview'}>
+              <TooltipTrigger
+                render={
+                  <button
+                    type="button"
+                    aria-label={p.name}
+                    aria-current={on ? 'true' : undefined}
+                    onClick={() => (i < 0 ? onExpand() : onPage(i))}
+                    className="group/dot flex h-6 items-center justify-center px-1 outline-none focus-ring rounded-full"
+                  />
+                }
+              >
+                <Dot look={look} project={p.id} on={on} />
+              </TooltipTrigger>
+              <TooltipContent side="top">{p.name}</TooltipContent>
+            </Tooltip>
+          )
+        })}
       </div>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <button
-              type="button"
-              aria-label="All projects"
-              aria-pressed={listing}
-              onClick={onList}
-              className={square}
-            />
-          }
-        >
-          {listing ? <X className="size-4" /> : <LayoutGrid className="size-4" />}
-        </TooltipTrigger>
-        <TooltipContent side="top">All projects</TooltipContent>
-      </Tooltip>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <button
-              type="button"
-              aria-label={expanded ? 'Collapse' : 'Expand'}
-              aria-pressed={expanded}
-              onClick={onExpand}
-              className={square}
-            />
-          }
-        >
-          {expanded ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
-        </TooltipTrigger>
-        <TooltipContent side="top">{expanded ? 'Collapse' : 'Expand'}</TooltipContent>
-      </Tooltip>
+      <div className="flex justify-end">
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <button
+                type="button"
+                aria-label={expanded ? 'Collapse' : 'Expand'}
+                aria-pressed={expanded}
+                onClick={onExpand}
+                className="flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-ring aria-[pressed=true]:bg-background aria-[pressed=true]:text-foreground"
+              />
+            }
+          >
+            {expanded ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+          </TooltipTrigger>
+          <TooltipContent side="top">{expanded ? 'Collapse' : 'Expand'}</TooltipContent>
+        </Tooltip>
+      </div>
     </div>
   )
 }
 
-// Every project you're in, active ones first, with a box to find one.
-function AllProjects({ active, onPick }: { active: Project[]; onPick: (id: string) => void }) {
-  const [find, setFind] = useState('')
-  const has = (p: Project) => p.name.toLowerCase().includes(find.trim().toLowerCase())
-  const activeIds = new Set(active.map((p) => p.id))
-  const others = MY_PROJECTS.filter((p) => !p.archived && !activeIds.has(p.id))
-  const group = (label: string, list: Project[]) =>
-    list.filter(has).length > 0 && (
-      <>
-        <p className="px-2.5 pt-2.5 pb-1 type-caption text-muted-foreground">{label}</p>
-        {list.filter(has).map((p) => (
-          <button key={p.id} type="button" onClick={() => onPick(p.id)} className={NAV_ROW}>
-            <ProjectMark project={p.id} look="tile" className="size-5" />
-            <span className="min-w-0 flex-1 truncate">{p.name}</span>
-          </button>
-        ))}
-      </>
+// MOCK: A gray pill, B the project's color, C painted.
+function Dot({ look, project, on }: { look: string; project: string; on: boolean }) {
+  const { color } = useProjectIcon(project || 'overview')
+  const hex = project ? projectHex(color) : undefined
+  if (look === 'C')
+    return (
+      <span
+        className={cn(
+          'relative flex h-2 items-center transition-[width] duration-200',
+          on ? 'w-5' : 'w-2'
+        )}
+      >
+        <svg
+          viewBox={on ? '0 0 40 16' : '0 0 16 16'}
+          preserveAspectRatio="none"
+          className={cn('absolute inset-0 size-full', !on && 'text-foreground/25')}
+        >
+          <defs>
+            <Paint id={`dot-${project || 'o'}`} level="soft" seed={(project.length % 5) + 2} />
+          </defs>
+          <path
+            d={
+              on
+                ? handPath(
+                    [
+                      [2, 2],
+                      [38, 2],
+                      [38, 14],
+                      [2, 14]
+                    ],
+                    { seed: project.length + 1, radius: 6, wobble: 1.2 }
+                  )
+                : blobPath(16, project.length + 3)
+            }
+            fill={on && hex ? hex : 'currentColor'}
+            filter={`url(#dot-${project || 'o'})`}
+          />
+        </svg>
+        <span className={cn('sr-only')}>{on ? 'Showing' : ''}</span>
+      </span>
     )
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <label className="mx-0.5 mb-1 flex h-(--nav-row-h) shrink-0 items-center gap-2 rounded-lg border bg-background px-2.5 text-muted-foreground focus-within:border-ring">
-        <Search className="size-4" />
-        <input
-          autoFocus
-          value={find}
-          onChange={(e) => setFind(e.target.value)}
-          placeholder="Find a project"
-          className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none"
-        />
-      </label>
-      <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
-        {group('Active', active)}
-        {group('Other projects', others)}
-        {!active.filter(has).length && !others.filter(has).length && (
-          <p className="px-2.5 py-2 text-sm text-muted-foreground">No project by that name.</p>
-        )}
-      </div>
-    </div>
+    <span
+      style={look === 'B' && on && hex ? { background: hex } : undefined}
+      className={cn(
+        'block h-1.5 rounded-full transition-[width,background-color] duration-200',
+        on ? 'w-4 bg-foreground/70' : 'w-1.5 bg-foreground/20 group-hover/dot:bg-foreground/40'
+      )}
+    />
   )
 }
 
