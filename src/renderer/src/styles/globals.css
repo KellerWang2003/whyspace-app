@@ -654,6 +654,9 @@ html[data-resizing] * {
   height: auto;
   overflow: hidden;
 }
+/* The Active projects nav lets its pages slide past its edge, under the page (app/active-nav.tsx); a peek still
+   clips to its card. */
+:root [data-slot="sidebar-container"][data-bleed]:not([data-peek]) { overflow: visible; }
 :root [data-slot="sidebar"][data-state="collapsed"] [data-slot="sidebar-container"][data-peek] {
   left: var(--sheet-gap);
   top: var(--sheet-gap);

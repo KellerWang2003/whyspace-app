@@ -143,10 +143,14 @@ export function ActiveNav() {
       layout.current ? drawNav(layout.current, pos, into, free) : [],
     []
   )
-  // Leaving the demo puts the page back as it was.
+  // Leaving the demo puts the page back as it was. While it's on, the nav doesn't cut its pages off at its edge
+  // (Keller, Dec 4): the page beside it covers them (globals.css, `data-bleed`).
   useEffect(() => {
     const nav = navRef.current
+    const box = nav?.closest<HTMLElement>('[data-slot="sidebar-container"]')
+    box?.setAttribute('data-bleed', '')
     return () => {
+      box?.removeAttribute('data-bleed')
       landed.set(false)
       const sheet = nav
         ?.closest('[data-slot="sidebar-wrapper"]')
@@ -1068,21 +1072,24 @@ function runPager(
   const liftWait = (): number =>
     !platform.hearsWheel ? WEB_LIFT_MS : heard ? SAFE_LIFT_MS : FIRST_LIFT_MS
   let moves: { t: number; d: number }[] = []
-  // The page a turn was still heading to when your fingers came back, so a second flick goes one past it.
-  let aim = -1
+  // The page a swipe starts from: one swipe turns at most one page from it, however far your fingers travel, and
+  // past the page beside it the pages give less and less (Keller, Dec 4). Fingers back while a turn is still going
+  // start from where it was going, so a second flick goes one further.
+  let from = start
   const grab = (t: number, wheel: boolean): void => {
     halt()
     // Moves that come right after fingers seemed to go still are the same swipe, held up by a busy moment, so
-    // they don't count as a second flick.
-    aim = t - lastMove < liftWait() * 2 && stillAt >= lastMove ? -1 : goal
+    // they keep its start.
+    if (!(t - lastMove < liftWait() * 2 && stillAt >= lastMove))
+      from = goal >= 0 ? goal : Math.round(x / w)
     goal = -1
     held = true
     moves = []
     if (wheel) platform.watchWheel(true)
   }
   const drag = (d: number, t: number): void => {
-    // Past the first or last page, the pages give less and less.
-    const out = x < 0 || x > last() ? 0.35 : 1
+    // Past the first or last page, or the pages beside the one the swipe started from, they give less and less.
+    const out = x < Math.max(0, (from - 1) * w) || x > Math.min(last(), (from + 1) * w) ? 0.35 : 1
     const was = intoOf(x)
     x += d * out
     // A swipe that starts on a project is held back past the ring while your fingers stay down.
@@ -1132,10 +1139,12 @@ function runPager(
       Math.abs(v) < FLICK_V
         ? Math.round(at)
         : v > 0
-          ? Math.max(Math.floor(at + 0.001), aim > at ? aim : -Infinity) + 1
-          : Math.min(Math.ceil(at - 0.001), aim >= 0 && aim < at ? aim : Infinity) - 1
-    aim = -1
-    const to = Math.max(0, Math.min(sections().length - 1, k))
+          ? Math.floor(at + 0.001) + 1
+          : Math.ceil(at - 0.001) - 1
+    const to = Math.max(
+      0,
+      Math.min(sections().length - 1, Math.max(from - 1, Math.min(from + 1, k)))
+    )
     springTo(to, v * 1000)
     on.onAim(to)
   }
