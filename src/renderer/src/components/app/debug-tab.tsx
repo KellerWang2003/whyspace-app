@@ -3,11 +3,13 @@ import { ArrowRight, Bug } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { Popover, PopoverContent } from '@/components/ui/popover'
+import { Switch } from '@/components/ui/switch'
+import { setNavDemo, useNavDemo } from '@/app/nav-demo'
 import { navigate, useRoute } from '@/lib/router'
 import { cn } from '@/lib/utils'
 
 // The wireframe's debug tab, cut down to the two dev pages and the overlay's screens (which the
-// account menu opens too). Only `npm run dev` has it: App.tsx loads it
+// account menu opens too), and switches for demos (the active-projects nav, app/nav-demo.ts). Only `npm run dev` has it: App.tsx loads it
 // behind import.meta.env.DEV, so the web and desktop builds leave it out. It rests on a screen edge,
 // opens with a click or the ` key, and drags to any edge, which this browser remembers.
 
@@ -93,6 +95,7 @@ export default function DebugTab() {
   const tabRef = useRef<HTMLButtonElement>(null)
   const { w, h } = useViewport()
   const here = '/' + useRoute().join('/')
+  const navDemo = useNavDemo()
 
   // ` opens and closes the menu from anywhere, except while typing.
   useEffect(() => {
@@ -224,6 +227,11 @@ export default function DebugTab() {
             </Button>
           ))}
         </div>
+        {/* Demos to try in the app itself, for this browser. */}
+        <label className="flex items-center justify-between gap-3 border-t px-3 py-2.5">
+          <span>Active projects nav</span>
+          <Switch checked={navDemo} onCheckedChange={setNavDemo} />
+        </label>
         <footer className="flex items-center gap-1.5 border-t px-3 py-1.5 type-caption text-muted-foreground">
           <Kbd>`</Kbd> opens it. Drag the tab to move it.
         </footer>
