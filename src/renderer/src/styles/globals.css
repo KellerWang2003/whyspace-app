@@ -109,8 +109,8 @@
   --active-card-w: 21rem;
   --active-since-h: 8.5rem;
   --active-now-h: 10.25rem;
-  /* An Overview card's project color fades into the card's gray by this far down (Keller, Dec 4). */
-  --active-tint-reach: 34%;
+  /* How far down an Overview card its painted project color reaches before it has faded out (Keller, Dec 4). */
+  --active-tint-reach: 24%;
   --event-when-w: 4.5rem;
   /* Library, docked at the page's right (app/library.tsx). It takes room from the page and never covers it. */
   --library-w: 380px;

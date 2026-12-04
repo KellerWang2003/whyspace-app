@@ -48,6 +48,8 @@ import { hasUpdates, sinceWords, updatesOf } from './latest-updates'
 import { useUpdatesSentence } from './updates-summary'
 import { peekSinceOf } from './caught-model'
 import { projectWash, useProjectIcon } from '@/components/app/project-icon'
+import { Paint } from '@/components/brand/paint'
+import { handPath } from '@/components/brand/hand'
 import {
   activeProjects,
   myThreads,
@@ -838,13 +840,7 @@ function ProjectCard({
   const now = workingNow(project.id, tasks)
   const go = (path: string) => navigate(path)
   const card = useRef<HTMLElement>(null)
-  // The project's color sits behind the card's header and fades into its gray (Keller, Dec 4); the quiet
-  // words go darker so they stay readable on the wash, as on Latest updates.
   const { color } = useProjectIcon(project.id)
-  const tint = {
-    background: `linear-gradient(to bottom, ${projectWash(color)}, var(--panel-tint) var(--active-tint-reach))`,
-    '--muted-foreground': 'var(--muted-on-wash)'
-  } as CSSProperties
   useEffect(() => {
     const el = card.current
     if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return
@@ -871,9 +867,9 @@ function ProjectCard({
       ref={card}
       data-card={project.id}
       aria-label={project.name}
-      style={tint}
-      className="grid min-w-(--active-card-w) flex-1 basis-(--active-card-w) snap-start grid-rows-[auto_auto_var(--active-since-h)_auto_minmax(0,1fr)_auto_var(--active-now-h)] rounded-sheet px-3 pb-3"
+      className="relative isolate grid overflow-hidden bg-(--panel-tint) [--muted-foreground:var(--muted-on-wash)]  min-w-(--active-card-w) flex-1 basis-(--active-card-w) snap-start grid-rows-[auto_auto_var(--active-since-h)_auto_minmax(0,1fr)_auto_var(--active-now-h)] rounded-sheet px-3 pb-3"
     >
+      <CardWash color={projectWash(color)} seed={index + 3} />
       <header className="flex h-12 items-center gap-2.5 px-0.5">
         <ProjectMark project={project.id} look="tile" className="size-5" />
         <h2 className="min-w-0 flex-1 truncate type-heading">{project.name}</h2>
@@ -896,6 +892,52 @@ function ProjectCard({
       <h3 className="px-0.5 pt-4 pb-1.5 type-caption text-muted-foreground">Working now</h3>
       <WorkingNow doing={now} projectId={project.id} />
     </section>
+  )
+}
+
+// The project's color painted across the top of its card, fading out by --active-tint-reach (Keller, Dec 4):
+// the watercolor kit's pigment, with its blooms and grain. The quiet words on the card go darker so they
+// stay readable on it, as on Latest updates.
+function CardWash({ color, seed }: { color: string; seed: number }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [[w, h], setSize] = useState<[number, number]>([0, 0])
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return
+    const ro = new ResizeObserver(([e]) =>
+      setSize([Math.round(e.contentRect.width), Math.round(e.contentRect.height)])
+    )
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const id = `card-wash-${seed}`
+  return (
+    <div
+      ref={box}
+      aria-hidden
+      className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-(--active-tint-reach) mask-b-from-30%"
+    >
+      {w > 0 && (
+        <svg width={w} height={h} className="absolute inset-0">
+          <defs>
+            <Paint id={id} level="painted" seed={seed} />
+          </defs>
+          <path
+            fill={color}
+            filter={`url(#${id})`}
+            d={handPath(
+              [
+                [-30, -30],
+                [w + 30, -30],
+                [w + 30, h + 30],
+                [-30, h + 30]
+              ],
+              { seed, radius: 20, wobble: 4 }
+            )}
+          />
+        </svg>
+      )}
+    </div>
   )
 }
 
