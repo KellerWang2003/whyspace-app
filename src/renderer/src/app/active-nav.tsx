@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode
+} from 'react'
 import { createPortal } from 'react-dom'
 import {
   ArrowUpRight,
@@ -182,17 +190,17 @@ function TitleStrip() {
 
 // Search (desktop), Today, Bobbin and Chats on paper: the level above your projects.
 const TRAY_ROW =
-  'hover:bg-sidebar aria-[current=page]:bg-sidebar aria-[current=page]:hover:bg-sidebar'
+  'rounded-nav-tray-inner hover:bg-sidebar aria-[current=page]:bg-sidebar aria-[current=page]:hover:bg-sidebar'
 function PinnedTray({ route }: { route: string[] }) {
   const { setSearchOpen } = useStore()
   const unread = Object.values(useUnread()).reduce((a, n) => a + n, 0)
   return (
-    <div className="flex shrink-0 flex-col gap-0.5 rounded-sheet bg-background p-1">
+    <div className="flex shrink-0 flex-col gap-0.5 rounded-sheet bg-background p-(--nav-tray-pad)">
       {platform.kind !== 'web' && (
         <button
           type="button"
           onClick={() => setSearchOpen(true)}
-          className="mb-0.5 flex h-(--nav-row-h) shrink-0 items-center gap-2.5 rounded-lg bg-sidebar px-2.5 text-sm text-muted-foreground outline-none focus-ring"
+          className="mb-0.5 flex h-(--nav-row-h) shrink-0 items-center gap-2.5 rounded-nav-tray-inner bg-sidebar px-2.5 text-sm text-muted-foreground outline-none focus-ring"
         >
           <Search className="size-4" />
           <span className="flex-1 text-left">Search</span>
@@ -225,9 +233,11 @@ function PinnedTray({ route }: { route: string[] }) {
   )
 }
 
-// How far a sideways swipe goes before it turns the page, and how long it stays still before the next one counts.
-const TURN_PUSH = 24
-const TURN_QUIET_MS = 180
+// The swipe between projects follows your fingers. Let go past this share of the nav's width (or flick) and it
+// turns to that project; short of it, it slides back. How long the trackpad stays still counts as letting go.
+const TURN_SHARE = 0.3
+const FLICK = 28
+const LET_GO_MS = 120
 
 // The projects, one page each, side by side: swipe with two fingers, or tap a mark below. Opening a project
 // elsewhere turns to its page.
@@ -245,62 +255,88 @@ function Pager({
   render: (p: Project) => ReactNode
 }) {
   const box = useRef<HTMLDivElement>(null)
-  const settle = useRef<number>(undefined)
-  // Turn to the page that's showing, without fighting a swipe in progress.
-  useEffect(() => {
-    const el = box.current
-    if (!el) return
-    const left = el.clientWidth * page
-    if (Math.abs(el.scrollLeft - left) > 2) el.scrollTo({ left, behavior: 'smooth' })
-  }, [page])
-  // One swipe turns one page, like switching in Slack: a trackpad swipe sideways turns to the next project and
-  // the rest of that swipe (its momentum) is ignored, so it never flies past. Touch keeps the native swipe, which
-  // `snap-always` stops at every page.
+  const strip = useRef<HTMLDivElement>(null)
   const pageRef = useRef(page)
+  const count = projects.length
+  // Where the strip sits: on its page, moved by how far your fingers have dragged it.
+  const place = useCallback((drag: number, slide: boolean) => {
+    const el = strip.current
+    if (!el) return
+    el.dataset.slide = slide ? 'true' : 'false'
+    el.style.transform = `translateX(calc(${-pageRef.current * 100}% - ${drag}px))`
+  }, [])
   useEffect(() => {
     pageRef.current = page
-  }, [page])
-  const count = projects.length
+    place(0, true)
+  }, [page, place])
+  // A trackpad swipe moves the strip with your fingers. Once they lift, the swipe coasts on by itself: that part
+  // is ignored, and the strip settles on the nearer project. Touch and mouse use the marks below.
   useEffect(() => {
     const el = box.current
     if (!el) return
-    let push = 0
-    let locked = false
+    let drag = 0
+    let held = false
+    let coasting = false
+    let peak = 0
+    let fading = 0
     let last = 0
     let lastSize = 0
     let quiet: number | undefined
+    const letGo = (): void => {
+      if (!held) return
+      held = false
+      coasting = true
+      const far =
+        Math.abs(drag) > el.clientWidth * TURN_SHARE ||
+        (Math.abs(drag) > el.clientWidth * 0.06 && peak >= FLICK)
+      const next = far
+        ? Math.min(count - 1, Math.max(0, pageRef.current + Math.sign(drag)))
+        : pageRef.current
+      drag = 0
+      if (next !== pageRef.current) {
+        pageRef.current = next
+        onPage(next)
+      }
+      place(0, true)
+    }
     const onWheel = (e: WheelEvent): void => {
       if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return
       e.preventDefault()
       const size = Math.abs(e.deltaX)
-      // A new swipe: a pause, or a push that grows again while the last one is still coasting.
-      if (e.timeStamp - last > TURN_QUIET_MS || (locked && size > lastSize * 2 && size > 12)) {
-        locked = false
-        push = 0
-      }
+      // A new swipe: after a pause, or a push that grows again while the last one is still coasting.
+      const fresh = e.timeStamp - last > LET_GO_MS || (coasting && size > lastSize * 2 && size > 12)
+      const prev = lastSize
       last = e.timeStamp
       lastSize = size
       window.clearTimeout(quiet)
       quiet = window.setTimeout(() => {
-        locked = false
-        push = 0
-      }, TURN_QUIET_MS)
-      if (locked) return
-      push += e.deltaX
-      if (Math.abs(push) < TURN_PUSH) return
-      const next = Math.min(count - 1, Math.max(0, pageRef.current + Math.sign(push)))
-      locked = true
-      push = 0
-      if (next === pageRef.current) return
-      pageRef.current = next
-      onPage(next)
+        letGo()
+        coasting = false
+      }, LET_GO_MS)
+      if (fresh) {
+        coasting = false
+        held = true
+        drag = 0
+        peak = 0
+        fading = 0
+      }
+      if (coasting) return
+      peak = Math.max(peak, size)
+      // Steadily smaller pushes, well under the fastest one: the fingers have lifted.
+      fading = size <= prev && size < peak * 0.5 ? fading + 1 : 0
+      if (fading >= 3 && peak > 8) return letGo()
+      drag = Math.max(-el.clientWidth, Math.min(el.clientWidth, drag + e.deltaX))
+      // Past the first or last project it gives, but only a little.
+      const edge =
+        (drag < 0 && pageRef.current === 0) || (drag > 0 && pageRef.current === count - 1)
+      place(edge ? drag * 0.25 : drag, false)
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => {
       el.removeEventListener('wheel', onWheel)
       window.clearTimeout(quiet)
     }
-  }, [count, onPage])
+  }, [count, onPage, place])
   useEffect(() => {
     const at = projects.findIndex((p) => p.id === follow)
     if (at >= 0) onPage(at)
@@ -308,28 +344,21 @@ function Pager({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [follow])
   return (
-    <div
-      ref={box}
-      onScroll={() => {
-        window.clearTimeout(settle.current)
-        settle.current = window.setTimeout(() => {
-          const el = box.current
-          if (!el?.clientWidth) return
-          const at = Math.round(el.scrollLeft / el.clientWidth)
-          if (at !== page) onPage(at)
-        }, 90)
-      }}
-      className="flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden [scrollbar-width:none]"
-    >
-      {projects.map((p) => (
-        <section
-          key={p.id}
-          aria-label={p.name}
-          className="w-full shrink-0 snap-start snap-always overflow-y-auto [scrollbar-width:none]"
-        >
-          {render(p)}
-        </section>
-      ))}
+    <div ref={box} className="flex min-h-0 flex-1 overflow-hidden">
+      <div
+        ref={strip}
+        className="flex w-full min-w-0 data-[slide=true]:transition-transform data-[slide=true]:duration-300 data-[slide=true]:ease-out"
+      >
+        {projects.map((p) => (
+          <section
+            key={p.id}
+            aria-label={p.name}
+            className="w-full shrink-0 overflow-y-auto [scrollbar-width:none]"
+          >
+            {render(p)}
+          </section>
+        ))}
+      </div>
     </div>
   )
 }

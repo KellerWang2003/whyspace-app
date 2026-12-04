@@ -148,6 +148,10 @@
   --rail-peek-gap: 4px;
   --rail-peek-radius: calc(var(--sheet-radius) - var(--rail-peek-gap));
   /* Trays hold paper rows in the gray layer, 5px in from their edges (the Rows and Table trays, the decision map). */
+  /* The pinned tray atop the active-projects nav (a demo) has the sheet's corners and holds Search and its rows
+     4px in, so they take the sheet's corner minus that (Keller, Dec 4). */
+  --nav-tray-pad: 4px;
+  --nav-tray-inner-radius: calc(var(--sheet-radius) - var(--nav-tray-pad));
   --tray-radius: 22px;
   --tray-pad: 5px;
   --tray-inner-radius: calc(var(--tray-radius) - var(--tray-pad));
@@ -276,6 +280,7 @@
   --radius-sheet: var(--sheet-radius);
   --radius-tray: var(--tray-radius);
   --radius-tray-inner: var(--tray-inner-radius);
+  --radius-nav-tray-inner: var(--nav-tray-inner-radius);
   --radius-card: var(--card-radius);
   --radius-card-inner: var(--card-inner-radius);
   --radius-picture: var(--picture-radius);
