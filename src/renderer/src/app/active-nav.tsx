@@ -462,6 +462,8 @@ const FLICK_V = 0.35
 // How long a flick's last stretch to the next page takes, at least and at most.
 const FLICK_MIN_MS = 160
 const FLICK_MAX_MS = 420
+// A pause this long between wheel events starts a new swipe.
+const NEW_SWIPE_MS = 250
 // What the overview is called, at the top of the window beside the nav and on its dot.
 const OVERVIEW = 'Active projects'
 // Whether you've landed in Active projects. Only the page dots draw it, so landing re-draws them and nothing else.
@@ -625,12 +627,25 @@ function Pager({
       }
       frame = requestAnimationFrame(step)
     }
+    // Where your fingers left the pages: where the swipe started plus how far they moved it. Read from the events
+    // themselves rather than from the pages, which the browser may have carried on past that by the time a busy
+    // frame lets this code see the glide.
+    let from = 0
+    let moved = 0
+    let wasGlide = false
     const onWheel = (e: WheelEvent): void => {
       const dt = e.timeStamp - prevAt
       prevAt = e.timeStamp
       const glide = (e as WheelEvent & { momentum?: boolean }).momentum === true
+      const after = wasGlide
+      wasGlide = glide
       if (!glide) {
-        if (gliding) handBack()
+        if (gliding || after || dt > NEW_SWIPE_MS) {
+          handBack()
+          from = el.scrollLeft
+          moved = 0
+        }
+        moved += e.deltaX
         return
       }
       glideAt = performance.now()
@@ -638,7 +653,7 @@ function Pager({
       const v = Math.abs(e.deltaX) / Math.min(40, Math.max(8, dt))
       if (v < FLICK_V) return
       const w = el.clientWidth
-      const at = el.scrollLeft / w
+      const at = Math.max(0, Math.min(el.scrollWidth - w, from + moved)) / w
       const page = e.deltaX > 0 ? Math.ceil(at + 0.02) : Math.floor(at - 0.02)
       const to = Math.max(0, Math.min(el.scrollWidth - w, page * w))
       gliding = true
