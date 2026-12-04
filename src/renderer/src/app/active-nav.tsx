@@ -48,7 +48,7 @@ import { useUpdatesSentence } from './updates-summary'
 import { peekSinceOf } from './caught-model'
 import { projectHex, projectWash, useProjectIcon } from '@/components/app/project-icon'
 import { Paint } from '@/components/brand/paint'
-import { blobPath, handPath } from '@/components/brand/hand'
+import { handPath } from '@/components/brand/hand'
 import {
   activeProjects,
   myThreads,
@@ -656,7 +656,6 @@ function PageDots({
   onPage: (i: number) => void
   onExpand: () => void
 }) {
-  const look = new URLSearchParams(location.search).get('dots') ?? 'B' // MOCK until Keller picks: ?dots=A|B|C
   const dots = [{ id: '', name: OVERVIEW }, ...projects]
   return (
     <div className="mt-1 grid h-11 shrink-0 grid-cols-[1fr_auto_1fr] items-center">
@@ -678,7 +677,7 @@ function PageDots({
                   />
                 }
               >
-                <Dot look={look} project={p.id} on={on} />
+                <Dot project={p.id} on={on} />
               </TooltipTrigger>
               <TooltipContent side="top">{p.name}</TooltipContent>
             </Tooltip>
@@ -707,55 +706,53 @@ function PageDots({
   )
 }
 
-// MOCK: A gray pill, B the project's color, C painted.
-function Dot({ look, project, on }: { look: string; project: string; on: boolean }) {
+// A page dot, painted with the watercolor kit (Keller picked it, Dec 4): a small gray dab, and the page you're on a
+// longer stroke in its project's color.
+function Dot({ project, on }: { project: string; on: boolean }) {
   const { color } = useProjectIcon(project || 'overview')
-  const hex = project ? projectHex(color) : undefined
-  if (look === 'C')
-    return (
-      <span
-        className={cn(
-          'relative flex h-2 items-center transition-[width] duration-200',
-          on ? 'w-5' : 'w-2'
-        )}
-      >
-        <svg
-          viewBox={on ? '0 0 40 16' : '0 0 16 16'}
-          preserveAspectRatio="none"
-          className={cn('absolute inset-0 size-full', !on && 'text-foreground/25')}
-        >
-          <defs>
-            <Paint id={`dot-${project || 'o'}`} level="soft" seed={(project.length % 5) + 2} />
-          </defs>
-          <path
-            d={
-              on
-                ? handPath(
-                    [
-                      [2, 2],
-                      [38, 2],
-                      [38, 14],
-                      [2, 14]
-                    ],
-                    { seed: project.length + 1, radius: 6, wobble: 1.2 }
-                  )
-                : blobPath(16, project.length + 3)
-            }
-            fill={on && hex ? hex : 'currentColor'}
-            filter={`url(#dot-${project || 'o'})`}
-          />
-        </svg>
-        <span className={cn('sr-only')}>{on ? 'Showing' : ''}</span>
-      </span>
-    )
+  const id = `page-dot-${project || 'overview'}`
+  const seed = (project.length % 5) + 2
   return (
     <span
-      style={look === 'B' && on && hex ? { background: hex } : undefined}
+      aria-hidden
       className={cn(
-        'block h-1.5 rounded-full transition-[width,background-color] duration-200',
-        on ? 'w-4 bg-foreground/70' : 'w-1.5 bg-foreground/20 group-hover/dot:bg-foreground/40'
+        'relative flex h-2 transition-[width] duration-200',
+        on ? 'w-5' : 'w-2',
+        on && !project
+          ? 'text-foreground/60'
+          : 'text-foreground/25 group-hover/dot:text-foreground/40'
       )}
-    />
+    >
+      <svg
+        viewBox={on ? '0 0 40 16' : '0 0 16 16'}
+        preserveAspectRatio="none"
+        className="absolute inset-0 size-full"
+      >
+        <defs>
+          <Paint id={id} level="soft" seed={seed} />
+        </defs>
+        <path
+          d={handPath(
+            on
+              ? [
+                  [2, 2],
+                  [38, 2],
+                  [38, 14],
+                  [2, 14]
+                ]
+              : [
+                  [2, 2],
+                  [14, 2],
+                  [14, 14],
+                  [2, 14]
+                ],
+            { seed, radius: 6, wobble: on ? 1.2 : 0.8 }
+          )}
+          fill={on && project ? projectHex(color) : 'currentColor'}
+          filter={`url(#${id})`}
+        />
+      </svg>
+    </span>
   )
 }
 
