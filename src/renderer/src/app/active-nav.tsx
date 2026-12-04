@@ -220,7 +220,7 @@ export function ActiveNav() {
 
   return (
     <Sidebar className="z-30">
-      <SidebarContent className="flex-row gap-0">
+      <SidebarContent className="flex-row gap-0 overflow-visible">
         <nav
           ref={navRef}
           aria-label="Main"
@@ -722,6 +722,29 @@ const WEB_LIFT_MS = 300
 // A swipe shorter than this, over at least this far, is a flick however its last moves went.
 const QUICK_MS = 200
 const QUICK_PX = 30
+// The trackpad's glide, where Chromium doesn't mark it: at least GLIDE_STEPS moves in a row, a frame or so apart,
+// each a steady share of the one before (fingers slowing down are never this even), after a fast one. A glide
+// is over after a pause this long, or this long after it began. Shorter pauses can be a busy moment holding the
+// glide's moves up, so they don't count.
+const GLIDE_STEPS = 6
+const GLIDE_FROM_PX = 4
+const TRAIL_GAP_MS = 600
+const TRAIL_MAX_MS = 2000
+// How many of the last moves are a glide, or 0.
+function glideIn(moves: { t: number; d: number }[]): number {
+  const n = moves.length
+  if (n < GLIDE_STEPS + 1) return 0
+  const run = moves.slice(n - GLIDE_STEPS - 1)
+  if (Math.abs(run[0].d) < GLIDE_FROM_PX) return 0
+  const shares: number[] = []
+  for (let i = 1; i < run.length; i++) {
+    const gap = run[i].t - run[i - 1].t
+    const share = run[i].d / run[i - 1].d
+    if (gap < 3 || gap > 50 || !(share >= 0.78 && share <= 0.995)) return 0
+    shares.push(share)
+  }
+  return Math.max(...shares) - Math.min(...shares) <= 0.08 ? GLIDE_STEPS : 0
+}
 // How far the page gives past the ring while your fingers hold it. Letting go past it plays opening over
 // LET_GO_MS: the page goes the rest of the way in the first SLIDE of it and the ring fades in the first RING_OUT,
 // while the tray, the title and the cards come in after (drawNav).
@@ -852,11 +875,12 @@ function Pager({
     // Only when you open another project.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [follow])
-  // The pages bleed to the nav's edges while they slide, and each page pads itself back in.
+  // The pages aren't cut off at the nav's edges while they slide (Keller, Dec 4): the page beside the nav covers
+  // them, and each one pads itself back in.
   const sheet =
     'h-full w-full shrink-0 overflow-y-auto px-2 will-change-transform [scrollbar-width:none]'
   return (
-    <div ref={view} data-pager className="-mx-2 min-h-0 flex-1 touch-pan-y overflow-clip">
+    <div ref={view} data-pager className="-mx-2 min-h-0 flex-1 touch-pan-y overflow-visible">
       <div ref={track} data-pager-track className="flex h-full will-change-transform">
         <section aria-label={OVERVIEW} className={sheet} />
         {projects.map((p) => (
@@ -907,10 +931,12 @@ function runPager(
   const intoOf = (at: number): number => Math.max(0, Math.min(1, 1 - at / w))
   const frameAt = (at: number, fr: number): Frame => {
     const f: Frame = [[track, { transform: `translate3d(${-at}px, 0, 0)` }]]
-    // A page fades as it slides away and the next fades in, instead of being cut off at the nav's edges.
+    // A page fades as it slides away and the next fades in. Pulled toward Active projects, the first project
+    // fades a little sooner, so it's gone from under the ring by the time the ring fills.
+    const fade = at < w ? 2 : 1.4
     sections().forEach((c, k) => {
       const d = Math.abs(k * w - at) / w
-      f.push([c, { opacity: d < 0.005 ? '' : String(Math.max(0, 1 - d * 1.4)) }])
+      f.push([c, { opacity: d < 0.005 ? '' : String(Math.max(0, 1 - d * fade)) }])
     })
     return f.concat(on.draw(at / w, intoOf(at), fr))
   }
@@ -1062,13 +1088,25 @@ function runPager(
     // A swipe that starts on a project is held back past the ring while your fingers stay down.
     if (was === 0 && intoOf(x) > 0) free = 0
     moves.push({ t, d })
-    if (moves.length > 12) moves.shift()
+    if (moves.length > 16) moves.shift()
     lastSeen = performance.now()
     paint()
   }
-  const letGo = (): void => {
+  // How a swipe ended: `glide` is how many of its last moves were the trackpad's glide rather than your fingers,
+  // and `trail` keeps the rest of a glide from taking the pages again.
+  const letGo = ({ glide = 0, trail: lifted = false } = {}): void => {
     if (!held) return
     held = false
+    const gone = glide > 0 ? moves.splice(moves.length - glide) : []
+    const back = gone.reduce((sum, m) => sum + m.d, 0)
+    if (lifted)
+      trail = {
+        sign: Math.sign(moves.at(-1)?.d ?? back),
+        rate: lastRate,
+        size: lastSize,
+        flat: 0,
+        since: prevAt
+      }
     clearTimeout(lift)
     clearTimeout(heardCheck)
     cancelAnimationFrame(liftFrame)
@@ -1089,7 +1127,7 @@ function runPager(
       Math.sign(all) !== -Math.sign(v)
     )
       v = Math.sign(all) * Math.max(Math.abs(v), FLICK_V)
-    const at = x / w
+    const at = (x - back) / w
     const k =
       Math.abs(v) < FLICK_V
         ? Math.round(at)
@@ -1112,13 +1150,46 @@ function runPager(
     heardCheck = window.setTimeout(() => {
       if (!held || at - before < LIFT_NEAR_MS || lastSeen !== before) return
       heard = true
-      letGo()
+      letGo({ trail: true })
     }, LIFT_NEAR_MS)
   })
 
   let gliding = false
+  // After your fingers lift, the trackpad keeps sending moves that glide to a stop. Chromium marks them where it
+  // can (`momentum`); where it doesn't, they're told by their shape. Until they end, they never take the pages:
+  // only a pause, a move the other way or one that speeds up again (new fingers) starts the next swipe.
+  let trail: { sign: number; rate: number; size: number; flat: number; since: number } | null = null
+  let lastRate = 0
+  let lastSize = 0
   const onWheel = (e: WheelEvent): void => {
     const glide = (e as WheelEvent & { momentum?: boolean }).momentum === true
+    const dt = Math.max(4, e.timeStamp - prevAt)
+    const size = Math.abs(e.deltaX)
+    const rate = size / dt
+    if (trail) {
+      // A glide only ever slows down. Moves that pick up again, hold their pace or go the other way are fingers.
+      const fresh =
+        !glide &&
+        (dt > TRAIL_GAP_MS ||
+          e.timeStamp - trail.since > TRAIL_MAX_MS ||
+          Math.abs(e.deltaY) > size + 3 ||
+          (size >= 2 &&
+            (Math.sign(e.deltaX) !== trail.sign ||
+              (rate > trail.rate * 1.15 && size > trail.size * 1.15 + 0.5) ||
+              (size >= trail.size && trail.flat >= 2))))
+      if (!fresh) {
+        trail.flat = size >= trail.size ? trail.flat + 1 : 0
+        trail.rate = rate
+        trail.size = size
+        prevAt = e.timeStamp
+        if (axis === 'x') e.preventDefault()
+        return
+      }
+      trail = null
+      axis = ''
+    }
+    lastRate = rate
+    lastSize = size
     // Fingers after a glide, or after a pause, start a new swipe. While they hold the pages, a pause doesn't.
     if (!glide && (gliding || (!held && e.timeStamp - prevAt > NEW_SWIPE_MS))) axis = ''
     gliding = glide
@@ -1131,9 +1202,11 @@ function runPager(
     if (axis !== 'x') return
     e.preventDefault()
     // The glide after you let go, or fingers that lift without moving, end the swipe.
-    if (glide || still) return letGo()
+    if (glide || still) return letGo({ trail: true })
     if (!held) grab(e.timeStamp, true)
     drag(e.deltaX, e.timeStamp)
+    const shape = glideIn(moves)
+    if (shape) return letGo({ glide: shape, trail: true })
     lastMove = e.timeStamp
     clearTimeout(lift)
     cancelAnimationFrame(liftFrame)
