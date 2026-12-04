@@ -1129,9 +1129,9 @@ function runPager(
   let moves: { t: number; d: number; s: number }[] = []
   // Whether the swipe is on the trackpad, where a flick doesn't follow your fingers.
   let byWheel = false
-  // The page a swipe starts from: one swipe turns at most one page from it, however far your fingers travel, and
-  // past the page beside it the pages give less and less (Keller, Dec 4). Fingers back while a turn is still going
-  // start from where it was going, so a second flick goes one further.
+  // The page a swipe starts from: a flick turns one page from it (Keller, Dec 4), while a slow pan goes as many
+  // pages as your fingers do, with nothing holding it back (Keller, Dec 4). Fingers back while a turn is still
+  // going start from where it was going, so a second flick goes one further.
   let from = start
   const grab = (t: number, wheel: boolean): void => {
     halt()
@@ -1146,8 +1146,8 @@ function runPager(
     if (wheel) platform.watchWheel(true)
   }
   const drag = (d: number, t: number): void => {
-    // Past the first or last page, or the pages beside the one the swipe started from, they give less and less.
-    const out = x < Math.max(0, (from - 1) * w) || x > Math.min(last(), (from + 1) * w) ? 0.35 : 1
+    // Past the first or last page, they give less and less.
+    const out = x < 0 || x > last() ? 0.35 : 1
     const was = intoOf(x)
     // On the trackpad the pages go no faster than TURN_V; what your fingers go past it is left behind.
     const dt = moves.length ? Math.min(50, Math.max(4, t - moves[moves.length - 1].t)) : 16
@@ -1197,13 +1197,15 @@ function runPager(
     )
       v = Math.sign(all) * Math.max(Math.abs(v), FLICK_V)
     const at = (x - back) / w
-    // A flick turns one page its way from where the swipe started; a slow let-go settles on the nearer page.
+    // A flick turns one page its way from where the swipe started, or from the page a slow pan already took the
+    // pages more than a quarter past; a slow let-go settles on the nearer page, however far the pan went.
     const flick = Math.abs(v) >= FLICK_V
-    const k = flick ? from + Math.sign(v) : Math.round(at)
-    const to = Math.max(
-      0,
-      Math.min(sections().length - 1, Math.max(from - 1, Math.min(from + 1, k)))
-    )
+    const k = !flick
+      ? Math.round(at)
+      : v > 0
+        ? Math.max(from + 1, Math.ceil(at - 0.25))
+        : Math.min(from - 1, Math.floor(at + 0.25))
+    const to = Math.max(0, Math.min(sections().length - 1, k))
     // A flick on the trackpad turns at TURN_V; anything else springs from your fingers' speed.
     if (flick && byWheel) springTo(to, 0, true)
     else springTo(to, v * 1000)
