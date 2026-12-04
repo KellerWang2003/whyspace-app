@@ -6,10 +6,13 @@
 //    - Asked (you named your Bobbin with @Bobbin): did you ask it to log something, and is there a
 //      decision to log, or only an open question?
 //    - Noticed (any other message): does it say you decided something, and how sure is it?
-//    Either way: which project and thread it belongs to, and who decided it with you.
+//    Either way: who decided it with you.
 // 2. When there's something to log (for one you didn't ask about, only when it's sure or fairly
 //    sure), Sonnet writes it the way Whyspace keeps it: the title, and the why only when someone in
-//    the chat said one. It can still find nothing to log on a closer look.
+//    the chat said one. It can still find nothing to log on a closer look. It also says where it
+//    goes: the threads for that kind of work in every project, and the project and thread.
+// 3. The threads it lists decide the project (placeOf): all in one project, that one; in more than
+//    one, the one the chat points to, or none, so Whyspace asks you which.
 // A message with nothing in it costs one Haiku read.
 
 import {
@@ -88,15 +91,26 @@ export type Read = {
   asks: boolean
   kind: 'decided' | 'open' | 'none'
   sure: Sure
-  project: number
-  thread: number
   by: number[]
 }
 
+/** What the writer said about where it goes, counted from 1, and where it goes (place). */
+export type Where = {
+  about: string
+  fits: string[]
+  project: number
+  thread: number
+  place: Place
+}
+
+/** A project and a thread within it, counted from 1. 0: none, so Whyspace asks the person. */
+export type Place = { project: number; thread: number }
+
 export type Thinking = {
   thought: Thought
-  // What the first read said, for the testing page.
+  // What the first read said, and what the writer said about where it goes, for the testing page.
   read: Read | null
+  where?: Where
 }
 
 // How hard each read thinks, and where its answer stops. When Claude thinks, its thinking counts
@@ -172,12 +186,12 @@ export const readQuestion = (s: Situation): string =>
       : `Does ${quote(s.person)}’s newest message say they decided something?`
   }`
 
-/** What the writer is asked: the chat, where it goes, and whether it's a decision or a question. */
-export const writeQuestion = (s: Situation, decided: boolean, where: string[]): string =>
-  `${chatLines(s)}\n\n${where.length ? `It goes in ${where.map(quote).join(' › ')}.\n\n` : ''}${
+/** What the writer is asked: the chat, the projects, and whether it's a decision or a question. */
+export const writeQuestion = (s: Situation, decided: boolean): string =>
+  `${chatLines(s)}\n\n${projectLines(s)}\n\n${
     decided
-      ? `Write the decision ${quote(s.person)}’s message logs.`
-      : 'Nothing was decided yet. Write the open question to log.'
+      ? `Write the decision ${quote(s.person)}’s message logs, and say where it goes.`
+      : 'Nothing was decided yet. Write the open question to log, and say where it goes.'
   }`
 
 class Unreadable extends Error {}
@@ -190,20 +204,6 @@ function readOf(data: unknown, s: Situation): Read {
   const kind = s.mode === 'noticed' && d.kind === 'open' ? 'none' : d.kind
   const sure: Sure =
     d.sure === 'sure' || d.sure === 'fairly' || d.sure === 'unsure' ? d.sure : 'unsure'
-  const project =
-    Number.isInteger(d.project) &&
-    (d.project as number) >= 1 &&
-    (d.project as number) <= s.projects.length
-      ? (d.project as number)
-      : 0
-  const threads = project ? s.projects[project - 1].threads.length : 0
-  const thread =
-    project &&
-    Number.isInteger(d.thread) &&
-    (d.thread as number) >= 1 &&
-    (d.thread as number) <= threads
-      ? (d.thread as number)
-      : 0
   const by = new Set<number>()
   for (const n of Array.isArray(d.by) ? d.by : [])
     if (Number.isInteger(n) && n >= 1 && n <= s.people.length && by.size < MOST_BY)
@@ -212,10 +212,83 @@ function readOf(data: unknown, s: Situation): Read {
     asks: s.mode === 'asked' ? d.asks === true : false,
     kind,
     sure: s.mode === 'asked' ? 'sure' : sure,
-    project,
-    thread,
     by: kind === 'decided' ? [...by] : []
   }
+}
+
+// A name as people write it: case and spacing don't count.
+const nameKey = (name: string): string => name.replace(/\s+/g, ' ').trim().toLowerCase()
+
+// Whether a text says a name as words of their own, not inside a longer word.
+function says(text: string, name: string): boolean {
+  const n = nameKey(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return !!n && new RegExp(`(?:^|[^\\p{L}\\p{N}])${n}(?![\\p{L}\\p{N}])`, 'u').test(text)
+}
+
+// A number counted from 1 that's in range, or 0.
+const numberIn = (v: unknown, most: number): number =>
+  Number.isInteger(v) && (v as number) >= 1 && (v as number) <= most ? (v as number) : 0
+
+/**
+ * Where the writer's answer puts it, counted from 1. The threads it says fit decide the project:
+ * all in one project, that project; in more than one, the one the chat points to, by its name, by
+ * the name of a thread only it has, or by talking about it; and none when the chat points to none
+ * of them or to more than one, so Whyspace asks the person. Threads with the same name in different
+ * projects are the same kind of work, so one that fits brings the others. The thread is the
+ * writer's when it fits in that project, or else the only one there that fits. With no thread that
+ * fits, the project the writer named, and its thread only when the chat talks about that thread.
+ */
+export function placeOf(
+  s: Situation,
+  w: { fits?: unknown; project?: unknown; thread?: unknown }
+): Place {
+  const fit: [number, number][] = []
+  const has = (p: number, t: number): boolean => fit.some(([q, u]) => q === p && u === t)
+  for (const f of Array.isArray(w.fits) ? w.fits.slice(0, 100) : []) {
+    const m = typeof f === 'string' ? /^\s*(\d+)\s*\.\s*(\d+)\s*$/.exec(f) : null
+    const named = m ? s.projects[Number(m[1]) - 1]?.threads[Number(m[2]) - 1] : undefined
+    if (!named) continue
+    s.projects.forEach((p, i) =>
+      p.threads.forEach((t, j) => {
+        if (nameKey(t.name) === nameKey(named.name) && !has(i + 1, j + 1)) fit.push([i + 1, j + 1])
+      })
+    )
+  }
+  const threadIn = (p: number): number => {
+    const mine = fit.filter(([q]) => q === p).map(([, t]) => t)
+    const said = numberIn(w.thread, s.projects[p - 1].threads.length)
+    return said && mine.includes(said) ? said : mine.length === 1 ? mine[0] : 0
+  }
+  const projects = [...new Set(fit.map(([p]) => p))]
+  if (!projects.length) {
+    const project = numberIn(w.project, s.projects.length)
+    const thread = project ? numberIn(w.thread, s.projects[project - 1].threads.length) : 0
+    return {
+      project,
+      thread: thread && s.projects[project - 1].threads[thread - 1].linked ? thread : 0
+    }
+  }
+  if (projects.length === 1) return { project: projects[0], thread: threadIn(projects[0]) }
+  // Threads that fit in more than one project: the one the chat points to.
+  const text = nameKey(
+    [...s.before.map((b) => b.body), ...(s.quote ? [s.quote.body] : []), s.message].join('\n')
+  )
+  const shared = (p: number, name: string): boolean =>
+    projects.some(
+      (q) => q !== p && s.projects[q - 1].threads.some((t) => nameKey(t.name) === nameKey(name))
+    )
+  const pointed = projects.filter((p) => {
+    const project = s.projects[p - 1]
+    return (
+      project.linked ||
+      project.threads.some((t) => t.linked) ||
+      says(text, project.name) ||
+      project.threads.some((t) => says(text, t.name) && !shared(p, t.name))
+    )
+  })
+  return pointed.length === 1
+    ? { project: pointed[0], thread: threadIn(pointed[0]) }
+    : { project: 0, thread: 0 }
 }
 
 // One line, without the quotes a model sometimes puts around it.
@@ -273,19 +346,13 @@ export async function think(s: Situation, ask: Ask): Promise<Thinking> {
   const nothing: Thought = { outcome: asked ? 'nothing' : 'quiet' }
   if (read.kind === 'none' || (!asked && read.sure === 'unsure')) return { thought: nothing, read }
 
-  // 2. The writer.
+  // 2. The writer, which also says where it goes.
   const decided = read.kind === 'decided'
-  const project = read.project ? s.projects[read.project - 1] : undefined
-  const thread = project && read.thread ? project.threads[read.thread - 1] : undefined
   const second = await ask({
     model: 'writer',
     promptVersion: WRITE_VERSION,
     system: WRITE_PROMPT,
-    prompt: writeQuestion(
-      s,
-      decided,
-      [project?.name, thread?.name].filter((x): x is string => !!x)
-    ),
+    prompt: writeQuestion(s, decided),
     schema: WRITE_SCHEMA,
     ...WRITE
   })
@@ -295,6 +362,20 @@ export async function think(s: Situation, ask: Ask): Promise<Thinking> {
   if (w?.found !== true) return { thought: nothing, read }
   const title = titleOf(w.title, decided)
   if (!title) return { thought: { outcome: 'failed', reason: 'the writer sent no title' }, read }
+
+  // 3. Where it goes.
+  const place = placeOf(s, w)
+  const where: Where = {
+    about: lineOf(w.about),
+    fits: (Array.isArray(w.fits) ? w.fits : [])
+      .filter((f): f is string => typeof f === 'string')
+      .slice(0, 100),
+    project: Number.isInteger(w.project) ? (w.project as number) : 0,
+    thread: Number.isInteger(w.thread) ? (w.thread as number) : 0,
+    place
+  }
+  const project = place.project ? s.projects[place.project - 1] : undefined
+  const thread = project && place.thread ? project.threads[place.thread - 1] : undefined
   return {
     thought: {
       outcome: 'found',
@@ -306,6 +387,7 @@ export async function think(s: Situation, ask: Ask): Promise<Thinking> {
       by: read.by.map((n) => s.people[n - 1].id),
       usageId: second.usageId ?? null
     },
-    read
+    read,
+    where
   }
 }

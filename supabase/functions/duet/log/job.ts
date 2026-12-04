@@ -76,7 +76,9 @@ async function dryRun(
     write: WRITE_VERSION
   }
   try {
-    const { thought, read } = await think(s, askerOf(db, workspaceId, crypto.randomUUID()))
+    const { thought, read, where } = await think(s, askerOf(db, workspaceId, crypto.randomUUID()))
+    // What the writer said about where it goes, in the function's logs too: a test chat is made up.
+    if (where) console.log('duet log dry run:', JSON.stringify({ message: s.message, where }))
     return {
       log: thought.outcome,
       ...(thought.outcome === 'found' && {
@@ -90,6 +92,7 @@ async function dryRun(
       }),
       ...(thought.outcome === 'failed' && { reason: thought.reason }),
       read,
+      ...(where && { where }),
       versions
     }
   } catch (e) {
