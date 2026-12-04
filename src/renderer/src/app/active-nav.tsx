@@ -1317,21 +1317,27 @@ function PageDots({
   )
 }
 
-// Active projects' dot (Keller, Dec 4): three painted dabs standing side by side, like its cards. They spread out and
-// darken as you come to its page. Painted once at full width; the swipe only stretches it.
+// Active projects' dot (Keller, Dec 4): four painted dabs in a grid. They spread out and darken as you come to its
+// page. Painted once at full width; the swipe only stretches it.
 function CardsDot() {
   const id = 'page-dot-cards'
-  const bars = [0, 1, 2].map((k) =>
+  const r = (x0: number, y0: number, x1: number, y1: number, seed: number, radius = 3) =>
     handPath(
       [
-        [2 + k * 13, 2],
-        [12 + k * 13, 2],
-        [12 + k * 13, 18],
-        [2 + k * 13, 18]
+        [x0, y0],
+        [x1, y0],
+        [x1, y1],
+        [x0, y1]
       ],
-      { seed: 3 + k, radius: 3, wobble: 0.6 }
+      { seed, radius, wobble: 0.6 }
     )
-  )
+  // A two-by-two grid of dabs, an overview of everything (Keller picked it, Dec 4).
+  const bars = [
+    r(3, 2, 18, 9, 3, 2),
+    r(22, 2, 37, 9, 4, 2),
+    r(3, 11, 18, 18, 5, 2),
+    r(22, 11, 37, 18, 6, 2)
+  ]
   return (
     <span
       aria-hidden
