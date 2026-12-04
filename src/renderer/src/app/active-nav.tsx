@@ -116,15 +116,40 @@ export function ActiveNav() {
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [measure])
+  // Your fingers on the trackpad, from the pager. Letting go lets the page run the rest of the way.
+  const fingers = useRef(false)
+  const held = useRef({ on: false, free: 1 })
+  const release = useRef(0)
   const reach = useCallback(
     (into: number) => {
       const was = intoRef.current
       intoRef.current = into
       if (!sizes.current || (was === 0 && into > 0)) sizes.current = measure()
       const at = sizes.current
-      if (at) place(at, into, ring.current, trayList.current, boardRef.current)
+      // A swipe that starts on a project is held back while your fingers stay down.
+      if (into === 0) held.current = { on: false, free: 1 }
+      else if (was === 0 && fingers.current) held.current = { on: true, free: 0 }
+      if (at) place(at, into, ring.current, trayList.current, boardRef.current, held.current.free)
     },
     [measure]
+  )
+  const onHold = useCallback(
+    (down: boolean) => {
+      fingers.current = down
+      const { on, free: from } = held.current
+      if (down || !on || from === 1) return
+      held.current = { on: false, free: from }
+      const start = performance.now()
+      cancelAnimationFrame(release.current)
+      const step = (now: number): void => {
+        const t = Math.min(1, (now - start) / LET_GO_MS)
+        held.current = { on: false, free: from + (1 - from) * (1 - (1 - t) ** 3) }
+        reach(intoRef.current)
+        if (t < 1) release.current = requestAnimationFrame(step)
+      }
+      release.current = requestAnimationFrame(step)
+    },
+    [reach]
   )
   // The page is kept on a layer of its own and over the cards while the demo is on, so a swipe starts moving it at
   // once, uncovering the cards as it goes, instead of first painting it anew. Leaving the demo puts it back.
@@ -191,6 +216,7 @@ export function ActiveNav() {
                 follow={onProject}
                 onReach={onReach}
                 onLead={onLead}
+                onHold={onHold}
                 lead={null}
                 render={(p) => (
                   <ProjectColumn
@@ -273,26 +299,31 @@ function place(
   into: number,
   r: HTMLElement | null,
   list: HTMLElement | null,
-  board: HTMLElement | null
+  board: HTMLElement | null,
+  /** How far the page may go past the ring: 0 while your fingers hold it, 1 once you let go. */
+  free: number
 ): void {
   const { navWide, room, sheet, side } = at
   // The page's edge moves with your fingers, as far as they've swiped, up to the point where letting go lands
-  // in Active projects. Past it, the rest of the swipe takes the page the whole way.
+  // in Active projects, and fills the ring. While your fingers stay down past it, the page only gives a little;
+  // letting go takes it the whole way (Keller, Dec 4).
   const hand = Math.min(into, LAND_AT) * navWide
   const rest = into > LAND_AT ? (into - LAND_AT) / (1 - LAND_AT) : 0
-  const push = hand + rest * (room - hand)
+  const push = hand + rest * (HOLD_GIVE + free * (room - hand - HOLD_GIVE))
+  // How far it has gone, for what follows the page.
+  const far = Math.min(into, LAND_AT) + (into - Math.min(into, LAND_AT)) * free
   sheet.style.transform = into > 0 ? `translateX(${push}px)` : ''
   if (r) {
     r.style.setProperty('--pull', String(Math.min(1, into / LAND_AT)))
-    r.style.opacity = into > 0 && into < 0.98 ? String(Math.min(1, into * 8)) : '0'
+    r.style.opacity = into > 0 ? String(Math.min(1, into * 8) * (into < 0.98 ? 1 : 1 - free)) : '0'
     r.style.transform = `translateY(-50%) translateX(${navWide + push - RING_SIZE - 12}px)`
     r.dataset.ready = String(into >= LAND_AT)
   }
   if (list) {
     // It opens over the project's page, which stays where it is and slides away to the right underneath.
-    const h = into * at.list
+    const h = far * at.list
     list.style.height = `${h}px`
-    list.style.opacity = String(into)
+    list.style.opacity = String(far)
     if (list.parentElement) list.parentElement.style.marginBottom = `${-h}px`
   }
   if (!board) return
@@ -464,6 +495,12 @@ const FLICK_MIN_MS = 160
 const FLICK_MAX_MS = 420
 // A pause this long between wheel events starts a new swipe.
 const NEW_SWIPE_MS = 250
+// Fingers still for this long have let go, when the trackpad doesn't say so with a glide.
+const LIFT_MS = 120
+// How far the page gives past the ring while your fingers hold it, and how long it takes to go the rest of the way
+// once they let go.
+const HOLD_GIVE = 24
+const LET_GO_MS = 320
 // What the overview is called, at the top of the window beside the nav and on its dot.
 const OVERVIEW = 'Active projects'
 // Whether you've landed in Active projects. Only the page dots draw it, so landing re-draws them and nothing else.
@@ -514,6 +551,7 @@ function Pager({
   lead,
   onReach,
   onLead,
+  onHold,
   dots,
   render
 }: {
@@ -526,6 +564,8 @@ function Pager({
   lead: ReactNode
   /** How far into the overview the swipe is: 0 on the first project, 1 there. */
   onReach: (into: number) => void
+  /** Your fingers went down on the trackpad, or let go. */
+  onHold: (down: boolean) => void
   /** Landed on the overview. */
   onLead: () => void
   /** The page dots, painted as the swipe goes. */
@@ -570,6 +610,8 @@ function Pager({
       onReach(into)
     }
     const onEnd = (): void => {
+      clearTimeout(lift)
+      onHold(false)
       if (gliding) return
       moving.current = false
       const at = Math.round(el.scrollLeft / el.clientWidth) - 1
@@ -632,6 +674,7 @@ function Pager({
     // frame lets this code see the glide.
     let from = 0
     let moved = 0
+    let lift = 0
     let wasGlide = false
     const onWheel = (e: WheelEvent): void => {
       const dt = e.timeStamp - prevAt
@@ -646,7 +689,14 @@ function Pager({
           moved = 0
         }
         moved += e.deltaX
+        onHold(true)
+        clearTimeout(lift)
+        lift = window.setTimeout(() => onHold(false), LIFT_MS)
         return
+      }
+      if (!after) {
+        clearTimeout(lift)
+        onHold(false)
       }
       glideAt = performance.now()
       if (gliding || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return
@@ -669,8 +719,9 @@ function Pager({
       el.removeEventListener('scrollend', onEnd)
       el.removeEventListener('wheel', onWheel)
       handBack()
+      clearTimeout(lift)
     }
-  }, [scroller, onPage, onReach, onLead, dots])
+  }, [scroller, onPage, onReach, onLead, onHold, dots])
   useEffect(() => {
     const at = projects.findIndex((p) => p.id === follow)
     if (at >= 0) onPage(at)
