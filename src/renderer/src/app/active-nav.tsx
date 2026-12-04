@@ -97,6 +97,12 @@ export function ActiveNav() {
   const ring = useRef<HTMLDivElement>(null)
   const boardRef = useRef<HTMLDivElement>(null)
   const trayList = useRef<HTMLDivElement>(null)
+  const dots = useRef<HTMLDivElement>(null)
+  // The dots are painted from where the pages are, after anything re-draws them too.
+  useLayoutEffect(() => {
+    const el = box.current
+    paintDots(dots.current, el?.clientWidth ? el.scrollLeft / el.clientWidth : 1)
+  })
   const intoRef = useRef(0)
   const sizes = useRef<Sizes | null>(null)
   const measure = useCallback(
@@ -178,6 +184,7 @@ export function ActiveNav() {
             {projects.length ? (
               <Pager
                 scroller={box}
+                dots={dots}
                 projects={projects}
                 page={shown}
                 onPage={setPage}
@@ -200,6 +207,7 @@ export function ActiveNav() {
               </p>
             )}
             <PageDots
+              row={dots}
               projects={projects}
               page={shown}
               onPage={turnTo}
@@ -504,6 +512,7 @@ function Pager({
   lead,
   onReach,
   onLead,
+  dots,
   render
 }: {
   scroller: RefObject<HTMLDivElement | null>
@@ -517,6 +526,8 @@ function Pager({
   onReach: (into: number) => void
   /** Landed on the overview. */
   onLead: () => void
+  /** The page dots, painted as the swipe goes. */
+  dots: RefObject<HTMLDivElement | null>
   render: (p: Project) => ReactNode
 }) {
   const pageRef = useRef(page)
@@ -550,6 +561,7 @@ function Pager({
     const onScroll = (): void => {
       moving.current = true
       fade()
+      paintDots(dots.current, el.scrollLeft / el.clientWidth)
       const into = Math.max(0, Math.min(1, 1 - el.scrollLeft / el.clientWidth))
       if (into === last) return
       last = into
@@ -643,7 +655,7 @@ function Pager({
       el.removeEventListener('wheel', onWheel)
       handBack()
     }
-  }, [scroller, onPage, onReach, onLead])
+  }, [scroller, onPage, onReach, onLead, dots])
   useEffect(() => {
     const at = projects.findIndex((p) => p.id === follow)
     if (at >= 0) onPage(at)
@@ -804,11 +816,14 @@ function PageDots({
   projects,
   page,
   onPage,
-  onExpand
+  onExpand,
+  row
 }: {
   projects: Project[]
   /** The project page showing, or -1 for the overview. */
   page: number
+  /** The dots, which the swipe paints as it goes. */
+  row: Ref<HTMLDivElement>
   onPage: (i: number) => void
   onExpand: () => void
 }) {
@@ -817,7 +832,7 @@ function PageDots({
   return (
     <div className="mt-1 grid h-11 shrink-0 grid-cols-[1fr_auto_1fr] items-center">
       <span />
-      <div className="flex items-center">
+      <div ref={row} className="flex items-center">
         {dots.map((p, k) => {
           const i = k - 1
           const on = expanded ? i === -1 : i === page
@@ -834,7 +849,7 @@ function PageDots({
                   />
                 }
               >
-                {p.id ? <Dot project={p.id} on={on} /> : <CardsDot on={on} />}
+                {p.id ? <Dot project={p.id} /> : <CardsDot />}
               </TooltipTrigger>
               <TooltipContent side="top">{p.name}</TooltipContent>
             </Tooltip>
@@ -863,102 +878,108 @@ function PageDots({
   )
 }
 
-// Active projects' dot (Keller, Dec 4): three painted dabs standing side by side, like its cards. They spread out on
-// the page you're on.
-function CardsDot({ on }: { on: boolean }) {
+// Active projects' dot (Keller, Dec 4): three painted dabs standing side by side, like its cards. They spread out and
+// darken as you come to its page.
+function CardsDot() {
   const id = 'page-dot-cards'
-  const wide = on ? 40 : 24
-  const bar = on ? 10 : 6
-  const gap = (wide - 4 - bar * 3) / 2
+  const bars = [0, 1, 2].map((k) =>
+    handPath(
+      [
+        [2 + k * 13, 2],
+        [12 + k * 13, 2],
+        [12 + k * 13, 18],
+        [2 + k * 13, 18]
+      ],
+      { seed: 3 + k, radius: 3, wobble: 0.6 }
+    )
+  )
   return (
     <span
       aria-hidden
-      className={cn(
-        'relative flex h-2.5 transition-[width] duration-200',
-        on ? 'w-5' : 'w-3',
-        on ? 'text-foreground/60' : 'text-foreground/25 group-hover/dot:text-foreground/40'
-      )}
+      data-dot="cards"
+      className="relative flex h-2.5 w-3 text-foreground/25 group-hover/dot:text-foreground/40"
     >
-      <svg
-        viewBox={`0 0 ${wide} 20`}
-        preserveAspectRatio="none"
-        className="absolute inset-0 size-full"
-      >
+      <svg viewBox="0 0 40 20" preserveAspectRatio="none" className="absolute inset-0 size-full">
         <defs>
           <Paint id={id} level="soft" seed={4} />
         </defs>
-        {[0, 1, 2].map((k) => {
-          const x = 2 + k * (bar + gap)
-          return (
-            <path
-              key={k}
-              d={handPath(
-                [
-                  [x, 2],
-                  [x + bar, 2],
-                  [x + bar, 18],
-                  [x, 18]
-                ],
-                { seed: 3 + k, radius: 3, wobble: 0.6 }
-              )}
-              fill="currentColor"
-              filter={`url(#${id})`}
-            />
-          )
-        })}
+        {bars.map((d) => (
+          <path key={d} d={d} fill="currentColor" filter={`url(#${id})`} />
+        ))}
+        <g className="text-foreground/60" style={{ opacity: 'var(--on, 0)' }}>
+          {bars.map((d) => (
+            <path key={d} d={d} fill="currentColor" filter={`url(#${id})`} />
+          ))}
+        </g>
       </svg>
     </span>
   )
 }
 
-// A page dot, painted with the watercolor kit (Keller picked it, Dec 4): a small gray dab, and the page you're on a
-// longer stroke in its project's color.
-function Dot({ project, on }: { project: string; on: boolean }) {
-  const { color } = useProjectIcon(project || 'overview')
-  const id = `page-dot-${project || 'overview'}`
+// A page dot, painted with the watercolor kit (Keller picked it, Dec 4): a small gray dab that grows into a longer
+// stroke in its project's color as you come to its page.
+function Dot({ project }: { project: string }) {
+  const { color } = useProjectIcon(project)
+  const id = `page-dot-${project}`
   const seed = (project.length % 5) + 2
   return (
     <span
       aria-hidden
-      className={cn(
-        'relative flex h-2 transition-[width] duration-200',
-        on ? 'w-5' : 'w-2',
-        on && !project
-          ? 'text-foreground/60'
-          : 'text-foreground/25 group-hover/dot:text-foreground/40'
-      )}
+      data-dot={project}
+      className="relative flex h-2 w-2 items-center justify-center text-foreground/25 group-hover/dot:text-foreground/40"
     >
-      <svg
-        viewBox={on ? '0 0 40 16' : '0 0 16 16'}
-        preserveAspectRatio="none"
-        className="absolute inset-0 size-full"
-      >
+      <svg viewBox="0 0 16 16" className="size-2" style={{ opacity: 'calc(1 - var(--on, 0) * 2)' }}>
         <defs>
           <Paint id={id} level="soft" seed={seed} />
         </defs>
         <path
           d={handPath(
-            on
-              ? [
-                  [2, 2],
-                  [38, 2],
-                  [38, 14],
-                  [2, 14]
-                ]
-              : [
-                  [2, 2],
-                  [14, 2],
-                  [14, 14],
-                  [2, 14]
-                ],
-            { seed, radius: 6, wobble: on ? 1.2 : 0.8 }
+            [
+              [2, 2],
+              [14, 2],
+              [14, 14],
+              [2, 14]
+            ],
+            { seed, radius: 6, wobble: 0.8 }
           )}
-          fill={on && project ? projectHex(color) : 'currentColor'}
+          fill="currentColor"
+          filter={`url(#${id})`}
+        />
+      </svg>
+      <svg
+        viewBox="0 0 40 16"
+        preserveAspectRatio="none"
+        className="absolute inset-0 size-full"
+        style={{ opacity: 'var(--on, 0)' }}
+      >
+        <path
+          d={handPath(
+            [
+              [2, 2],
+              [38, 2],
+              [38, 14],
+              [2, 14]
+            ],
+            { seed, radius: 6, wobble: 1.2 }
+          )}
+          fill={projectHex(color)}
           filter={`url(#${id})`}
         />
       </svg>
     </span>
   )
+}
+
+// The dots follow the swipe as it goes, not once it lands: each one grows and takes its color by how close the
+// pages are to its own (0 is Active projects, 1 the first project).
+function paintDots(row: HTMLElement | null, pos: number): void {
+  if (!row) return
+  row.querySelectorAll<HTMLElement>('[data-dot]').forEach((el, k) => {
+    const on = Math.max(0, 1 - Math.abs(pos - k))
+    const from = el.dataset.dot === 'cards' ? 3 : 2
+    el.style.width = `calc(var(--spacing) * ${from + (5 - from) * on})`
+    el.style.setProperty('--on', String(on))
+  })
 }
 
 // Active projects: side by side beside the nav, as cards with the same rows so they line up.
