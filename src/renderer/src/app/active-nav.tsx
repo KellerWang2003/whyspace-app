@@ -745,6 +745,8 @@ const SPRING = 18
 // stop over the last TURN_EASE_PX, so you see the switch. Slow pans stay under your fingers.
 const TURN_V = 1.2
 const TURN_EASE_PX = 48
+// Fingers slower than this (px per ms) are panning: a flick after a pan carries on from where the pan took the pages.
+const PAN_V = 0.5
 // A pause this long between wheel events starts a new swipe, unless your fingers are still holding the pages.
 const NEW_SWIPE_MS = 250
 // How far back your fingers' last moves count toward how fast they let go.
@@ -1126,13 +1128,16 @@ function runPager(
   const liftWait = (): number =>
     !platform.hearsWheel ? WEB_LIFT_MS : heard ? SAFE_LIFT_MS : FIRST_LIFT_MS
   // Each move: when, how far your fingers went (d) and how far the pages went (s).
-  let moves: { t: number; d: number; s: number }[] = []
+  let moves: { t: number; d: number; s: number; slow: number }[] = []
   // Whether the swipe is on the trackpad, where a flick doesn't follow your fingers.
   let byWheel = false
   // The page a swipe starts from: a flick turns one page from it (Keller, Dec 4), while a slow pan goes as many
   // pages as your fingers do, with nothing holding it back (Keller, Dec 4). Fingers back while a turn is still
   // going start from where it was going, so a second flick goes one further.
   let from = start
+  // Where the pages were the last time your fingers moved them slowly. A flick carries on from there, so a pan that
+  // went past a page turns one beyond it, but a long fast flick still turns only one.
+  let slowAt = start
   const grab = (t: number, wheel: boolean): void => {
     halt()
     // Moves that come right after fingers seemed to go still are the same swipe, held up by a busy moment, so
@@ -1142,6 +1147,7 @@ function runPager(
     goal = -1
     held = true
     moves = []
+    slowAt = x / w
     byWheel = wheel
     if (wheel) platform.watchWheel(true)
   }
@@ -1154,9 +1160,10 @@ function runPager(
     const cap = byWheel ? TURN_V * dt : Infinity
     const s = Math.max(-cap, Math.min(cap, d * out))
     x += s
+    if (Math.abs(s) < PAN_V * dt) slowAt = x / w
     // A swipe that starts on a project is held back past the ring while your fingers stay down.
     if (was === 0 && intoOf(x) > 0) free = 0
-    moves.push({ t, d, s })
+    moves.push({ t, d, s, slow: slowAt })
     if (moves.length > 16) moves.shift()
     lastSeen = performance.now()
     paint()
@@ -1167,6 +1174,8 @@ function runPager(
     if (!held) return
     held = false
     const gone = glide > 0 ? moves.splice(moves.length - glide) : []
+    // The glide's moves are slow too, but they aren't your fingers panning.
+    if (gone.length) slowAt = moves.at(-1)?.slow ?? from
     const back = gone.reduce((sum, m) => sum + m.s, 0)
     if (lifted)
       trail = {
@@ -1198,13 +1207,17 @@ function runPager(
       v = Math.sign(all) * Math.max(Math.abs(v), FLICK_V)
     const at = (x - back) / w
     // A flick turns one page its way from where the swipe started, or from the page a slow pan already took the
-    // pages more than a quarter past; a slow let-go settles on the nearer page, however far the pan went.
+    // pages more than a quarter past (fast moves don't count); a slow let-go settles on the nearer page, however
+    // far the pan went.
     const flick = Math.abs(v) >= FLICK_V
-    const k = !flick
-      ? Math.round(at)
-      : v > 0
-        ? Math.max(from + 1, Math.ceil(at - 0.25))
-        : Math.min(from - 1, Math.floor(at + 0.25))
+    let k = Math.round(at)
+    if (flick && v > 0) {
+      k = Math.ceil(slowAt - 0.25)
+      if (k <= from && slowAt > from - 0.25) k = from + 1
+    } else if (flick) {
+      k = Math.floor(slowAt + 0.25)
+      if (k >= from && slowAt < from + 0.25) k = from - 1
+    }
     const to = Math.max(0, Math.min(sections().length - 1, k))
     // A flick on the trackpad turns at TURN_V; anything else springs from your fingers' speed.
     if (flick && byWheel) springTo(to, 0, true)
