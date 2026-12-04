@@ -495,6 +495,8 @@ const FLICK_MIN_MS = 160
 const FLICK_MAX_MS = 420
 // A pause this long between wheel events starts a new swipe.
 const NEW_SWIPE_MS = 250
+// How far back your fingers' last moves count toward how fast they let go.
+const SPEED_WINDOW_MS = 80
 // Fingers still for this long have let go, when the trackpad doesn't say so with a glide.
 const LIFT_MS = 120
 // How far the page gives past the ring while your fingers hold it, and how long it takes to go the rest of the way
@@ -624,8 +626,8 @@ function Pager({
     // A flick turns one page, and a long drag follows your fingers across pages (Keller, Dec 4). The browser follows
     // your fingers while they're down and lands on the nearer page, but on a Mac the trackpad's glide after a flick
     // sails past every page. Chromium marks the glide's events (`momentum`), so from the glide's first event the
-    // pager takes over: it carries on at the glide's speed and eases into the next page in that direction, while
-    // the rest of the glide is ignored. Your fingers back on the trackpad hand it straight back to the browser.
+    // pager takes over: it carries on at the glide's speed and eases into the next page in that direction (the
+    // nearer page, for a slow one), while the rest of the glide is ignored. Your fingers back on the trackpad hand it straight back to the browser.
     // Where browsers don't mark the glide (Safari, Firefox), the browser's own snapping does it all.
     let gliding = false
     let frame = 0
@@ -637,14 +639,18 @@ function Pager({
       el.style.overflowX = ''
       el.style.scrollSnapType = ''
     }
-    // On the page: let go once the glide has died away, so its last events don't push on.
-    const settle = (): void => {
-      el.style.scrollSnapType = ''
+    // On the page: let go once the glide has died away, so its last events don't push on. Snapping stays off
+    // until then: turned back on while the glide's events still come, the browser snaps back to the last page it
+    // snapped to itself, which may be the page the swipe started on.
+    const settle = (on: number): void => {
       const letGo = (): void => {
         if (!gliding) return
         if (performance.now() - glideAt < 90) frame = requestAnimationFrame(letGo)
         else {
           handBack()
+          // Moving the page a hair and back with snapping on makes this page the one the browser keeps.
+          el.scrollLeft = on > 0 ? on - 1 : on + 1
+          el.scrollLeft = on
           onEnd()
         }
       }
@@ -653,7 +659,7 @@ function Pager({
     const easeTo = (to: number, v0: number): void => {
       const from = el.scrollLeft
       const d = to - from
-      if (Math.abs(d) < 1) return settle()
+      if (Math.abs(d) < 1) return settle(to)
       // A gentle curve out of the glide's speed that comes to rest on the page, never past it.
       const T = Math.min(FLICK_MAX_MS, Math.max(FLICK_MIN_MS, (2 * Math.abs(d)) / Math.abs(v0)))
       const vT = Math.sign(d) * Math.min(Math.abs(v0) * T, 3 * Math.abs(d))
@@ -664,7 +670,7 @@ function Pager({
         if (t < 1) frame = requestAnimationFrame(step)
         else {
           el.scrollLeft = to
-          settle()
+          settle(to)
         }
       }
       frame = requestAnimationFrame(step)
@@ -675,6 +681,7 @@ function Pager({
     let from = 0
     let moved = 0
     let lift = 0
+    let recent: { t: number; d: number }[] = []
     let wasGlide = false
     const onWheel = (e: WheelEvent): void => {
       const dt = e.timeStamp - prevAt
@@ -687,8 +694,11 @@ function Pager({
           handBack()
           from = el.scrollLeft
           moved = 0
+          recent = []
         }
         moved += e.deltaX
+        recent.push({ t: e.timeStamp, d: e.deltaX })
+        if (recent.length > 8) recent.shift()
         onHold(true)
         clearTimeout(lift)
         lift = window.setTimeout(() => onHold(false), LIFT_MS)
@@ -700,11 +710,20 @@ function Pager({
       }
       glideAt = performance.now()
       if (gliding || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return
-      const v = Math.abs(e.deltaX) / Math.min(40, Math.max(8, dt))
-      if (v < FLICK_V) return
+      // How fast the pages were going as your fingers let go, from their last moves, or the glide's own speed if
+      // that's quicker. A single event's timing can mislead, so it takes the better of the two.
+      const last = recent.at(-1)?.t ?? e.timeStamp
+      const late = recent.filter((m) => m.t >= last - SPEED_WINDOW_MS)
+      const fingers = late.length
+        ? Math.abs(late.reduce((sum, m) => sum + m.d, 0)) / Math.max(16, last - late[0].t + 16)
+        : 0
+      const v = Math.max(fingers, Math.abs(e.deltaX) / Math.min(40, Math.max(8, dt)))
       const w = el.clientWidth
       const at = Math.max(0, Math.min(el.scrollWidth - w, from + moved)) / w
-      const page = e.deltaX > 0 ? Math.ceil(at + 0.02) : Math.floor(at - 0.02)
+      // Every glide is taken over, since a slow one sails past pages too: a quick one turns to the next page in its
+      // direction, a slow one settles on the nearer page.
+      const page =
+        v < FLICK_V ? Math.round(at) : e.deltaX > 0 ? Math.ceil(at + 0.02) : Math.floor(at - 0.02)
       const to = Math.max(0, Math.min(el.scrollWidth - w, page * w))
       gliding = true
       el.style.overflowX = 'hidden'
