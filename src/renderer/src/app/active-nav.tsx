@@ -133,7 +133,8 @@ export function ActiveNav() {
     const board = boardRef.current
     if (!board) return
     // It lies over the nav too, so the nav stays in reach: only what's in it takes clicks, once you've landed.
-    for (const part of board.children) (part as HTMLElement).style.pointerEvents = into >= 0.99 ? '' : 'none'
+    for (const part of board.children)
+      (part as HTMLElement).style.pointerEvents = into >= 0.99 ? '' : 'none'
     const side = matchMedia('(min-width: 768px)').matches
     // On a phone the page doesn't move aside; the cards fade in over it instead.
     const apart = Math.min(1, push / room)
