@@ -267,6 +267,7 @@ export function NavRow({
   label,
   active,
   count,
+  end,
   onClick,
   className
 }: {
@@ -274,6 +275,8 @@ export function NavRow({
   label: string
   active?: boolean
   count?: number
+  /** Something small at the row's right end, like the dot of a project your agent is working in. */
+  end?: ReactNode
   onClick: () => void
   className?: string
 }) {
@@ -294,6 +297,7 @@ export function NavRow({
       </span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {count ? <CountBadge n={count} /> : null}
+      {end}
     </button>
   )
 }

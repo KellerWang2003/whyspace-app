@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useCallback,
   useLayoutEffect,
   useEffect,
@@ -42,6 +43,7 @@ import { DuetAvatar } from './duet-avatar'
 import { lastDuetChat } from './duet-state'
 import { AccountFooter, DateGlyph, NAV_ROW, NavRow, ProjectMenu } from './main-nav'
 import { NewThreadDialog, ThreadIcon } from './thread-ui'
+import { inPinOrder } from './pins'
 import { useThreads } from './threads'
 import { useAllTasks, useArtifacts } from './work'
 import { hasUpdates, sinceWords, updatesOf } from './latest-updates'
@@ -52,6 +54,7 @@ import { Paint } from '@/components/brand/paint'
 import { handPath } from '@/components/brand/hand'
 import {
   activeProjects,
+  agentWorking,
   myThreads,
   peopleIn,
   splitThreads,
@@ -68,8 +71,7 @@ import {
 export function ActiveNav() {
   useDataVersion()
   const route = useRoute()
-  const tasks = useAllTasks()
-  const projects = activeProjects(tasks)
+  const projects = activeProjects()
   // The expanded view draws over the whole window, outside the shell that sets the nav's width, so it takes it along.
   const navRef = useRef<HTMLElement>(null)
   const [navW, setNavW] = useState('')
@@ -633,6 +635,9 @@ const TRAY_ROW =
   'rounded-nav-tray-inner hover:bg-sidebar aria-[current=page]:bg-sidebar aria-[current=page]:hover:bg-sidebar'
 function PinnedTray({ route, panel }: { route: string[]; panel: Ref<HTMLDivElement> }) {
   const unread = Object.values(useUnread()).reduce((a, n) => a + n, 0)
+  const live = MY_PROJECTS.filter((p) => !p.archived)
+  const pinned = inPinOrder(live.filter((p) => p.pinned))
+  const rest = live.filter((p) => !p.pinned)
   return (
     <div className="relative z-10 flex shrink-0 flex-col gap-0.5 rounded-sheet bg-background p-(--nav-tray-pad)">
       <NavRow
@@ -685,21 +690,45 @@ function PinnedTray({ route, panel }: { route: string[]; panel: Ref<HTMLDivEleme
         className="pointer-events-none absolute inset-x-0 flex flex-col px-(--nav-tray-pad) pb-(--nav-tray-pad) opacity-0 will-change-[transform,opacity]"
       >
         <div className="mx-2.5 my-1.5 shrink-0 border-t" />
-        <p className="shrink-0 px-2.5 pt-0.5 pb-1 text-xs text-muted-foreground">All projects</p>
+        {/* Your pinned projects, then the rest (Keller, Dec 4), each with a dot while your agent works in it. */}
         <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto [scrollbar-width:none]">
-          {MY_PROJECTS.filter((p) => !p.archived).map((p) => (
-            <NavRow
-              key={p.id}
-              icon={<ProjectMark project={p.id} look="tile" className="size-5" />}
-              label={p.name}
-              active={route[0] === 'p' && route[1] === p.id}
-              onClick={() => navigate(`/p/${p.id}/home`)}
-              className={cn(TRAY_ROW, 'shrink-0')}
-            />
-          ))}
+          {[
+            { title: 'Pinned', list: pinned },
+            { title: 'All projects', list: rest }
+          ].map(
+            ({ title, list }) =>
+              list.length > 0 && (
+                <Fragment key={title}>
+                  <p className="shrink-0 px-2.5 pt-1.5 pb-1 text-xs text-muted-foreground first:pt-0.5">
+                    {title}
+                  </p>
+                  {list.map((p) => (
+                    <NavRow
+                      key={p.id}
+                      icon={<ProjectMark project={p.id} look="tile" className="size-5" />}
+                      label={p.name}
+                      active={route[0] === 'p' && route[1] === p.id}
+                      end={agentWorking(p.id) && <AgentDot />}
+                      onClick={() => navigate(`/p/${p.id}/home`)}
+                      className={cn(TRAY_ROW, 'shrink-0')}
+                    />
+                  ))}
+                </Fragment>
+              )
+          )}
         </div>
       </div>
     </div>
+  )
+}
+
+// A project your agent is working in right now.
+function AgentDot() {
+  return (
+    <span className="flex size-4 shrink-0 items-center justify-center">
+      <span aria-hidden className="size-1.5 rounded-full bg-foreground" />
+      <span className="sr-only">Your agent is working here</span>
+    </span>
   )
 }
 
@@ -1743,6 +1772,7 @@ function ProjectCard({
       <header className="flex h-12 items-center gap-2.5 px-0.5">
         <ProjectMark project={project.id} look="tile" className="size-5" />
         <h2 className="min-w-0 flex-1 truncate type-heading">{project.name}</h2>
+        {agentWorking(project.id) && <AgentDot />}
         <Faces ids={project.members} max={4} />
         <Button
           variant="ghost"

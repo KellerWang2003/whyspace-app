@@ -14,7 +14,8 @@ import { inPinOrder } from './pins'
 
 // What the active-projects nav shows (Keller, Dec 3): people work in a few projects and threads at once, so the nav
 // keeps only those. A thread is yours when you have an open knot in it, or logged a decision or changed an artifact
-// there lately, or are working in it now. A project is active when it's pinned or has a thread of yours.
+// there lately, or are working in it now. Active projects shows your pinned projects, then the ones your agent is
+// working in (Keller, Dec 4).
 
 const RECENT_MS = 21 * 86_400_000
 
@@ -43,11 +44,18 @@ export function myThreads(projectId: string, tasks: Task[], now = Date.now()): S
   return mine
 }
 
-/** Your active projects: pinned ones in your order, then the others that have a thread of yours. */
-export function activeProjects(tasks: Task[]): Project[] {
+/** Whether your agent (one of your AI tools) is working in a project right now: it's active (Keller, Dec 4). */
+export function agentWorking(projectId: string): boolean {
+  return ACTIVITY.some(
+    (a) => a.project === projectId && a.who === ME.id && a.state === 'active' && !!a.tool
+  )
+}
+
+/** Your projects in Active projects: pinned ones always, in your order, then the ones your agent is working in. */
+export function activeProjects(): Project[] {
   const live = MY_PROJECTS.filter((p) => !p.archived)
   const pinned = inPinOrder(live.filter((p) => p.pinned))
-  const working = live.filter((p) => !p.pinned && myThreads(p.id, tasks).size > 0)
+  const working = live.filter((p) => !p.pinned && agentWorking(p.id))
   return [...pinned, ...working]
 }
 
