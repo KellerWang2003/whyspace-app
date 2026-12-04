@@ -1475,32 +1475,36 @@ function ProjectColumn({
       <p className="mt-5 mb-1 flex h-7 shrink-0 items-center px-2.5 text-xs text-muted-foreground">
         Threads
       </p>
-      <ThreadRows project={project} route={route} showMore={showMore} onMore={onMore} />
+      <ThreadRows all project={project} route={route} showMore={showMore} onMore={onMore} />
       <NewThreadDialog projectId={project.id} open={creating} onOpenChange={setCreating} />
     </div>
   )
 }
 
-// Your threads, with who's working in each; the others behind "N more threads". Each wears its color on its icon,
-// as everywhere else, and on hover a ⋯ to rename it or change its icon (Keller, Dec 4). Drag a thread to move it
-// among its group; the order saves as the project's (`moveThread`).
+// Your threads, with who's working in each; the others behind "N more threads". The nav's project page lists
+// every thread instead (`all`, Keller, Dec 4); the Active projects cards still fold them. Each wears its color on
+// its icon, as everywhere else, and on hover a ⋯ to rename it or change its icon (Keller, Dec 4). Drag a thread to
+// move it among its group; the order saves as the project's (`moveThread`).
 function ThreadRows({
   project,
   route,
   showMore,
   onMore,
-  onGo
+  onGo,
+  all = false
 }: {
   project: Project
   route: string[]
   showMore: boolean
   onMore: () => void
   onGo?: () => void
+  /** Every thread, in the project's order, with none folded away. */
+  all?: boolean
 }) {
   const threads = useThreads(project.id)
   const tasks = useAllTasks()
   const mine = useMemo(() => myThreads(project.id, tasks), [project.id, tasks])
-  const [yours, rest] = splitThreads(threads, mine)
+  const [yours, rest] = all ? [threads, []] : splitThreads(threads, mine)
   const reorder = useThreadDrag(
     project.id,
     threads.map((t) => t.id)
