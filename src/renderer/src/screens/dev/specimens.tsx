@@ -753,11 +753,6 @@ function ProjectBarSpecimens({ project, threads }: { project: Project; threads: 
     ['All threads', <ProjectBar key="all" project={project} />, 'Home'],
     ['A thread', open && <ProjectBar key="thread" project={project} thread={open} />],
     [
-      'No intent yet',
-      open && <ProjectBar key="bare" project={project} thread={{ ...open, intent: undefined }} />,
-      'Click it to write one'
-    ],
-    [
       'Many threads',
       <ProjectBar
         key="many"
