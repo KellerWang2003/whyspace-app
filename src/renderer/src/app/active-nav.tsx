@@ -415,11 +415,12 @@ function Pager({
     // Only when you open another project.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [follow])
-  const sheet = 'w-full shrink-0 snap-start snap-always overflow-y-auto [scrollbar-width:none]'
+  // The pages bleed to the nav's edges while they slide, and each page pads itself back in.
+  const sheet = 'w-full shrink-0 snap-start snap-always overflow-y-auto px-2 [scrollbar-width:none]'
   return (
     <div
       ref={scroller}
-      className="flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none]"
+      className="-mx-2 flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none]"
     >
       <section aria-label={OVERVIEW} className={sheet}>
         {lead}
