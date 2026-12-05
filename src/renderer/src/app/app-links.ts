@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import { errorText, finishGitHub, startGitHub } from '@/lib/data'
-import { describeGitHub } from '@/lib/github-return'
+import { describeGitHub, nextOf } from '@/lib/github-return'
 import { platform } from '@/lib/platform'
 import { navigate } from '@/lib/router'
 import { supabase } from '@/lib/supabase'
@@ -72,6 +72,13 @@ async function finishGitHubHere(q: URLSearchParams): Promise<void> {
     })
     githubFinishedAt = Date.now()
     await reloadGitHub()
+    // Signed in: on to adding Whyspace to their own account, in the browser again.
+    const next = nextOf(finish)
+    if (next) {
+      platform.openExternal(next)
+      toast('Now add Whyspace to your account', { description: 'Finish in your browser.' })
+      return
+    }
     navigate(githubStartedOn)
     window.dispatchEvent(new Event(GITHUB_FINISHED))
     const { title, text, done } = describeGitHub(finish)

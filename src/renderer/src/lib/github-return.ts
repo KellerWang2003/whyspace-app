@@ -60,6 +60,12 @@ export function githubAppLink(returned: GitHubReturn): string | null {
   return `whyspace://github?${out}`
 }
 
+// A sign-in for an account that doesn't have Whyspace's App yet goes on to GitHub's page to add it,
+// so one Connect covers your own repos (Keller, Dec 5). Only ever a page on github.com.
+export function nextOf(finish: { next?: string }): string | null {
+  return finish.next?.startsWith('https://github.com/') ? finish.next : null
+}
+
 // What GitHub's answer means, the same on the page GitHub comes back to and in the desktop app.
 export function describeGitHub(finish: {
   result: string

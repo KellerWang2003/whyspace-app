@@ -2492,6 +2492,8 @@ export type GitHubFinish = {
   login?: string
   account?: string | null
   back?: string
+  /** Signed in, but Whyspace's App isn't on their own GitHub account yet: GitHub's page to add it. */
+  next?: string
 }
 
 export function finishGitHub(input: {

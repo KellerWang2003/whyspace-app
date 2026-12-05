@@ -421,6 +421,13 @@ export function LinkRepoDialog({
     ? repos?.find((r) => `${r.owner}/${r.name}` === picked && r.installed === false)
     : undefined
   const noRepos = repos !== null && repos.length === 0 && !q
+  // A repo on a teammate's own account that Whyspace isn't on: only they can add it there.
+  const myLogin = accountOf(ME.id)?.login.toLowerCase()
+  const theirsToAdd =
+    answer?.status === 'not_installed' &&
+    answer.owner_type === 'User' &&
+    !!myLogin &&
+    answer.owner.toLowerCase() !== myLogin
   const addThenLink = (repo: string, ownerId?: number): void => {
     linkAfterGitHub(project.id, repo)
     void addWhyspaceOnGitHub(back, ownerId)
@@ -456,10 +463,18 @@ export function LinkRepoDialog({
             )}
             {problem && !error && <p className="text-xs text-muted-foreground">{problem}</p>}
           </div>
-          {answer?.status === 'not_installed' ? (
+          {theirsToAdd ? (
+            <p className="rounded-xl bg-tray p-4 text-sm">
+              Only @{answer.owner} can add Whyspace to their repos. Ask them to connect GitHub in
+              Whyspace.
+            </p>
+          ) : answer?.status === 'not_installed' ? (
             <AddWhyspace
               text={`Whyspace isn’t on GitHub for ${answer.owner} yet.`}
-              onAdd={() => addThenLink(`${answer.owner}/${answer.name}`, answer.owner_id)}
+              onAdd={() =>
+                // Not connected yet: GitHub asks which account, and signs you in on the way.
+                addThenLink(`${answer.owner}/${answer.name}`, myLogin ? answer.owner_id : undefined)
+              }
             />
           ) : noRepos ? (
             <AddWhyspace
