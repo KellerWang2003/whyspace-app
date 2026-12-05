@@ -1,10 +1,10 @@
 {
   "name": "whyspace-app",
   "version": "1.0.0",
-  "description": "An Electron application with React and TypeScript",
+  "description": "Whyspace remembers what your team decided and why.",
   "main": "./out/main/index.js",
-  "author": "example.com",
-  "homepage": "https://electron-vite.org",
+  "author": "Whyspace",
+  "homepage": "https://whyspace.app",
   "scripts": {
     "format": "prettier --write .",
     "lint": "eslint --cache .",

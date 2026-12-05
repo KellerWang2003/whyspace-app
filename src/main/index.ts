@@ -83,8 +83,8 @@ function showApp(path?: string): void {
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.
 app.whenReady().then(() => {
-  // Set app user model id for windows
-  electronApp.setAppUserModelId('com.electron')
+  // Set app user model id for windows: the appId in electron-builder.yml
+  electronApp.setAppUserModelId('app.whyspace.desktop')
 
   // In dev the Dock shows the Electron.app in node_modules. scripts/brand-dev-electron.mjs renames it and
   // swaps its icon; this also sets the icon while the app runs, in case that script hasn't run yet.
