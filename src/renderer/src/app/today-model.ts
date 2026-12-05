@@ -305,7 +305,7 @@ export function useHandledLines(): Line[] {
         when: now ? 'Just now' : whenOf(i.at),
         at: now ? JUST_NOW() : i.at,
         who: i.from || undefined,
-        text: task ? `You tied “${task.title}”` : i.summary,
+        text: task ? `You finished “${task.title}”` : i.summary,
         item: i,
         task
       })
@@ -323,7 +323,7 @@ export function useHandledLines(): Line[] {
         when: 'Just now',
         at: JUST_NOW(),
         who: ME.id,
-        text: `You tied “${t.title}”`,
+        text: `You finished “${t.title}”`,
         task: t
       })
     }

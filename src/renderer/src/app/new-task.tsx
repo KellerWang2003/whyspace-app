@@ -59,13 +59,13 @@ export function AddTaskDialog({
     const input = {
       projectId,
       threadId: part || null,
-      title: title.trim() || 'Untitled knot',
+      title: title.trim() || 'Untitled task',
       assigneeId: owner || null,
       dueOn: due || null
     }
     void change(
       () => addKnot(input),
-      part ? `Knot created in ${threadOf(projectId, part).name}` : 'Knot created'
+      part ? `Task created in ${threadOf(projectId, part).name}` : 'Task created'
     )
     close()
   }
@@ -74,8 +74,8 @@ export function AddTaskDialog({
     <Dialog open={open} onOpenChange={(o) => (o ? onOpenChange(true) : close())}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>New knot</DialogTitle>
-          <DialogDescription className="sr-only">Create a knot.</DialogDescription>
+          <DialogTitle>New task</DialogTitle>
+          <DialogDescription className="sr-only">Create a task.</DialogDescription>
         </DialogHeader>
         <form
           onSubmit={(e) => {
@@ -184,7 +184,7 @@ export function AddTaskDialog({
               }
             />
             <Button type="submit" disabled={!projectId}>
-              Create knot
+              Create task
             </Button>
           </DialogFooter>
         </form>

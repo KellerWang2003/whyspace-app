@@ -150,13 +150,13 @@ export function Today() {
               <Collapsible defaultOpen className="flex flex-col gap-4">
                 <CollapsibleTrigger className="group flex items-center gap-2 text-left">
                   <ChevronRight className="size-4 text-muted-foreground transition-transform group-data-panel-open:rotate-90" />
-                  <h2 className="type-section">My knots</h2>
+                  <h2 className="type-section">My tasks</h2>
                   <span className="text-sm text-muted-foreground tabular-nums">
                     {mine.filter((t) => t.status !== 'done').length} open
                   </span>
                 </CollapsibleTrigger>
                 <CollapsibleContent>
-                  <TasksView title="My knots" tasks={mine} showProject headless />
+                  <TasksView title="My tasks" tasks={mine} showProject headless />
                 </CollapsibleContent>
               </Collapsible>
             )}
@@ -348,7 +348,7 @@ function ItemPeek({
               <p className="text-sm leading-7">{item.body}</p>
             )}
             {item.need === 'do' && task && (
-              <section aria-label="Knot" className="space-y-3 rounded-xl bg-muted p-4">
+              <section aria-label="Task" className="space-y-3 rounded-xl bg-muted p-4">
                 <div className="flex items-start gap-3">
                   <button
                     type="button"
@@ -371,7 +371,7 @@ function ItemPeek({
                       const finished = task.status !== 'done'
                       patchTask(task.id, { status: finished ? 'done' : 'todo' })
                       if (finished)
-                        toast('Knot tied', {
+                        toast('Task done', {
                           action: {
                             label: 'Undo',
                             onClick: () => patchTask(task.id, { status: task.status })
@@ -380,7 +380,7 @@ function ItemPeek({
                     }}
                   >
                     <Check />
-                    {task.status === 'done' ? 'Tied' : 'Tie it'}
+                    {task.status === 'done' ? 'Done' : 'Mark done'}
                   </Button>
                 </div>
                 {task.prompt && (

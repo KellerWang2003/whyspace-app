@@ -129,7 +129,7 @@ const GROUPS: [Group, string][] = [
 ]
 const SORTS: [string, string][] = [
   ['default', 'Default'],
-  ['title', 'Knot'],
+  ['title', 'Task'],
   ['status', 'Status'],
   ['owner', 'Assignee'],
   ['due', 'Due date'],
@@ -139,10 +139,10 @@ const SORTS: [string, string][] = [
 // because "My open knots" needs to know who is signed in.
 const builtInViews = (): SavedView<TaskFilters>[] => [
   // "All knots", not "All", so it doesn't read like the project's All tab (Keller, Nov 21).
-  { id: 'all', name: 'All knots', filters: BLANK, sort: null, locked: true },
+  { id: 'all', name: 'All tasks', filters: BLANK, sort: null, locked: true },
   {
     id: 'mine',
-    name: 'My open knots',
+    name: 'My open tasks',
     filters: { ...BLANK, owner: ME.id, status: 'open' },
     sort: null
   },
@@ -152,7 +152,7 @@ const builtInViews = (): SavedView<TaskFilters>[] => [
     filters: { ...BLANK, status: 'open', due: 'week' },
     sort: null
   },
-  { id: 'done', name: 'Tied', filters: { ...BLANK, status: 'done' }, sort: null }
+  { id: 'done', name: 'Done', filters: { ...BLANK, status: 'done' }, sort: null }
 ]
 const STATUS_ICON = { todo: Circle, prog: CircleDotDashed, done: CircleCheckBig }
 const PROJECTS_MEMBERS = (projectId: string) =>
@@ -430,19 +430,19 @@ export function TasksView({
           title={title}
           search={search}
           onSearch={setSearch}
-          placeholder="Search knots…"
+          placeholder="Search tasks…"
         />
       )}
       <div className="flex flex-wrap items-center gap-2">
         <ViewSegments v={v} renaming={renaming} onRename={setRenaming} />
         <div className="ml-auto flex items-center gap-2">
           {headless && (
-            <SearchToggle value={search} onChange={setSearch} placeholder="Search knots…" />
+            <SearchToggle value={search} onChange={setSearch} placeholder="Search tasks…" />
           )}
           {menu}
           <Button size="sm" onClick={() => setCreating(true)}>
             <Plus />
-            New knot
+            New task
           </Button>
         </div>
       </div>
@@ -463,7 +463,7 @@ export function TasksView({
                 </SortableHead>
               )}
               <SortableHead id="title" sort={sort} onSort={toggle}>
-                Knot
+                Task
               </SortableHead>
               <SortableHead id="status" sort={sort} onSort={toggle} className="w-32">
                 Status
@@ -669,7 +669,7 @@ export function TaskBoard({
               // A view that hides this column's knots takes the card off the board, so a toast
               // says where it went and offers the way back.
               if (filter === 'all' || (filter === 'open' ? st !== 'done' : st === filter)) return
-              toast(st === 'done' ? 'Knot tied' : `Moved to ${TASK_STATUS_LABEL[st]}`, {
+              toast(st === 'done' ? 'Task done' : `Moved to ${TASK_STATUS_LABEL[st]}`, {
                 action: { label: 'Undo', onClick: () => onMove(t, t.status) }
               })
             }}
@@ -909,11 +909,11 @@ export function TaskSheet({
               className="shrink-0"
               onClick={() => {
                 onChange({ status: 'done' })
-                toast('Knot tied')
+                toast('Task done')
               }}
             >
               <Check />
-              Tie it
+              Mark done
             </Button>
           )}
         </div>

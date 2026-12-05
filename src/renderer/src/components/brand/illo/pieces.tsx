@@ -617,7 +617,7 @@ export const ILLO = {
   'new-project': {
     label: 'New project, nothing in it',
     kind: 'ribbon',
-    where: "A project's first page, Knots, Artifacts",
+    where: "A project's first page, Tasks, Artifacts",
     view: '56 30 183 158',
     Art: NewProject
   },

@@ -363,7 +363,7 @@ export function BadgesSection() {
         <Row>
           <Specimen name="Count">
             <span className="flex items-center gap-1.5 text-sm font-medium">
-              Knots
+              Tasks
               <Count n={3} />
             </span>
           </Specimen>
@@ -608,8 +608,8 @@ export function ChoicesSection() {
 // and never saved, so trying them here leaves your real views alone.
 type NoFilters = Record<string, never>
 const VIEW_SEED: SavedView<NoFilters>[] = [
-  { id: 'all', name: 'All knots', filters: {}, sort: null, locked: true },
-  { id: 'mine', name: 'My open knots', filters: {}, sort: null },
+  { id: 'all', name: 'All tasks', filters: {}, sort: null, locked: true },
+  { id: 'mine', name: 'My open tasks', filters: {}, sort: null },
   { id: 'week', name: 'Due this week', filters: {}, sort: null }
 ]
 
@@ -645,7 +645,7 @@ function Tabbed({ project }: { project: Project }) {
           <div className="border-b pb-1.5">
             <TabsList variant="line" className="-ml-2 [&>button]:after:!bottom-[-11px]">
               <TabsTrigger value="knots">
-                Knots
+                Tasks
                 <Count n={n.knots} />
               </TabsTrigger>
               <TabsTrigger value="decisions">
@@ -1356,7 +1356,7 @@ export function PeopleSection() {
       </Group>
       <Group title="Together">
         <Row>
-          <Specimen name="MiniStack" note="On a knot">
+          <Specimen name="MiniStack" note="On a task">
             <MiniStack ids={people.slice(0, 3).map((p) => p.id)} />
           </Specimen>
         </Row>
@@ -1542,7 +1542,7 @@ function Places({ project }: { project: Project }) {
           })}
         </ul>
       </Group>
-      <Group title="Thread tags" note="Where a knot, decision or artifact belongs, with its count">
+      <Group title="Thread tags" note="Where a task, decision or artifact belongs, with its count">
         <ul className="flex max-w-sm flex-col gap-3 text-sm">
           {threads.map((t) => (
             <li key={t.id} className="flex items-center gap-3">
@@ -2569,7 +2569,7 @@ function KnotBoard({ project }: { project: Project }) {
     <>
       <Group
         title="Board"
-        note="A column for each status. Dragging a card to another column changes its knot's status, here as in the app."
+        note="A column for each status. Dragging a card to another column changes its task's status, here as in the app."
       >
         <TaskBoard
           tasks={knots}
@@ -2600,7 +2600,7 @@ function KnotBoard({ project }: { project: Project }) {
               <BoardCard onOpen={() => {}}>{lines(under)}</BoardCard>
             </BoardColumn>
           </Specimen>
-          <Specimen name="BoardColumn" note="No knots with this status" className="block w-full">
+          <Specimen name="BoardColumn" note="No tasks with this status" className="block w-full">
             <BoardColumn status="done" count={0} />
           </Specimen>
         </div>
@@ -2615,15 +2615,15 @@ export const BoardSection = () => <WithPilot body={KnotBoard} />
 export function EmptySection() {
   return (
     <Group title="A new project">
-      <Specimen name="EmptyStart" note="Home's knots" className="block w-full max-w-xl">
+      <Specimen name="EmptyStart" note="No tasks yet" className="block w-full max-w-xl">
         <EmptyStart
           icon={ListTodo}
-          title="Create your first knot"
+          title="Create your first task"
           action={
             <div className="flex flex-wrap justify-center gap-2">
               <Button size="sm">
                 <Plus />
-                New knot
+                New task
               </Button>
               <Button size="sm" variant="secondary">
                 <Spline />

@@ -24,6 +24,7 @@ import {
   ChevronUp,
   House,
   LayoutGrid,
+  ListTodo,
   Maximize2,
   MessageCircle,
   Minimize2,
@@ -1430,7 +1431,8 @@ function ProjectColumn({
 }) {
   const [creating, setCreating] = useState(false)
   const here = route[0] === 'p' && route[1] === project.id
-  const onHome = here && route[2] !== 't' && route[2] !== 'settings'
+  const onTasks = here && route[2] === 'tasks'
+  const onHome = here && !onTasks && route[2] !== 't' && route[2] !== 'settings'
   return (
     <div className="flex flex-col gap-0.5">
       <div className="group/project flex h-9 shrink-0 items-center gap-2.5 pr-1 pl-2.5">
@@ -1471,7 +1473,18 @@ function ProjectColumn({
         </span>
         <span className="min-w-0 flex-1 truncate">Home</span>
       </a>
-      {/* Home is a group of its own; the threads sit under a small header (Keller, Dec 4). */}
+      {/* The project's tasks are a page of their own, under Home (Keller, Dec 4); Home no longer lists them. */}
+      <a
+        href={`#/p/${project.id}/tasks`}
+        aria-current={onTasks ? 'page' : undefined}
+        className={NAV_ROW}
+      >
+        <span className="flex size-5 shrink-0 items-center justify-center text-muted-foreground">
+          <ListTodo className="size-4" />
+        </span>
+        <span className="min-w-0 flex-1 truncate">Tasks</span>
+      </a>
+      {/* Home and Tasks are a group of their own; the threads sit under a small header (Keller, Dec 4). */}
       <p className="mt-5 mb-1 flex h-7 shrink-0 items-center px-2.5 text-xs text-muted-foreground">
         Threads
       </p>
@@ -2337,7 +2350,7 @@ function SinceYouLooked({ project }: { project: Project }) {
     decisions && `${decisions} ${decisions === 1 ? 'decision' : 'decisions'}`,
     updates.artifacts.length &&
       `${updates.artifacts.length} ${updates.artifacts.length === 1 ? 'artifact' : 'artifacts'}`,
-    tied && `${tied} ${tied === 1 ? 'knot' : 'knots'} tied`
+    tied && `${tied} ${tied === 1 ? 'task' : 'tasks'} done`
   ].filter(Boolean) as string[]
   return (
     <>

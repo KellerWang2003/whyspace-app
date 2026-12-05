@@ -188,7 +188,7 @@ export function LatestUpdates({ project, part }: { project: Project; part?: stri
   return <LatestUpdatesCard projectId={project.id} updates={shown} said={shownSaid} />
 }
 
-// "5 decisions added", "2 decisions added and 1 edited", "1 knot tied": the single changes, counted.
+// "5 decisions added", "2 decisions added and 1 edited", "1 task done": the single changes, counted.
 function countsOf(changes: Change[]): string {
   const count = (how: 'added' | 'decided' | 'edited') =>
     changes.filter((c) => c.kind === 'decision' && c.how === how).length
@@ -201,7 +201,7 @@ function countsOf(changes: Change[]): string {
     )
   const decisions =
     parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]
-  return [decisions, tied ? `${tied} ${tied === 1 ? 'knot' : 'knots'} tied` : '']
+  return [decisions, tied ? `${tied} ${tied === 1 ? 'task' : 'tasks'} done` : '']
     .filter(Boolean)
     .join(' · ')
 }
@@ -431,7 +431,7 @@ function Edge({ side, onClick }: { side: 'left' | 'right'; onClick: () => void }
 function didWhat(c: Change): string {
   const by = c.kind === 'decision' ? c.by : c.task.owner || c.task.createdBy || ''
   const who = by === ME.id ? 'You' : (PEOPLE[by]?.name.split(' ')[0] ?? 'Someone')
-  if (c.kind === 'tied') return `${who} tied`
+  if (c.kind === 'tied') return `${who} finished`
   if (c.how === 'edited') return `${who} edited`
   return c.how === 'added' && c.decision.status === 'open' ? `${who} asked` : `${who} decided`
 }

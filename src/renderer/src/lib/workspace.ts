@@ -252,7 +252,7 @@ export type Task = {
 export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
   todo: 'Open',
   prog: 'In progress',
-  done: 'Tied'
+  done: 'Done'
 }
 // A board's columns: one for each state a knot can be in, in the order it moves through them.
 export const STATUS_BOARD: TaskStatus[] = ['todo', 'prog', 'done']

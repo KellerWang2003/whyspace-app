@@ -121,7 +121,7 @@ function Cases({
               run: nothing
             }
           },
-          { label: 'Create a knot', icon: 'task', run: nothing },
+          { label: 'Create a task', icon: 'task', run: nothing },
           { label: `Ask ${name} why`, icon: 'talk', run: nothing }
         ]
       })
@@ -183,7 +183,7 @@ function Cases({
               run: nothing
             }
           },
-          { label: 'Create a knot', icon: 'task', run: nothing },
+          { label: 'Create a task', icon: 'task', run: nothing },
           { label: `Ask ${name} why`, icon: 'talk', run: nothing }
         ],
         quiet
