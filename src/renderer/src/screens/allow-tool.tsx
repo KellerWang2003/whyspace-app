@@ -15,7 +15,14 @@ import {
   toolRequest,
   type ToolRequest
 } from '@/lib/data'
-import { KNOWN_TOOLS_TEXT, UNNAMED_TOOL, leadsTo, whoIsAsking, type Asking } from '@/lib/tools'
+import {
+  KNOWN_TOOLS_TEXT,
+  UNNAMED_TOOL,
+  leadsTo,
+  providerNamed,
+  whoIsAsking,
+  type Asking
+} from '@/lib/tools'
 import { cn } from '@/lib/utils'
 import { initials } from '@/lib/workspace'
 import { SignInForm } from '@/screens/auth'
@@ -142,8 +149,13 @@ export function AllowTool({
         return setStep({ at: 'refused', where: there.from === 'elsewhere' ? there.where : goTo })
       }
       // Allowing Claude or ChatGPT again replaces your earlier connection to it. The tool is
-      // waiting, so this gets a few seconds at most, and the tool is connected either way.
-      if (kind === 'allow' && step.asking.from === 'maker')
+      // waiting, so this gets a few seconds at most, and the tool is connected either way. Grok
+      // Build's desktop app and cloud agents sign in apart, so one never ends the other's.
+      if (
+        kind === 'allow' &&
+        step.asking.from === 'maker' &&
+        !providerNamed(step.asking.name)?.keepsEarlier
+      )
         await Promise.race([
           replaceToolConnections(step.asking.name, step.client).catch(() => undefined),
           new Promise((done) => window.setTimeout(done, REPLACE_MS))

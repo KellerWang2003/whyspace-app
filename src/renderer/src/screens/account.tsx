@@ -455,7 +455,7 @@ export function ConnectDialog({
                     </Button>
                   </div>
                   <Button className="w-full" onClick={() => platform.openExternal(p.page)}>
-                    Continue in {p.name}
+                    {p.adds ? `Add to ${p.name}` : `Continue in ${p.name}`}
                   </Button>
                   {(signIn === 'off' || signIn === 'no-registration') && (
                     <FieldError className="text-center">
