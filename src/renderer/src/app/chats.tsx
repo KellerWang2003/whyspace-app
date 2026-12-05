@@ -73,6 +73,8 @@ import {
   SlipPaper
 } from '@/components/decisions/decision-card'
 import { PIGMENT, handPath } from '@/components/brand/hand'
+import { PaintedFill } from '@/components/brand/painted-fill'
+import { mixHex } from '@/components/brand/tint'
 import { Illo } from '@/components/brand/illo/pieces'
 import { clockLabel, dayLabel, daysAgo, listWhen, sentence, toDay } from '@/lib/format'
 import { archiveNow } from '@/lib/decision-actions'
@@ -98,6 +100,7 @@ import {
 import { duetOf } from './duet'
 import { DuetReply, Strand } from './duet-reply'
 import { RepliedForYou } from './done-for-you'
+import { PIGMENT_HEX, useDuetFace } from './duet-face'
 import { useNewCount } from './duet-seen'
 import { useRepliedForYou } from './done-model'
 import { first } from './duet-state'
@@ -226,25 +229,34 @@ export function ChatsPanel({ route }: { route: string[] }) {
   )
 }
 
-// Replied for you (Keller, Nov 23, option B): at the top of the list, a small card for your Duet rather than another
-// chat: its face and "Your Duet", how many times it replied for you, the faces of who it answered, and its latest
+// Replied for you (Keller, Nov 23, option B): at the top of the list, a small card for your Bobbin rather than another
+// chat: its face and "Your Bobbin", how many times it replied for you, the faces of who it answered, and its latest
 // answer. "3 new" while there's something you haven't seen (app/duet-seen.ts). It opens the page of every answer
-// your Duet gave for you in a chat here.
+// your Bobbin gave for you in a chat here. It sits on a watercolor wash in your Bobbin's own color, so it stands
+// apart from the chats under it (Keller, Dec 5, look A).
 const REPLIED = 'replied'
+// How much of your Bobbin's pigment the wash holds; the rest is paper.
+const WASH_STRENGTH = 0.2
 export function RepliedCard({ active }: { active: boolean }) {
   const all = useRepliedForYou()
   const n = useNewCount('replied', all)
+  const face = useDuetFace(ME.id)
   const latest = all[0]
   const asked = [...new Set(all.map((x) => x.who))].slice(0, 3)
   return (
     <a
       href={`#/chats/${REPLIED}`}
       aria-current={active ? 'page' : undefined}
-      className={cn(
-        'flex flex-col gap-2.5 rounded-card-inner bg-muted/70 p-3 outline-none hover:bg-muted focus-ring',
-        active && 'bg-muted'
-      )}
+      className="group relative isolate flex flex-col gap-2.5 rounded-card-inner p-3 outline-none [--muted-foreground:var(--muted-on-wash)] focus-ring"
     >
+      <PaintedFill
+        color={mixHex(PIGMENT_HEX[face.pigment], PIGMENT.paper, WASH_STRENGTH)}
+        seed={face.seed + 4}
+        radius={14}
+        wobble={2.2}
+        bleed={1}
+        className={cn('-z-10 transition group-hover:brightness-95', active && 'brightness-95')}
+      />
       <span className="flex items-center gap-2">
         <PersonAvatar id={ME.id} agent className="size-6" />
         <span className="min-w-0 flex-1 truncate text-sm font-medium">Your Bobbin</span>
