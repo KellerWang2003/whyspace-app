@@ -310,6 +310,17 @@ export function ArtifactsSection() {
     state: 'active',
     artifact
   })
+  // Someone on six things at once, newest first.
+  const busy: Activity[] = (
+    [
+      ['Claude Code', '5 min'],
+      ['Figma', '20 min'],
+      ['Cursor', '40 min'],
+      ['Claude Code', '1 h'],
+      ['ChatGPT', '2 h'],
+      ['Claude', '3 h']
+    ] as const
+  ).map(([tool, since], i) => ({ ...activity(teammate, pictures[i].id, tool), since }))
   const piles: [string, ArtifactStatus][] = [
     ['One person on it', { kind: 'on', who: [teammate], tool: 'Claude Code', for: '40 min' }],
     ['Two', { kind: 'on', who: [teammate, another], tool: 'Figma', for: '2h' }],
@@ -422,7 +433,7 @@ export function ArtifactsSection() {
       </Group>
       <Group
         title="Tile"
-        note="The Artifacts pages, Decisions and artifacts expanded and Done for you: 216 wide, a 96 tall picture. Its status sits on the picture's top left: New, Changed or Needs an update. One line under it: the tool's logo for one that lives in another tool, the name, and when it changed, or the faces of whoever is on it now in the time's place. Hover shows ⋯: open it in its tool, copy its link, who changed it last and where it lives."
+        note="The Artifacts pages, Decisions and artifacts expanded and Done for you: 216 wide, a 96 tall picture. In the Decisions and artifacts panel it fills one or two columns, by the panel's width. Its status sits on the picture's top left: New, Changed or Needs an update. One line under it: the tool's logo for one that lives in another tool, the name, and when it changed, or the faces of whoever is on it now in the time's place. Hover shows ⋯: open it in its tool, copy its link, who changed it last and where it lives."
       >
         <div className="flex flex-col gap-8">
           <Row className="gap-x-4">
@@ -457,7 +468,7 @@ export function ArtifactsSection() {
       </Group>
       <Group
         title="Row"
-        note="The Decisions and artifacts panel, Chats › Context and the decision window. Every row sits in its own bordered card, like a repo, so they're all on one level. The tool's logo goes in front of the name, its place kept when there's none; faces end the name's line. The line under it says what happened, with when at its right; ⋯ takes its place on hover. A list can add what it needs updating for."
+        note="Chats › Context and the decision window. Every row sits in its own bordered card, like a repo, so they're all on one level. The tool's logo goes in front of the name, its place kept when there's none; faces end the name's line. The line under it says what happened, with when at its right; ⋯ takes its place on hover. A list can add what it needs updating for."
       >
         <div className="flex flex-col gap-6">
           <div className="grid max-w-3xl gap-2">
@@ -555,6 +566,13 @@ export function ArtifactsSection() {
               />
             </div>
           </Specimen>
+          {['Busy', 'Busy, opened'].map((label) => (
+            <Specimen key={label} name={label} className="block w-74">
+              <div className={cn(SIDE_CARD, 'p-(--side-inner-pad)')}>
+                <PersonCard id={teammate} doing={busy} artifacts={pictures} />
+              </div>
+            </Specimen>
+          ))}
           <Specimen name="No artifact" className="block w-80">
             <div className={cn(SIDE_CARD, 'p-(--side-inner-pad)')}>
               <PersonCard

@@ -126,7 +126,7 @@ function OnItRow({ row: { activity: a, artifact }, inThread }: { row: OnRow; inT
           <span className="truncate text-sm">{artifact?.name ?? a.aiDoing ?? a.doing}</span>
         </span>
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-          <span className="truncate">{a.tool ? `In ${a.tool}` : 'Editing'}</span>
+          <span className="truncate">{a.tool ? `In ${a.tool}` : artifact ? 'Editing' : ''}</span>
           <span className="ml-auto shrink-0 pl-2 tabular-nums">{a.since}</span>
         </span>
       </span>

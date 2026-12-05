@@ -4,7 +4,7 @@ import { navigate } from '@/lib/router'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { ArtifactRow } from '@/components/app/artifact-card'
+import { ArtifactTile } from '@/components/app/artifact-card'
 import { ArtifactDrawer } from '@/components/app/artifact-drawer'
 import { DockedPanel } from '@/components/app/docked-panel'
 import { GitHubMark, RepoRow } from '@/components/app/github'
@@ -100,7 +100,7 @@ function RepoRows({
 }) {
   const [toggled, setToggled] = useState<Record<string, boolean>>({})
   return repos.map(({ repo, work }, i) => (
-    <li key={repo.id}>
+    <li key={repo.id} className="col-span-full">
       <RepoRow
         repo={repo}
         work={work}
@@ -236,14 +236,22 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
             </p>
           )
         ) : artifacts.length || repos.length ? (
-          <ul className="flex flex-col gap-2">
-            <RepoRows repos={repos} query={query} />
-            {artifacts.map((a) => (
-              <li key={a.id}>
-                <ArtifactRow artifact={a} reason onOpen={() => setOpenArtifact(a.id)} />
-              </li>
-            ))}
-          </ul>
+          // The artifacts as tiles (Keller, Dec 5): two columns once the panel is wide enough for two whole
+          // tiles, one before that. A repo's card takes the whole width.
+          <div className="@container">
+            <ul className="grid grid-cols-1 gap-2 @md:grid-cols-2">
+              <RepoRows repos={repos} query={query} />
+              {artifacts.map((a) => (
+                <li key={a.id} className="min-w-0">
+                  <ArtifactTile
+                    artifact={a}
+                    onOpen={() => setOpenArtifact(a.id)}
+                    className="w-full"
+                  />
+                </li>
+              ))}
+            </ul>
+          </div>
         ) : (
           <p className="px-3 py-2 text-sm text-muted-foreground">
             {query ? 'No matches.' : 'No artifacts yet.'}

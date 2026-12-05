@@ -40,7 +40,8 @@ import type { Item } from '@/app/work'
 // wherever an artifact shows.
 // - ArtifactTile: the picture with its status in the top left corner and ⋯ in the top right on hover, then one line,
 //   the name on the left and when it changed on the right, or the faces of whoever is on it now in the time's place.
-//   Who changed it lives in ⋯. One size, 216 × 96 (the Artifacts pages and Done for you).
+//   Who changed it lives in ⋯. 216 × 96 on the Artifacts pages and Done for you; in the Decisions and artifacts
+//   panel it fills one or two columns, by the panel's width, with the same 96 tall picture.
 // - ArtifactRow: a bordered card (every item in a list gets the same frame, Keller picked A), the small picture, the
 //   name with its tool's logo in front, faces at the end of that line, and a line under it with what happened and when.
 // - ArtifactChip: the logo and the name, for a mention inside a sentence, under an answer of your Bobbin's, and in
