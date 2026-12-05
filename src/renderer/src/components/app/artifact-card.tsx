@@ -35,7 +35,7 @@ import {
 import { hasText, isDoc, logosOf } from '@/app/artifact-doc'
 import { peekSinceOf } from '@/app/caught-model'
 import type { Item } from '@/app/work'
-import { pigmentOf } from '@/app/hifi-model'
+import { pigmentOf, washOf } from '@/app/hifi-model'
 import { threadOf } from '@/app/threads'
 
 // One card system (Keller, Dec 5, "Unify artifact cards and who's on what"): a tile, a row and a chip, the same
@@ -130,9 +130,9 @@ export function ArtifactBadges({
 // artifact is from. One on the project itself, in no thread, keeps the plain tray. The overlay's big picture stays
 // plain: it names its thread.
 function threadTint(a: Item): CSSProperties | undefined {
-  return a.part
-    ? ({ '--thread': pigmentOf(threadOf(a.project, a.part)) } as CSSProperties)
-    : undefined
+  if (!a.part) return undefined
+  const t = threadOf(a.project, a.part)
+  return { '--thread': pigmentOf(t), '--thread-wash': washOf(t) } as CSSProperties
 }
 
 // The picture on the tray with the logo in its top left corner. Pasted text starts under the badge.

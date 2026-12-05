@@ -12,6 +12,14 @@ const PIGMENT_OF: Record<string, string> = Object.fromEntries(
   ])
 )
 export const pigmentOf = (t: Pick<Thread, 'color'>) => PIGMENT_OF[t.color] ?? PIGMENT.leaf
+// The same pigment as the brand's pale wash of it, for a light background.
+const WASH_OF: Record<string, string> = Object.fromEntries(
+  THREAD_COLORS.map((c, i) => [
+    c.value,
+    [PIGMENT.apricotWash, PIGMENT.skyWash, PIGMENT.roseWash, PIGMENT.leafWash][i % 4]
+  ])
+)
+export const washOf = (t: Pick<Thread, 'color'>) => WASH_OF[t.color] ?? PIGMENT.leafWash
 
 const partOf = (r: Row) =>
   r.kind === 'decide'
