@@ -158,6 +158,13 @@
      4px in, so they take the sheet's corner minus that (Keller, Dec 4). */
   --nav-tray-pad: 4px;
   --nav-tray-inner-radius: calc(var(--sheet-radius) - var(--nav-tray-pad));
+  /* The Active projects nav on its project's color (Keller, Dec 5): the window's backdrop takes the project's hue at
+     the gray layer's own lightness and chroma, so it reads as tinted, not colored. The tray is see-through paper with
+     a hairline inside its edge, and a selected row is near-white paper with the tray's inner corners, in the tray and
+     on the project's page alike. */
+  --nav-tint-chroma: 0.007;
+  --nav-tray-fill: color-mix(in oklab, var(--color-paper) 50%, transparent);
+  --nav-selected: color-mix(in oklab, var(--color-paper) 90%, transparent);
   --tray-radius: 22px;
   --tray-pad: 5px;
   --tray-inner-radius: calc(var(--tray-radius) - var(--tray-pad));
@@ -321,6 +328,8 @@
   --radius-tray: var(--tray-radius);
   --radius-tray-inner: var(--tray-inner-radius);
   --radius-nav-tray-inner: var(--nav-tray-inner-radius);
+  --color-nav-tray: var(--nav-tray-fill);
+  --color-nav-selected: var(--nav-selected);
   --radius-card: var(--card-radius);
   --radius-card-inner: var(--card-inner-radius);
   --radius-picture: var(--picture-radius);
@@ -738,6 +747,9 @@ html[data-resizing] * {
 /* The Active projects nav lets its pages slide past its edge, under the page (app/active-nav.tsx); a peek still
    clips to its card. */
 :root [data-slot="sidebar-container"][data-bleed]:not([data-peek]) { overflow: visible; }
+/* Its backdrop (NavBackdrop) sits behind the nav and the page, in the window's own layer, so the nav is see-through. */
+:root [data-slot="sidebar-wrapper"]:has([data-bleed]) { isolation: isolate; }
+:root [data-slot="sidebar-container"][data-bleed]:not([data-peek]) [data-slot="sidebar-inner"] { background: transparent; }
 :root [data-slot="sidebar"][data-state="collapsed"] [data-slot="sidebar-container"][data-peek] {
   left: var(--sheet-gap);
   top: var(--sheet-gap);

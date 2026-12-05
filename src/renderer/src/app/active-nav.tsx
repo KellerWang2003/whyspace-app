@@ -57,7 +57,14 @@ import { useAllTasks, useArtifacts } from './work'
 import { hasUpdates, sinceWords, updatesOf } from './latest-updates'
 import { useUpdatesSentence } from './updates-summary'
 import { peekSinceOf } from './caught-model'
-import { projectHex, projectWash, useProjectIcon } from '@/components/app/project-icon'
+import {
+  MARK_HEX,
+  MARK_HUE,
+  projectHex,
+  projectWash,
+  useProjectIcon
+} from '@/components/app/project-icon'
+import { mixHex } from '@/components/brand/tint'
 import { Paint } from '@/components/brand/paint'
 import { PaintedFill } from '@/components/brand/painted-fill'
 import { handPath } from '@/components/brand/hand'
@@ -92,6 +99,8 @@ export function ActiveNav() {
   // The expanded view draws over the whole window, outside the shell that sets the nav's width, so it takes it along.
   const navRef = useRef<HTMLElement>(null)
   const [navW, setNavW] = useState('')
+  // The window's frame, where the nav's backdrop goes.
+  const [shell, setShell] = useState<HTMLElement | null>(null)
   const onProject = route[0] === 'p' ? route[1] : undefined
   const routeKey = route.join('/')
   const [page, setPage] = useState(() =>
@@ -184,7 +193,11 @@ export function ActiveNav() {
   useLayoutEffect(() => {
     const nav = navRef.current
     if (!nav) return
-    const ro = new ResizeObserver(() => setNavW(`${nav.offsetWidth}px`))
+    const frame = nav.closest<HTMLElement>('[data-slot="sidebar-wrapper"]')
+    const ro = new ResizeObserver(() => {
+      setNavW(`${nav.offsetWidth}px`)
+      setShell(frame)
+    })
     ro.observe(nav)
     return () => ro.disconnect()
   }, [])
@@ -212,8 +225,17 @@ export function ActiveNav() {
   }, [])
   // Once the pages come to rest: Active projects takes clicks only once you're in it, and the page you're on is
   // marked. Nothing of this changes while they move.
+  // The backdrop takes the color of the page a swipe or a dot is headed for, the moment it's decided, and goes back
+  // to the gray in Active projects. Otherwise it follows the page you're on.
+  const [aim, setAim] = useState<{ at: number | null; from: number } | null>(null)
+  const tintAt = aim && aim.from === shown ? aim.at : shown
+  const aimAt = useCallback(
+    (k: number) => setAim({ at: k > 0 ? k - 1 : null, from: pageRef.current }),
+    []
+  )
   const onRest = useCallback(
     (k: number) => {
+      aimAt(k)
       const there = k === 0
       landed.set(there)
       if (boardRef.current) boardRef.current.inert = !there
@@ -226,13 +248,16 @@ export function ActiveNav() {
         setPage(k - 1)
       }
     },
-    [open]
+    [open, aimAt]
   )
   // The page switches the moment a swipe or a dot decides where the pages go, not once they come to rest. Coming
   // out of Active projects, it opens once the page has slid back, since opening draws the page anew.
   const onAim = useCallback(
-    (k: number) => k > 0 && (pager.current?.into() ?? 0) === 0 && open(k - 1),
-    [open]
+    (k: number) => {
+      aimAt(k)
+      if (k > 0 && (pager.current?.into() ?? 0) === 0) open(k - 1)
+    },
+    [open, aimAt]
   )
   // Anything else you open from the nav (Today, Bobbin, Chats, a thread) closes Active projects, which sits over
   // the page, so the page you opened shows. A project you opened turns to its own page instead.
@@ -246,6 +271,7 @@ export function ActiveNav() {
 
   return (
     <Sidebar className="z-30">
+      {shell && createPortal(<NavBackdrop projects={projects} at={tintAt} />, shell)}
       <SidebarContent className="flex-row gap-0 overflow-visible">
         <nav
           ref={navRef}
@@ -373,6 +399,7 @@ function measureLayout(
   const dotsRow = row?.closest<HTMLElement>('[data-dots]')
   const pages = nav.querySelector<HTMLElement>('[data-pages]')
   let grow: NavLayout['grow'] = null
+  tray?.removeAttribute('data-layers')
   if (panel && tray && allRow && paper && dotsRow && pages) {
     const gap = parseFloat(getComputedStyle(pages).marginTop) || 0
     const top = allRow.offsetTop
@@ -386,7 +413,10 @@ function measureLayout(
     }
     const body = paper.querySelector<HTMLElement>('[data-tray-body]')
     const cap = paper.querySelector<HTMLElement>('[data-tray-cap]')
-    if (body && cap) {
+    const head = tray.querySelector<HTMLElement>('[data-tray-top]')
+    if (body && cap && head) {
+      head.style.height = `${top}px`
+      tray.setAttribute('data-layers', '')
       grow = {
         row: allRow,
         body,
@@ -650,16 +680,27 @@ function TitleStrip() {
   )
 }
 
-// Search (desktop), Today, Bobbin, Chats and All projects on paper: the level above your projects.
+// Search (desktop), Today, Bobbin, Chats and All projects on see-through paper: the level above your projects. The
+// row you're on is near-white paper, with the tray's inner corners, here and on a project's page alike (Keller,
+// Dec 5).
 const TRAY_ROW =
-  'rounded-nav-tray-inner hover:bg-sidebar aria-[current=page]:bg-sidebar aria-[current=page]:hover:bg-sidebar'
+  'rounded-nav-tray-inner aria-[current=page]:bg-nav-selected aria-[current=page]:hover:bg-nav-selected'
+// A row on a project's page. (A function, since main-nav loads this file before NAV_ROW is set.)
+const pageRow = (...more: (string | false)[]): string => cn(NAV_ROW, TRAY_ROW, ...more)
 function PinnedTray({ route, panel }: { route: string[]; panel: Ref<HTMLDivElement> }) {
   const unread = Object.values(useUnread()).reduce((a, n) => a + n, 0)
   const live = MY_PROJECTS.filter((p) => !p.archived)
   const pinned = inPinOrder(live.filter((p) => p.pinned))
   const rest = live.filter((p) => !p.pinned)
   return (
-    <div className="relative z-10 flex shrink-0 flex-col gap-0.5 rounded-sheet bg-background p-(--nav-tray-pad)">
+    // Its paper and the hairline inside its edge are drawn by the layers below once the nav has measured how it
+    // grows (`data-layers`), so nothing see-through lies on top of anything else; until then the tray draws its own.
+    <div className="relative z-10 flex shrink-0 flex-col gap-0.5 rounded-sheet bg-nav-tray p-(--nav-tray-pad) inset-ring inset-ring-foreground/12 data-layers:bg-transparent data-layers:inset-ring-0">
+      <div
+        data-tray-top
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 -z-10 hidden rounded-t-sheet border-x border-t border-foreground/12 bg-nav-tray in-data-layers:block"
+      />
       <NavRow
         icon={<DateGlyph day={new Date().getDate()} />}
         label="Today"
@@ -682,15 +723,20 @@ function PinnedTray({ route, panel }: { route: string[]; panel: Ref<HTMLDivEleme
         onClick={() => navigate(lastChat() ? `/chats/${lastChat()}` : '/chats')}
         className={TRAY_ROW}
       />
-      {/* The paper the tray grows by, behind its rows. At rest it's exactly the tray's own bottom. */}
-      <div data-tray-paper aria-hidden className="pointer-events-none absolute inset-x-0 -z-10">
+      {/* The paper the tray grows by, behind its rows, from the top of All projects down. At rest it's exactly the
+          tray's own bottom. */}
+      <div
+        data-tray-paper
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 -z-10 hidden in-data-layers:block"
+      >
         <div
           data-tray-body
-          className="absolute inset-x-0 top-0 h-full origin-top bg-background will-change-transform"
+          className="absolute inset-x-0 top-0 h-full origin-top border-x border-foreground/12 bg-nav-tray will-change-transform"
         />
         <div
           data-tray-cap
-          className="absolute inset-x-0 top-0 h-(--sheet-radius) rounded-b-sheet bg-background will-change-transform"
+          className="absolute inset-x-0 top-0 h-(--sheet-radius) rounded-b-sheet border-x border-b border-foreground/12 bg-nav-tray will-change-transform"
         />
       </div>
       <div data-all-row className="will-change-[opacity]">
@@ -737,6 +783,54 @@ function PinnedTray({ route, panel }: { route: string[]; panel: Ref<HTMLDivEleme
               )
           )}
         </div>
+      </div>
+    </div>
+  )
+}
+
+// The window's backdrop, behind the nav and around the page, takes the color of the project whose page the nav is
+// on (Keller, Dec 5): the gray layer turned toward the project's hue, only as much as the gray is green, with a
+// soft splash of its paint in the top left corner. Turning to another project's page crossfades to its color. Each
+// project's is painted the first time it shows, and kept.
+const SPLASH_PIGMENT = 0.12
+function NavBackdrop({ projects, at }: { projects: Project[]; at: number | null }) {
+  const on = at === null ? undefined : projects[at]?.id
+  const [seen, setSeen] = useState<string[]>([])
+  if (on && !seen.includes(on)) setSeen([...seen, on])
+  return (
+    <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+      {projects
+        .filter((p) => seen.includes(p.id) || p.id === on)
+        .map((p) => (
+          <ProjectBackdrop key={p.id} project={p.id} on={p.id === on} />
+        ))}
+    </div>
+  )
+}
+function ProjectBackdrop({ project, on }: { project: string; on: boolean }) {
+  const { color } = useProjectIcon(project)
+  const hue = MARK_HUE[color]
+  return (
+    <div
+      className={cn(
+        'absolute inset-0 transition-opacity duration-500 ease-out',
+        on ? 'opacity-100' : 'opacity-0'
+      )}
+      style={{
+        background:
+          hue === null
+            ? 'var(--color-layer)'
+            : `oklch(from var(--color-layer) l var(--nav-tint-chroma) ${hue})`
+      }}
+    >
+      <div className="absolute -top-16 -left-12 h-140 w-205 mask-r-from-35% mask-b-from-30%">
+        <PaintedFill
+          color={mixHex(MARK_HEX[color], projectWash(color), SPLASH_PIGMENT)}
+          seed={11}
+          radius={60}
+          wobble={10}
+          bleed={50}
+        />
       </div>
     </div>
   )
@@ -1494,7 +1588,7 @@ function ProjectColumn({
       <a
         href={`#/p/${project.id}/home`}
         aria-current={onHome ? 'page' : undefined}
-        className={NAV_ROW}
+        className={pageRow()}
       >
         <span className="flex size-5 shrink-0 items-center justify-center text-muted-foreground">
           <House className="size-4" />
@@ -1505,7 +1599,7 @@ function ProjectColumn({
       <a
         href={`#/p/${project.id}/tasks`}
         aria-current={onTasks ? 'page' : undefined}
-        className={NAV_ROW}
+        className={pageRow()}
       >
         <span className="flex size-5 shrink-0 items-center justify-center text-muted-foreground">
           <ListTodo className="size-4" />
@@ -1569,6 +1663,7 @@ function ThreadRows({
         // While one is held, the rows passing under it don't light up and their ⋯ stays hidden.
         className={cn(
           NAV_ROW,
+          TRAY_ROW,
           quiet && 'text-muted-foreground',
           !open(t.id) && 'in-data-dragging:hover:bg-transparent'
         )}
@@ -1621,7 +1716,7 @@ function ThreadRows({
             type="button"
             onClick={onMore}
             aria-expanded={showMore}
-            className={cn(NAV_ROW, 'text-muted-foreground')}
+            className={pageRow('text-muted-foreground')}
           >
             <span className="flex size-5 shrink-0 items-center justify-center">
               {showMore ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}

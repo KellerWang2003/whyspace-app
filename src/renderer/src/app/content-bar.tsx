@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from 'react'
 import { PageWash } from './page-wash'
+import { useNavVersion } from './nav-version'
 import { ChevronRight, PanelRight } from 'lucide-react'
 import { PanelToggle } from '@/components/app/panel-toggle'
 import { ProjectMark } from '@/components/app/project-mark'
@@ -122,6 +123,7 @@ export function ProjectFrame({
   children: ReactNode
 }) {
   const { open, full } = useLibrary()
+  const classic = useNavVersion() === 'classic'
   const crumbs: BarCrumb[] = [
     {
       label: project.name,
@@ -147,7 +149,8 @@ export function ProjectFrame({
   return (
     <div className="flex min-h-0 flex-1">
       <div className="relative isolate flex min-w-0 flex-1 flex-col">
-        <PageWash project={project.id} />
+        {/* With Active projects, the project's color is in the window's backdrop instead (Keller, Dec 5). */}
+        {classic && <PageWash project={project.id} />}
         {crumb ? (
           <ContentBar crumbs={crumbs} actions={library ? <LibraryButton /> : undefined} />
         ) : (
