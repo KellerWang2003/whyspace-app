@@ -1,7 +1,7 @@
 -- Where each AI tool connection sends people back (Dec 5 2026).
 -- Grok Build signs in apart in each place it runs: its desktop app keeps a sign-in on the person's
 -- computer, and its cloud agents and Grok Bot sign in from its maker's servers, each at an address
--- of its own. Settings › Connectors shows Grok Build once, with Desktop app and Cloud agents under
+-- of its own. Settings > Connectors shows Grok Build once, with Desktop app and Cloud agents under
 -- it, and allowing a cloud side again replaces only the earlier connection that came back to the
 -- same address, so one never ends another (Keller, Dec 5).
 -- Supabase's sign-in server forgets a request, and the address in it, once the tool has used its
@@ -61,7 +61,7 @@ comment on function public.note_tool_address(text) is 'For the allow page, right
 revoke all on function public.note_tool_address(text) from public, anon;
 grant execute on function public.note_tool_address(text) to authenticated, service_role;
 
--- Where each of your connected tools sends people back to, for Settings › Connectors.
+-- Where each of your connected tools sends people back to, for Settings > Connectors.
 create function public.my_tool_addresses()
 returns table (client_id uuid, back_to text)
 language sql stable security definer set search_path = ''
