@@ -1,4 +1,4 @@
-import type { DragEvent, ReactNode } from 'react'
+import type { CSSProperties, DragEvent, ReactNode } from 'react'
 import { ArrowUpRight, Link2, MoreHorizontal, RefreshCcw } from 'lucide-react'
 import {
   DropdownMenu,
@@ -35,6 +35,8 @@ import {
 import { hasText, isDoc, logosOf } from '@/app/artifact-doc'
 import { peekSinceOf } from '@/app/caught-model'
 import type { Item } from '@/app/work'
+import { pigmentOf } from '@/app/hifi-model'
+import { threadOf } from '@/app/threads'
 
 // One card system (Keller, Dec 5, "Unify artifact cards and who's on what"): a tile, a row and a chip, the same
 // wherever an artifact shows.
@@ -124,6 +126,15 @@ export function ArtifactBadges({
   )
 }
 
+// A picture's background takes its thread's color (Keller, Dec 5), so you can tell at a glance which thread an
+// artifact is from. One on the project itself, in no thread, keeps the plain tray. The overlay's big picture stays
+// plain: it names its thread.
+function threadTint(a: Item): CSSProperties | undefined {
+  return a.part
+    ? ({ '--thread': pigmentOf(threadOf(a.project, a.part)) } as CSSProperties)
+    : undefined
+}
+
 // The picture on the tray with the logo in its top left corner. Pasted text starts under the badge.
 export function ArtifactPreview({
   artifact: a,
@@ -144,7 +155,14 @@ export function ArtifactPreview({
   children?: ReactNode
 }) {
   return (
-    <div className={cn('relative overflow-hidden rounded-artifact-preview bg-tray', className)}>
+    <div
+      className={cn(
+        'relative overflow-hidden rounded-artifact-preview',
+        interactive ? 'bg-tray' : 'bg-thread-tray',
+        className
+      )}
+      style={interactive ? undefined : threadTint(a)}
+    >
       {interactive ? (
         <div data-artifact-tray className="absolute inset-(--artifact-inset)">
           {hasText(a) ? (
@@ -351,9 +369,10 @@ export function ArtifactThumb({
   return (
     <span
       className={cn(
-        'relative flex h-10 w-14 shrink-0 overflow-hidden rounded-picture border bg-tray',
+        'relative flex h-10 w-14 shrink-0 overflow-hidden rounded-picture border bg-thread-tray',
         className
       )}
+      style={threadTint(a)}
     >
       <ArtifactPage artifact={a} size="sm" locked={locked} />
     </span>

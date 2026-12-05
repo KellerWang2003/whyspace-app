@@ -433,7 +433,7 @@ export function ArtifactsSection() {
       </Group>
       <Group
         title="Tile"
-        note="The Artifacts pages, Decisions and artifacts expanded and Done for you: 216 wide, a 96 tall picture. In the Decisions and artifacts panel, the same size on a shelf per thread that scrolls sideways. Its status sits on the picture's top left: New, Changed or Needs an update. One line under it: the tool's logo for one that lives in another tool, the name, and when it changed, or the faces of whoever is on it now in the time's place. Hover shows ⋯: open it in its tool, copy its link, who changed it last and where it lives."
+        note="The Artifacts pages, Decisions and artifacts expanded and Done for you: 216 wide, a 96 tall picture. In the Decisions and artifacts panel, the same size on a shelf per thread that scrolls sideways. The picture's background is its thread's color, or the plain tray for the project's own. Its status sits on the picture's top left: New, Changed or Needs an update. One line under it: the tool's logo for one that lives in another tool, the name, and when it changed, or the faces of whoever is on it now in the time's place. Hover shows ⋯: open it in its tool, copy its link, who changed it last and where it lives."
       >
         <div className="flex flex-col gap-8">
           <Row className="gap-x-4">

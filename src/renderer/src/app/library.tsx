@@ -168,7 +168,11 @@ function Shelf({
   const fade = useScrollFade<HTMLDivElement>({ wheel: false })
   const name = (
     <>
-      <ThreadIcon thread={thread} className={cn(thread.archived && 'opacity-50')} />
+      <ThreadIcon
+        thread={thread}
+        className={cn(thread.archived && 'opacity-50')}
+        style={thread.part ? { color: pigmentOf(thread) } : undefined}
+      />
       <span className="truncate">{thread.name}</span>
     </>
   )
