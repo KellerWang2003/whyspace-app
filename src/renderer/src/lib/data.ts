@@ -2382,7 +2382,7 @@ export const isTheirAnswer = (e: unknown): boolean =>
 // sends email (workspace) and the key to Claude (duet). The app asks them, and when they refuse
 // they answer with a sentence.
 async function callFunction<T>(
-  name: 'join' | 'workspace' | 'duet',
+  name: 'join' | 'workspace' | 'duet' | 'github',
   body: Record<string, unknown>
 ): Promise<T> {
   const { data, error } = await supabase.functions.invoke(name, { body })
@@ -2396,6 +2396,152 @@ async function callFunction<T>(
   }
   if (error instanceof FunctionsFetchError) throw new Error(CANT_REACH)
   throw new Error(SOMETHING_WRONG)
+}
+
+// ---- GitHub -------------------------------------------------------------------
+// Public repos linked to projects, and their pull requests and branches. Whyspace only reads
+// GitHub: the github Edge Function signs people in there, checks a repo is public before linking
+// it, and saves what GitHub sends. The access rules decide who sees it: everyone in the project.
+
+export type GitHubRows = {
+  accounts: Tables<'github_accounts'>[]
+  installs: Tables<'github_installs'>[]
+  repos: Tables<'project_repos'>[]
+  work: Tables<'github_work'>[]
+}
+
+const NO_GITHUB: GitHubRows = { accounts: [], installs: [], repos: [], work: [] }
+
+// Loads beside the rest, and never stops the app from opening: until the database has the GitHub
+// tables, or when they can't be read, there's simply nothing from GitHub.
+export async function loadGitHubRows(): Promise<GitHubRows> {
+  const [accounts, installs, repos, work] = await Promise.all([
+    supabase.from('github_accounts').select('*'),
+    supabase.from('github_installs').select('*'),
+    supabase.from('project_repos').select('*').order('linked_at'),
+    // The newest 500 are plenty for every place that shows them.
+    supabase.from('github_work').select('*').order('last_at', { ascending: false }).limit(500)
+  ])
+  const failed = [accounts, installs, repos, work].find((q) => q.error)?.error
+  if (failed) {
+    console.warn('GitHub rows did not load', failed.message)
+    return NO_GITHUB
+  }
+  return {
+    accounts: accounts.data ?? [],
+    installs: installs.data ?? [],
+    repos: repos.data ?? [],
+    work: work.data ?? []
+  }
+}
+
+// Where GitHub's own pages are opened: in the browser, which comes back to app.whyspace.app/github.
+export async function startGitHub(input: {
+  kind: 'connect' | 'install'
+  workspaceId?: string | null
+  back?: string
+  targetId?: number | null
+}): Promise<string> {
+  const { url } = await callFunction<{ url: string }>('github', {
+    action: 'start',
+    kind: input.kind,
+    workspace_id: input.workspaceId ?? null,
+    back: input.back ?? (platform.kind === 'web' ? undefined : 'desktop'),
+    target_id: input.targetId ?? null
+  })
+  return url
+}
+
+export type GitHubFinish = {
+  result: 'connected' | 'installed' | 'requested' | 'taken' | 'wrong' | 'expired'
+  login?: string
+  account?: string | null
+  back?: string
+}
+
+export function finishGitHub(input: {
+  code: string
+  state: string
+  installationId?: string | null
+  setupAction?: string | null
+}): Promise<GitHubFinish> {
+  return callFunction<GitHubFinish>('github', {
+    action: 'finish',
+    code: input.code,
+    state: input.state,
+    installation_id: input.installationId ?? null,
+    setup_action: input.setupAction ?? null
+  })
+}
+
+export type PickableRepo = {
+  id: number
+  owner: string
+  name: string
+  url: string
+  description: string | null
+  pushed_at: string | null
+  linked: boolean
+}
+
+export type FoundRepo =
+  | ({ status: 'ok' } & PickableRepo)
+  | { status: 'private' | 'missing'; owner: string; name: string }
+  | { status: 'not_installed'; owner: string; name: string; owner_id: number; owner_type: string }
+
+// The public repos Whyspace can read for a project's workspace, or what GitHub says about the repo
+// a name or link points to.
+export function findRepos(projectId: string): Promise<{ repos: PickableRepo[] }> {
+  return callFunction('github', { action: 'repos', project_id: projectId })
+}
+
+export function lookUpRepo(projectId: string, q: string): Promise<{ found: FoundRepo | null }> {
+  return callFunction('github', { action: 'repos', project_id: projectId, q })
+}
+
+export class LinkRefused extends Error {
+  constructor(
+    message: string,
+    readonly found: FoundRepo | null
+  ) {
+    super(message)
+  }
+}
+
+// Links a public repo to a project and brings in its recent pull requests.
+export async function linkRepo(projectId: string, repo: string): Promise<number> {
+  const { data, error } = await supabase.functions.invoke('github', {
+    body: { action: 'link', project_id: projectId, repo }
+  })
+  if (!error) return Number((data as { brought?: number })?.brought ?? 0)
+  if (error instanceof FunctionsHttpError) {
+    const reply = await error.context.json().catch(() => null)
+    throw new LinkRefused(
+      typeof reply?.error === 'string' ? reply.error : SOMETHING_WRONG,
+      reply?.found ?? null
+    )
+  }
+  if (error instanceof FunctionsFetchError) throw new Error(CANT_REACH)
+  throw new Error(SOMETHING_WRONG)
+}
+
+// Unlinking, or dismissing the note a repo that went private left. Nothing changes on GitHub.
+export async function unlinkRepo(id: string): Promise<void> {
+  const { error } = await supabase.from('project_repos').delete().eq('id', id)
+  fail(error)
+}
+
+// Disconnecting your GitHub: your work there stops showing as yours.
+export async function disconnectGitHub(meId: string): Promise<void> {
+  const { error } = await supabase.from('github_accounts').delete().eq('profile_id', meId)
+  fail(error)
+}
+
+// Puts a pull request or branch on a thread, or takes it off one (null). Your choice stays: what
+// GitHub sends later doesn't change it.
+export async function putWorkOnThread(id: string, threadId: string | null): Promise<void> {
+  const { error } = await supabase.from('github_work').update({ thread_id: threadId }).eq('id', id)
+  fail(error)
 }
 
 // ---- Workspaces ---------------------------------------------------------------
