@@ -38,7 +38,9 @@ import { accountOf, disconnect, installsOf, reloadGitHub, useGitHub } from './gi
 // your pull requests, pushes and reviews show as yours in every project. Repos are linked per
 // project (Project settings › GitHub), from the GitHub accounts Whyspace's App is on for the
 // workspace. While it's on none, Connect adds it too, so one trip to GitHub does both (Keller,
-// Dec 5): there you pick the account and its repos, and that signs you in.
+// Dec 5): there you pick the account and its repos, and that signs you in. Otherwise Connect signs
+// you in, and goes on to add it to your own account when it isn't there yet (the github function's
+// next), so your repos link in one tap afterwards.
 export function GitHubConnector() {
   const github = useGitHub()
   const account = github.loaded ? accountOf(ME.id) : null

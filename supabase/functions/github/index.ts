@@ -6,16 +6,19 @@
 //     -> { url }  GitHub's page to sign in, or to install the App (on the account target_id when
 //        given). GitHub sends people back to app.whyspace.app/github, which finishes.
 //   POST { action: 'finish', code, state, installation_id?, setup_action? }
-//     -> { result: 'connected' | 'installed' | 'requested' | 'taken' | 'wrong' | 'expired', login?, back? }
+//     -> { result: 'connected' | 'installed' | 'requested' | 'taken' | 'wrong' | 'expired',
+//          login?, back?, next? }
 //        Only the person who started can finish. Their GitHub sign-in says who they are and which
-//        installs they reach, then it's revoked: no GitHub token is kept.
-//   POST { action: 'repos', project_id, q? }
-//     -> { repos: [...] } the public repos of the workspace's installs and the asker's own public
-//        repos, each saying whether Whyspace reads it yet (installed), or, for a repo's name or
-//        link in q, { found: { status: 'ok' | 'private' | 'missing' | 'not_installed', ... } }
+//        installs they reach, then it's revoked: no GitHub token is kept. A sign-in for a workspace
+//        whose GitHub account doesn't have the App yet comes with next: GitHub's page to add it
+//        there, where the same trip goes on (Keller, Dec 5).
+//   POST { action: 'repos', project_id }
+//     -> { repos: [...] } the public repos of the workspace's installs on organizations and the
+//        asker's own public repos, each saying whether Whyspace reads it yet (installed)
 //   POST { action: 'link', project_id, repo }
-//     -> { link, brought }  Links a public repo to the project, for anyone in it, and brings in its
-//        recent pull requests.
+//     -> { link, brought }  Links one of those repos to the project, for anyone in it, and brings
+//        in its recent pull requests. Only a repo the asker could pick from that list: their own,
+//        or an organization's the workspace has Whyspace on (Keller, Dec 5).
 //   POST /github/webhook  GitHub's deliveries, signed with GITHUB_WEBHOOK_SECRET.
 //
 // Unlinking a repo and disconnecting GitHub need no GitHub: the app deletes the row, and the
@@ -165,12 +168,17 @@ async function start({ admin, profile, body }: Call): Promise<Response> {
     typeof body.target_id === 'number' && Number.isSafeInteger(body.target_id)
       ? body.target_id
       : null
+  return reply(200, { url: installPage(target, state) })
+}
+
+/** GitHub's page to add Whyspace's App, on the account target when given, else where they pick. */
+function installPage(target: number | null, state: string): string {
   const url = new URL(
     `https://github.com/apps/${encodeURIComponent(env('GITHUB_APP_SLUG'))}/installations/new${target ? '/permissions' : ''}`
   )
   if (target) url.searchParams.set('target_id', String(target))
   url.searchParams.set('state', state)
-  return reply(200, { url: url.toString() })
+  return url.toString()
 }
 
 // finish ---------------------------------------------------------------------------------------
@@ -200,12 +208,14 @@ async function finish({ admin, profile, body }: Call): Promise<Response> {
 
     // The installs this person reaches on GitHub become ones the workspace can pick repos from.
     let account: string | null = null
+    let ownHasIt = false
     if (state.w) {
       const reach = await gh<{
-        installations: { id: number; account: { login: string } | null }[]
+        installations: { id: number; account: { id: number; login: string } | null }[]
       }>('/user/installations?per_page=100', userToken)
       for (const install of reach.installations) {
         if (!install.account) continue
+        if (install.account.id === me.id) ownHasIt = true
         const { error: added } = await admin.rpc('github_add_install', {
           p_workspace: state.w,
           p_profile: profile,
@@ -221,6 +231,15 @@ async function finish({ admin, profile, body }: Call): Promise<Response> {
         return reply(200, { result: 'requested', login: me.login, back: state.b })
       return reply(200, { result: 'installed', login: me.login, account, back: state.b })
     }
+    // Signed in, but the App isn't on their own account yet: go on to add it there, so their repos
+    // link in one tap afterwards. Repos of an organization they're in still ask on their own.
+    if (state.w && !ownHasIt) {
+      const next = installPage(
+        me.id,
+        await signState({ p: profile, k: 'install', w: state.w, b: state.b })
+      )
+      return reply(200, { result: 'connected', login: me.login, back: state.b, next })
+    }
     return reply(200, { result: 'connected', login: me.login, back: state.b })
   } finally {
     await revoke(userToken)
@@ -228,6 +247,20 @@ async function finish({ admin, profile, body }: Call): Promise<Response> {
 }
 
 // repos ----------------------------------------------------------------------------------------
+
+// Whose account an install is on. It never changes, so it's kept while the function runs.
+const installAccounts = new Map<number, { id: number; type: string }>()
+async function accountOfInstall(installation: number): Promise<{ id: number; type: string }> {
+  const kept = installAccounts.get(installation)
+  if (kept) return kept
+  const { account } = await gh<{ account: { id: number; type: string } | null }>(
+    `/app/installations/${installation}`,
+    await appToken()
+  )
+  const found = { id: account?.id ?? 0, type: account?.type ?? 'User' }
+  installAccounts.set(installation, found)
+  return found
+}
 
 async function repos({ admin, profile, body }: Call): Promise<Response> {
   if (!isUuid(body.project_id)) return reply(400, { error: 'Pick a project.' })
@@ -241,18 +274,11 @@ async function repos({ admin, profile, body }: Call): Promise<Response> {
     .eq('state', 'linked')
   const linked = new Set((linkedRows ?? []).map((r: { repo_id: number }) => Number(r.repo_id)))
 
-  if (typeof body.q === 'string' && body.q.trim()) {
-    const named = repoOf(body.q)
-    if (!named) return reply(200, { found: null })
-    const found = await findRepo(named.owner, named.name)
-    if (found.status === 'ok') {
-      return reply(200, {
-        found: { status: 'ok', ...shown(found.repo), linked: linked.has(found.repo.id) }
-      })
-    }
-    return reply(200, { found })
-  }
-
+  const { data: me } = await admin
+    .from('github_accounts')
+    .select('github_id, login')
+    .eq('profile_id', profile)
+    .maybeSingle()
   const { data: installs } = await admin
     .from('github_installs')
     .select('installation_id, account_login')
@@ -273,6 +299,10 @@ async function repos({ admin, profile, body }: Call): Promise<Response> {
   }
   for (const install of installs ?? []) {
     try {
+      // Organizations' repos, and your own: a teammate's personal repos aren't yours to pick
+      // (Keller, Dec 5). Linked to a project, they still show there for everyone in it.
+      const owner = await accountOfInstall(Number(install.installation_id))
+      if (owner.type !== 'Organization' && Number(owner.id) !== Number(me?.github_id)) continue
       await readInstall(Number(install.installation_id))
     } catch (e) {
       // An install that was removed on GitHub: the webhook forgets it.
@@ -283,11 +313,6 @@ async function repos({ admin, profile, body }: Call): Promise<Response> {
   // The asker's own public repos, by who they are on GitHub, so the list shows them before
   // Whyspace is on their account (Keller, Dec 5). One that it can't read yet says so, and linking
   // it sends them to GitHub to add Whyspace there first.
-  const { data: me } = await admin
-    .from('github_accounts')
-    .select('login')
-    .eq('profile_id', profile)
-    .maybeSingle()
   if (me?.login) {
     const login = encodeURIComponent(me.login)
     try {
@@ -331,6 +356,28 @@ async function link({ admin, profile, body }: Call): Promise<Response> {
   }
   if (found.status === 'missing')
     return reply(404, { error: "There's no public repo at that link.", found })
+
+  // Only from the list: your own repo, or an organization's that Whyspace is on for the workspace.
+  const { data: me } = await admin
+    .from('github_accounts')
+    .select('github_id')
+    .eq('profile_id', profile)
+    .maybeSingle()
+  const ownerId = found.status === 'ok' ? found.repo.owner.id : found.owner_id
+  const yours = me !== null && Number(me.github_id) === Number(ownerId)
+  let theirs = false
+  if (!yours && found.status === 'ok' && found.repo.owner.type === 'Organization') {
+    const { data: install } = await admin
+      .from('github_installs')
+      .select('installation_id')
+      .eq('workspace_id', project.workspace)
+      .eq('installation_id', found.installation)
+      .maybeSingle()
+    theirs = install !== null
+  }
+  if (!yours && !theirs) {
+    return reply(403, { error: "Pick one of your own repos or your organizations'.", found })
+  }
   if (found.status === 'not_installed') {
     return reply(409, { error: `Whyspace isn't on GitHub for ${found.owner} yet.`, found })
   }

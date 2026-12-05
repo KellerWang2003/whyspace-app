@@ -3,7 +3,12 @@ import { Loader2 } from 'lucide-react'
 import { GitHubPair } from '@/components/app/github'
 import { Button } from '@/components/ui/button'
 import { errorText, finishGitHub, type GitHubFinish } from '@/lib/data'
-import { backFrom, describeGitHub, type GitHubReturn as Returned } from '@/lib/github-return'
+import {
+  backFrom,
+  describeGitHub,
+  nextOf,
+  type GitHubReturn as Returned
+} from '@/lib/github-return'
 import { forgetLinkAfterGitHub } from '@/app/github-model'
 
 // The page GitHub sends people back to, app.whyspace.app/github, after they signed in there or
@@ -44,7 +49,13 @@ export function GitHubReturn({ returned }: { returned: Returned }) {
       finishing.set(code, asking)
     }
     asking.then(
-      (finish) => live && setShown({ at: 'done', finish }),
+      (finish) => {
+        if (!live) return
+        // Signed in: on to adding Whyspace to their own account, in the same trip.
+        const next = nextOf(finish)
+        if (next) window.location.assign(next)
+        else setShown({ at: 'done', finish })
+      },
       (e) => live && setShown({ at: 'failed', problem: errorText(e) })
     )
     return () => {

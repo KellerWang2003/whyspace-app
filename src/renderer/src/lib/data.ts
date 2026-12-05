@@ -2492,6 +2492,8 @@ export type GitHubFinish = {
   login?: string
   account?: string | null
   back?: string
+  /** Signed in, but Whyspace's App isn't on their own GitHub account yet: GitHub's page to add it. */
+  next?: string
 }
 
 export function finishGitHub(input: {
@@ -2528,14 +2530,9 @@ export type FoundRepo =
   | { status: 'private' | 'missing'; owner: string; name: string }
   | { status: 'not_installed'; owner: string; name: string; owner_id: number; owner_type: string }
 
-// The public repos Whyspace can read for a project's workspace, or what GitHub says about the repo
-// a name or link points to.
+// The repos you can link to a project: your own public repos and your organizations'.
 export function findRepos(projectId: string): Promise<{ repos: PickableRepo[] }> {
   return callFunction('github', { action: 'repos', project_id: projectId })
-}
-
-export function lookUpRepo(projectId: string, q: string): Promise<{ found: FoundRepo | null }> {
-  return callFunction('github', { action: 'repos', project_id: projectId, q })
 }
 
 export class LinkRefused extends Error {
