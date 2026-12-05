@@ -6,7 +6,7 @@
 // (private.tool_name in supabase/migrations), so keep the two in step.
 import { platform } from './platform'
 
-// The Whyspace connector's address: what people paste into Claude or ChatGPT to add Whyspace
+// The Whyspace connector's address: what Connect adds to an AI tool, or people paste there
 // (connector/ in this repository). RENDERER_VITE_MCP_URL points the app at another one, to try a
 // connector before it's live.
 export const CONNECTOR_URL = import.meta.env.RENDERER_VITE_MCP_URL || 'https://mcp.whyspace.app'
@@ -24,8 +24,15 @@ export const ALLOW_PATH = '/oauth/consent'
 // help pages, November and December 2026.)
 export type Provider = {
   name: string
+  // The app it adds Whyspace in, when that has a name of its own: GitHub Copilot adds it in VS Code.
+  app?: string
+  // Other names its connections can come in under: an app on your computer names itself, and
+  // Whyspace can't check that name (whoIsAsking), so Settings only uses it to put the connection in
+  // this tool's row.
+  alsoNamed?: string[]
   page: string
-  // `page` adds Whyspace in one click, so Connect's button says "Add to <name>".
+  // `page` adds Whyspace in one click, so Connect's button says "Add to <app>", and the address
+  // waits behind "Copy the address instead".
   adds?: boolean
   where: string
   instructions: string
@@ -53,10 +60,24 @@ export type Place = {
 const GROK_BUILD_INSTALL = `https://cursor.com/en-US/install-mcp?name=Whyspace&config=${encodeURIComponent(
   btoa(JSON.stringify({ url: CONNECTOR_URL }))
 )}`
+// Claude's install link (Claude's connector docs, directory vs custom): it opens Add custom
+// connector with Whyspace's name and address filled in, and the person confirms.
+const CLAUDE_INSTALL = `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Whyspace&connectorUrl=${encodeURIComponent(
+  CONNECTOR_URL
+)}`
+// VS Code's install link (VS Code's MCP guide): vscode:mcp/install opens Whyspace's details in VS
+// Code to add. The desktop app only opens web addresses (src/main/index.ts), so it goes through
+// vscode.dev/redirect, which hands it on to VS Code.
+const VS_CODE_INSTALL = `https://vscode.dev/redirect?url=${encodeURIComponent(
+  `vscode:mcp/install?${encodeURIComponent(
+    JSON.stringify({ name: 'Whyspace', type: 'http', url: CONNECTOR_URL })
+  )}`
+)}`
 export const PROVIDERS: Provider[] = [
   {
     name: 'Claude',
-    page: 'https://claude.ai/customize/connectors',
+    page: CLAUDE_INSTALL,
+    adds: true,
     where: 'Customize › Connectors › Add custom connector',
     instructions: 'Settings › Your Claude › Instructions',
     instructionsPage: 'https://claude.ai/settings',
@@ -110,6 +131,19 @@ export const PROVIDERS: Provider[] = [
         where: 'Cloud agents › + › MCP Servers › Add MCP'
       }
     ]
+  },
+  // GitHub Copilot, in VS Code (VS Code's MCP guide and custom instructions docs, December 2026).
+  // VS Code signs in from your computer (127.0.0.1), so it connects as an app there, under the name
+  // it registers.
+  {
+    name: 'GitHub Copilot',
+    app: 'VS Code',
+    alsoNamed: ['Visual Studio Code', 'Visual Studio Code - Insiders'],
+    page: VS_CODE_INSTALL,
+    adds: true,
+    where: 'Command Palette › MCP: Add Server › HTTP',
+    instructions: 'Chat: Open Customizations › Instructions › User',
+    projectsReplace: false
   }
 ]
 
@@ -133,6 +167,11 @@ export const placeOf = (backTo: string | null | undefined): Place['id'] =>
 /** One of the first tools, by the name the database checked. */
 export const providerNamed = (name: string): Provider | undefined =>
   PROVIDERS.find((p) => p.name === name)
+
+/** The tool a connection belongs in on Settings › Connectors: by the name the database checked, or
+ *  one its app gives itself (`alsoNamed`). */
+export const providerOf = (name: string): Provider | undefined =>
+  providerNamed(name) ?? PROVIDERS.find((p) => p.alsoNamed?.includes(name))
 
 /** The request in the address, when the address is the allow page. `id` is null when the link
  *  carries none that could be one. `tool` is the tool that sent the browser here, when it can tell
