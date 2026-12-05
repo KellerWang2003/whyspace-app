@@ -31,12 +31,14 @@ import {
 import { errorText, startGitHub } from '@/lib/data'
 import { platform } from '@/lib/platform'
 import { ME, WORKSPACE } from '@/lib/workspace'
+import { githubJustFinished, rememberGitHubStart } from './app-links'
 import { accountOf, disconnect, reloadGitHub, useGitHub } from './github-model'
 
 // Settings › Connectors: your GitHub account. You sign in to GitHub once, for your account, so
 // your pull requests, pushes and reviews show as yours in every project. Repos are linked per
 // project (Project settings › GitHub). The web app goes to GitHub in the same tab and comes back to
-// app.whyspace.app/github; the desktop app opens it in the browser and waits.
+// app.whyspace.app/github; the desktop app opens it in the browser and waits, and the browser hands
+// it back to the app when it's done (app/app-links.ts).
 export function GitHubConnector() {
   const github = useGitHub()
   const account = github.loaded ? accountOf(ME.id) : null
@@ -45,11 +47,11 @@ export function GitHubConnector() {
   const [asking, setAsking] = useState(false)
   const was = useRef(account)
 
-  // Connected in the browser while this waited: say so.
+  // Connected in the browser while this waited: say so, unless the app just said it.
   useEffect(() => {
     if (account && !was.current && waiting) {
       setWaiting(false)
-      toast('GitHub connected')
+      if (!githubJustFinished()) toast('GitHub connected')
     }
     was.current = account
   }, [account, waiting])
@@ -69,6 +71,7 @@ export function GitHubConnector() {
         back: platform.kind === 'web' ? '/settings/connectors' : 'desktop'
       })
       if (platform.kind === 'web') return window.location.assign(url)
+      rememberGitHubStart('/settings/connectors')
       platform.openExternal(url)
       setWaiting(true)
     } catch (e) {

@@ -18,6 +18,11 @@ nsis:
   shortcutName: ${productName}
   uninstallDisplayName: ${productName}
   createDesktopShortcut: always
+# whyspace:// links bring sign-ins finished in the browser back to the app (src/main/app-links.ts).
+protocols:
+  - name: Whyspace
+    schemes:
+      - whyspace
 mac:
   entitlementsInherit: build/entitlements.mac.plist
   extendInfo:

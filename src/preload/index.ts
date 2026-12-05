@@ -34,8 +34,15 @@ const wheel = {
   onEvent: (listener: () => void) => hear<void>('app:wheel', listener)
 }
 
+// whyspace:// links, like a sign-in finished in the browser (src/main/app-links.ts, app/app-links.ts).
+// take() hands over the ones that came before the page listened, like the one that opened the app.
+const links = {
+  take: (): Promise<string[]> => ipcRenderer.invoke('app:take-links'),
+  onLink: (listener: (url: string) => void) => hear<string>('app:link', listener)
+}
+
 // Custom APIs for renderer
-const api = { overlay, wheel }
+const api = { overlay, wheel, links }
 
 // Use `contextBridge` APIs to expose Electron APIs to
 // renderer only if context isolation is enabled, otherwise

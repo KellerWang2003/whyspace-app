@@ -30,3 +30,71 @@ export function githubReturn(): GitHubReturn | null {
     cancelled: q.get('error') === 'access_denied'
   }
 }
+
+// Where it started, from the note GitHub brought back: a page in the web app, or 'desktop'. Only
+// for the way back: the github Edge Function checks the note before it does anything with it.
+export function backFrom(state: string | null): string {
+  try {
+    const body = (state ?? '').split('.')[0].replace(/-/g, '+').replace(/_/g, '/')
+    const b = JSON.parse(atob(body)).b
+    if (b === 'desktop' || (typeof b === 'string' && /^\/[A-Za-z0-9/_-]*$/.test(b))) return b
+  } catch {
+    // no note: Settings
+  }
+  return '/settings/connectors'
+}
+
+// Started in the desktop app: this page doesn't finish, it hands what GitHub sent to the desktop
+// app with a whyspace:// link (screens/open-in-app.tsx), and the desktop app finishes as the
+// person signed in there (app/app-links.ts). Nobody has to sign in to the web app for it.
+export function githubAppLink(returned: GitHubReturn): string | null {
+  if (backFrom(returned.state) !== 'desktop') return null
+  const out = new URLSearchParams()
+  if (returned.cancelled || !returned.code || !returned.state) out.set('cancelled', '1')
+  else {
+    out.set('code', returned.code)
+    out.set('state', returned.state)
+    if (returned.installationId) out.set('installation_id', returned.installationId)
+    if (returned.setupAction) out.set('setup_action', returned.setupAction)
+  }
+  return `whyspace://github?${out}`
+}
+
+// What GitHub's answer means, the same on the page GitHub comes back to and in the desktop app.
+export function describeGitHub(finish: {
+  result: string
+  login?: string
+  account?: string | null
+}): { title: string; text: string | null; done: boolean } {
+  const { result, login, account } = finish
+  switch (result) {
+    case 'connected':
+      return { title: 'GitHub is connected', text: null, done: true }
+    case 'installed':
+      return {
+        title: account ? `Whyspace is on GitHub for ${account}` : 'Whyspace is on GitHub',
+        text: null,
+        done: true
+      }
+    case 'requested':
+      return {
+        title: 'Waiting for an owner on GitHub',
+        text: 'GitHub asked the account’s owners to add Whyspace.',
+        done: false
+      }
+    case 'taken':
+      return {
+        title: `@${login} is already connected`,
+        text: 'Someone else in Whyspace connected this GitHub account.',
+        done: false
+      }
+    case 'wrong':
+      return {
+        title: 'This was started from another account',
+        text: 'Sign in as the person who pressed Connect, or start again from here.',
+        done: false
+      }
+    default:
+      return { title: 'That took too long', text: null, done: false }
+  }
+}

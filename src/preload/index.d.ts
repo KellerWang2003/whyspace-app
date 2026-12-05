@@ -8,6 +8,10 @@ declare global {
     api: {
       overlay: OverlayApi
       wheel: { watch: (on: boolean) => void; onEvent: (listener: () => void) => () => void }
+      links?: {
+        take: () => Promise<string[]>
+        onLink: (listener: (url: string) => void) => () => void
+      }
     }
   }
 }
