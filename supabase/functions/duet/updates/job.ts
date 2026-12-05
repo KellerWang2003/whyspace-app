@@ -9,6 +9,7 @@
 //   -> 200 { text, quiet: true }        nothing changed, so Claude wasn't asked
 //   -> 400 { error }                    no project, or no `since` that's a time in the past
 //   -> 403 { error, code: 'ai_off' }    the owner turned AI off for the workspace
+//   -> 403 { error, code: 'no_credits' } the workspace has used this month's AI credits
 //   -> 404 { error }                    the project isn't theirs to see
 //   -> 502 { error, code: 'failed' }    Claude couldn't be reached, or wrote nothing usable
 //

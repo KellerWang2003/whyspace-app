@@ -17,7 +17,7 @@
 // The steps are in check.ts, the two reads in judge.ts and their prompts in prompt.ts.
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0'
-import { AiOff, claude, memberLedger, type Ledger } from '../../_shared/claude.ts'
+import { AiOff, claude, memberLedger, roomFrom, type Ledger } from '../../_shared/claude.ts'
 import { isUuid, refusal, reply } from '../../_shared/http.ts'
 import type { Call, Job } from '../job.ts'
 import { check, CHECK_MS, dryOf, dryRun, type Parts, type Rpc } from './check.ts'
@@ -43,6 +43,8 @@ const rpcOf =
 const toolLedger = (db: SupabaseClient, workspaceId: string): Ledger => ({
   // The check read the owner's switch before it got here (clash_read), and stopped if it's off.
   aiOn: () => Promise.resolve(true),
+  // The workspace's AI credits, read through the connector's own door.
+  room: () => roomFrom(db, 'connector_ai_room', workspaceId),
   log: async (row) => {
     const { data, error } = await db.rpc('connector_log_ai_usage', {
       p_workspace_id: workspaceId,

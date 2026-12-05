@@ -89,6 +89,41 @@ export type Database = {
           },
         ]
       }
+      ai_credit_grants: {
+        Row: {
+          created_at: string
+          credits: number
+          id: string
+          month: string
+          note: string | null
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          credits: number
+          id?: string
+          month: string
+          note?: string | null
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          credits?: number
+          id?: string
+          month?: string
+          note?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_credit_grants_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ai_usage: {
         Row: {
           cache_read_tokens: number
@@ -3224,6 +3259,7 @@ export type Database = {
           id: string
           name: string
           owner_id: string | null
+          plan: string
         }
         Insert: {
           ai_on?: boolean
@@ -3231,6 +3267,7 @@ export type Database = {
           id?: string
           name: string
           owner_id?: string | null
+          plan?: string
         }
         Update: {
           ai_on?: boolean
@@ -3238,6 +3275,7 @@ export type Database = {
           id?: string
           name?: string
           owner_id?: string | null
+          plan?: string
         }
         Relationships: [
           {
@@ -3273,6 +3311,14 @@ export type Database = {
         Args: { p_profile_id: string; p_project_id: string }
         Returns: undefined
       }
+      ai_credits_by_person: {
+        Args: { p_workspace_id: string }
+        Returns: {
+          profile_id: string | null
+          used: number
+        }[]
+      }
+      ai_room: { Args: { p_workspace_id: string }; Returns: string }
       answer_clash: {
         Args: {
           p_answer: Database["public"]["Enums"]["clash_answer"]
@@ -3302,6 +3348,7 @@ export type Database = {
         Args: { p_decision_id: string; p_everything?: boolean; p_meaning?: string }
         Returns: Json
       }
+      connector_ai_room: { Args: { p_workspace_id: string }; Returns: string }
       connector_answer_clash: {
         Args: {
           p_answer: string
@@ -3538,6 +3585,17 @@ export type Database = {
       make_member: {
         Args: { p_profile_id: string; p_workspace_id: string }
         Returns: undefined
+      }
+      my_ai_credits: {
+        Args: never
+        Returns: {
+          allowance: number | null
+          plan: string
+          resets_on: string
+          state: string
+          used: number
+          workspace_id: string
+        }[]
       }
       my_connected_tools: {
         Args: never

@@ -10,6 +10,7 @@
 // What's wrong with the request comes back at once as JSON, like every function's errors:
 //   400 { error }                    no question, or one over 2,000 characters
 //   403 { error, code: 'ai_off' }    the owner turned AI off for the workspace
+//   403 { error, code: 'no_credits' } the workspace has used this month's AI credits
 //   404 { error }                    the workspace or the chat isn't theirs
 //
 // Otherwise the answer is sent as it is written, one event a line (text/event-stream):
@@ -19,7 +20,7 @@
 //                               the whole answer as it was saved: `sure` is sure, fairly, unsure
 //                               or null, and `refs` are the decisions and docs it cites, in order.
 //                               A dry run has no ids, and adds `usage` and `quotes`.
-//   { type: 'error', error, code: 'failed' | 'ai_off' }
+//   { type: 'error', error, code: 'failed' | 'ai_off' | 'no_credits' }
 //                               nothing was saved, so the question can be asked again.
 //
 // The question and its answer are saved together at the end, so a chat never keeps a question
@@ -30,9 +31,12 @@ import {
   AiOff,
   type Citation,
   ClaudeFailed,
+  NO_CREDITS,
+  NoCredits,
   type Turn,
   claude,
-  memberLedger
+  memberLedger,
+  roomFrom
 } from '../../_shared/claude.ts'
 import { corsHeaders, isUuid, refusal, reply } from '../../_shared/http.ts'
 import type { Call, Job } from '../job.ts'
@@ -268,6 +272,10 @@ async function run({ body, db, userId }: Call): Promise<Response> {
   if (!me.data) return reply(401, { error: 'Sign in first.' })
   if (!workspace.data) return reply(404, { error: "That workspace isn't here anymore." })
   if (workspace.data.ai_on !== true) return reply(403, { error: AI_OFF, code: 'ai_off' })
+  // An answer waits for next month once this month's credits are used.
+  const room = await roomFrom(db, 'ai_room', workspaceId)
+  if (room === 'out' || room === 'stopped')
+    return reply(403, { error: NO_CREDITS, code: 'no_credits' })
   if (chat && !chat.data) return reply(404, { error: "That chat isn't here anymore." })
 
   let record: TeamRecord
@@ -307,8 +315,12 @@ async function run({ body, db, userId }: Call): Promise<Response> {
             out.send({ type: 'reading', doc: (id && record.docs.get(id)?.name) || null })
           }
         },
-        // The switch was read a moment ago, with the workspace.
-        { ...memberLedger(db, workspaceId), aiOn: () => Promise.resolve(true) }
+        // The switch and the credits were read a moment ago, with the workspace.
+        {
+          ...memberLedger(db, workspaceId),
+          aiOn: () => Promise.resolve(true),
+          room: () => Promise.resolve(room)
+        }
       )
 
       const split =
@@ -337,7 +349,8 @@ async function run({ body, db, userId }: Call): Promise<Response> {
       if (saved.error) throw saved.error
       out.send({ ...done, ...(saved.data as { [key: string]: string }) })
     } catch (e) {
-      if (e instanceof AiOff) out.send({ type: 'error', error: AI_OFF, code: 'ai_off' })
+      if (e instanceof NoCredits) out.send({ type: 'error', error: NO_CREDITS, code: 'no_credits' })
+      else if (e instanceof AiOff) out.send({ type: 'error', error: AI_OFF, code: 'ai_off' })
       else {
         // claude() has logged its own failures. Anything else is logged here.
         if (!(e instanceof ClaudeFailed)) console.error('duet ask failed', e)
