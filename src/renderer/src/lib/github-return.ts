@@ -66,16 +66,13 @@ export function describeGitHub(finish: {
   login?: string
   account?: string | null
 }): { title: string; text: string | null; done: boolean } {
-  const { result, login, account } = finish
+  const { result, login } = finish
   switch (result) {
     case 'connected':
       return { title: 'GitHub is connected', text: null, done: true }
+    // Connect adds Whyspace's GitHub App when the workspace has none yet, so this is connecting too.
     case 'installed':
-      return {
-        title: account ? `Whyspace is on GitHub for ${account}` : 'Whyspace is on GitHub',
-        text: null,
-        done: true
-      }
+      return { title: 'GitHub is connected', text: null, done: true }
     case 'requested':
       return {
         title: 'Waiting for an owner on GitHub',

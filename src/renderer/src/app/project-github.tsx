@@ -46,16 +46,16 @@ import {
   findRepos,
   linkRepo,
   lookUpRepo,
-  startGitHub,
   type FoundRepo,
   type PickableRepo
 } from '@/lib/data'
 import { agoLabel, formatDate } from '@/lib/format'
 import { platform } from '@/lib/platform'
 import { cn } from '@/lib/utils'
-import { WORKSPACE, type Project } from '@/lib/workspace'
-import { rememberGitHubStart } from './app-links'
+import { ME, type Project } from '@/lib/workspace'
+import { goToGitHub } from './app-links'
 import {
+  accountOf,
   lastBy,
   nameOf,
   reloadGitHub,
@@ -93,21 +93,12 @@ function latestIn(work: Work[], repo: Repo): string | null {
   return `${nameOf(lastBy(w))} ${DONE[w.last_action] ?? w.last_action} ${what} ${agoLabel(w.last_at)}`
 }
 
-// GitHub's page to add Whyspace's App, on one account when it's known. The web app goes in the
-// same tab and comes back here; the desktop app opens the browser, which hands it back to the app
-// when it's done (app/app-links.ts).
+// GitHub's page to add Whyspace's App, on one account when it's known. It signs you in to GitHub on
+// the way, so someone who never pressed Connect is connected after it too.
 async function addWhyspaceOnGitHub(project: Project, targetId?: number): Promise<void> {
   try {
-    const url = await startGitHub({
-      kind: 'install',
-      workspaceId: WORKSPACE.id || null,
-      back: platform.kind === 'web' ? `/p/${project.id}/settings/github` : 'desktop',
-      targetId: targetId ?? null
-    })
-    if (platform.kind === 'web') return window.location.assign(url)
-    rememberGitHubStart(`/p/${project.id}/settings/github`)
-    platform.openExternal(url)
-    toast('Finish in your browser.')
+    if (await goToGitHub('install', `/p/${project.id}/settings/github`, targetId))
+      toast('Finish in your browser.')
   } catch (e) {
     toast.error(errorText(e))
   }
@@ -470,7 +461,12 @@ export function LinkRepoDialog({
             />
           ) : noInstalls ? (
             <AddWhyspace
-              text="Whyspace isn’t on GitHub for your team yet."
+              text={
+                accountOf(ME.id)
+                  ? 'Pick the repos Whyspace can read on GitHub.'
+                  : 'Connect GitHub to pick a repo.'
+              }
+              action={accountOf(ME.id) ? 'Pick repos' : 'Connect GitHub'}
               onAdd={() => void addWhyspaceOnGitHub(project)}
             />
           ) : answer?.status === 'ok' && !answer.linked ? (
@@ -557,13 +553,21 @@ function RepoChoice({
   )
 }
 
-function AddWhyspace({ text, onAdd }: { text: string; onAdd: () => void }) {
+function AddWhyspace({
+  text,
+  action = 'Add Whyspace on GitHub',
+  onAdd
+}: {
+  text: string
+  action?: string
+  onAdd: () => void
+}) {
   return (
     <div className="flex flex-col items-start gap-3 rounded-xl bg-tray p-4">
       <p className="text-sm">{text}</p>
       <Button size="sm" onClick={onAdd}>
         <GitHubMark className="size-3.5 invert" />
-        Add Whyspace on GitHub
+        {action}
       </Button>
     </div>
   )

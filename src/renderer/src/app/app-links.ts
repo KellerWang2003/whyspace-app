@@ -1,9 +1,10 @@
 import { toast } from 'sonner'
-import { errorText, finishGitHub } from '@/lib/data'
+import { errorText, finishGitHub, startGitHub } from '@/lib/data'
 import { describeGitHub } from '@/lib/github-return'
 import { platform } from '@/lib/platform'
 import { navigate } from '@/lib/router'
 import { supabase } from '@/lib/supabase'
+import { WORKSPACE } from '@/lib/workspace'
 import { reloadGitHub } from './github-model'
 
 // The desktop app's end of a whyspace:// link (src/main/app-links.ts). Some things the desktop app
@@ -22,6 +23,30 @@ import { reloadGitHub } from './github-model'
 let githubStartedOn = '/settings/connectors'
 export function rememberGitHubStart(path: string): void {
   githubStartedOn = path
+}
+
+// Off to GitHub: to sign in, or to add Whyspace's GitHub App to an account, which signs you in on
+// the way. The web app goes in the same tab and comes back to app.whyspace.app/github; the desktop
+// app opens the browser and waits, and the browser hands it back when it's done (app/app-links.ts).
+// Says whether the desktop app is now waiting.
+export async function goToGitHub(
+  kind: 'connect' | 'install',
+  back: string,
+  targetId?: number | null
+): Promise<boolean> {
+  const url = await startGitHub({
+    kind,
+    workspaceId: WORKSPACE.id || null,
+    back: platform.kind === 'web' ? back : 'desktop',
+    targetId: targetId ?? null
+  })
+  if (platform.kind === 'web') {
+    window.location.assign(url)
+    return false
+  }
+  rememberGitHubStart(back)
+  platform.openExternal(url)
+  return true
 }
 
 // When GitHub last finished here, so Settings › Connectors doesn't say "GitHub connected" twice.

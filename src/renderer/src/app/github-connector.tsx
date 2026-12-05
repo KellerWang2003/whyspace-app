@@ -28,33 +28,35 @@ import {
   ItemMedia,
   ItemTitle
 } from '@/components/ui/item'
-import { errorText, startGitHub } from '@/lib/data'
+import { errorText } from '@/lib/data'
 import { platform } from '@/lib/platform'
 import { ME, WORKSPACE } from '@/lib/workspace'
-import { githubJustFinished, rememberGitHubStart } from './app-links'
-import { accountOf, disconnect, reloadGitHub, useGitHub } from './github-model'
+import { githubJustFinished, goToGitHub } from './app-links'
+import { accountOf, disconnect, installsOf, reloadGitHub, useGitHub } from './github-model'
 
 // Settings › Connectors: your GitHub account. You sign in to GitHub once, for your account, so
 // your pull requests, pushes and reviews show as yours in every project. Repos are linked per
-// project (Project settings › GitHub). The web app goes to GitHub in the same tab and comes back to
-// app.whyspace.app/github; the desktop app opens it in the browser and waits, and the browser hands
-// it back to the app when it's done (app/app-links.ts).
+// project (Project settings › GitHub), from the GitHub accounts Whyspace's App is on for the
+// workspace. While it's on none, Connect adds it too, so one trip to GitHub does both (Keller,
+// Dec 5): there you pick the account and its repos, and that signs you in.
 export function GitHubConnector() {
   const github = useGitHub()
   const account = github.loaded ? accountOf(ME.id) : null
+  const installs = github.loaded ? installsOf(WORKSPACE.id).length : 0
   const [waiting, setWaiting] = useState(false)
   const [starting, setStarting] = useState(false)
   const [asking, setAsking] = useState(false)
-  const was = useRef(account)
+  const was = useRef({ account, installs })
 
-  // Connected in the browser while this waited: say so, unless the app just said it.
+  // Done in the browser while this waited: say so, unless the app just said it.
   useEffect(() => {
-    if (account && !was.current && waiting) {
+    const before = was.current
+    if (waiting && ((account && !before.account) || installs > before.installs)) {
       setWaiting(false)
       if (!githubJustFinished()) toast('GitHub connected')
     }
-    was.current = account
-  }, [account, waiting])
+    was.current = { account, installs }
+  }, [account, installs, waiting])
   // While it waits, look every few seconds too: the browser is in front, so focus doesn't come back.
   useEffect(() => {
     if (!waiting) return
@@ -62,24 +64,18 @@ export function GitHubConnector() {
     return () => window.clearInterval(every)
   }, [waiting])
 
-  const connect = async (): Promise<void> => {
+  const go = async (kind: 'connect' | 'install'): Promise<void> => {
     setStarting(true)
     try {
-      const url = await startGitHub({
-        kind: 'connect',
-        workspaceId: WORKSPACE.id || null,
-        back: platform.kind === 'web' ? '/settings/connectors' : 'desktop'
-      })
-      if (platform.kind === 'web') return window.location.assign(url)
-      rememberGitHubStart('/settings/connectors')
-      platform.openExternal(url)
-      setWaiting(true)
+      if (await goToGitHub(kind, '/settings/connectors')) setWaiting(true)
     } catch (e) {
       toast.error(errorText(e))
     } finally {
       setStarting(false)
     }
   }
+  // Connected before Connect did both: one more trip, to pick the repos Whyspace can read.
+  const pickRepos = !!account && installs === 0
 
   return (
     <>
@@ -89,37 +85,60 @@ export function GitHubConnector() {
         </ItemMedia>
         <ItemContent>
           <ItemTitle>GitHub</ItemTitle>
-          {account ? (
-            <ItemDescription>Connected as @{account.login}</ItemDescription>
+          {waiting ? (
+            <ItemDescription>Finish in your browser.</ItemDescription>
           ) : (
-            waiting && <ItemDescription>Finish in your browser.</ItemDescription>
+            account && (
+              <ItemDescription>
+                {pickRepos
+                  ? `Connected as @${account.login}. Pick the repos Whyspace can read.`
+                  : `Connected as @${account.login}`}
+              </ItemDescription>
+            )
           )}
         </ItemContent>
         <ItemActions>
-          {account ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger render={<Button size="sm" variant="outline" />}>
-                Manage
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem
-                  onClick={() => platform.openExternal(`https://github.com/${account.login}`)}
-                >
-                  <ExternalLink />
-                  Open GitHub profile
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" onClick={() => setAsking(true)}>
-                  Disconnect
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : waiting ? (
+          {waiting ? (
             <Button size="sm" variant="outline" onClick={() => setWaiting(false)}>
               Cancel
             </Button>
+          ) : account ? (
+            <>
+              {pickRepos && (
+                <Button size="sm" disabled={starting} onClick={() => void go('install')}>
+                  Pick repos
+                </Button>
+              )}
+              <DropdownMenu>
+                <DropdownMenuTrigger render={<Button size="sm" variant="outline" />}>
+                  Manage
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem
+                    onClick={() => platform.openExternal(`https://github.com/${account.login}`)}
+                  >
+                    <ExternalLink />
+                    Open GitHub profile
+                  </DropdownMenuItem>
+                  {!pickRepos && (
+                    <DropdownMenuItem onClick={() => void go('install')}>
+                      <GitHubMark className="size-4" />
+                      Pick repos on GitHub
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem variant="destructive" onClick={() => setAsking(true)}>
+                    Disconnect
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </>
           ) : (
-            <Button size="sm" disabled={!github.loaded || starting} onClick={() => void connect()}>
+            <Button
+              size="sm"
+              disabled={!github.loaded || starting}
+              onClick={() => void go(installs ? 'connect' : 'install')}
+            >
               Connect
             </Button>
           )}
