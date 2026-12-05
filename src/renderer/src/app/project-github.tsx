@@ -40,25 +40,17 @@ import {
 } from '@/components/ui/item'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
-import {
-  LinkRefused,
-  errorText,
-  findRepos,
-  linkRepo,
-  lookUpRepo,
-  startGitHub,
-  type FoundRepo,
-  type PickableRepo
-} from '@/lib/data'
+import { errorText, findRepos, lookUpRepo, type FoundRepo, type PickableRepo } from '@/lib/data'
 import { agoLabel, formatDate } from '@/lib/format'
 import { platform } from '@/lib/platform'
 import { cn } from '@/lib/utils'
-import { WORKSPACE, type Project } from '@/lib/workspace'
-import { rememberGitHubStart } from './app-links'
+import { ME, type Project } from '@/lib/workspace'
+import { goToGitHub } from './app-links'
 import {
+  accountOf,
   lastBy,
+  linkToProject,
   nameOf,
-  reloadGitHub,
   reposOf,
   unlink,
   useGitHub,
@@ -93,21 +85,12 @@ function latestIn(work: Work[], repo: Repo): string | null {
   return `${nameOf(lastBy(w))} ${DONE[w.last_action] ?? w.last_action} ${what} ${agoLabel(w.last_at)}`
 }
 
-// GitHub's page to add Whyspace's App, on one account when it's known. The web app goes in the
-// same tab and comes back here; the desktop app opens the browser, which hands it back to the app
-// when it's done (app/app-links.ts).
-async function addWhyspaceOnGitHub(project: Project, targetId?: number): Promise<void> {
+// GitHub's page to add Whyspace's App, on one account when it's known. It signs you in to GitHub on
+// the way, so someone who never pressed Connect is connected after it too. GitHub sends you back to
+// the page you started from.
+async function addWhyspaceOnGitHub(back: string, targetId?: number): Promise<void> {
   try {
-    const url = await startGitHub({
-      kind: 'install',
-      workspaceId: WORKSPACE.id || null,
-      back: platform.kind === 'web' ? `/p/${project.id}/settings/github` : 'desktop',
-      targetId: targetId ?? null
-    })
-    if (platform.kind === 'web') return window.location.assign(url)
-    rememberGitHubStart(`/p/${project.id}/settings/github`)
-    platform.openExternal(url)
-    toast('Finish in your browser.')
+    if (await goToGitHub('install', back, targetId)) toast('Finish in your browser.')
   } catch (e) {
     toast.error(errorText(e))
   }
@@ -127,18 +110,12 @@ export function ProjectGitHub({ project }: { project: Project }) {
   const rows = repos.filter((r) => r.state !== 'private')
   const canLink = !project.archived
 
+  const back = `/p/${project.id}/settings/github`
   const link = async (repo: string): Promise<void> => {
     setLinking(false)
     setBringing(repo)
-    try {
-      await linkRepo(project.id, repo)
-      await reloadGitHub()
-      toast(`${repo.split('/')[1]} linked`)
-    } catch (e) {
-      toast.error(e instanceof LinkRefused ? e.message : errorText(e))
-    } finally {
-      setBringing(null)
-    }
+    await linkToProject(project.id, repo)
+    setBringing(null)
   }
 
   if (!github.loaded)
@@ -217,7 +194,7 @@ export function ProjectGitHub({ project }: { project: Project }) {
                   repo={r}
                   latest={latestIn(work, r)}
                   onUnlink={() => setUnlinking(r)}
-                  onAddBack={() => void addWhyspaceOnGitHub(project)}
+                  onAddBack={() => void addWhyspaceOnGitHub(back)}
                 />
               </div>
             ))}
@@ -226,6 +203,7 @@ export function ProjectGitHub({ project }: { project: Project }) {
       </section>
       <LinkRepoDialog
         project={project}
+        back={back}
         open={linking}
         onOpenChange={setLinking}
         onLink={(repo) => void link(repo)}
@@ -332,11 +310,14 @@ const looksLikeRepo = (text: string): boolean => /^\S+\/\S+$/.test(text.trim())
 // pasted in. The heads-up that everyone in the project sees its activity sits by the button.
 export function LinkRepoDialog({
   project,
+  back,
   open,
   onOpenChange,
   onLink
 }: {
   project: Project
+  // The page GitHub sends you back to, if you go there to add Whyspace.
+  back: string
   open: boolean
   onOpenChange: (open: boolean) => void
   onLink: (repo: string) => void
@@ -466,12 +447,17 @@ export function LinkRepoDialog({
           {answer?.status === 'not_installed' ? (
             <AddWhyspace
               text={`Whyspace isn’t on GitHub for ${answer.owner} yet.`}
-              onAdd={() => void addWhyspaceOnGitHub(project, answer.owner_id)}
+              onAdd={() => void addWhyspaceOnGitHub(back, answer.owner_id)}
             />
           ) : noInstalls ? (
             <AddWhyspace
-              text="Whyspace isn’t on GitHub for your team yet."
-              onAdd={() => void addWhyspaceOnGitHub(project)}
+              text={
+                accountOf(ME.id)
+                  ? 'Pick the repos Whyspace can read on GitHub.'
+                  : 'Connect GitHub to pick a repo.'
+              }
+              action={accountOf(ME.id) ? 'Pick repos' : 'Connect GitHub'}
+              onAdd={() => void addWhyspaceOnGitHub(back)}
             />
           ) : answer?.status === 'ok' && !answer.linked ? (
             <RepoChoice repo={answer} picked onPick={() => undefined} />
@@ -496,7 +482,7 @@ export function LinkRepoDialog({
                 {repos !== null && (
                   <button
                     type="button"
-                    onClick={() => void addWhyspaceOnGitHub(project)}
+                    onClick={() => void addWhyspaceOnGitHub(back)}
                     className="flex items-center gap-3 rounded-lg px-2 py-2 text-left text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
                   >
                     <Plus className="size-4" />
@@ -557,13 +543,21 @@ function RepoChoice({
   )
 }
 
-function AddWhyspace({ text, onAdd }: { text: string; onAdd: () => void }) {
+function AddWhyspace({
+  text,
+  action = 'Add Whyspace on GitHub',
+  onAdd
+}: {
+  text: string
+  action?: string
+  onAdd: () => void
+}) {
   return (
     <div className="flex flex-col items-start gap-3 rounded-xl bg-tray p-4">
       <p className="text-sm">{text}</p>
       <Button size="sm" onClick={onAdd}>
         <GitHubMark className="size-3.5 invert" />
-        Add Whyspace on GitHub
+        {action}
       </Button>
     </div>
   )

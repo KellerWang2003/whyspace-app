@@ -1,8 +1,10 @@
 import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import {
+  LinkRefused,
   disconnectGitHub,
   errorText,
+  linkRepo,
   loadGitHubRows,
   putWorkOnThread,
   unlinkRepo,
@@ -140,6 +142,19 @@ export const builtIn = (decisionId: string): Work[] =>
   rows.work.filter((w) => w.decision_ids.includes(decisionId))
 
 // Changes -------------------------------------------------------------------------------------------
+
+// Link a repo to a project, then bring in its pull requests. Says whether it linked.
+export async function linkToProject(projectId: string, repo: string): Promise<boolean> {
+  try {
+    await linkRepo(projectId, repo)
+    await reloadGitHub()
+    toast(`${repo.split('/')[1]} linked`)
+    return true
+  } catch (e) {
+    toast.error(e instanceof LinkRefused ? e.message : errorText(e))
+    return false
+  }
+}
 
 export function unlink(repo: Repo): Promise<boolean> {
   return optimistic(

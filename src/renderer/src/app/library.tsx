@@ -1,13 +1,19 @@
 import { useState, type ReactNode } from 'react'
-import { Search, X } from 'lucide-react'
+import { Plus, Search, Shapes, X } from 'lucide-react'
 import { navigate } from '@/lib/router'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ArtifactTile } from '@/components/app/artifact-card'
 import { ArtifactDrawer } from '@/components/app/artifact-drawer'
 import { DockedPanel } from '@/components/app/docked-panel'
-import { GitHubMark, RepoRow } from '@/components/app/github'
+import { GitHubMark, RepoBringing, RepoRow } from '@/components/app/github'
 import { PanelExpandButton } from '@/components/app/panel-expand'
 import { ProjectMark } from '@/components/app/project-mark'
 import { PanelTabsHeader } from '@/components/app/panel-tabs-header'
@@ -17,6 +23,7 @@ import { useStore } from '@/lib/store'
 import { useScrollFade } from '@/lib/use-scroll-fade'
 import { cn } from '@/lib/utils'
 import { DECISIONS, PEOPLE, type Project } from '@/lib/workspace'
+import { AddArtifactDialog } from './artifact-parts'
 import {
   artifactMatches,
   HomeArtifacts,
@@ -31,8 +38,17 @@ import { useArtifacts, type Item } from './work'
 import { ContentBar, type BarCrumb } from './content-bar'
 import { ContextCard } from './context-card'
 import { ThreadFilter } from './thread-filter'
-import { reposOf, useGitHub, workMatches, workOf, type Repo, type Work } from './github-model'
+import {
+  linkToProject,
+  reposOf,
+  useGitHub,
+  workMatches,
+  workOf,
+  type Repo,
+  type Work
+} from './github-model'
 import { setLibrary, useLibrary, type LibraryTab } from './library-state'
+import { LinkRepoDialog } from './project-github'
 
 // The Library, which people see as "Decisions and artifacts" (Keller, Nov 20 to 21, IA refresh; named for what it
 // holds on Nov 29, since "Library" read as Figma's shared components and as Claude's project files): a page's
@@ -229,6 +245,68 @@ function LibraryArtifactSheet({
   )
 }
 
+// + on the artifacts adds one, or links a GitHub repo to the project (Keller, Dec 5, picked A). Anyone in the
+// project links a repo, limited access included; an archived project takes neither, and an archived thread
+// takes no new artifacts. GitHub sends you back to this page if you go there to add Whyspace.
+function useAddMenu(project: Project, thread: Thread | undefined) {
+  const [adding, setAdding] = useState(false)
+  const [linking, setLinking] = useState(false)
+  const [bringing, setBringing] = useState<string | null>(null)
+  const threads = useThreads(project.id)
+  const back = thread ? `/p/${project.id}/t/${thread.id}` : `/p/${project.id}/home`
+  const menu = project.archived ? null : (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="text-muted-foreground"
+            aria-label="Add to artifacts"
+          />
+        }
+      >
+        <Plus />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-52">
+        {!thread?.archived && (
+          <DropdownMenuItem onClick={() => setAdding(true)}>
+            <Shapes />
+            Add artifact
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem onClick={() => setLinking(true)}>
+          <GitHubMark />
+          Link a GitHub repo
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+  const dialogs = (
+    <>
+      <AddArtifactDialog
+        projectId={project.id}
+        open={adding}
+        thread={thread?.part}
+        threads={threads}
+        onClose={() => setAdding(false)}
+      />
+      <LinkRepoDialog
+        project={project}
+        back={back}
+        open={linking}
+        onOpenChange={setLinking}
+        onLink={(repo) => {
+          setLinking(false)
+          setBringing(repo)
+          void linkToProject(project.id, repo).then(() => setBringing(null))
+        }}
+      />
+    </>
+  )
+  return { menu, dialogs, bringing: bringing?.split('/')[1] ?? null }
+}
+
 export function LibraryPanel({ project, thread }: { project: Project; thread?: Thread }) {
   const { tab } = useLibrary()
   const { openDecision } = useStore()
@@ -237,6 +315,7 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
   const [openArtifact, setOpenArtifact] = useState<string | null>(null)
   const query = found.trim().toLowerCase()
   const { decisions, artifacts, repos } = useLibraryLists(project, thread, query)
+  const add = useAddMenu(project, thread)
   return (
     <DockedPanel id="library" label="Decisions and artifacts" className="w-(--panel-w)">
       {/* Its tabs are its header, like Chat's Context panel (Keller, Nov 21). The page's top bar says where you are,
@@ -262,6 +341,7 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
             >
               <Search />
             </Button>
+            {tab === 'artifacts' && add.menu}
             <PanelExpandButton
               label="decisions and artifacts"
               onClick={() => setLibrary({ full: true })}
@@ -327,10 +407,15 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
               {query ? 'No matches.' : 'No decisions yet.'}
             </p>
           )
-        ) : artifacts.length || repos.length ? (
+        ) : artifacts.length || repos.length || add.bringing ? (
           <div className="flex flex-col gap-4">
-            {repos.length > 0 && (
+            {(repos.length > 0 || add.bringing) && (
               <ul className="flex flex-col gap-2">
+                {add.bringing && (
+                  <li>
+                    <RepoBringing name={add.bringing} />
+                  </li>
+                )}
                 <RepoRows repos={repos} query={query} />
               </ul>
             )}
@@ -352,6 +437,7 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
         id={openArtifact}
         onClose={() => setOpenArtifact(null)}
       />
+      {add.dialogs}
     </DockedPanel>
   )
 }
@@ -385,6 +471,7 @@ export function LibraryFull({ project, thread }: { project: Project; thread?: Th
   const query = found.trim().toLowerCase()
   const { decisions, artifacts, repos } = useLibraryLists(project, thread, query)
   const counts = { decisions: decisions.length, artifacts: artifacts.length + repos.length }
+  const add = useAddMenu(project, thread)
   const crumbs: BarCrumb[] = [
     {
       label: project.name,
@@ -462,6 +549,7 @@ export function LibraryFull({ project, thread }: { project: Project; thread?: Th
                   className="pl-8"
                 />
               </div>
+              {tab === 'artifacts' && add.menu}
             </div>
             {/* The context doc sits under the tabs, cut to four lines like in the panel, so the lists stay in
                 view (Keller, Dec 2). */}
@@ -497,13 +585,18 @@ export function LibraryFull({ project, thread }: { project: Project; thread?: Th
             ) : (
               <HomeArtifacts key={project.id} projectId={project.id} search={found} inPlace />
             )}
-            {tab === 'artifacts' && repos.length > 0 && (
+            {tab === 'artifacts' && (repos.length > 0 || add.bringing) && (
               <section className="flex flex-col gap-3">
                 <h2 className="flex items-center gap-2 type-section">
                   <GitHubMark className="size-4" />
                   Repos
                 </h2>
                 <ul className="flex max-w-2xl flex-col gap-2">
+                  {add.bringing && (
+                    <li>
+                      <RepoBringing name={add.bringing} />
+                    </li>
+                  )}
                   <RepoRows repos={repos} query={query} everything />
                 </ul>
               </section>
@@ -512,6 +605,7 @@ export function LibraryFull({ project, thread }: { project: Project; thread?: Th
         </div>
       </div>
       {tab === 'decisions' && <DecisionsFooter />}
+      {add.dialogs}
     </div>
   )
 }
