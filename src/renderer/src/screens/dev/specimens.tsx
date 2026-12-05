@@ -1074,10 +1074,15 @@ function Overlays({ project }: { project: Project }) {
           </Specimen>
           <Specimen
             name="Your Bobbin in Chats"
-            note="At the top of the Chats list: how many times your Bobbin replied for you, who it answered, its latest answer, and what's new"
+            note="At the top of the Chats list, on a wash in your Bobbin's color: how many times it replied for you, who it answered, its latest answer, and what's new. Then open"
           >
-            <div className="w-64 rounded-xl border bg-background p-2">
-              <RepliedCard active={false} />
+            <div className="flex flex-col gap-3">
+              <div className="w-64 rounded-xl border bg-background p-2">
+                <RepliedCard active={false} />
+              </div>
+              <div className="w-64 rounded-xl border bg-background p-2">
+                <RepliedCard active />
+              </div>
             </div>
           </Specimen>
           <Specimen
