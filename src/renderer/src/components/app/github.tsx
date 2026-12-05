@@ -1,4 +1,5 @@
 import {
+  ChevronRight,
   ExternalLink,
   GitBranch,
   GitMerge,
@@ -11,6 +12,7 @@ import { PersonAvatar } from '@/components/app/person'
 import { SourceLogo } from '@/components/app/source-logo'
 import { WhyspaceIcon } from '@/components/brand/logo'
 import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -25,7 +27,15 @@ import { sinceLabel } from '@/lib/format'
 import { platform } from '@/lib/platform'
 import { cn } from '@/lib/utils'
 import { THREADS } from '@/lib/workspace'
-import { lastBy, moveWork, nameOf, type Work, type WorkState } from '@/app/github-model'
+import {
+  isActive,
+  lastBy,
+  moveWork,
+  nameOf,
+  type Repo,
+  type Work,
+  type WorkState
+} from '@/app/github-model'
 
 // GitHub's parts, shared by every place that shows a repo, a pull request or a branch.
 
@@ -109,7 +119,7 @@ export function WorkFace({ work, className }: { work: Work; className?: string }
 
 // A pull request or branch as a row, the way an artifact row reads: its paper page, its name with
 // GitHub's mark, then one line of where it stands, who did the newest thing and when. The menu
-// puts it on a thread or takes it off one.
+// puts it on a thread or takes it off one; it shows on hover, in place of the time.
 export function WorkRow({
   work,
   threads = false,
@@ -127,7 +137,7 @@ export function WorkRow({
   return (
     <div
       className={cn(
-        'group flex w-full min-w-0 items-center gap-3 rounded-card-inner px-2 py-1.5 hover:bg-muted',
+        'group/work relative flex w-full min-w-0 items-center gap-3 rounded-card-inner px-2 py-1.5 hover:bg-muted',
         className
       )}
     >
@@ -149,12 +159,117 @@ export function WorkRow({
               {work.number ? `#${work.number} · ` : ''}
               {nameOf(by)}
             </span>
-            <span className="ml-auto shrink-0 tabular-nums">{sinceLabel(work.last_at)}</span>
+            <span
+              className={cn(
+                'ml-auto shrink-0 tabular-nums',
+                threads &&
+                  'group-has-focus-visible/work:invisible group-hover/work:invisible group-has-data-popup-open/work:invisible'
+              )}
+            >
+              {sinceLabel(work.last_at)}
+            </span>
           </span>
         </span>
       </button>
-      {threads && <WorkMenu work={work} />}
+      {threads && (
+        <span className="absolute right-2 bottom-1">
+          <WorkMenu work={work} />
+        </span>
+      )}
     </div>
+  )
+}
+
+// What someone did last, said after their name: "Keller pushed", "@kelly-k opened a pull request".
+const DID: Record<string, string> = {
+  opened: 'opened a pull request',
+  reopened: 'reopened one',
+  pushed: 'pushed',
+  merged: 'merged one',
+  closed: 'closed one',
+  ready: 'marked one ready',
+  draft: 'made one a draft',
+  reviewed: 'reviewed one',
+  approved: 'approved one',
+  changes: 'asked for changes'
+}
+
+// A linked repo as one row among the artifacts (Keller, Dec 5, picked C): its paper page, its name
+// with GitHub's mark, how many pull requests and branches are open, who did the newest thing and
+// when. It opens to the ones still going, or the newest few done when nothing is; `everything`
+// lists the done ones too, under the going ones. A repo with nothing from GitHub yet doesn't open.
+export function RepoRow({
+  repo,
+  work,
+  open,
+  onOpenChange,
+  everything = false,
+  threads = false,
+  className
+}: {
+  repo: Repo
+  // Its pull requests and branches, newest first.
+  work: Work[]
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  everything?: boolean
+  // The rows' menu with the project's threads.
+  threads?: boolean
+  className?: string
+}) {
+  const going = work.filter(isActive)
+  const done = work.filter((w) => !isActive(w))
+  const shown = everything ? [...going, ...done] : going.length ? going : done.slice(0, 3)
+  const newest = work[0]
+  const face = (
+    <>
+      <CodeThumb />
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate text-sm font-medium">{repo.name}</span>
+          <GitHubMark className="size-3.5 shrink-0" />
+        </span>
+        <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+          <span className="truncate">
+            {newest
+              ? `${going.length ? `${going.length} open` : 'Nothing open'} · ${nameOf(lastBy(newest))} ${DID[newest.last_action] ?? 'pushed'}`
+              : 'Nothing from GitHub yet'}
+          </span>
+          {newest && (
+            <span className="ml-auto shrink-0 tabular-nums">{sinceLabel(newest.last_at)}</span>
+          )}
+        </span>
+      </span>
+    </>
+  )
+  if (!newest)
+    return (
+      <div className={cn('flex w-full min-w-0 items-center gap-3 px-3 py-2', className)}>
+        {face}
+        <span aria-hidden className="size-4 shrink-0" />
+      </div>
+    )
+  return (
+    <Collapsible open={open} onOpenChange={onOpenChange} className={className}>
+      <CollapsibleTrigger className="flex w-full min-w-0 items-center gap-3 rounded-card-inner px-3 py-2 text-left outline-none hover:bg-muted focus-ring">
+        {face}
+        <ChevronRight
+          className={cn(
+            'size-4 shrink-0 text-muted-foreground transition-transform',
+            open && 'rotate-90'
+          )}
+        />
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <ul className="mt-0.5 ml-6 flex flex-col gap-0.5 border-l pl-1">
+          {shown.map((w) => (
+            <li key={w.id}>
+              <WorkRow work={w} threads={threads} className="px-2 py-2" />
+            </li>
+          ))}
+        </ul>
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
 
@@ -166,13 +281,13 @@ function WorkMenu({ work }: { work: Work }) {
         render={
           <Button
             variant="ghost"
-            size="icon-sm"
-            className="text-muted-foreground"
+            size="icon-xs"
+            className="text-muted-foreground opacity-0 group-has-focus-visible/work:opacity-100 group-hover/work:opacity-100 data-popup-open:opacity-100"
             aria-label={`More for ${work.title}`}
           />
         }
       >
-        <MoreHorizontal />
+        <MoreHorizontal className="size-4" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52">
         {threads.length > 0 && (

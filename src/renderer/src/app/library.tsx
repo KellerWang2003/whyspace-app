@@ -7,7 +7,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ArtifactRow } from '@/components/app/artifact-card'
 import { ArtifactDrawer } from '@/components/app/artifact-drawer'
 import { DockedPanel } from '@/components/app/docked-panel'
-import { GitHubMark, WorkRow } from '@/components/app/github'
+import { GitHubMark, RepoRow } from '@/components/app/github'
 import { PanelExpandButton } from '@/components/app/panel-expand'
 import { ProjectMark } from '@/components/app/project-mark'
 import { PanelTabsHeader } from '@/components/app/panel-tabs-header'
@@ -29,7 +29,7 @@ import { threadOf, useThreads, type Thread } from './threads'
 import { useArtifacts } from './work'
 import { ContentBar, type BarCrumb } from './content-bar'
 import { ContextCard } from './context-card'
-import { isActive, useGitHub, workMatches, workOf } from './github-model'
+import { reposOf, useGitHub, workMatches, workOf, type Repo, type Work } from './github-model'
 import { setLibrary, useLibrary, type LibraryTab } from './library-state'
 
 // The Library, which people see as "Decisions and artifacts" (Keller, Nov 20 to 21, IA refresh; named for what it
@@ -50,11 +50,7 @@ const LIBRARY_TABS: { value: LibraryTab; label: string }[] = [
 // What the Library holds for a project, or for one thread of it: newest first, matching the search.
 function useLibraryLists(project: Project, thread: Thread | undefined, query: string) {
   const all = useArtifacts(project.id)
-  // Pull requests and branches from the project's GitHub repos: a thread's, or all of the project's.
-  useGitHub()
-  const code = workOf(project.id, thread ? thread.id : undefined).filter((w) =>
-    workMatches(w, query)
-  )
+  const repos = useRepoLists(project.id, thread, query)
   const inScope = (part: string) => !thread || part === thread.part
   const decisions = DECISIONS.filter(
     (d) => d.project === project.id && inScope(d.part) && decisionMatches(d, query)
@@ -62,7 +58,57 @@ function useLibraryLists(project: Project, thread: Thread | undefined, query: st
   const artifacts = all
     .filter((a) => inScope(a.part) && artifactMatches(a, query))
     .sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''))
-  return { all, decisions, artifacts, code }
+  return { all, decisions, artifacts, repos }
+}
+
+type RepoList = { repo: Repo; work: Work[] }[]
+
+// The project's linked GitHub repos, each with its pull requests and branches: all of them on
+// Home, and in a thread only the repos with something on it. A search keeps the repos whose name
+// or work matches it. The newest activity comes first. One that went private was unlinked, so only
+// Project settings › GitHub still says so.
+function useRepoLists(projectId: string, thread: Thread | undefined, query: string): RepoList {
+  useGitHub()
+  const work = workOf(projectId, thread ? thread.id : undefined)
+  const newest = (r: RepoList[number]) =>
+    r.work[0]?.last_at ?? r.repo.last_activity_at ?? r.repo.linked_at
+  return reposOf(projectId)
+    .filter((repo) => repo.state !== 'private')
+    .map((repo) => {
+      const mine = work.filter((w) => w.project_repo_id === repo.id)
+      const named = !query || repo.name.toLowerCase().includes(query)
+      return { repo, work: named ? mine : mine.filter((w) => workMatches(w, query)), named }
+    })
+    .filter((r) => r.work.length > 0 || (!thread && r.named))
+    .map(({ repo, work }) => ({ repo, work }))
+    .sort((a, b) => newest(b).localeCompare(newest(a)))
+}
+
+// Repos as rows among the artifacts (Keller, Dec 5, picked C), each opening to its pull requests
+// and branches. In the panel the first one opens by itself and a search opens every one it finds;
+// the full view opens them all, with the done ones too.
+function RepoRows({
+  repos,
+  query,
+  everything = false
+}: {
+  repos: RepoList
+  query: string
+  everything?: boolean
+}) {
+  const [toggled, setToggled] = useState<Record<string, boolean>>({})
+  return repos.map(({ repo, work }, i) => (
+    <li key={repo.id}>
+      <RepoRow
+        repo={repo}
+        work={work}
+        threads
+        everything={everything}
+        open={toggled[repo.id] ?? (everything || Boolean(query) || i === 0)}
+        onOpenChange={(open) => setToggled((t) => ({ ...t, [repo.id]: open }))}
+      />
+    </li>
+  ))
 }
 
 // An artifact opens in its drawer, from the panel or the full view.
@@ -97,10 +143,7 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
   const [found, setFound] = useState('')
   const [openArtifact, setOpenArtifact] = useState<string | null>(null)
   const query = found.trim().toLowerCase()
-  const { decisions, artifacts, code } = useLibraryLists(project, thread, query)
-  // Pull requests still going sit above the artifacts, and the newest few that are done below them.
-  const going = code.filter(isActive)
-  const done = code.filter((w) => !isActive(w)).slice(0, 5)
+  const { decisions, artifacts, repos } = useLibraryLists(project, thread, query)
   return (
     <DockedPanel id="library" label="Decisions and artifacts" className="w-(--panel-w)">
       {/* Its tabs are its header, like Chat's Context panel (Keller, Nov 21). The page's top bar says where you are,
@@ -189,13 +232,9 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
               {query ? 'No matches.' : 'No decisions yet.'}
             </p>
           )
-        ) : artifacts.length || code.length ? (
+        ) : artifacts.length || repos.length ? (
           <ul className="flex flex-col gap-0.5">
-            {going.map((w) => (
-              <li key={w.id}>
-                <WorkRow work={w} threads className="px-3 py-2" />
-              </li>
-            ))}
+            <RepoRows repos={repos} query={query} />
             {artifacts.map((a) => (
               <li key={a.id}>
                 <ArtifactRow
@@ -204,11 +243,6 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
                   onOpen={() => setOpenArtifact(a.id)}
                   className="px-3 py-2"
                 />
-              </li>
-            ))}
-            {done.map((w) => (
-              <li key={w.id}>
-                <WorkRow work={w} threads className="px-3 py-2" />
               </li>
             ))}
           </ul>
@@ -254,8 +288,8 @@ export function LibraryFull({ project, thread }: { project: Project; thread?: Th
   const { tab } = useLibrary()
   const [found, setFound] = useState('')
   const query = found.trim().toLowerCase()
-  const { decisions, artifacts, code } = useLibraryLists(project, thread, query)
-  const counts = { decisions: decisions.length, artifacts: artifacts.length + code.length }
+  const { decisions, artifacts, repos } = useLibraryLists(project, thread, query)
+  const counts = { decisions: decisions.length, artifacts: artifacts.length + repos.length }
   const crumbs: BarCrumb[] = [
     {
       label: project.name,
@@ -368,18 +402,14 @@ export function LibraryFull({ project, thread }: { project: Project; thread?: Th
             ) : (
               <HomeArtifacts key={project.id} projectId={project.id} search={found} inPlace />
             )}
-            {tab === 'artifacts' && code.length > 0 && (
+            {tab === 'artifacts' && repos.length > 0 && (
               <section className="flex flex-col gap-3">
                 <h2 className="flex items-center gap-2 type-section">
                   <GitHubMark className="size-4" />
-                  Pull requests and branches
+                  Repos
                 </h2>
-                <ul className="flex flex-col gap-0.5">
-                  {code.map((w) => (
-                    <li key={w.id}>
-                      <WorkRow work={w} threads className="px-3 py-2" />
-                    </li>
-                  ))}
+                <ul className="flex max-w-2xl flex-col gap-0.5">
+                  <RepoRows repos={repos} query={query} everything />
                 </ul>
               </section>
             )}
