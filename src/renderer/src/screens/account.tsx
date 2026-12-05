@@ -1,11 +1,23 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, Copy, ExternalLink } from 'lucide-react'
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Cloud,
+  Copy,
+  ExternalLink,
+  Globe,
+  Monitor,
+  SquareTerminal
+} from 'lucide-react'
 import { toast } from 'sonner'
+import { GitHubConnector } from '@/app/github-connector'
 import { PersonAvatar } from '@/components/app/person'
 import { StandingInstructions, StandingLine } from '@/components/app/standing-instructions'
 import { ToolLogo } from '@/components/app/tool-logo'
 import { Pair, ProviderTile } from '@/components/app/tool-pair'
 import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import {
   Dialog,
   DialogContent,
@@ -54,7 +66,14 @@ import {
 import { formatDate } from '@/lib/format'
 import { platform } from '@/lib/platform'
 import { cn } from '@/lib/utils'
-import { CONNECTOR_URL, PROVIDERS, providerNamed, type Provider } from '@/lib/tools'
+import {
+  CONNECTOR_URL,
+  PROVIDERS,
+  atPlace,
+  providerOf,
+  type Place,
+  type Provider
+} from '@/lib/tools'
 import {
   ACCOUNT_EMAIL,
   ME,
@@ -66,6 +85,8 @@ import {
   useDataVersion
 } from '@/lib/workspace'
 import { Illo } from '@/components/brand/illo/pieces'
+import { Bloom } from '@/components/brand/bloom'
+import { Skeleton } from '@/components/ui/skeleton'
 
 // Your own settings: Profile, Connectors and Notifications (Duet's are in app/duet-settings.tsx).
 
@@ -227,9 +248,19 @@ export function PhotoField() {
 
 // Connectors on the way. They sit under the list, grayed out, so people see what's coming;
 // none of them connects yet.
-const COMING_SOON = ['Slack', 'Cursor', 'Figma']
-// A row of the list: a tool you connected, or one of the first tools, still to connect.
-type ToolRow = { key: string; name: string; provider?: Provider; tool?: ConnectedTool }
+const COMING_SOON = ['Slack', 'Figma']
+// A row of Connectors: a tool you connected, one you can connect, or a company with apps that sign
+// in apart (`places`: its connections, in every app).
+type ToolRow = {
+  key: string
+  name: string
+  provider?: Provider
+  tool?: ConnectedTool
+  places?: ConnectedTool[]
+}
+// What Connect and Manage are open on: a tool, and the app when it has places.
+type Connecting = { provider: Provider; place?: Place }
+type Managing = { tool: ConnectedTool; place?: Place; also?: ConnectedTool[] }
 
 // Connectors: the AI tools you connected to Whyspace. Connectors are yours, so they reach every
 // project you're in. A new account has nothing connected yet: the tools strung on one ribbon sit above
@@ -238,8 +269,8 @@ type ToolRow = { key: string; name: string; provider?: Provider; tool?: Connecte
 export function AiTools() {
   const [tools, setTools] = useState<ConnectedTool[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [connecting, setConnecting] = useState<Provider | null>(null)
-  const [managing, setManaging] = useState<ConnectedTool | null>(null)
+  const [connecting, setConnecting] = useState<Connecting | null>(null)
+  const [managing, setManaging] = useState<Managing | null>(null)
   // Whether tools can sign people in at all, for the Connect dialog to say when they can't yet.
   const [signIn, setSignIn] = useState<ToolSignIn>('unknown')
   // The connections on the list so far, to tell when a new one comes in.
@@ -287,64 +318,110 @@ export function AiTools() {
     return <p className="text-sm text-muted-foreground">Your connectors didn’t load. {error}</p>
   if (!tools)
     return (
-      <p className="text-sm text-muted-foreground" role="status">
-        Loading…
-      </p>
+      <Bloom role="status" aria-label="Loading connectors" className="max-w-2xl">
+        <ItemGroup className="gap-3">
+          {['w-14', 'w-16'].map((w) => (
+            <Item key={w} variant="outline">
+              <ItemMedia variant="icon">
+                <Skeleton className="size-4 rounded-sm" />
+              </ItemMedia>
+              <ItemContent>
+                <Skeleton className={cn('h-2.5 rounded-full', w)} />
+              </ItemContent>
+              <ItemActions>
+                <Skeleton className="h-8 w-20 rounded-lg" />
+              </ItemActions>
+            </Item>
+          ))}
+        </ItemGroup>
+      </Bloom>
     )
   // The tools Whyspace connects first, then anything else you connected. A tool goes by the name
   // the database checked, so nothing else can sit in Claude’s or ChatGPT’s row.
   const rows: ToolRow[] = [
     ...PROVIDERS.flatMap((provider): ToolRow[] => {
-      const mine = tools.filter((t) => t.name === provider.name)
+      const mine = tools.filter((t) => providerOf(t.name) === provider)
+      if (provider.places)
+        return [{ key: provider.name, name: provider.name, provider, places: mine }]
+      // A connection that came in under another name of the tool's (`alsoNamed`) goes by the tool's.
       return mine.length
-        ? mine.map((tool) => ({ key: tool.client_id, name: provider.name, tool }))
+        ? mine.map((tool) => ({
+            key: tool.client_id,
+            name: provider.name,
+            tool: { ...tool, name: provider.name }
+          }))
         : [{ key: provider.name, name: provider.name, provider }]
     }),
     ...tools
-      .filter((t) => !PROVIDERS.some((p) => p.name === t.name))
+      .filter((t) => !providerOf(t.name))
       .map((tool) => ({ key: tool.client_id, name: tool.name, tool }))
   ]
   return (
     <div className="max-w-2xl space-y-4">
       {tools.length === 0 && <Illo name="connect-tools" className="mx-auto my-4 h-24" />}
       <ItemGroup className="gap-3">
-        {rows.map((r) => (
-          <Item key={r.key} variant="outline">
-            <ItemMedia variant="icon">
-              <ToolLogo tool={r.name} className="size-4" />
-            </ItemMedia>
-            <ItemContent>
-              <ItemTitle>{r.name}</ItemTitle>
-              {r.tool && (
-                <ItemDescription>Connected {formatDate(r.tool.connected_at)}</ItemDescription>
-              )}
-            </ItemContent>
-            <ItemActions>
-              {r.tool ? (
-                <Button size="sm" variant="outline" onClick={() => setManaging(r.tool!)}>
-                  Manage
-                </Button>
-              ) : (
-                r.provider && (
-                  <Button size="sm" onClick={() => setConnecting(r.provider!)}>
-                    Connect
+        {rows.map((r) =>
+          r.places && r.provider ? (
+            <PlacesRow
+              key={r.key}
+              provider={r.provider}
+              tools={r.places}
+              onConnect={(place) => setConnecting({ provider: r.provider!, place })}
+              onManage={(place, tool, also) => setManaging({ tool, place, also })}
+            />
+          ) : (
+            <Item key={r.key} variant="outline">
+              <ItemMedia variant="icon">
+                <ToolLogo tool={r.name} className="size-4" />
+              </ItemMedia>
+              <ItemContent>
+                <ItemTitle>{r.name}</ItemTitle>
+                {r.tool && (
+                  <ItemDescription>Connected {formatDate(r.tool.connected_at)}</ItemDescription>
+                )}
+              </ItemContent>
+              <ItemActions>
+                {r.tool ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setManaging({ tool: r.tool! })}
+                  >
+                    Manage
                   </Button>
-                )
-              )}
-            </ItemActions>
-          </Item>
-        ))}
+                ) : (
+                  r.provider && (
+                    <Button size="sm" onClick={() => setConnecting({ provider: r.provider! })}>
+                      Connect
+                    </Button>
+                  )
+                )}
+              </ItemActions>
+            </Item>
+          )
+        )}
+        <GitHubConnector />
         <ComingSoon except={rows.map((r) => r.name)} />
       </ItemGroup>
       {tools.length > 0 && <StandingInstructions className="pt-4" />}
       <ConnectDialog
-        provider={connecting}
-        connected={!!connecting && tools.some((t) => t.name === connecting.name)}
+        provider={connecting?.provider ?? null}
+        place={connecting?.place}
+        connected={
+          !!connecting &&
+          tools.some(
+            (t) =>
+              providerOf(t.name) === connecting.provider &&
+              (!connecting.place || connecting.place.has(t))
+          )
+        }
         signIn={signIn}
         onOpenChange={(o) => !o && setConnecting(null)}
       />
       <ManageDialog
-        tool={managing}
+        tool={managing?.tool ?? null}
+        place={managing?.place}
+        also={managing?.also}
         onOpenChange={(o) => !o && setManaging(null)}
         onDisconnected={() => {
           setManaging(null)
@@ -354,6 +431,96 @@ export function AiTools() {
     </div>
   )
 }
+
+// A company whose apps sign in apart (ChatGPT and Codex, Grok and Grok Build): one row that opens up
+// into its apps, each with its own Connect or Manage (Keller picked this, Dec 5). Folded, it says
+// which are connected. It starts open while none is, so Connect is in sight. An app's Manage acts on
+// all its connections: an app on two of your computers is two.
+export function PlacesRow({
+  provider,
+  tools,
+  onConnect,
+  onManage
+}: {
+  provider: Provider
+  tools: ConnectedTool[]
+  onConnect: (place: Place) => void
+  onManage: (place: Place, tool: ConnectedTool, also: ConnectedTool[]) => void
+}) {
+  const places = provider.places ?? []
+  // Oldest first, as the database lists them, so the newest is last.
+  const at = (place: Place) => tools.filter((t) => place.has(t))
+  const on = places.filter((place) => at(place).length > 0)
+  const [open, setOpen] = useState(on.length === 0)
+  const said = on.map((place) => place.label)
+  return (
+    <Collapsible open={open} onOpenChange={setOpen} className="rounded-md border">
+      <Item>
+        <ItemMedia variant="icon">
+          <ToolLogo tool={provider.name} className="size-4" />
+        </ItemMedia>
+        <ItemContent>
+          <ItemTitle>{provider.name}</ItemTitle>
+          {said.length > 0 && (
+            <ItemDescription>
+              {said.length > 1
+                ? `${said.slice(0, -1).join(', ')} and ${said[said.length - 1]}`
+                : said[0]}{' '}
+              connected
+            </ItemDescription>
+          )}
+        </ItemContent>
+        <ItemActions>
+          <CollapsibleTrigger
+            render={
+              <Button size="icon-sm" variant="ghost" aria-label={`${provider.name}’s apps`} />
+            }
+          >
+            {open ? <ChevronUp /> : <ChevronDown />}
+          </CollapsibleTrigger>
+        </ItemActions>
+      </Item>
+      <CollapsibleContent className="border-t">
+        {places.map((place) => {
+          const mine = at(place)
+          const newest = mine[mine.length - 1]
+          const Icon = PLACE_ICONS[place.id]
+          return (
+            <Item key={place.id} size="sm" className="pl-16">
+              <ItemMedia>
+                <Icon className="size-4 text-muted-foreground" />
+              </ItemMedia>
+              <ItemContent>
+                <ItemTitle>{place.label}</ItemTitle>
+                {newest && (
+                  <ItemDescription>Connected {formatDate(newest.connected_at)}</ItemDescription>
+                )}
+              </ItemContent>
+              <ItemActions>
+                {newest ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => onManage(place, newest, mine.slice(0, -1))}
+                  >
+                    Manage
+                  </Button>
+                ) : (
+                  <Button size="sm" onClick={() => onConnect(place)}>
+                    Connect
+                  </Button>
+                )}
+              </ItemActions>
+            </Item>
+          )
+        })}
+      </CollapsibleContent>
+    </Collapsible>
+  )
+}
+
+// Where each app runs, for its line under the company.
+const PLACE_ICONS = { web: Globe, computer: Monitor, cloud: Cloud, terminal: SquareTerminal }
 
 // The connectors that are on the way: the same rows, grayed out, with "Coming soon" where Connect
 // goes. One that's already in the list above (`except`) isn't shown twice.
@@ -377,30 +544,62 @@ export function ComingSoon({ except = [] }: { except?: string[] }) {
   )
 }
 
-// Connect, in two steps. 1: add Whyspace in the tool as a custom connector, then allow it on
+// Connect, in two steps. 1: add Whyspace in the tool as a custom connector, in one click where the
+// tool has an install link (`adds`) and by pasting the address where it doesn't, then allow it on
 // Whyspace's allow page (screens/allow-tool.tsx), which the tool opens by itself. While Whyspace's
 // sign-in for AI tools is switched off, the tool can't get that far, so the dialog says so. It still
 // shows the way, because the app only knows what Supabase's own page told it a moment ago. 2: once
 // the tool is connected (`connected`), paste the standing line in its instructions, so it uses
 // Whyspace in every chat. Until then step 2 shows only its title.
 export function ConnectDialog({
-  provider: p,
+  provider,
+  place,
   connected = false,
   signIn = 'unknown',
   onOpenChange
 }: {
   provider: Provider | null
+  // One of the tool's places (PlacesRow): Connect shows that place's page and way there.
+  place?: Place
   connected?: boolean
   signIn?: ToolSignIn
   onOpenChange: (open: boolean) => void
 }) {
   const [copied, setCopied] = useState(false)
+  const p = provider && place ? atPlace(provider, place) : provider
+  // The app it adds Whyspace in: VS Code for GitHub Copilot, the tool itself for the rest.
+  const app = p?.app ?? p?.name
+  // What the dialog is about: one of the company's apps (`place`), or the tool.
+  const named = place?.title ?? p?.name
+  // An app added from a terminal (Codex) runs a command where the others open a page.
+  const command = place?.command
   const copy = () => {
+    if (command) {
+      navigator.clipboard?.writeText(command).then(
+        () => setCopied(true),
+        () => toast.error('Copying didn’t work. Select the command and copy it yourself.')
+      )
+      return
+    }
     navigator.clipboard?.writeText(CONNECTOR_URL).then(
-      () => setCopied(true),
-      () => toast.error('Copying didn’t work. Select the address and copy it yourself.')
+      () => {
+        setCopied(true)
+        // One click adds it, so the way to paste it only shows once someone copies it.
+        if (p?.adds) toast(`Copied. Paste it in ${app} under ${p.where}.`)
+      },
+      () =>
+        toast.error(
+          p?.adds
+            ? `Copying didn’t work. Add ${CONNECTOR_URL} in ${app} under ${p.where}.`
+            : 'Copying didn’t work. Select the address and copy it yourself.'
+        )
     )
   }
+  const signInOff = p && (signIn === 'off' || signIn === 'no-registration') && (
+    <FieldError className="text-center">
+      Connecting isn’t switched on for Whyspace yet, so {named} can’t finish.
+    </FieldError>
+  )
   return (
     <Dialog
       open={!!p}
@@ -413,17 +612,55 @@ export function ConnectDialog({
         {p && (
           <>
             <DialogHeader className="items-center gap-5 pt-2 text-center sm:text-center">
-              <Pair name={p.name} />
-              <DialogTitle className="type-heading">Connect {p.name}</DialogTitle>
+              <Pair name={place?.app ?? p.name} />
+              <DialogTitle className="type-heading">Connect {named}</DialogTitle>
               <DialogDescription className="sr-only">
-                Add Whyspace in {p.name}, then paste a line in {p.name}’s settings.
+                Add Whyspace in {app}, then paste a line in {app}’s settings.
               </DialogDescription>
             </DialogHeader>
             <ol className="grid gap-5">
               {connected ? (
-                <Step mark="done" title={`${p.name} is connected`} muted />
+                <Step mark="done" title={`${named} is connected`} muted />
+              ) : command ? (
+                // Codex adds Whyspace from a terminal, then opens the allow page to sign in.
+                <Step mark="1" title={`Run this in ${p.where}`}>
+                  <div className="flex items-center gap-1.5 rounded-lg border bg-muted/40 py-1 pr-1 pl-3">
+                    <code className="min-w-0 flex-1 font-mono text-xs break-all select-all">
+                      {command}
+                    </code>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="size-7 shrink-0"
+                      aria-label="Copy command"
+                      onClick={copy}
+                    >
+                      {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                    </Button>
+                  </div>
+                  {signInOff}
+                </Step>
+              ) : p.adds ? (
+                // One click adds Whyspace, with its address filled in. The address waits behind
+                // "Copy the address instead", for anyone who'd rather paste it (Keller picked this, Dec 5).
+                <Step mark="1" title={`Add Whyspace to ${app}`}>
+                  <Button className="w-full" onClick={() => platform.openExternal(p.page)}>
+                    Add to {app}
+                    <ExternalLink className="size-3.5" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="justify-self-center text-muted-foreground"
+                    onClick={copy}
+                  >
+                    {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                    {copied ? 'Address copied' : 'Copy the address instead'}
+                  </Button>
+                  {signInOff}
+                </Step>
               ) : (
-                <Step mark="1" title={`Paste this address in ${p.name} under ${p.where}`}>
+                <Step mark="1" title={`Paste this address in ${app} under ${p.where}`}>
                   <div className="flex items-center gap-1.5 rounded-lg border bg-muted/40 py-1 pr-1 pl-3">
                     <code className="min-w-0 flex-1 truncate font-mono text-xs select-all">
                       {CONNECTOR_URL}
@@ -439,13 +676,9 @@ export function ConnectDialog({
                     </Button>
                   </div>
                   <Button className="w-full" onClick={() => platform.openExternal(p.page)}>
-                    Continue in {p.name}
+                    Continue in {app}
                   </Button>
-                  {(signIn === 'off' || signIn === 'no-registration') && (
-                    <FieldError className="text-center">
-                      Connecting isn’t switched on for Whyspace yet, so {p.name} can’t finish.
-                    </FieldError>
-                  )}
+                  {signInOff}
                 </Step>
               )}
               {connected ? (
@@ -456,16 +689,18 @@ export function ConnectDialog({
                       A {p.name} project with its own instructions needs it there too.
                     </p>
                   )}
-                  <Button
-                    className="w-full"
-                    onClick={() => platform.openExternal(p.instructionsPage)}
-                  >
-                    Open {p.name}’s settings
-                    <ExternalLink className="size-3.5" />
-                  </Button>
+                  {p.instructionsPage && (
+                    <Button
+                      className="w-full"
+                      onClick={() => platform.openExternal(p.instructionsPage!)}
+                    >
+                      Open {p.name}’s settings
+                      <ExternalLink className="size-3.5" />
+                    </Button>
+                  )}
                 </Step>
               ) : (
-                <Step mark="2" title={`Paste a line in ${p.name}’s settings`} muted />
+                <Step mark="2" title={`Paste a line in ${app}’s settings`} muted />
               )}
             </ol>
           </>
@@ -514,23 +749,32 @@ function Step({
 // show the dialog without a real connection.
 export function ManageDialog({
   tool,
+  place,
+  also = [],
   onOpenChange,
   onDisconnected,
   revoke = disconnectTool
 }: {
   tool: ConnectedTool | null
+  // The place it's in, for a tool with places (PlacesRow), and its other connections there, which
+  // Disconnect ends too.
+  place?: Place
+  also?: ConnectedTool[]
   onOpenChange: (open: boolean) => void
   onDisconnected: () => void
   revoke?: (clientId: string) => Promise<void>
 }) {
   const [busy, setBusy] = useState(false)
-  // Where Claude or ChatGPT keeps its instructions. Another tool's way there isn't known.
-  const where = tool && providerNamed(tool.name)?.instructions
+  // Where the tool keeps its instructions: the app's own way there, or the company's. Another
+  // tool's way there isn't known.
+  const where = tool && (place?.instructions ?? providerOf(tool.name)?.instructions)
+  // What the dialog is about: one of a company's apps (`place`), or the tool.
+  const named = tool && (place?.title ?? tool.name)
   const disconnect = async (connected: ConnectedTool) => {
     setBusy(true)
     try {
-      await revoke(connected.client_id)
-      toast(`${connected.name} disconnected`)
+      await Promise.all([connected, ...also].map((t) => revoke(t.client_id)))
+      toast(`${named} disconnected`)
       onDisconnected()
     } catch (e) {
       toast.error(errorText(e))
@@ -543,11 +787,9 @@ export function ManageDialog({
         {tool && (
           <>
             <DialogHeader className="flex-row items-center gap-3 text-left">
-              <ProviderTile name={tool.name} />
-              <DialogTitle className="type-heading">{tool.name}</DialogTitle>
-              <DialogDescription className="sr-only">
-                Your connection to {tool.name}.
-              </DialogDescription>
+              <ProviderTile name={place?.app ?? tool.name} />
+              <DialogTitle className="type-heading">{named}</DialogTitle>
+              <DialogDescription className="sr-only">Your connection to {named}.</DialogDescription>
             </DialogHeader>
             <dl className="divide-y rounded-lg border text-sm">
               <Row label="Account">{ME.email}</Row>

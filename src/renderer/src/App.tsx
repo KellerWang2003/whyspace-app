@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { toast } from 'sonner'
 import { Toaster } from '@/components/ui/sonner'
@@ -14,6 +14,7 @@ import { DuetListener, DuetPage } from '@/app/duet-page'
 import { loadDuetChats, resetDuetChats } from '@/app/duet-state'
 import { loadFaces, resetFaces } from '@/app/duet-face'
 import { ProjectPage } from '@/app/project'
+import { coverUp, dropCover, liftCover, useCover } from '@/app/opening'
 import { CouldNotLoad, NoAccess, NotSetUp, Opening, WentWrong } from '@/app/rare-states'
 import { Today } from '@/app/today'
 import { checkSavedDecisions } from '@/lib/clash-check'
@@ -23,7 +24,9 @@ import { OPENED } from '@/lib/links'
 import { platform } from '@/lib/platform'
 import { navigate, useRoute } from '@/lib/router'
 import { StoreProvider } from '@/lib/store'
+import { cn } from '@/lib/utils'
 import { configProblem, supabase } from '@/lib/supabase'
+import { githubReturn } from '@/lib/github-return'
 import { allowRequest } from '@/lib/tools'
 import { useWorkspaceNews } from '@/lib/use-workspace-news'
 import {
@@ -32,12 +35,14 @@ import {
   hearChanges,
   isLoaded,
   loadWorkspace,
+  warmPictures,
   subscribeData,
   switchWorkspace,
   useDataVersion,
   workspaceOfProject
 } from '@/lib/workspace'
 import { AllowTool, SignInToConnect } from '@/screens/allow-tool'
+import { GitHubReturn } from '@/screens/github-return'
 import { Join, NewPassword, ResetPassword, SignIn, SignUp } from '@/screens/auth'
 import { OverlayPage } from '@/screens/desktop-overlay'
 import { resetOverlay } from '@/screens/overlay-model'
@@ -55,6 +60,10 @@ const DebugTab = import.meta.env.DEV ? lazy(() => import('@/components/app/debug
 // An AI tool sent this browser to the allow page (screens/allow-tool.tsx). Read once: the address
 // doesn't change while the page is open.
 const allowing = allowRequest()
+
+// GitHub sent this browser back after signing in there or adding Whyspace's GitHub App
+// (screens/github-return.tsx). Signed out, they sign in first, then it finishes.
+const returning = githubReturn()
 
 // Every page has a link you can paste (lib/router.ts). Today is the page after signing in.
 // Settings has a link too, but opens over the page instead (SettingsDialog, below).
@@ -97,6 +106,10 @@ export default function App(): React.JSX.Element {
         .catch(() => undefined)
         .finally(() => navigate(path))
     })
+  }, [])
+  // The opening cover (app/opening.tsx) is only for opening the workspace.
+  useLayoutEffect(() => {
+    if (configProblem || overlayWindow) dropCover()
   }, [])
   if (configProblem) return overlayWindow ? <></> : <NotSetUp problem={configProblem} />
   if (overlayWindow) return <OverlayWindow />
@@ -195,7 +208,13 @@ function SessionGate(): React.JSX.Element {
     setDoor(to)
   }
 
-  if (session === undefined) return <div className="h-svh bg-background" aria-busy="true" />
+  // Anything but the workspace, like signing in, takes the opening cover down (app/opening.tsx).
+  const workspace = !!session && !choosing && !allowing && !returning && !askedReset
+  useLayoutEffect(() => {
+    if (session !== undefined && !workspace) dropCover()
+  }, [session, workspace])
+
+  if (session === undefined) return <div className="h-svh bg-sidebar" aria-busy="true" />
   if (session && choosing)
     return <NewPassword email={session.user.email} onDone={() => setChoosing(false)} />
   // Someone adding Whyspace to an AI tool gets the allow page instead of the app. Signed out, they
@@ -210,6 +229,7 @@ function SessionGate(): React.JSX.Element {
         tool={allowing.tool}
       />
     )
+  if (session && returning) return <GitHubReturn key={session.user.id} returned={returning} />
   if (session && askedReset)
     return (
       <ResetPassword
@@ -239,6 +259,9 @@ function SessionGate(): React.JSX.Element {
   return <SignIn email={email} note={note} onSignUp={go('sign-up')} onForgot={go('reset')} />
 }
 
+// Opening: everything you can see, then the covers and photos the first page shows, so they arrive with it.
+const openWorkspace = (): Promise<void> => loadWorkspace().then(() => warmPictures())
+
 // How long the app trusts what it loaded before coming back to the window reloads it.
 const STALE_MS = 30_000
 
@@ -253,16 +276,22 @@ function Workspace(): React.JSX.Element {
 
   const load = useCallback(() => {
     setState('loading')
-    loadWorkspace().then(
+    coverUp()
+    openWorkspace().then(
       () => setState('ready'),
       (e) => setState({ error: errorText(e) })
     )
   }, [])
 
-  // The first load starts as 'loading' already, so it only sets the result.
+  // The first load starts as 'loading' already, so it only sets the result. The opening cover is up already when
+  // Whyspace has just started (main.tsx), and goes up now after signing in.
+  useLayoutEffect(() => {
+    coverUp()
+    return dropCover
+  }, [])
   useEffect(() => {
     let live = true
-    loadWorkspace().then(
+    openWorkspace().then(
       () => live && setState('ready'),
       (e) => live && setState({ error: errorText(e) })
     )
@@ -320,9 +349,36 @@ function Workspace(): React.JSX.Element {
     }
   }, [])
 
-  if (state === 'loading') return <Opening />
-  if (state !== 'ready') return <CouldNotLoad reason={state.error} onRetry={load} />
-  if (link) return <AcceptInvite key={link.code} code={link.code} />
+  // Opening: the page you're opening as a painted skeleton (app/opening.tsx). Once loaded, its wash lifts off while
+  // the page settles in under it (Keller, Dec 2); when it can't load, it goes at once.
+  useLayoutEffect(() => {
+    if (state === 'ready') liftCover()
+    else if (state !== 'loading') dropCover()
+  }, [state])
+  const lifting = useCover() === 'lifting'
+  return (
+    <>
+      {state === 'loading' ? null : state !== 'ready' ? (
+        <CouldNotLoad reason={state.error} onRetry={load} />
+      ) : (
+        <Ready link={link?.code} route={route} settling={lifting} />
+      )}
+    </>
+  )
+}
+
+// The app once your workspace has loaded: a link they were sent first, then naming a workspace when they're in
+// none, then the workspace they're in.
+function Ready({
+  link,
+  route,
+  settling
+}: {
+  link?: string
+  route: string[]
+  settling: boolean
+}): React.JSX.Element {
+  if (link) return <AcceptInvite key={link} code={link} />
   if (!WORKSPACE.id) return <CreateWorkspaceStep />
   // A link to a project in another of your workspaces opens that workspace.
   const elsewhere = route[0] === 'p' && route[1] ? workspaceOfProject(route[1]) : undefined
@@ -330,7 +386,7 @@ function Workspace(): React.JSX.Element {
   // Everything inside starts over in another workspace, so nothing shows the last one's.
   return (
     <StoreProvider key={WORKSPACE.id}>
-      <div className="flex h-svh w-full overflow-hidden">
+      <div className={cn('flex h-svh w-full overflow-hidden', settling && 'bloom-settle')}>
         <div className="min-w-0 flex-1">
           <ShellHost>
             <Screen />

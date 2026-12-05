@@ -3,6 +3,7 @@ import { ChevronDown, Pencil, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Bloom, useArrived } from '@/components/brand/bloom'
 import { Textarea } from '@/components/ui/textarea'
 import { PersonAvatar } from '@/components/app/person'
 import { WhyspaceMark } from '@/components/brand/logo'
@@ -112,6 +113,7 @@ export function ContextCardView({
   const body = doc?.body
 
   // Nothing to show on an archived page that never had words.
+  const arrived = useArrived(state === 'writing')
   if (readOnly && !body && !fallback) return null
 
   const save = async (text: string, basedOn: number): Promise<void> => {
@@ -215,14 +217,19 @@ export function ContextCardView({
             <Words text={older.body} compact={compact} />
           </>
         ) : body ? (
-          <Words text={body} compact={compact} clamp={compact} />
-        ) : state === 'writing' ? (
-          <div className={cn('flex max-w-2xl flex-col py-1.5', compact ? 'gap-2.5' : 'gap-3')}>
-            <span className="sr-only">Whyspace is writing this.</span>
-            <Skeleton className="h-3.5 w-full" />
-            <Skeleton className="h-3.5 w-full" />
-            <Skeleton className="h-3.5 w-3/5" />
+          <div className={cn(arrived && 'bloom-settle')}>
+            <Words text={body} compact={compact} clamp={compact} />
           </div>
+        ) : state === 'writing' ? (
+          <Bloom
+            mode="write"
+            className={cn('flex max-w-2xl flex-col py-1.5', compact ? 'gap-2.5' : 'gap-3')}
+          >
+            <span className="sr-only">Whyspace is writing this.</span>
+            <Skeleton className="h-3.5 w-full rounded-full" />
+            <Skeleton className="h-3.5 w-full rounded-full" />
+            <Skeleton className="h-3.5 w-3/5 rounded-full" />
+          </Bloom>
         ) : (
           <>
             {fallback ? (

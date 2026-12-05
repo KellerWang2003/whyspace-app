@@ -23,6 +23,7 @@ import {
   inProjectNow,
   loadWorkspace,
   projectName,
+  refreshCredits,
   useDataVersion
 } from '@/lib/workspace'
 import { duetOf, sureOf, type DuetLine, type Sure } from './duet'
@@ -433,11 +434,14 @@ export function askDuet(
       }
     } catch (e) {
       toast.error(errorText(e))
-      // The owner turned AI off since this loaded: the page shows that now.
-      if (errorCode(e) === 'ai_off') void loadWorkspace().catch(() => undefined)
+      // The owner turned AI off, or the credits ran out, since this loaded: the page shows that now.
+      if (errorCode(e) === 'ai_off' || errorCode(e) === 'no_credits')
+        void loadWorkspace().catch(() => undefined)
       // Asked from somewhere else, so no box holds the words: the chat's box gets them.
       else if (show && !said) giveBack(key, words)
     }
+    // An answer from Claude used some of the month's AI credits: the line under the box keeps up.
+    if (said && !local) void refreshCredits().catch(() => undefined)
     const done = () => ({ sending: sendingWithout(key, [mine.id, wait.id]) })
     // A new chat that saved gets its own link. It takes this page's place while you're still on it,
     // so Back leaves the Duet, and what you asked stays in view until that page shows.

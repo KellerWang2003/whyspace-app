@@ -47,17 +47,30 @@ export function StandingLine({ className }: { className?: string }) {
 }
 
 // The line with where each tool keeps its instructions: Settings › Connectors, once a tool is
-// connected, and the testing page.
+// connected, and the testing page. A company's app that keeps its own (Codex, Grok Build) gets a
+// line of its own under the company's.
+const WHERE = PROVIDERS.flatMap((p) => [
+  {
+    name: p.name,
+    instructions: p.projectsReplace
+      ? `${p.instructions}, and in any project with its own instructions`
+      : p.instructions
+  },
+  ...(p.places ?? [])
+    .filter((place) => place.instructions && place.instructions !== p.instructions)
+    .filter((place, i, all) => all.findIndex((other) => other.app === place.app) === i)
+    .map((place) => ({ name: place.app, instructions: place.instructions! }))
+])
+
 export function StandingInstructions({ className }: { className?: string }) {
   return (
     <div className={cn('grid gap-2', className)}>
       <p className="text-sm font-medium">Paste this in your AI tool’s instructions</p>
       <StandingLine />
       <div className="grid gap-1 text-sm text-muted-foreground">
-        {PROVIDERS.map((p) => (
-          <p key={p.name}>
-            {p.name}: {p.instructions}
-            {p.projectsReplace && ', and in any project with its own instructions'}
+        {WHERE.map((w) => (
+          <p key={w.name}>
+            {w.name}: {w.instructions}
           </p>
         ))}
       </div>

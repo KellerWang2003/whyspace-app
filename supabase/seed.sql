@@ -87,8 +87,9 @@ begin
 
   -- Workspace and projects -------------------------------------------------
 
-  insert into public.workspaces (name, created_at)
-  values ('Litterbox Labs', day0 - interval '29 days')
+  -- The pilot workspace: Whyspace is tested here, so its AI has no monthly limit (ai_credits).
+  insert into public.workspaces (name, created_at, plan)
+  values ('Litterbox Labs', day0 - interval '29 days', 'pilot')
   returning id into ws;
 
   insert into public.projects (workspace_id, name, brief, created_at)
@@ -324,7 +325,7 @@ begin
     (d_pdfs, 'research', 'Syllabus check across 4 courses', null, null),
     (d_mock, 'doc', 'Prototype plan', 'Figma', null),
     (d_flow, 'meeting', 'Studio feedback', null, null),
-    (d_cite, 'chat', 'Jordan''s session in Cursor', 'Cursor', 'Only return questions with a supporting passage and a page number we can link back to.'),
+    (d_cite, 'chat', 'Jordan''s session in Grok Build', 'Grok Build', 'Only return questions with a supporting passage and a page number we can link back to.'),
     (d_four, 'meeting', 'Weekly check-in', null, null),
     (d_failures, 'test', 'First evaluation, 15 questions', null, null);
 
@@ -842,7 +843,7 @@ begin
   returning id into tc_swipe;
 
   insert into public.tool_chats (profile_id, tool, title, started_at, last_logged_at, reviewed_at)
-  select jordan, 'Cursor', 'Source citations', decided_at - interval '1 hour', decided_at, null
+  select jordan, 'Grok Build', 'Source citations', decided_at - interval '1 hour', decided_at, null
   from public.decisions where id = d_cite
   returning id into tc_cite;
 
@@ -869,7 +870,7 @@ begin
   update public.decisions set logged_by_tool = 'Claude', tool_chat_id = tc_plan where id in (d_short, d_bluecard, d_redcard);
   update public.decisions set logged_by_tool = 'Claude', tool_chat_id = tc_themes where id = d_lecture;
   update public.decisions set logged_by_tool = 'Claude', tool_chat_id = tc_concept where id = d_five;
-  update public.decisions set logged_by_tool = 'Cursor', tool_chat_id = tc_cite where id = d_cite;
+  update public.decisions set logged_by_tool = 'Grok Build', tool_chat_id = tc_cite where id = d_cite;
   update public.decisions set decide_by = v_today + 4 where id = d_split;
   alter table public.decisions enable trigger decisions_touch;
 
@@ -1494,7 +1495,7 @@ begin
     (whiskr, trevor, w_research, w2, 'Cat research', 'Perplexity', 'Researching what cats hear', 'active', now() - interval '1 hour', now() - interval '5 minutes'),
     (whiskr, christine, w_brand, null, 'Read the week''s decisions', null, null, 'idle', now() - interval '1 day', now() - interval '1 day'),
     (recall, keller, r_prototype, a15, 'Recall feedback and source preview', 'Claude', 'Exploring citation states', 'active', now() - interval '1 hour', now() - interval '3 minutes'),
-    (recall, jordan, r_prototype, a16, 'Recall evaluation on three course PDFs', 'Cursor', 'Scoring questions against sources', 'active', now() - interval '45 minutes', now() - interval '4 minutes'),
+    (recall, jordan, r_prototype, a16, 'Recall evaluation on three course PDFs', 'Grok Build', 'Scoring questions against sources', 'active', now() - interval '45 minutes', now() - interval '4 minutes'),
     (recall, sam, r_interviews, null, 'Scheduling classmate tests', null, null, 'idle', now() - interval '3 hours', now() - interval '3 hours');
 
   -- What Whyspace wrote: where each project and thread stands, and the week --------------

@@ -13,6 +13,7 @@ import { toast } from 'sonner'
 import {
   acceptMyInvite,
   errorText,
+  loadAiCredits,
   loadContextDocs,
   loadWorkspaceRows,
   signedLinks,
@@ -67,7 +68,36 @@ export type Workspace = {
   limited: boolean
   // Whyspace's AI answers in this workspace. The owner turns it off in Settings › General.
   aiOn: boolean
+  // This month's AI credits, shared by everyone in the workspace, or null when they couldn't be read.
+  credits: Credits | null
+  // Whyspace's AI answers people: AI is on, and this month's credits aren't used up. Asking your
+  // Bobbin, its replies in chats and Latest updates' sentences wait for next month without it.
+  answersOn: boolean
+  // Whyspace's AI keeps the team's record: AI is on, and the credits aren't a quarter over. Clash
+  // checks, logging from chats and context docs go on past the credits until then.
+  recordOn: boolean
 }
+// How much of this month's AI credits a workspace has used (the migration ai_credits). One credit is
+// one cent of what Whyspace's AI cost. Settings › Plan shows it.
+export type Credits = {
+  plan: 'free' | 'pro' | 'pilot'
+  // A month's credits, or null on a plan with no limit.
+  allowance: number | null
+  used: number
+  // The day they start again, as YYYY-MM-DD.
+  resetsOn: string
+  // fine: under 90% used. low: 90% or more. out: all of them. stopped: a quarter over.
+  state: 'fine' | 'low' | 'out' | 'stopped'
+}
+
+// The day the credits start again, like "Jan 1".
+export const creditsResetDay = (credits: Credits): string => {
+  const [y, m, d] = credits.resetsOn.split('-').map(Number)
+  return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+}
+// How much of the month's credits are used, as a whole percent that never rounds up to 100.
+export const creditsUsedPercent = (credits: Credits): number =>
+  credits.allowance ? Math.floor((credits.used / credits.allowance) * 100) : 0
 // An invite that was emailed and hasn't been used yet.
 export type Invite = {
   id: string
@@ -305,6 +335,10 @@ export type ArtifactSource =
   | 'Runway'
   | 'Claude'
   | 'ChatGPT'
+  | 'Gemini'
+  | 'Grok Build'
+  | 'Grok'
+  | 'Perplexity'
   | 'Markdown'
   | 'Word'
   | 'PDF'
@@ -492,7 +526,16 @@ export const SETTINGS_TABS = [
 
 // ---- The data -------------------------------------------------------------------
 
-const NO_WORKSPACE: Workspace = { id: '', name: '', ownerId: '', limited: false, aiOn: true }
+const NO_WORKSPACE: Workspace = {
+  id: '',
+  name: '',
+  ownerId: '',
+  limited: false,
+  aiOn: true,
+  credits: null,
+  answersOn: true,
+  recordOn: true
+}
 // Every workspace you're in, in the order you joined them, and the one the app is showing.
 // With no workspace yet (a new account, or after leaving your only one) WORKSPACE.id is empty.
 export let WORKSPACES: Workspace[] = []
@@ -601,6 +644,10 @@ const SOURCE_NAMES: ArtifactSource[] = [
   'Runway',
   'Claude',
   'ChatGPT',
+  'Gemini',
+  'Grok Build',
+  'Grok',
+  'Perplexity',
   'Markdown',
   'Word',
   'PDF',
@@ -724,6 +771,7 @@ function rowsIn(all: WorkspaceRows, workspaceId: string, meId: string | undefine
   const wasHere = among(workspaceMembers.map((m) => m.profile_id))
   const hasDecision = among(decisions.map((d) => d.tool_chat_id))
   return {
+    aiCredits: all.aiCredits,
     workspaces: all.workspaces,
     workspaceMembers,
     // Invites to you are for other workspaces, so they're the same in every one.
@@ -862,6 +910,26 @@ export const previewRows =
   ): Preview =>
   (rows) => ({ ...rows, [key]: edit(rows[key]) })
 
+type CreditRow = NonNullable<WorkspaceRows['aiCredits']>[number]
+const PLANS: Credits['plan'][] = ['free', 'pro', 'pilot']
+const ROOMS: Credits['state'][] = ['fine', 'low', 'out', 'stopped']
+const creditsOf = (c: CreditRow): Credits => ({
+  plan: PLANS.find((p) => p === c.plan) ?? 'free',
+  allowance: c.allowance === null ? null : Number(c.allowance),
+  used: Number(c.used),
+  resetsOn: c.resets_on,
+  state: ROOMS.find((r) => r === c.state) ?? 'fine'
+})
+
+// Reads this month's AI credits again without loading everything, after your Bobbin answers, so the
+// line under its box and Settings › Plan keep up.
+export async function refreshCredits(): Promise<void> {
+  const fresh = await loadAiCredits()
+  if (!fresh || !last) return
+  last = { ...last, rows: { ...last.rows, aiCredits: fresh } }
+  reshape()
+}
+
 // Fills the lists for the workspace you're in.
 function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): void {
   const now = new Date()
@@ -873,14 +941,21 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
   const joined = new Map(
     all.workspaceMembers.filter((m) => m.profile_id === me?.id).map((m) => [m.workspace_id, m])
   )
+  const credits = new Map((all.aiCredits ?? []).map((c) => [c.workspace_id, creditsOf(c)]))
   WORKSPACES = all.workspaces
-    .map((w) => ({
-      id: w.id,
-      name: w.name,
-      ownerId: w.owner_id ?? '',
-      limited: joined.get(w.id)?.limited ?? false,
-      aiOn: w.ai_on
-    }))
+    .map((w) => {
+      const c = credits.get(w.id) ?? null
+      return {
+        id: w.id,
+        name: w.name,
+        ownerId: w.owner_id ?? '',
+        limited: joined.get(w.id)?.limited ?? false,
+        aiOn: w.ai_on,
+        credits: c,
+        answersOn: w.ai_on && c?.state !== 'out' && c?.state !== 'stopped',
+        recordOn: w.ai_on && c?.state !== 'stopped'
+      }
+    })
     .sort((a, b) =>
       (joined.get(a.id)?.joined_at ?? '').localeCompare(joined.get(b.id)?.joined_at ?? '')
     )
@@ -1624,4 +1699,25 @@ export function needsYou(projectId: string, tasks: Task[] = TASKS): NeedsYou[] {
     })),
     ...mine.map((task) => ({ kind: 'do' as const, id: task.id, task }))
   ]
+}
+
+// The pictures that show first (project covers, people's photos), fetched while Whyspace opens so they're there
+// when the page is: nothing develops on its own after the opening (Keller, Dec 2). It waits at most `ms`, and keeps
+// the pictures so the browser holds them while the app is open.
+const warm = new Map<string, HTMLImageElement>()
+export function warmPictures(ms = 2500): Promise<void> {
+  const urls = [
+    ...PROJECTS.flatMap((p) => (p.cover ? [p.cover] : [])),
+    ...Object.values(PEOPLE).flatMap((p) => (p.photo ? [p.photo] : []))
+  ].filter((u) => !warm.has(u))
+  if (!urls.length) return Promise.resolve()
+  const all = Promise.all(
+    urls.map((url) => {
+      const img = new Image()
+      img.src = url
+      warm.set(url, img)
+      return img.decode().catch(() => undefined)
+    })
+  )
+  return Promise.race([all.then(() => undefined), new Promise<void>((r) => setTimeout(r, ms))])
 }

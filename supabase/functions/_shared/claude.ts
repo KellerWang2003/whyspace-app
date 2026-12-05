@@ -168,12 +168,37 @@ export interface UsageRow extends Usage {
 }
 
 /**
- * Where a call checks the workspace's AI switch and logs what it used. `log` answers the row's
- * id, or null when it couldn't log, and never throws: the answer is kept either way.
+ * How much of this month's AI credits the workspace has left (the migration ai_credits). fine: under
+ * 90% used. low: 90% or more. out: all of it, so answers pause. stopped: 25% over, so the record
+ * keeping pauses too.
+ */
+export type Room = 'fine' | 'low' | 'out' | 'stopped'
+
+/**
+ * Where a call checks the workspace's AI switch and its credits, and logs what it used. `log`
+ * answers the row's id, or null when it couldn't log, and never throws: the answer is kept either way.
  */
 export interface Ledger {
   aiOn(): Promise<boolean>
+  room(): Promise<Room>
   log(row: UsageRow): Promise<string | null>
+}
+
+/**
+ * Reads the room left from one of the database's functions. A database that doesn't answer, or
+ * doesn't have the credits yet, lets the call go ahead: the key's own spend cap still holds.
+ */
+export async function roomFrom(
+  db: SupabaseClient,
+  fn: 'ai_room' | 'connector_ai_room',
+  workspaceId: string
+): Promise<Room> {
+  const { data, error } = await db.rpc(fn, { p_workspace_id: workspaceId })
+  if (error) {
+    console.error('claude: the AI credits could not be read', error)
+    return 'fine'
+  }
+  return data === 'low' || data === 'out' || data === 'stopped' ? data : 'fine'
 }
 
 /** The ledger for a person signed in to Whyspace: `db` carries their own token. */
@@ -188,6 +213,7 @@ export function memberLedger(db: SupabaseClient, workspaceId: string): Ledger {
       if (error) throw error
       return data?.ai_on === true
     },
+    room: () => roomFrom(db, 'ai_room', workspaceId),
     async log(row) {
       try {
         const { data, error } = await db.rpc('log_ai_usage', {
@@ -226,6 +252,25 @@ export class AiOff extends Error {
     this.name = 'AiOff'
   }
 }
+
+/** What a person is told when the workspace has used this month's AI credits. */
+export const NO_CREDITS = 'Your team is out of AI credits for this month.'
+
+/**
+ * The workspace used this month's AI credits. Thrown before anything is spent. It is a kind of AI
+ * off, so every job that stops quietly when AI is off stops the same way here.
+ */
+export class NoCredits extends AiOff {
+  constructor() {
+    super()
+    this.message = NO_CREDITS
+    this.name = 'NoCredits'
+  }
+}
+
+// The jobs that keep the team's record whole: they go on past the month's credits, up to 25% over.
+// Every other job answers someone, and pauses once the credits are used.
+const RECORD_JOBS = new Set(['clash', 'log', 'context'])
 
 /** The request to Claude didn't go through, after the SDK's own retries. */
 export class ClaudeFailed extends Error {
@@ -291,14 +336,19 @@ function entryBlock(
 }
 
 /**
- * Asks Claude. Throws AiOff when the workspace's AI is off and ClaudeFailed when the request
- * didn't go through. A refusal or a cut answer is not thrown: read `stop`.
+ * Asks Claude. Throws AiOff when the workspace's AI is off, NoCredits when it has used this month's
+ * credits, and ClaudeFailed when the request didn't go through. A refusal or a cut answer is not
+ * thrown: read `stop`.
  */
 export async function claude<T = unknown>(
   request: ClaudeRequest,
   ledger: Ledger
 ): Promise<ClaudeAnswer<T>> {
   if (!(await ledger.aiOn())) throw new AiOff()
+  const room = await ledger.room()
+  if (room === 'stopped' || (room === 'out' && !RECORD_JOBS.has(request.job))) {
+    throw new NoCredits()
+  }
 
   const model = MODELS[request.model]
   const effort = request.effort ?? (request.model === 'writer' ? 'low' : undefined)

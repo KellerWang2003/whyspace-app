@@ -56,6 +56,10 @@
   --color-layer: #eef0eb;
   /* Count badges and needs-you dots: ink, so they don't fight the painted project tiles. */
   --color-badge: #2b2b27;
+  /* Loading (Keller, Dec 2): placeholders are painted in a gray-green wash that blooms in (components/brand/bloom.tsx).
+     The wet tint pools at a drop's spreading edge and dries away. */
+  --color-skeleton: #e2e5dc;
+  --color-skeleton-wet: #b9bfae;
 }
 
 /* shadcn's roles (new-york, neutral), pointed at the brand: paper surfaces, Forest primary, rose ink
@@ -512,6 +516,24 @@ html[data-resizing] * {
   .shimmer-text { animation: none; background: none; color: var(--foreground); }
 }
 
+/* Loading (Keller, Dec 2, components/brand/bloom.tsx): what was waiting settles in as the wash lifts, from a touch
+   soft to sharp; the skeleton screen over it lifts away. Reduced motion: a quick fade. */
+.bloom-settle { animation: bloom-settle 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.bloom-lift { animation: bloom-lift 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes bloom-settle {
+  from { opacity: 0; filter: blur(1.5px); }
+  to { opacity: 1; filter: blur(0); }
+}
+@keyframes bloom-lift {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bloom-settle { animation: bloom-settle-still 0.15s linear both; }
+  .bloom-lift { animation-duration: 0.15s; }
+  @keyframes bloom-settle-still { from { opacity: 0; } to { opacity: 1; } }
+}
+
 /* The pill's one alert: when a possible misalignment arrives, a short yellow line runs once around its edge. */
 @property --trace-turn {
   syntax: "<angle>";
@@ -949,7 +971,8 @@ html[data-resizing] * {
 /* ===== High-fi overlay: its panel (screens/desktop-overlay.tsx), and the pill it folds into (screens/overlay-window.tsx).
    The rail's gray layer with paper rows on it, like the Rows tray; a faint ring instead of a shadow, no blur. */
 :root [data-overlay] { background: var(--hifi-layer); border: 0; box-shadow: 0 0 0 1px var(--hifi-hairline); backdrop-filter: none; }
-:root [data-overlay="pill"]:hover { background: color-mix(in oklab, var(--hifi-layer), var(--foreground) 4%); }
+:root [data-overlay="pill"] [data-pill-cut] { background: var(--hifi-layer); }
+:root [data-overlay="pill"]:hover, :root [data-overlay="pill"]:hover [data-pill-cut] { background: color-mix(in oklab, var(--hifi-layer), var(--foreground) 4%); }
 :root :is([data-overlay="open"], [data-overlay="peek"]) { border-radius: var(--overlay-radius); }
 :root [data-overlay-head] { border-bottom: 0; }
 :root [data-overlay] [data-rows] { background: transparent; padding: 0; gap: 3px; }
@@ -985,6 +1008,7 @@ html[data-resizing] * {
 :root[data-overlay-window] [data-motion="fold"] > [data-overlay] > * { animation: hifi-fade-out 100ms ease-in forwards; }
 :root[data-overlay-window] [data-motion="pill-in"] { animation: hifi-fade 160ms ease-out backwards; }
 :root[data-overlay-window] [data-motion="pill-out"] { animation: hifi-fade-out 80ms ease-in forwards; }
+:root[data-overlay-window] [data-motion="pill-arrive"] { animation: hifi-fade 140ms ease-out 100ms backwards; }
 @media (prefers-reduced-motion: reduce) {
   :root[data-overlay-window] :is([data-motion], [data-motion] > [data-overlay] > *) { animation-duration: 1ms; animation-delay: 0s; }
 }

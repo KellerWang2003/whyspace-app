@@ -13,6 +13,7 @@ import { checkSavedDecisions } from '@/lib/clash-check'
 import { errorText } from '@/lib/data'
 import { platform } from '@/lib/platform'
 import { openLinksElsewhere } from '@/lib/router'
+import { cn } from '@/lib/utils'
 import { StoreProvider } from '@/lib/store'
 import { supabase } from '@/lib/supabase'
 import {
@@ -220,8 +221,16 @@ function Overlay({
 
   return (
     <>
-      {state.view === 'pill' && (
-        <Pill projects={projects} count={count} leaving={!!state.next} onOut={playedOut} />
+      {(state.view === 'pill' || (panelUp && state.mode === 'floating')) && (
+        <Pill
+          projects={projects}
+          count={count}
+          at={state.view === 'panel' ? state.fold : undefined}
+          away={state.view !== 'pill' && state.next !== 'pill'}
+          arriving={state.view === 'panel' && state.next === 'pill'}
+          leaving={state.view === 'pill' && !!state.next}
+          onOut={playedOut}
+        />
       )}
       {panelUp && (
         <Panel
@@ -326,18 +335,40 @@ function noteAlerted(ids: string[]): void {
 }
 
 // The folded pill. A click opens the panel; dragging it moves it, and it settles on the nearer side edge. It
-// fades in as it shows, and out as the panel opens or it goes (`leaving`).
+// fades in as it shows, and out as the panel opens or it goes (`leaving`). While the panel is open it stays,
+// out of sight (`away`), and keeps telling its size, so the panel folds into the pill at its real size and the
+// window lands at it: a pill that changed while the panel was open (a thing answered, a project done) would
+// otherwise resize the window once it shows, and jump. As the panel folds, the pill fades in under it, where
+// the panel folds into it (`at`, `arriving`), and it doesn't fade in again once the window has moved.
 function Pill({
   projects,
   count,
+  at,
+  away,
+  arriving,
   leaving,
   onOut
 }: {
   projects: string[]
   count: number
+  at?: OverlayRect
+  away: boolean
+  arriving: boolean
   leaving: boolean
   onOut: () => void
 }) {
+  const [arrived, setArrived] = useState(false)
+  if (arriving && !arrived) setArrived(true)
+  if (leaving && arrived) setArrived(false)
+  const motion = away
+    ? undefined
+    : arriving
+      ? 'pill-arrive'
+      : leaving
+        ? 'pill-out'
+        : arrived
+          ? undefined
+          : 'pill-in'
   const ref = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     const el = ref.current
@@ -350,6 +381,15 @@ function Pill({
   }, [])
   // Where the press started, and whether it has turned into a drag.
   const press = useRef<{ x: number; y: number; moved: boolean } | null>(null)
+  // The press ends once, however the page hears of it. The window follows the pointer a frame behind, so on a
+  // quick drag the button can come up outside it: then the page gets no pointerup, only the capture let go
+  // (Dec 4). Without this the drag never ended, the pill never settled, and it kept following the pointer.
+  const release = (click: boolean) => {
+    const p = press.current
+    press.current = null
+    if (p?.moved) overlay.drag('end')
+    else if (p && click) overlay.open()
+  }
   const label = foldLabel(count)
   return (
     <OverlayPill
@@ -358,40 +398,41 @@ function Pill({
       count={count}
       aria-label={`Open Whyspace. ${label}`}
       title={label}
-      data-motion={leaving ? 'pill-out' : 'pill-in'}
+      data-motion={motion}
+      aria-hidden={away || arriving || undefined}
+      tabIndex={away || arriving ? -1 : undefined}
+      style={at ? { left: at.x, top: at.y } : undefined}
       onAnimationEnd={(e) => {
         if (leaving && e.target === e.currentTarget) onOut()
       }}
       onPointerDown={(e) => {
-        if (e.button !== 0 || leaving) return
+        if (e.button !== 0 || leaving || away || arriving) return
         e.currentTarget.setPointerCapture(e.pointerId)
         press.current = { x: e.screenX, y: e.screenY, moved: false }
       }}
       onPointerMove={(e) => {
         const p = press.current
         if (!p) return
+        // The button is already up: a release the page missed.
+        if (e.buttons === 0) return release(false)
         if (!p.moved && Math.hypot(e.screenX - p.x, e.screenY - p.y) > 4) {
           p.moved = true
           overlay.drag('start')
         }
         if (p.moved) overlay.drag('move')
       }}
-      onPointerUp={() => {
-        const p = press.current
-        press.current = null
-        if (p?.moved) overlay.drag('end')
-        else if (p) overlay.open()
-      }}
-      onPointerCancel={() => {
-        const p = press.current
-        press.current = null
-        if (p?.moved) overlay.drag('end')
-      }}
+      onPointerUp={() => release(true)}
+      onPointerCancel={() => release(false)}
+      onLostPointerCapture={() => release(false)}
       // The keyboard opens it too. A pointer opens it on release, above.
       onClick={(e) => {
         if (e.detail === 0) overlay.open()
       }}
-      className="absolute top-0 left-0"
+      className={cn(
+        'absolute top-0 left-0',
+        away && 'invisible',
+        (away || arriving) && 'pointer-events-none'
+      )}
     />
   )
 }

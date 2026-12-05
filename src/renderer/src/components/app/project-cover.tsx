@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { PROJECTS } from '@/lib/workspace'
 import { Ribbon, Scene, type P } from '@/components/brand/illo/kit'
 import { PIGMENT } from '@/components/brand/hand'
+import { BloomImage } from '@/components/brand/bloom'
 import {
   MARK_COLORS,
   projectHex,
@@ -10,10 +11,11 @@ import {
   type MarkColor
 } from './project-icon'
 
-/* A project's cover on All projects. If the team uploaded a picture (Project settings) it shows that.
-   Otherwise, or when the picture doesn't load, the placeholder: a painted ribbon in the project's own
-   color over its wash, with a thinner ribbon in a second pigment. There's one placeholder per color,
-   the same for every project of that color, so picking a color picks the cover (Keller, Dec 3). */
+/* A project's cover on All projects. If the team uploaded a picture (Project settings) it shows that,
+   developing through a bloom as it arrives (components/brand/bloom.tsx). Otherwise, or when the picture
+   doesn't load, the placeholder: a painted ribbon in the project's own color over its wash, with a thinner
+   ribbon in a second pigment. There's one placeholder per color, the same for every project of that color,
+   so picking a color picks the cover (Keller, Dec 3). */
 
 // The thinner ribbon's pigment, for each color.
 const SECOND: Record<MarkColor, MarkColor> = {
@@ -76,10 +78,10 @@ export function ProjectCover({
   const [broken, setBroken] = useState<string>()
   if (upload && upload !== broken)
     return (
-      <img
+      <BloomImage
         src={upload}
         alt={`${name} cover`}
-        className={`${className} w-full object-cover`}
+        className={`${className} w-full`}
         onError={() => setBroken(upload)}
       />
     )

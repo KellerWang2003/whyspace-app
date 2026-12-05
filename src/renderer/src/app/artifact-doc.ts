@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { errorText, fileText, versionText } from '@/lib/data'
 import { hostingOf } from '@/lib/artifact-sources'
+import { CODEX_NAMES } from '@/lib/tools'
 import { ACTIVITY, type ArtifactSource, type DocVersion } from '@/lib/workspace'
 import type { Item } from './work'
 
@@ -134,11 +135,16 @@ export function markAdded(previous: string) {
 export const startsWithTitle = (text: string) => /^\s*#\s/.test(text)
 
 // The AI tools that wrote in it, as their marks: a tool's own name from its versions and the activity rows ("Claude
-// Code" is Claude).
+// Code" is Claude, and Codex, under any name it gives itself, is ChatGPT's).
 const AI_TOOLS: Record<string, ArtifactSource> = {
   Claude: 'Claude',
   'Claude Code': 'Claude',
-  ChatGPT: 'ChatGPT'
+  ChatGPT: 'ChatGPT',
+  ...Object.fromEntries(CODEX_NAMES.map((name) => [name, 'ChatGPT' as const])),
+  Gemini: 'Gemini',
+  'Grok Build': 'Grok Build',
+  Grok: 'Grok',
+  Perplexity: 'Perplexity'
 }
 
 // An AI tool's mark among an artifact's logos ("Claude Code" shows Claude's).

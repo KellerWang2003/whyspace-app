@@ -1,5 +1,4 @@
 import { useState, type ReactNode } from 'react'
-import { toast } from 'sonner'
 import { Check, ChevronDown, ChevronRight, MoreHorizontal, Plus } from 'lucide-react'
 import { Button, buttonVariants } from '@/components/ui/button'
 import {
@@ -20,14 +19,14 @@ import { pigmentOf } from './hifi-model'
 import { ProjectMenu } from './main-nav'
 import { GLIDE, useRoomForFloatingTrigger, useRoomForTitleBarButtons } from './title-bar-room'
 import { NewThreadDialog, ThreadIcon, ThreadMenu } from './thread-ui'
-import { intentOf, updateThread, useHidden, useThreads, type Thread } from './threads'
+import { intentOf, useHidden, useThreads, type Thread } from './threads'
 
 // The top bar of a project's Home and of each of its threads (Keller, Nov 29, breadcrumbs option A2): it says where
 // you are, so the page under it has no title. A thread is Home with its Thread filter on (Keller: "threads dont need
 // sub navs. it should behave the same as in home. but with filters pre-selected"), so only the bar changes:
-// "Whiskr › All threads ⌄" on all of the project, and "Whiskr › Marketing ⌄" in a thread, with what the thread is for
-// after it. The thread's step is a menu of the project's threads. The ⋯ on the right, by Decisions and artifacts, holds
-// the options of what you're looking at: the project's on Home, the thread's in a thread.
+// "Whiskr › All threads ⌄" on all of the project, and "Whiskr › Marketing ⌄" in a thread. The thread's step is a menu
+// of the project's threads. The ⋯ on the right, by Decisions and artifacts, holds the options of what you're looking
+// at: the project's on Home, the thread's in a thread.
 // Like every page's top bar it moves the desktop window and leaves room for the window's buttons while the nav is
 // hidden. `threads` replaces the project's own list (the design system page).
 export function ProjectBar({
@@ -60,12 +59,6 @@ export function ProjectBar({
         <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
         <ThreadStep project={project} thread={thread} threads={threads} />
       </nav>
-      {/* It takes the room that's left, and gives it up first when the bar is narrow. */}
-      {thread && (
-        <div className="flex min-w-0 flex-1">
-          <ThreadIntent projectId={project.id} thread={thread} />
-        </div>
-      )}
       <div className="my-auto ml-auto flex shrink-0 items-center gap-1 pl-2">
         <Options project={project} thread={thread} />
         <LibraryButton />
@@ -188,60 +181,6 @@ function Label({ children }: { children: ReactNode }) {
     <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
       {children}
     </DropdownMenuLabel>
-  )
-}
-
-// What the thread is for, in one sentence the team wrote (read by AI tools too), after its name. Click to change it;
-// Enter or leaving the field saves, Escape puts it back.
-function ThreadIntent({ projectId, thread }: { projectId: string; thread: Thread }) {
-  const intent = intentOf(thread)
-  const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState(intent ?? '')
-  const save = () => {
-    const next = draft.trim()
-    if (next !== (intent ?? '')) {
-      updateThread(projectId, thread.id, { intent: next })
-      toast('Intent saved')
-    }
-    setEditing(false)
-  }
-  if (editing)
-    return (
-      <input
-        autoFocus
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={save}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault()
-            save()
-          }
-          if (e.key === 'Escape') {
-            setDraft(intent ?? '')
-            setEditing(false)
-          }
-        }}
-        aria-label="Intent"
-        placeholder="What is this thread for?"
-        className="min-w-0 flex-1 rounded-md bg-transparent px-1.5 py-1 outline-none placeholder:text-muted-foreground focus-ring"
-      />
-    )
-  return (
-    <button
-      type="button"
-      onClick={() => {
-        setDraft(intent ?? '')
-        setEditing(true)
-      }}
-      title="Edit"
-      className={cn(
-        'min-w-0 truncate rounded-md px-1.5 py-1 text-left text-muted-foreground outline-none hover:bg-muted/60 focus-ring',
-        !intent && 'opacity-70'
-      )}
-    >
-      {intent ?? 'What is this thread for?'}
-    </button>
   )
 }
 

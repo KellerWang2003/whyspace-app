@@ -12,7 +12,6 @@ import {
   MessageSquare,
   Pencil,
   Play,
-  Plus,
   RotateCcw,
   Sparkles,
   Users
@@ -406,7 +405,7 @@ function DecisionBody({
   const reach = useReach(d.id)
   const archived = !!d.archivedAt
   const open = d.status === 'open'
-  // Reading it, changing what it says (from Edit, or "Add the why"), or deciding an open question.
+  // Reading it, changing what it says (from Edit), or deciding an open question.
   const [mode, setMode] = useState<'read' | 'edit' | 'decide'>(
     startEditing && !archived ? 'edit' : 'read'
   )
@@ -415,8 +414,9 @@ function DecisionBody({
   )
   const [reply, setReply] = useState('')
   // "Ask Duet" opens the Duet tab and asks why, about this decision, as long as something listens
-  // for it. Your Duet's AI answers, so with AI off for the workspace the button isn't there.
-  const canAsk = useCanAsk() && WORKSPACE.aiOn
+  // for it. Your Duet's AI answers, so with AI off for the workspace, or this month's AI credits
+  // used, the button isn't there.
+  const canAsk = useCanAsk() && WORKSPACE.answersOn
   const replies = [...(d.replies ?? []), ...(added[d.id] ?? [])]
   const versions = DECISION_VERSIONS[d.id] ?? []
   // What it builds on, and what it replaced.
@@ -454,23 +454,6 @@ function DecisionBody({
         ) : (
           <>
             <SheetTitle className="type-title">{d.title}</SheetTitle>
-            {d.why ? (
-              <p className="leading-relaxed">{d.why}</p>
-            ) : (
-              !open &&
-              (archived ? (
-                <p className="text-muted-foreground">No reason yet.</p>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => edit('why')}
-                  className="flex items-center gap-1.5 self-start text-sm text-muted-foreground hover:text-foreground"
-                >
-                  <Plus className="size-4" />
-                  Add the why
-                </button>
-              ))
-            )}
           </>
         )}
         <PeopleLine decision={d} />
@@ -530,6 +513,17 @@ function DecisionBody({
             </div>
           ))}
       </header>
+
+      {/* The why is optional: its own section, a field to type one into when there's none. Nothing asks for it. */}
+      {mode === 'read' && (d.why || (!open && !archived)) && (
+        <Block title="Why">
+          {d.why ? (
+            <p className="leading-relaxed">{d.why}</p>
+          ) : (
+            <WhyField decision={d} placeholder="Add a reason" />
+          )}
+        </Block>
+      )}
 
       {clashWith && <ClashBlock decision={d} other={clashWith} onLeave={onLeave} />}
 
@@ -963,5 +957,71 @@ function History({
         })}
       </ol>
     </Block>
+  )
+}
+
+// A decision with no why: a field to type one into, in place, with Save and Cancel once you start.
+function WhyField({
+  decision: d,
+  placeholder,
+  className
+}: {
+  decision: Decision
+  placeholder: string
+  className?: string
+}) {
+  const [why, setWhy] = useState('')
+  const [typing, setTyping] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const save = async () => {
+    if (!why.trim() || saving) return
+    setSaving(true)
+    await saveDecisionEdit(d, d.title, why)
+    setSaving(false)
+  }
+  return (
+    <div className={cn('flex flex-col gap-2', className)}>
+      <Textarea
+        value={why}
+        onChange={(e) => setWhy(e.target.value)}
+        onFocus={() => setTyping(true)}
+        onBlur={() => !why.trim() && setTyping(false)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault()
+            void save()
+          }
+          // Escape leaves the field, not the window.
+          if (e.key === 'Escape') {
+            e.stopPropagation()
+            setWhy('')
+            e.currentTarget.blur()
+          }
+        }}
+        rows={1}
+        maxLength={2000}
+        aria-label="Why"
+        placeholder={placeholder}
+        className="min-h-0 resize-none text-base leading-relaxed md:text-base"
+      />
+      {typing && (
+        <div className="flex items-center gap-2">
+          <Button size="sm" disabled={!why.trim() || saving} onClick={() => void save()}>
+            Save
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="text-muted-foreground"
+            onClick={() => {
+              setWhy('')
+              setTyping(false)
+            }}
+          >
+            Cancel
+          </Button>
+        </div>
+      )}
+    </div>
   )
 }

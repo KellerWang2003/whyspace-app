@@ -37,8 +37,8 @@ The connector holds no key that can read anything by itself. Each call goes to o
 
 ## How a tool connects
 
-1. In Whyspace, Settings › Connectors › Connect shows this address to paste into Claude or ChatGPT.
-2. The tool registers itself with Supabase's sign-in server and sends the member to `app.whyspace.app/oauth/consent`. They sign in and press Allow (`src/renderer/src/screens/allow-tool.tsx`). Only Claude, ChatGPT and apps on the member's own computer can be allowed.
+1. In Whyspace, Settings › Connectors › Connect adds this address to the tool in one click where it has an install link (Claude, Grok Build's desktop app, VS Code), shows it to paste where it doesn't (ChatGPT, Gemini, grok.com, Grok Build's cloud agents, Perplexity), and shows the command to run for Codex.
+2. The tool registers itself with Supabase's sign-in server and sends the member to `app.whyspace.app/oauth/consent`. They sign in and press Allow (`src/renderer/src/screens/allow-tool.tsx`). Only the tools `lib/tools.ts` knows by their maker's own address (Claude, ChatGPT, Gemini, Grok Build, Grok and Perplexity) and apps on the member's own computer, like Codex, can be allowed.
 3. The tool calls the connector with its token. The first time, the member gets the email "Claude can now use your Whyspace": the connector asks the Edge Function `supabase/functions/tool-connected` for it, once for each connection.
 4. What the tool logs shows in Whyspace on Today, under "From your AI tools", one card a chat. The member confirms there. A doc it saves shows in the project's artifacts straight away, with the tool's logo in its corner.
 

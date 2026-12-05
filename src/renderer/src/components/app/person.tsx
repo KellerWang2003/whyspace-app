@@ -3,6 +3,7 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { cn } from '@/lib/utils'
 import { PEOPLE, initials } from '@/lib/workspace'
 import { DuetAvatar } from '@/app/duet-avatar'
+import { BloomImage } from '@/components/brand/bloom'
 
 // People who share initials get two letters each: the first by name keeps its first two letters, the
 // next takes the first letter of its name not taken yet. Keller and Kelly are "Ke" and "Kl".
@@ -44,11 +45,11 @@ export function PersonAvatar({
     const photo = p.photo
     return (
       <Avatar className={cn('size-6 bg-muted', className)}>
-        <img
+        <BloomImage
           src={photo}
           alt={p.name}
-          draggable={false}
-          className="size-full object-cover"
+          wash={false}
+          className="size-full"
           onError={() => setBroken(photo)}
         />
       </Avatar>

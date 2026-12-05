@@ -18,6 +18,7 @@ import {
 } from './dev/foundations'
 import { Section } from './dev/kit'
 import { PressedSection } from './dev/pressed'
+import { LoadingSection } from './dev/loading'
 import {
   BadgesSection,
   BoardSection,
@@ -38,6 +39,7 @@ import {
   TabsSection
 } from './dev/specimens'
 import { ToolsSection } from './dev/tools'
+import { GitHubSection } from './dev/github'
 
 // The Components screen (#/dev, #/dev/<section>), only in `npm run dev`: every component in every
 // state, with the pilot workspace's data. It follows the wireframe's design system page section by
@@ -92,12 +94,14 @@ const PARTS: Part[] = [
   { id: 'context', label: 'Context doc', group: 'Components', render: () => <ContextSection /> },
   { id: 'needs', label: 'Needs you', group: 'Components', render: () => <NeedsSection /> },
   { id: 'tools', label: 'AI tools', group: 'Components', render: () => <ToolsSection /> },
+  { id: 'github', label: 'GitHub', group: 'Components', render: () => <GitHubSection /> },
   { id: 'clashes', label: 'Clashes', group: 'Components', render: () => <ClashesSection /> },
   { id: 'messages', label: 'Messages', group: 'Components', render: () => <MessagesSection /> },
   { id: 'overlay', label: 'Overlay', group: 'Components', render: () => <OverlaySection /> },
   { id: 'table', label: 'Knot table', group: 'Components', render: () => <TableSection /> },
   { id: 'board', label: 'Knot board', group: 'Components', render: () => <BoardSection /> },
-  { id: 'empty', label: 'Empty states', group: 'Components', render: () => <EmptySection /> }
+  { id: 'empty', label: 'Empty states', group: 'Components', render: () => <EmptySection /> },
+  { id: 'loading', label: 'Loading', group: 'Components', render: () => <LoadingSection /> }
 ]
 const GROUPS = ['Foundations', 'Components'] as const
 const IDS = PARTS.map((p) => p.id)

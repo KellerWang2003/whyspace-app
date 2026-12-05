@@ -19,7 +19,7 @@ import {
   WRITE_VERSION
 } from './prompt.ts'
 import { situationOf, testOf, type ReadBack } from './situation.ts'
-import { readQuestion, think, titleOf, whyOf, type Ask, type Situation } from './think.ts'
+import { placeOf, readQuestion, think, titleOf, whyOf, type Ask, type Situation } from './think.ts'
 
 const chat = (over: Partial<Situation> = {}): Situation => ({
   mode: 'noticed',
@@ -68,14 +68,14 @@ function claude(answers: ((q: Asked) => Answer)[]): { ask: Ask; asked: Asked[] }
   }
 }
 const notices =
-  (kind: string, sure = 'sure', project = 0, thread = 0, by: unknown[] = []) =>
-  () => ({ data: { kind, sure, project, thread, by } })
+  (kind: string, sure = 'sure', by: unknown[] = []) =>
+  () => ({ data: { kind, sure, by } })
 const asks =
-  (yes: boolean, kind: string, project = 0, thread = 0, by: unknown[] = []) =>
-  () => ({ data: { asks: yes, kind, project, thread, by } })
+  (yes: boolean, kind: string, by: unknown[] = []) =>
+  () => ({ data: { asks: yes, kind, by } })
 const writes =
-  (title: string, why = '', found = true) =>
-  () => ({ data: { found, title, why } })
+  (title: string, why = '', found = true, fits: unknown[] = [], project = 0, thread = 0) =>
+  () => ({ data: { found, title, why, about: '', fits, project, thread } })
 
 test('the read is asked about the chat, the people and the projects', () => {
   const q = readQuestion(chat())
@@ -113,13 +113,13 @@ test('a message that decides nothing costs one read', async () => {
 })
 
 test('an unsure one asks nothing of you', async () => {
-  const c = claude([notices('decided', 'unsure', 1)])
+  const c = claude([notices('decided', 'unsure')])
   assert.deepEqual((await think(chat(), c.ask)).thought, { outcome: 'quiet' })
   assert.equal(c.asked.length, 1)
 })
 
 test('only a message that asked logs an open question', async () => {
-  const c = claude([notices('open', 'sure', 1)])
+  const c = claude([notices('open', 'sure')])
   const { thought, read } = await think(chat(), c.ask)
   assert.deepEqual(thought, { outcome: 'quiet' })
   assert.equal(read?.kind, 'none')
@@ -127,8 +127,15 @@ test('only a message that asked logs an open question', async () => {
 
 test('a decision you made is written, with where it goes and who decided it with you', async () => {
   const c = claude([
-    notices('decided', 'fairly', 1, 2, [1]),
-    writes('  “Use teal on the sign-up page.”  ', 'Coral clashed with the logo in testing')
+    notices('decided', 'fairly', [1]),
+    writes(
+      '  “Use teal on the sign-up page.”  ',
+      'Coral clashed with the logo in testing',
+      true,
+      ['1.2'],
+      1,
+      2
+    )
   ])
   const { thought } = await think(chat(), c.ask)
   assert.deepEqual(thought, {
@@ -145,8 +152,8 @@ test('a decision you made is written, with where it goes and who decided it with
   assert.equal(c.asked[1].promptVersion, WRITE_VERSION)
   assert.equal(c.asked[1].system, WRITE_PROMPT)
   assert.deepEqual(c.asked[1].schema, WRITE_SCHEMA)
-  assert.match(c.asked[1].prompt, /It goes in Atlas › Sign-up\./)
-  assert.match(c.asked[1].prompt, /Write the decision Ana’s message logs\.$/)
+  assert.match(c.asked[1].prompt, /<projects>\n1\. Atlas \(this chat talks about it\)/)
+  assert.match(c.asked[1].prompt, /Write the decision Ana’s message logs, and say where it goes\.$/)
 })
 
 test('no why when nobody said one, and no project when it can’t tell', async () => {
@@ -160,25 +167,107 @@ test('no why when nobody said one, and no project when it can’t tell', async (
     by: [],
     usageId: 'u2'
   })
-  assert.doesNotMatch(c.asked[1].prompt, /It goes in/)
 })
 
 test('numbers it doesn’t have are left out', async () => {
-  const c = claude([notices('decided', 'sure', 3, 1, [0, 2, 2, 7, 'x']), writes('Use teal')])
-  const { thought, read } = await think(chat(), c.ask)
-  assert.equal(read?.project, 0)
-  assert.equal(read?.thread, 0)
+  const c = claude([
+    notices('decided', 'sure', [0, 2, 2, 7, 'x']),
+    writes('Use teal', '', true, ['3.1', '1.9', 'x', 7], 3, 1)
+  ])
+  const { thought, read, where } = await think(chat(), c.ask)
   assert.deepEqual(read?.by, [2])
+  assert.deepEqual(where?.place, { project: 0, thread: 0 })
   assert.ok(thought.outcome === 'found' && !thought.project && !thought.thread)
   assert.ok(thought.outcome === 'found' && thought.by.join() === 'kim')
   // A thread past the project's own is left out, and the project stays.
-  const d = claude([notices('decided', 'sure', 1, 5), writes('Use teal')])
+  const d = claude([notices('decided', 'sure'), writes('Use teal', '', true, [], 1, 5)])
   const second = (await think(chat(), d.ask)).thought
   assert.ok(second.outcome === 'found' && second.project === 'p1' && !second.thread)
 })
 
+// Two projects that each have a thread with the same name, for where a decision goes.
+const two = (over: Partial<Situation> = {}): Situation =>
+  chat({
+    before: [{ who: 'Raj', body: 'Round or square corners on the cards?' }],
+    message: 'Round.',
+    projects: [
+      {
+        id: 'p1',
+        name: 'Atlas',
+        threads: [
+          { id: 't1', name: 'Launch' },
+          { id: 't2', name: 'Look and feel' }
+        ]
+      },
+      {
+        id: 'p2',
+        name: 'Harbor',
+        threads: [
+          { id: 't3', name: 'Look and feel' },
+          { id: 't4', name: 'Press' }
+        ]
+      }
+    ],
+    ...over
+  })
+
+test('threads that fit in one project put it there', () => {
+  const place = placeOf(two(), { fits: ['2.2'], project: 1, thread: 1 })
+  assert.deepEqual(place, { project: 2, thread: 2 })
+  // The writer's thread when it fits there, or else the only one there that fits.
+  assert.deepEqual(placeOf(two(), { fits: ['1.1'], project: 1, thread: 2 }), {
+    project: 1,
+    thread: 1
+  })
+})
+
+test('a thread that fits brings the ones with its name, and then the chat points to one', () => {
+  // Both projects have Look and feel, and the chat points to neither, so Whyspace asks.
+  assert.deepEqual(placeOf(two(), { fits: ['1.2'], project: 1, thread: 2 }), {
+    project: 0,
+    thread: 0
+  })
+  // The chat names a thread only Harbor has.
+  const press = two({ message: 'Round, and tell the press team.' })
+  assert.deepEqual(placeOf(press, { fits: ['1.2'], project: 1, thread: 2 }), {
+    project: 2,
+    thread: 1
+  })
+  // The chat names a project.
+  const named = two({ message: 'Round, for Atlas.' })
+  assert.deepEqual(placeOf(named, { fits: ['2.1'], project: 2, thread: 1 }), {
+    project: 1,
+    thread: 2
+  })
+  // The chat talks about a project.
+  const linked = two()
+  linked.projects[1] = { ...linked.projects[1], linked: true }
+  assert.deepEqual(placeOf(linked, { fits: ['1.2', '2.1'], project: 1, thread: 2 }), {
+    project: 2,
+    thread: 1
+  })
+  // A name inside a longer word doesn’t count.
+  const longer = two({ message: 'Round, like the pressed flowers.' })
+  assert.deepEqual(placeOf(longer, { fits: ['1.2'] }), { project: 0, thread: 0 })
+})
+
+test('with no thread that fits, the project the writer named', () => {
+  assert.deepEqual(placeOf(two(), { fits: [], project: 2, thread: 2 }), { project: 2, thread: 0 })
+  // Its thread only when the chat talks about that thread.
+  const linked = two()
+  linked.projects[1] = {
+    ...linked.projects[1],
+    threads: [
+      { id: 't3', name: 'Look and feel', linked: true },
+      { id: 't4', name: 'Press' }
+    ]
+  }
+  assert.deepEqual(placeOf(linked, { fits: [], project: 2, thread: 1 }), { project: 2, thread: 1 })
+  assert.deepEqual(placeOf(two(), { fits: [], project: 9 }), { project: 0, thread: 0 })
+})
+
 test('a closer look can find nothing to ask about', async () => {
-  const c = claude([notices('decided', 'sure', 1), writes('', '', false)])
+  const c = claude([notices('decided', 'sure'), writes('', '', false)])
   assert.deepEqual((await think(chat(), c.ask)).thought, { outcome: 'quiet' })
 })
 
@@ -195,14 +284,14 @@ test('asked, with nothing to log', async () => {
   const c = claude([asks(true, 'none')])
   const s = chat({ mode: 'asked', message: '@Bobbin log this', before: [] })
   assert.deepEqual((await think(s, c.ask)).thought, { outcome: 'nothing' })
-  const d = claude([asks(true, 'decided', 1), writes('', '', false)])
+  const d = claude([asks(true, 'decided'), writes('', '', false)])
   assert.deepEqual((await think(s, d.ask)).thought, { outcome: 'nothing' })
 })
 
 test('asked, it logs what was decided, sure or not', async () => {
   const c = claude([
-    asks(true, 'decided', 1, 1),
-    writes('Use teal on the sign-up page', 'Coral clashed.')
+    asks(true, 'decided'),
+    writes('Use teal on the sign-up page', 'Coral clashed.', true, ['1.1'], 1, 1)
   ])
   const s = chat({ mode: 'asked', message: 'Teal then. @Bobbin log this.' })
   const { thought, read } = await think(s, c.ask)
@@ -212,8 +301,8 @@ test('asked, it logs what was decided, sure or not', async () => {
 
 test('asked when nothing was decided, it logs the open question', async () => {
   const c = claude([
-    asks(true, 'open', 1, 0, [1]),
-    writes('Teal or coral for the sign-up page', 'Coral clashed.')
+    asks(true, 'open', [1]),
+    writes('Teal or coral for the sign-up page', 'Coral clashed.', true, [], 1, 0)
   ])
   const s = chat({ mode: 'asked', message: '@Bobbin log this', before: chat().before.slice(0, 1) })
   const { thought } = await think(s, c.ask)
@@ -226,7 +315,10 @@ test('asked when nothing was decided, it logs the open question', async () => {
     by: [],
     usageId: 'u2'
   })
-  assert.match(c.asked[1].prompt, /Nothing was decided yet\. Write the open question to log\.$/)
+  assert.match(
+    c.asked[1].prompt,
+    /Nothing was decided yet\. Write the open question to log, and say where it goes\.$/
+  )
 })
 
 test('an answer cut off, refused or empty fails, and nothing is logged', async () => {

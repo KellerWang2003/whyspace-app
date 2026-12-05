@@ -92,10 +92,10 @@ function PreviewRow({ decision: d, session }: { decision: Decision; session: Too
   )
 }
 
-// Edit opens the decision window ready to change it: in the why when the tool logged none.
+// Edit opens the decision window ready to change it, on its title.
 function EditButton({ decision: d, label = false }: { decision: Decision; label?: boolean }) {
   const { openDecision } = useStore()
-  const edit = () => openDecision(d.id, { edit: d.why ? 'title' : 'why' })
+  const edit = () => openDecision(d.id, { edit: 'title' })
   if (label)
     return (
       <Button type="button" size="xs" variant="outline" onClick={edit}>

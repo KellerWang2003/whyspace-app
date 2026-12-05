@@ -48,7 +48,15 @@ import { RenameDialog } from '@/components/app/rename-dialog'
 import { Illo } from '@/components/brand/illo/pieces'
 import { MAX_QUESTION } from '@/lib/data'
 import { navigate, useRoute } from '@/lib/router'
-import { ME, WORKSPACE, firstName, switchWorkspace } from '@/lib/workspace'
+import {
+  ME,
+  WORKSPACE,
+  creditsResetDay,
+  creditsUsedPercent,
+  firstName,
+  switchWorkspace,
+  type Credits
+} from '@/lib/workspace'
 import { ContentBar } from './content-bar'
 import { DuetFaceMaker } from './duet-avatar'
 import { DoneButton, DoneFull, DonePanel } from './done-for-you'
@@ -69,6 +77,9 @@ import {
   useGivenBack,
   type DuetChat as Chat
 } from './duet-state'
+import { Bloom } from '@/components/brand/bloom'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Conversation } from '@/app/opening-skeleton'
 
 // The Duet tab (Keller, Nov 23, option A): one column, your chat with your Duet. The page's top bar says "Duet ›" and
 // the chat's name, and that name opens the list of your chats, with search. Beside it: a new chat, and the ⋯ for the
@@ -202,9 +213,11 @@ function ChatPicker({ chat }: { chat?: Chat }) {
             </Button>
           </div>
         ) : (
-          <p className="p-3 text-sm text-muted-foreground" role="status">
-            Loading…
-          </p>
+          <Bloom role="status" aria-label="Loading chats" className="flex flex-col gap-3 p-3">
+            <Skeleton className="h-2.5 w-3/4 rounded-full" />
+            <Skeleton className="h-2.5 w-1/2 rounded-full" />
+            <Skeleton className="h-2.5 w-2/3 rounded-full" />
+          </Bloom>
         )}
       </PopoverContent>
     </Popover>
@@ -248,9 +261,9 @@ function DuetChat({ id }: { id?: string }) {
   if (id && !chat) {
     if ((!s.rows && s.status !== 'error') || elsewhere)
       return (
-        <p className="p-6 text-sm text-muted-foreground sm:p-8" role="status">
-          Loading…
-        </p>
+        <Bloom role="status" aria-label="Loading chat">
+          <Conversation />
+        </Bloom>
       )
     return (
       <div className="p-6 sm:p-8">
@@ -304,7 +317,11 @@ function DuetChat({ id }: { id?: string }) {
         </div>
       </div>
       <div className="mx-auto w-full max-w-3xl px-6 pb-4 sm:px-8">
-        {WORKSPACE.aiOn ? (
+        {!WORKSPACE.aiOn ? (
+          <AiOff />
+        ) : !WORKSPACE.answersOn ? (
+          <OutOfCredits />
+        ) : (
           <>
             <Composer
               placeholder={convo.hasMsgs ? 'Reply…' : 'How can I help?'}
@@ -315,11 +332,10 @@ function DuetChat({ id }: { id?: string }) {
               given={given}
               onGiven={takeGivenBack}
               onDraft={onDraft}
+              note={creditsNote(WORKSPACE.credits)}
             />
             <p className="pt-2 text-center text-xs text-muted-foreground">{WRITTEN_BY}</p>
           </>
-        ) : (
-          <AiOff />
         )}
       </div>
     </div>
@@ -349,6 +365,38 @@ export function AiOff() {
       {owner && (
         <Button variant="outline" size="sm" onClick={() => navigate('/settings/workspace')}>
           Turn on in Settings
+        </Button>
+      )}
+    </div>
+  )
+}
+
+// The line in the box's corner once the team has used 90% of the month's AI credits (Keller, Dec 5:
+// say the number, plainly).
+const creditsNote = (credits: Credits | null): string | undefined =>
+  credits?.state === 'low'
+    ? `Your team has used ${creditsUsedPercent(credits)}% of this month’s AI credits.`
+    : undefined
+
+// The workspace has used this month's AI credits, so your Bobbin can't answer until they start
+// again. The box gives way to a line that says when; the owner also gets the way to the plan. The
+// starting points above stay, since the app answers those itself.
+export function OutOfCredits() {
+  const owner = !!ME.id && WORKSPACE.ownerId === ME.id
+  const credits = WORKSPACE.credits
+  return (
+    <div
+      role="status"
+      className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-dashed px-4 py-3 text-sm text-muted-foreground"
+    >
+      <p className="min-w-0 flex-1 basis-64">
+        {credits
+          ? `Your team is out of AI credits until ${creditsResetDay(credits)}.`
+          : 'Your team is out of AI credits for this month.'}
+      </p>
+      {owner && (
+        <Button variant="outline" size="sm" onClick={() => navigate('/settings/plan')}>
+          See plan
         </Button>
       )}
     </div>

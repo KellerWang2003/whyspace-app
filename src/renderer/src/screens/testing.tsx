@@ -244,7 +244,7 @@ function Checked({
   )
 }
 
-// Counts for the week-one test: decisions logged per tool, how many had no why, how many someone
+// Counts for the week-one test: decisions logged per tool, how many came with a why, how many someone
 // edited since (a second version), and possible clashes.
 function WeekCounts({ now }: { now: number }) {
   const since = new Date(now - WEEK_MS).toISOString()
@@ -255,7 +255,7 @@ function WeekCounts({ now }: { now: number }) {
   )
   const count = (list: Decision[]) => ({
     logged: list.length,
-    noWhy: list.filter((d) => !d.why).length,
+    withWhy: list.filter((d) => !!d.why).length,
     edited: list.filter(edited).length
   })
   const clashes = CLASHES.filter((c) => c.at >= since)
@@ -281,7 +281,7 @@ function WeekCounts({ now }: { now: number }) {
             <TableRow>
               <TableHead>Tool</TableHead>
               <TableHead className="text-right">Logged</TableHead>
-              <TableHead className="text-right">No why</TableHead>
+              <TableHead className="text-right">With a why</TableHead>
               <TableHead className="text-right">Edited</TableHead>
             </TableRow>
           </TableHeader>
@@ -297,7 +297,7 @@ function WeekCounts({ now }: { now: number }) {
                     </span>
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{c.logged}</TableCell>
-                  <TableCell className="text-right tabular-nums">{c.noWhy}</TableCell>
+                  <TableCell className="text-right tabular-nums">{c.withWhy}</TableCell>
                   <TableCell className="text-right tabular-nums">{c.edited}</TableCell>
                 </TableRow>
               )
@@ -308,7 +308,7 @@ function WeekCounts({ now }: { now: number }) {
               <TableRow>
                 <TableCell>All</TableCell>
                 <TableCell className="text-right tabular-nums">{total.logged}</TableCell>
-                <TableCell className="text-right tabular-nums">{total.noWhy}</TableCell>
+                <TableCell className="text-right tabular-nums">{total.withWhy}</TableCell>
                 <TableCell className="text-right tabular-nums">{total.edited}</TableCell>
               </TableRow>
             </TableFooter>
@@ -366,7 +366,7 @@ function LoggedRow({ decision: d, now }: { decision: Decision; now: number }) {
         >
           {d.title}
         </button>
-        <p className="text-sm leading-relaxed text-muted-foreground">{d.why ?? 'No why yet.'}</p>
+        {d.why && <p className="text-sm leading-relaxed text-muted-foreground">{d.why}</p>}
       </div>
       <span className="shrink-0 text-xs text-muted-foreground">{by}</span>
     </li>

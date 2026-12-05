@@ -50,6 +50,7 @@ const CONTEXT_DOC_COLUMNS =
 // for a member of the workspace) and what's in those projects. Chats and your chats with your
 // Duet load beside it (loadChatRows, loadDuetRows).
 export async function loadWorkspaceRows() {
+  const creditsRead = loadAiCredits()
   const q = await Promise.all([
     supabase.from('workspaces').select('id, name, owner_id, ai_on'),
     supabase
@@ -237,6 +238,7 @@ export async function loadWorkspaceRows() {
   // Kept for Today's look at what AI tools logged since this load (toolChatNews, below).
   loadedToolNews = toolNews(toolChats.data ?? [])
   return {
+    aiCredits: await creditsRead,
     workspaces: workspaces.data ?? [],
     workspaceMembers: workspaceMembers.data ?? [],
     myInvites: myInvites.data ?? [],
@@ -281,16 +283,45 @@ export async function loadWorkspaceRows() {
 
 export type WorkspaceRows = Awaited<ReturnType<typeof loadWorkspaceRows>>
 
+// How much of this month's AI credits each of your workspaces has used (my_ai_credits), or null when
+// it can't be read. A workspace still opens without it, and its AI goes on as if there were room: the
+// duet function checks the credits again before every call.
+export async function loadAiCredits() {
+  const { data, error } = await supabase.rpc('my_ai_credits')
+  if (error) {
+    console.warn('The AI credits could not be read.', error)
+    return null
+  }
+  return data ?? []
+}
+
 // Links to private files (profile photos, project covers) that work for an hour.
+// A link is kept and given out again for most of its hour, so a picture keeps the same address between loads and
+// the browser shows it from its cache instead of downloading it again (Keller, Dec 2). A changed picture is a new
+// path, so it gets its own link.
+const LINK_S = 3600
+const REUSE_MS = (LINK_S - 600) * 1000
+const kept = new Map<string, { url: string; at: number }>()
 export async function signedLinks(
   bucket: string,
   paths: string[]
 ): Promise<Record<string, string>> {
   if (!paths.length) return {}
-  const { data, error } = await supabase.storage.from(bucket).createSignedUrls(paths, 3600)
-  fail(error)
   const links: Record<string, string> = {}
-  for (const item of data ?? []) if (item.path && item.signedUrl) links[item.path] = item.signedUrl
+  const now = Date.now()
+  const missing = [...new Set(paths)].filter((path) => {
+    const k = kept.get(`${bucket}/${path}`)
+    if (k && now - k.at < REUSE_MS) links[path] = k.url
+    return !links[path]
+  })
+  if (!missing.length) return links
+  const { data, error } = await supabase.storage.from(bucket).createSignedUrls(missing, LINK_S)
+  fail(error)
+  for (const item of data ?? [])
+    if (item.path && item.signedUrl) {
+      links[item.path] = item.signedUrl
+      kept.set(`${bucket}/${item.path}`, { url: item.signedUrl, at: now })
+    }
   return links
 }
 
@@ -767,10 +798,17 @@ export type DryLog =
         asks: boolean
         kind: 'decided' | 'open' | 'none'
         sure: 'sure' | 'fairly' | 'unsure'
-        project: number
-        thread: number
         by: number[]
       } | null
+      // What the writer said about where it goes ("2.1" is the first thread of the second project),
+      // and where it went.
+      where?: {
+        about: string
+        fits: string[]
+        project: number
+        thread: number
+        place: { project: number; thread: number }
+      }
       reason?: string
       versions?: { read: string; write: string }
     }
@@ -1940,7 +1978,7 @@ export type DuetQuestion = {
 // What your Duet says when it couldn't answer, in its own voice.
 export const COULDNT_ANSWER = 'I couldn’t answer that. Try again in a moment.'
 // Why your Duet didn't answer, as errorCode() reads it. ai_off: the owner turned AI off for the
-// workspace. dropped: the answer broke off on its way here, and may still have been saved.
+// workspace. no_credits: the workspace has used this month's AI credits. dropped: the answer broke off on its way here, and may still have been saved.
 const unanswered = (message: string, code?: string): Error =>
   Object.assign(new Error(message), code ? { code } : {})
 
@@ -2180,14 +2218,34 @@ export async function myAccount(userId: string): Promise<{ name: string; photo?:
 
 // ---- AI tools -----------------------------------------------------------------
 
-export type ConnectedTool = Database['public']['Functions']['my_connected_tools']['Returns'][number]
+// A connection, with the address it sends people back to when the allow page noted one
+// (my_tool_addresses): it says which of a tool's places it's in (Place.has in lib/tools.ts).
+export type ConnectedTool =
+  Database['public']['Functions']['my_connected_tools']['Returns'][number] & {
+    back_to?: string | null
+  }
 
 // The AI tools you connected to Whyspace, like Claude or ChatGPT, under the names the database
 // checked (private.tool_name).
 export async function connectedTools(): Promise<ConnectedTool[]> {
-  const { data, error } = await supabase.rpc('my_connected_tools')
+  const [tools, addresses] = await Promise.all([
+    supabase.rpc('my_connected_tools'),
+    supabase.rpc('my_tool_addresses')
+  ])
+  fail(tools.error)
+  // A database without the addresses yet (ai_tool_addresses) lists every tool without one.
+  const at = new Map((addresses.data ?? []).map((a) => [a.client_id, a.back_to]))
+  return (tools.data ?? []).map((t) => ({ ...t, back_to: at.get(t.client_id) ?? null }))
+}
+
+// Notes where the tool you just allowed sends people back to (note_tool_address), from Supabase's
+// own record of the request. Supabase forgets the request once the tool has used its code, so the
+// allow page asks right after Allow. `id` is the request's id as the allow page's address holds it.
+export async function noteToolAddress(id: string): Promise<void> {
+  const { error } = await supabase.rpc('note_tool_address', {
+    p_authorization: decodeURIComponent(id)
+  })
   fail(error)
-  return data ?? []
 }
 
 // Whether AI tools can sign people in to Whyspace. Supabase's sign-in server for tools is a switch
@@ -2221,10 +2279,23 @@ export async function disconnectTool(clientId: string): Promise<void> {
 // Claude and ChatGPT register themselves anew each time they connect, and Supabase keeps allowing
 // the old registration, so Settings › Connectors would list the tool twice. `keep` is the client
 // just allowed. Only for the tools a maker vouches for, by name (lib/tools.ts): an app on each of
-// your computers is a connection of its own.
-export async function replaceToolConnections(name: string, keep: string): Promise<void> {
+// your computers is a connection of its own. `names` are every name the company's connections come
+// in under (Grok and Grok Build). `at`, for a company whose apps sign in apart (Grok, ChatGPT), ends
+// only the ones that came back to that same address (addressOf), so Grok Build's cloud agents never
+// end Grok Bot's connection, the desktop app's or grok.com's, and ones under the same name whose
+// address was never noted.
+export async function replaceToolConnections(
+  names: string[],
+  keep: string,
+  at?: { address: string; name: string }
+): Promise<void> {
   if (!keep) return
-  const older = (await connectedTools()).filter((t) => t.name === name && t.client_id !== keep)
+  const older = (await connectedTools()).filter(
+    (t) =>
+      names.includes(t.name) &&
+      t.client_id !== keep &&
+      (!at || t.back_to === at.address || (!t.back_to && t.name === at.name))
+  )
   await Promise.all(older.map((t) => disconnectTool(t.client_id)))
 }
 
@@ -2330,7 +2401,7 @@ export const isTheirAnswer = (e: unknown): boolean =>
 // sends email (workspace) and the key to Claude (duet). The app asks them, and when they refuse
 // they answer with a sentence.
 async function callFunction<T>(
-  name: 'join' | 'workspace' | 'duet',
+  name: 'join' | 'workspace' | 'duet' | 'github',
   body: Record<string, unknown>
 ): Promise<T> {
   const { data, error } = await supabase.functions.invoke(name, { body })
@@ -2344,6 +2415,152 @@ async function callFunction<T>(
   }
   if (error instanceof FunctionsFetchError) throw new Error(CANT_REACH)
   throw new Error(SOMETHING_WRONG)
+}
+
+// ---- GitHub -------------------------------------------------------------------
+// Public repos linked to projects, and their pull requests and branches. Whyspace only reads
+// GitHub: the github Edge Function signs people in there, checks a repo is public before linking
+// it, and saves what GitHub sends. The access rules decide who sees it: everyone in the project.
+
+export type GitHubRows = {
+  accounts: Tables<'github_accounts'>[]
+  installs: Tables<'github_installs'>[]
+  repos: Tables<'project_repos'>[]
+  work: Tables<'github_work'>[]
+}
+
+const NO_GITHUB: GitHubRows = { accounts: [], installs: [], repos: [], work: [] }
+
+// Loads beside the rest, and never stops the app from opening: until the database has the GitHub
+// tables, or when they can't be read, there's simply nothing from GitHub.
+export async function loadGitHubRows(): Promise<GitHubRows> {
+  const [accounts, installs, repos, work] = await Promise.all([
+    supabase.from('github_accounts').select('*'),
+    supabase.from('github_installs').select('*'),
+    supabase.from('project_repos').select('*').order('linked_at'),
+    // The newest 500 are plenty for every place that shows them.
+    supabase.from('github_work').select('*').order('last_at', { ascending: false }).limit(500)
+  ])
+  const failed = [accounts, installs, repos, work].find((q) => q.error)?.error
+  if (failed) {
+    console.warn('GitHub rows did not load', failed.message)
+    return NO_GITHUB
+  }
+  return {
+    accounts: accounts.data ?? [],
+    installs: installs.data ?? [],
+    repos: repos.data ?? [],
+    work: work.data ?? []
+  }
+}
+
+// Where GitHub's own pages are opened: in the browser, which comes back to app.whyspace.app/github.
+export async function startGitHub(input: {
+  kind: 'connect' | 'install'
+  workspaceId?: string | null
+  back?: string
+  targetId?: number | null
+}): Promise<string> {
+  const { url } = await callFunction<{ url: string }>('github', {
+    action: 'start',
+    kind: input.kind,
+    workspace_id: input.workspaceId ?? null,
+    back: input.back ?? (platform.kind === 'web' ? undefined : 'desktop'),
+    target_id: input.targetId ?? null
+  })
+  return url
+}
+
+export type GitHubFinish = {
+  result: 'connected' | 'installed' | 'requested' | 'taken' | 'wrong' | 'expired'
+  login?: string
+  account?: string | null
+  back?: string
+}
+
+export function finishGitHub(input: {
+  code: string
+  state: string
+  installationId?: string | null
+  setupAction?: string | null
+}): Promise<GitHubFinish> {
+  return callFunction<GitHubFinish>('github', {
+    action: 'finish',
+    code: input.code,
+    state: input.state,
+    installation_id: input.installationId ?? null,
+    setup_action: input.setupAction ?? null
+  })
+}
+
+export type PickableRepo = {
+  id: number
+  owner: string
+  name: string
+  url: string
+  description: string | null
+  pushed_at: string | null
+  linked: boolean
+}
+
+export type FoundRepo =
+  | ({ status: 'ok' } & PickableRepo)
+  | { status: 'private' | 'missing'; owner: string; name: string }
+  | { status: 'not_installed'; owner: string; name: string; owner_id: number; owner_type: string }
+
+// The public repos Whyspace can read for a project's workspace, or what GitHub says about the repo
+// a name or link points to.
+export function findRepos(projectId: string): Promise<{ repos: PickableRepo[] }> {
+  return callFunction('github', { action: 'repos', project_id: projectId })
+}
+
+export function lookUpRepo(projectId: string, q: string): Promise<{ found: FoundRepo | null }> {
+  return callFunction('github', { action: 'repos', project_id: projectId, q })
+}
+
+export class LinkRefused extends Error {
+  constructor(
+    message: string,
+    readonly found: FoundRepo | null
+  ) {
+    super(message)
+  }
+}
+
+// Links a public repo to a project and brings in its recent pull requests.
+export async function linkRepo(projectId: string, repo: string): Promise<number> {
+  const { data, error } = await supabase.functions.invoke('github', {
+    body: { action: 'link', project_id: projectId, repo }
+  })
+  if (!error) return Number((data as { brought?: number })?.brought ?? 0)
+  if (error instanceof FunctionsHttpError) {
+    const reply = await error.context.json().catch(() => null)
+    throw new LinkRefused(
+      typeof reply?.error === 'string' ? reply.error : SOMETHING_WRONG,
+      reply?.found ?? null
+    )
+  }
+  if (error instanceof FunctionsFetchError) throw new Error(CANT_REACH)
+  throw new Error(SOMETHING_WRONG)
+}
+
+// Unlinking, or dismissing the note a repo that went private left. Nothing changes on GitHub.
+export async function unlinkRepo(id: string): Promise<void> {
+  const { error } = await supabase.from('project_repos').delete().eq('id', id)
+  fail(error)
+}
+
+// Disconnecting your GitHub: your work there stops showing as yours.
+export async function disconnectGitHub(meId: string): Promise<void> {
+  const { error } = await supabase.from('github_accounts').delete().eq('profile_id', meId)
+  fail(error)
+}
+
+// Puts a pull request or branch on a thread, or takes it off one (null). Your choice stays: what
+// GitHub sends later doesn't change it.
+export async function putWorkOnThread(id: string, threadId: string | null): Promise<void> {
+  const { error } = await supabase.from('github_work').update({ thread_id: threadId }).eq('id', id)
+  fail(error)
 }
 
 // ---- Workspaces ---------------------------------------------------------------
@@ -2380,6 +2597,19 @@ export async function setWorkspaceAi(id: string, on: boolean): Promise<void> {
     .select('id')
   fail(error)
   if (!data?.length) throw new Error('Only the owner can turn AI on or off.')
+}
+
+// How many of this month's AI credits each person in the workspace used, most first, with what
+// nobody asked for (profileId null). Only the owner sees it (ai_credits_by_person). Settings › Plan
+// loads it when the owner opens it.
+export async function loadCreditsByPerson(
+  workspaceId: string
+): Promise<{ profileId: string | null; used: number }[]> {
+  const { data, error } = await supabase.rpc('ai_credits_by_person', {
+    p_workspace_id: workspaceId
+  })
+  fail(error)
+  return (data ?? []).map((r) => ({ profileId: r.profile_id, used: Number(r.used) }))
 }
 
 // Leave a workspace and all its projects. What you decided stays. The owner hands it over first.

@@ -151,7 +151,7 @@ import { Bubble, DuetNote } from '@/app/reply-dialog'
 import { TaskList } from '@/app/task-list'
 import { ThreadIcon, ThreadTag } from '@/app/thread-ui'
 import { ContentBar, LibraryButton } from '@/app/content-bar'
-import { AiOff, DuetBar, WRITTEN_BY } from '@/app/duet-page'
+import { AiOff, DuetBar, OutOfCredits, WRITTEN_BY } from '@/app/duet-page'
 import { DonePanel, DoneSortButton, DoubtFlag, DuetSaid } from '@/app/done-for-you'
 import { DONE_SORTS } from '@/app/done-model'
 import { RepliedCard } from '@/app/chats'
@@ -167,6 +167,7 @@ import { useSavedViews, type SavedView } from '@/lib/saved-views'
 import { useStore } from '@/lib/store'
 import { useGoesAgainst, useTasks } from '@/lib/work'
 import { ComingSoon, Notifications, PhotoField } from '@/screens/account'
+import { PlanSettings } from '@/screens/plan-settings'
 import { InviteRow, LimitDialog, RoleSelect, WorkspaceAi } from '@/screens/settings'
 import { CreateWorkspaceSoon, InviteItem } from '@/screens/welcome'
 import {
@@ -559,6 +560,31 @@ export function ChoicesSection() {
           <WorkspaceAi />
         </div>
       </Group>
+      <Group
+        title="Plan"
+        note="Settings › Plan: the plan, then this month's AI credits, then who used them for the owner. Free with 186 of 300 used, then a pilot workspace with no limit."
+      >
+        <div className="flex max-w-xl flex-col gap-12">
+          <PlanSettings
+            shown={{
+              plan: 'free',
+              allowance: 300,
+              used: 186,
+              resetsOn: '2027-01-01',
+              state: 'fine'
+            }}
+          />
+          <PlanSettings
+            shown={{
+              plan: 'pilot',
+              allowance: null,
+              used: 42,
+              resetsOn: '2027-01-01',
+              state: 'fine'
+            }}
+          />
+        </div>
+      </Group>
       <Group title="Toggle group">
         <ToggleGroup variant="outline" size="sm" defaultValue={['week']} aria-label="Calendar view">
           <ToggleGroupItem value="day" className="px-3">
@@ -752,11 +778,6 @@ function ProjectBarSpecimens({ project, threads }: { project: Project; threads: 
   const states: [string, ReactNode, string?][] = [
     ['All threads', <ProjectBar key="all" project={project} />, 'Home'],
     ['A thread', open && <ProjectBar key="thread" project={project} thread={open} />],
-    [
-      'No intent yet',
-      open && <ProjectBar key="bare" project={project} thread={{ ...open, intent: undefined }} />,
-      'Click it to write one'
-    ],
     [
       'Many threads',
       <ProjectBar
@@ -1743,6 +1764,10 @@ function Decisions({ project }: { project: Project }) {
   const all = DECISIONS.filter((d) => d.project === project.id)
   const d = all.find((x) => x.owner === ME.id && x.why && x.part) ?? all[0]
   const edited = all.find((x) => x.version > 1)
+  // The why is optional: a decision without one shows a field under Why to add it.
+  const noWhy =
+    all.find((x) => !x.why && x.status !== 'open') ??
+    DECISIONS.find((x) => !x.why && x.status !== 'open' && !x.archivedAt)
   // The window's states can come from another project when this one has none, like an open question.
   const question =
     all.find((x) => x.status === 'open') ??
@@ -1813,6 +1838,13 @@ function Decisions({ project }: { project: Project }) {
               Open
             </Button>
           </Specimen>
+          {noWhy && (
+            <Specimen name="No why" note="Add a reason, in place">
+              <Button variant="outline" size="sm" onClick={() => openDecision(noWhy.id)}>
+                Open
+              </Button>
+            </Specimen>
+          )}
           <Specimen name="Editing" note="Its title and why, in place">
             <Button
               variant="outline"
@@ -2217,7 +2249,7 @@ function Messages({ project }: { project: Project }) {
                 {
                   id: 'reason',
                   who: 'ai',
-                  text: decision.why ? sentence(decision.why) : 'This decision has no reason yet.',
+                  text: decision.why ? sentence(decision.why) : 'Nobody said why.',
                   refs: [decision.id],
                   at: decision.at
                 },
@@ -2357,6 +2389,28 @@ function Messages({ project }: { project: Project }) {
           >
             <div className="w-full">
               <AiOff />
+            </div>
+          </Specimen>
+          <Specimen
+            name="The box, 90% of the AI credits used"
+            note="The team has used 90% or more of this month's AI credits"
+            className="block w-full"
+          >
+            <Composer
+              className="w-full"
+              placeholder="How can I help?"
+              onSend={async () => true}
+              max={2000}
+              note="Your team has used 92% of this month’s AI credits."
+            />
+          </Specimen>
+          <Specimen
+            name="Out of AI credits"
+            note="All of this month's AI credits are used: the box gives way to this line, with See plan for the owner"
+            className="block w-full"
+          >
+            <div className="w-full">
+              <OutOfCredits />
             </div>
           </Specimen>
         </div>

@@ -9,9 +9,8 @@
 -- She invites Xavi to one project and Eve to two, so they have limited access.
 -- A tester is put straight into Whiskr, so they have limited access to the pilot.
 --
--- Creating a workspace is closed for now. The check proves that first, then
--- opens it for itself, inside the same transaction, to check the rest as it
--- will work once it opens.
+-- Creating a workspace is open to anyone signed in (anyone_creates_a_workspace),
+-- and still closed to anyone who isn't.
 
 do $$
 declare
@@ -107,28 +106,9 @@ begin
   select count(*) into n from public.duet_chats where workspace_id is distinct from ws;
   r := r || format(E'\n%s pilot: every Duet chat is in Litterbox Labs (%s aren''t)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
 
-  -- Creating a workspace is closed for now ------------------------------------------
-  perform set_config('role', 'authenticated', true);
-  perform set_config('request.jwt.claims', json_build_object('sub', n_uid, 'role', 'authenticated')::text, true);
-  begin
-    perform public.create_workspace('Tidepool');
-    r := r || E'\nFAIL closed: a new account made a workspace';
-  exception when others then
-    r := r || format(E'\n%s closed: nobody signed in can create a workspace yet (%s)', case when sqlerrm like 'permission denied for function create_workspace%' then 'ok  ' else 'FAIL' end, sqlerrm);
-  end;
-  perform set_config('request.jwt.claims', json_build_object('sub', w_uid, 'role', 'authenticated')::text, true);
-  begin
-    perform public.create_workspace('A second one');
-    r := r || E'\nFAIL closed: someone already in a workspace made another';
-  exception when others then
-    r := r || format(E'\n%s closed: nor can someone who is already in a workspace (%s)', case when sqlerrm like 'permission denied for function create_workspace%' then 'ok  ' else 'FAIL' end, sqlerrm);
-  end;
-  perform set_config('role', 'none', true);
-  select count(*) into n from public.profiles where user_id = n_uid;
-  r := r || format(E'\n%s closed: trying leaves no profile behind (%s)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
-
-  -- From here on, as it will be once creating a workspace opens. This rolls back with the rest.
-  grant execute on function public.create_workspace(text, text) to authenticated;
+  -- Creating a workspace is open to anyone signed in, and nobody else ----------------
+  r := r || format(E'\n%s open: anyone signed in may create a workspace (%s)', case when has_function_privilege('authenticated', 'public.create_workspace(text, text)', 'execute') then 'ok  ' else 'FAIL' end, has_function_privilege('authenticated', 'public.create_workspace(text, text)', 'execute'));
+  r := r || format(E'\n%s open: but not someone who isn''t signed in (%s)', case when not has_function_privilege('anon', 'public.create_workspace(text, text)', 'execute') then 'ok  ' else 'FAIL' end, has_function_privilege('anon', 'public.create_workspace(text, text)', 'execute'));
 
   -- Someone who hasn't confirmed their email ----------------------------------------
   perform set_config('role', 'authenticated', true);
