@@ -61,7 +61,7 @@ import {
   PROVIDERS,
   atPlace,
   placeOf,
-  providerNamed,
+  providerOf,
   type Place,
   type Provider
 } from '@/lib/tools'
@@ -332,15 +332,20 @@ export function AiTools() {
   // the database checked, so nothing else can sit in Claude’s or ChatGPT’s row.
   const rows: ToolRow[] = [
     ...PROVIDERS.flatMap((provider): ToolRow[] => {
-      const mine = tools.filter((t) => t.name === provider.name)
+      const mine = tools.filter((t) => providerOf(t.name) === provider)
       if (provider.places)
         return [{ key: provider.name, name: provider.name, provider, places: mine }]
+      // A connection that came in under another name of the tool's (`alsoNamed`) goes by the tool's.
       return mine.length
-        ? mine.map((tool) => ({ key: tool.client_id, name: provider.name, tool }))
+        ? mine.map((tool) => ({
+            key: tool.client_id,
+            name: provider.name,
+            tool: { ...tool, name: provider.name }
+          }))
         : [{ key: provider.name, name: provider.name, provider }]
     }),
     ...tools
-      .filter((t) => !PROVIDERS.some((p) => p.name === t.name))
+      .filter((t) => !providerOf(t.name))
       .map((tool) => ({ key: tool.client_id, name: tool.name, tool }))
   ]
   return (
@@ -398,7 +403,7 @@ export function AiTools() {
           !!connecting &&
           tools.some(
             (t) =>
-              t.name === connecting.provider.name &&
+              providerOf(t.name) === connecting.provider &&
               (!connecting.place || placeOf(t.back_to) === connecting.place.id)
           )
         }
@@ -528,7 +533,8 @@ export function ComingSoon({ except = [] }: { except?: string[] }) {
   )
 }
 
-// Connect, in two steps. 1: add Whyspace in the tool as a custom connector, then allow it on
+// Connect, in two steps. 1: add Whyspace in the tool as a custom connector, in one click where the
+// tool has an install link (`adds`) and by pasting the address where it doesn't, then allow it on
 // Whyspace's allow page (screens/allow-tool.tsx), which the tool opens by itself. While Whyspace's
 // sign-in for AI tools is switched off, the tool can't get that far, so the dialog says so. It still
 // shows the way, because the app only knows what Supabase's own page told it a moment ago. 2: once
@@ -550,12 +556,28 @@ export function ConnectDialog({
 }) {
   const [copied, setCopied] = useState(false)
   const p = provider && place ? atPlace(provider, place) : provider
+  // The app it adds Whyspace in: VS Code for GitHub Copilot, the tool itself for the rest.
+  const app = p?.app ?? p?.name
   const copy = () => {
     navigator.clipboard?.writeText(CONNECTOR_URL).then(
-      () => setCopied(true),
-      () => toast.error('Copying didn’t work. Select the address and copy it yourself.')
+      () => {
+        setCopied(true)
+        // One click adds it, so the way to paste it only shows once someone copies it.
+        if (p?.adds) toast(`Copied. Paste it in ${app} under ${p.where}.`)
+      },
+      () =>
+        toast.error(
+          p?.adds
+            ? `Copying didn’t work. Add ${CONNECTOR_URL} in ${app} under ${p.where}.`
+            : 'Copying didn’t work. Select the address and copy it yourself.'
+        )
     )
   }
+  const signInOff = p && (signIn === 'off' || signIn === 'no-registration') && (
+    <FieldError className="text-center">
+      Connecting isn’t switched on for Whyspace yet, so {p.name} can’t finish.
+    </FieldError>
+  )
   return (
     <Dialog
       open={!!p}
@@ -573,12 +595,31 @@ export function ConnectDialog({
                 Connect {place ? `${p.name}’s ${place.of}` : p.name}
               </DialogTitle>
               <DialogDescription className="sr-only">
-                Add Whyspace in {p.name}, then paste a line in {p.name}’s settings.
+                Add Whyspace in {app}, then paste a line in {app}’s settings.
               </DialogDescription>
             </DialogHeader>
             <ol className="grid gap-5">
               {connected ? (
                 <Step mark="done" title={`${p.name} is connected`} muted />
+              ) : p.adds ? (
+                // One click adds Whyspace, with its address filled in. The address waits behind
+                // "Copy the address instead", for anyone who'd rather paste it (Keller picked this, Dec 5).
+                <Step mark="1" title={`Add Whyspace to ${app}`}>
+                  <Button className="w-full" onClick={() => platform.openExternal(p.page)}>
+                    Add to {app}
+                    <ExternalLink className="size-3.5" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="justify-self-center text-muted-foreground"
+                    onClick={copy}
+                  >
+                    {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                    {copied ? 'Address copied' : 'Copy the address instead'}
+                  </Button>
+                  {signInOff}
+                </Step>
               ) : (
                 <Step mark="1" title={`Paste this address in ${p.name} under ${p.where}`}>
                   <div className="flex items-center gap-1.5 rounded-lg border bg-muted/40 py-1 pr-1 pl-3">
@@ -596,13 +637,9 @@ export function ConnectDialog({
                     </Button>
                   </div>
                   <Button className="w-full" onClick={() => platform.openExternal(p.page)}>
-                    {p.adds ? `Add to ${p.name}` : `Continue in ${p.name}`}
+                    Continue in {p.name}
                   </Button>
-                  {(signIn === 'off' || signIn === 'no-registration') && (
-                    <FieldError className="text-center">
-                      Connecting isn’t switched on for Whyspace yet, so {p.name} can’t finish.
-                    </FieldError>
-                  )}
+                  {signInOff}
                 </Step>
               )}
               {connected ? (
@@ -624,7 +661,7 @@ export function ConnectDialog({
                   )}
                 </Step>
               ) : (
-                <Step mark="2" title={`Paste a line in ${p.name}’s settings`} muted />
+                <Step mark="2" title={`Paste a line in ${app}’s settings`} muted />
               )}
             </ol>
           </>
@@ -690,7 +727,7 @@ export function ManageDialog({
 }) {
   const [busy, setBusy] = useState(false)
   // Where Claude or ChatGPT keeps its instructions. Another tool's way there isn't known.
-  const where = tool && providerNamed(tool.name)?.instructions
+  const where = tool && providerOf(tool.name)?.instructions
   const disconnect = async (connected: ConnectedTool) => {
     setBusy(true)
     try {
