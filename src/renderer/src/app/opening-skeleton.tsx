@@ -336,30 +336,38 @@ function EventsCard() {
   )
 }
 
-// Who's on what (app/people-cards.tsx): three artifacts in work, then who's on knots.
+// Who's on what (app/people-cards.tsx): a card per person, their face and name, then their small tiles.
 function WhosOnWhat() {
   return (
     <section className="flex flex-col gap-2">
       <div className="flex h-8 items-center px-1">
         <Line className="h-3 w-24" />
       </div>
-      <div className="flex flex-col gap-1 rounded-tray bg-tray p-(--tray-pad)">
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="flex flex-col gap-2.5 rounded-tray-inner bg-paper p-3">
-            <span className="flex items-center gap-3">
-              <Skeleton className="h-10 w-14 shrink-0 rounded-picture" />
-              <Line className="w-28" />
+      <div className="flex flex-col gap-2">
+        {[0, 1].map((i) => (
+          <div
+            key={i}
+            className="flex flex-col gap-2.5 overflow-hidden rounded-person-card border bg-paper p-(--person-card-pad)"
+          >
+            <span className="flex items-center gap-2.5 px-1">
+              <Skeleton className="size-7 shrink-0 rounded-full" />
+              <Line className="w-24" />
             </span>
-            <span className="h-5" />
+            <span className="-mr-(--person-card-pad) flex gap-2">
+              {[0, 1].map((j) => (
+                <span
+                  key={j}
+                  className="flex w-46 shrink-0 flex-col rounded-card border bg-paper p-(--artifact-card-pad)"
+                >
+                  <Skeleton className="h-(--artifact-preview-h-strip) rounded-artifact-preview" />
+                  <span className="flex h-8 items-center px-1.5">
+                    <Line className="w-2/3" />
+                  </span>
+                </span>
+              ))}
+            </span>
           </div>
         ))}
-        <div className="flex flex-col gap-1 rounded-tray-inner bg-paper p-3">
-          <div className="mb-1 h-2" />
-          <div className="flex items-center gap-2.5 py-1">
-            <Dot />
-            <Line className="w-14" />
-          </div>
-        </div>
       </div>
     </section>
   )

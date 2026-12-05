@@ -576,7 +576,7 @@ function DecisionBody({
 
       {reach.length > 0 && (
         <Block title="Artifacts">
-          <ul className="-mx-2 flex flex-col gap-0.5">
+          <ul className="flex flex-col gap-2">
             {[...reach]
               .sort((a, b) => Number(b.needsUpdate) - Number(a.needsUpdate))
               .map(({ artifact: a }) => (

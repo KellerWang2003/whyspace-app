@@ -30,7 +30,7 @@ import { useArtifacts } from './work'
 import { ContentBar, type BarCrumb } from './content-bar'
 import { ContextCard } from './context-card'
 import { ThreadFilter } from './thread-filter'
-import { isActive, reposOf, useGitHub, workMatches, workOf, type Repo, type Work } from './github-model'
+import { reposOf, useGitHub, workMatches, workOf, type Repo, type Work } from './github-model'
 import { setLibrary, useLibrary, type LibraryTab } from './library-state'
 
 // The Library, which people see as "Decisions and artifacts" (Keller, Nov 20 to 21, IA refresh; named for what it
@@ -86,7 +86,7 @@ function useRepoLists(projectId: string, thread: Thread | undefined, query: stri
     .sort((a, b) => newest(b).localeCompare(newest(a)))
 }
 
-// Repos as rows among the artifacts (Keller, Dec 5, picked C), each opening to its pull requests
+// Repos in their own cards among the artifacts (Keller, Dec 5), each opening to its pull requests
 // and branches. In the panel the first one opens by itself and a search opens every one it finds;
 // the full view opens them all, with the done ones too.
 function RepoRows({
@@ -236,16 +236,11 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
             </p>
           )
         ) : artifacts.length || repos.length ? (
-          <ul className="flex flex-col gap-0.5">
+          <ul className="flex flex-col gap-2">
             <RepoRows repos={repos} query={query} />
             {artifacts.map((a) => (
               <li key={a.id}>
-                <ArtifactRow
-                  artifact={a}
-                  reason
-                  onOpen={() => setOpenArtifact(a.id)}
-                  className="px-3 py-2"
-                />
+                <ArtifactRow artifact={a} reason onOpen={() => setOpenArtifact(a.id)} />
               </li>
             ))}
           </ul>
@@ -411,7 +406,7 @@ export function LibraryFull({ project, thread }: { project: Project; thread?: Th
                   <GitHubMark className="size-4" />
                   Repos
                 </h2>
-                <ul className="flex max-w-2xl flex-col gap-0.5">
+                <ul className="flex max-w-2xl flex-col gap-2">
                   <RepoRows repos={repos} query={query} everything />
                 </ul>
               </section>

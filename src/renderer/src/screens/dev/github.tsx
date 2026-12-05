@@ -113,9 +113,30 @@ const ALL = ROWS.map(([, w]) => w).sort((a, b) => b.last_at.localeCompare(a.last
 const GOING = ALL.filter((w) => ['open', 'draft', 'active'].includes(w.state))
 const DONE = ALL.filter((w) => !GOING.includes(w))
 
+// Five going, for "Show 2 more".
+const MANY = [
+  ...GOING,
+  work({
+    id: 'w5',
+    key: 'pull:15',
+    number: 15,
+    title: 'Shake the card on a wrong swipe',
+    last_at: ago(30)
+  }),
+  work({
+    id: 'w6',
+    key: 'pull:16',
+    number: 16,
+    title: 'Add a cat face to the empty state',
+    state: 'draft',
+    last_at: ago(40)
+  })
+].sort((a, b) => b.last_at.localeCompare(a.last_at))
+
 const REPOS: [string, Repo, Work[], boolean][] = [
   ['Folded', REPO, ALL, false],
   ['Open: the ones still going', REPO, ALL, true],
+  ['More than three: Show N more', REPO, MANY, true],
   ['Nothing open: the newest done', { ...REPO, name: 'whiskr-api' }, DONE, true],
   ['Nothing from GitHub yet', { ...REPO, name: 'whiskr-site' }, [], false]
 ]
@@ -129,8 +150,8 @@ export function GitHubSection() {
   return (
     <>
       <Group
-        title="Repo rows"
-        note="In Decisions and artifacts, above the artifacts. The first opens by itself."
+        title="Repo cards"
+        note="In Decisions and artifacts, above the artifacts, in its own card like every item there. The first opens by itself. Three show, then Show N more."
       >
         <div className="flex w-full max-w-(--library-w) flex-col gap-6">
           {REPOS.map(([name, repo, work, open]) => (
@@ -142,12 +163,12 @@ export function GitHubSection() {
       </Group>
       <Group
         title="Pull request rows"
-        note="Inside a repo row: two lines of text, since the repo has the picture and the logo. The menu shows on hover and puts one on a thread."
+        note="Inside a repo card: its state's mark in GitHub's color in front of the name, lined up under the repo's name. ⋯ takes the time's place on hover and puts one on a thread."
       >
         <div className="flex w-full max-w-(--library-w) flex-col gap-6">
           {ROWS.map(([name, w]) => (
             <Specimen key={name} name={name} className="block w-full">
-              <WorkRow work={w} threads inRepo className="px-3 py-2" onOpen={() => undefined} />
+              <WorkRow work={w} threads inRepo onOpen={() => undefined} />
             </Specimen>
           ))}
         </div>

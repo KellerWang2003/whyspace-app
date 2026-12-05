@@ -185,11 +185,24 @@
      gray that Latest updates and a new project's start sit on. */
   --artifact-card-pad: 6px;
   --artifact-preview-h: 136px;
-  --artifact-preview-h-small: 80px;
+  /* The one tile (Keller, Dec 5, card system round 4): 216 wide with a 96 tall picture, and one line of text under it.
+     Who's on what lines up smaller tiles, 184 wide with an 80 tall picture. */
+  --artifact-preview-h-small: 96px;
+  --artifact-preview-h-strip: 80px;
   --artifact-preview-radius: calc(var(--card-radius) - 1px - var(--artifact-card-pad));
   --artifact-inset: calc(var(--artifact-preview-radius) - var(--picture-radius));
   --artifact-badge: 26px;
   --artifact-row-radius: calc(var(--picture-radius) + 1px + var(--artifact-card-pad));
+  /* A person's card in Who's on what (Keller, Dec 5): it holds a line of tiles 12px in, so its corner is the tile's
+     corner plus its 1px border and that 12px. */
+  --person-card-pad: calc(var(--spacing) * 3);
+  --person-card-radius: calc(var(--card-radius) + 1px + var(--person-card-pad));
+  /* GitHub's own colors on a pull request's mark (Keller, Dec 5): open green, merged purple, closed red, draft gray.
+     A branch keeps the ink. */
+  --gh-open: #1a7f37;
+  --gh-merged: #8250df;
+  --gh-closed: #cf222e;
+  --gh-draft: #59636e;
   --tray-fill: color-mix(in oklab, var(--foreground) 4%, var(--background));
   /* An artifact's drawer (components/app/artifact-drawer.tsx): its preview, and its top row, which lines up with the
      drawer's corner buttons (the overlay switch and the X, ui/sheet.tsx) and keeps their room free. */
@@ -312,6 +325,11 @@
   --radius-picture: var(--picture-radius);
   --radius-artifact-preview: var(--artifact-preview-radius);
   --radius-artifact-row: var(--artifact-row-radius);
+  --radius-person-card: var(--person-card-radius);
+  --color-gh-open: var(--gh-open);
+  --color-gh-merged: var(--gh-merged);
+  --color-gh-closed: var(--gh-closed);
+  --color-gh-draft: var(--gh-draft);
   --color-tray: var(--tray-fill);
   --radius-overlay: var(--overlay-radius);
   --radius-overlay-card: var(--overlay-card-radius);
@@ -534,6 +552,19 @@ html[data-resizing] * {
 }
 @media (prefers-reduced-motion: reduce) {
   .shimmer-text { animation: none; background: none; color: var(--foreground); }
+}
+
+/* Someone working right now (Keller, Dec 5, Who's on what): three dots after the tool they're in, rising in turn like
+   someone typing. Still when motion is reduced. */
+.typing-dot { animation: typing-dot 1.2s ease-in-out infinite; }
+.typing-dot:nth-child(2) { animation-delay: 0.15s; }
+.typing-dot:nth-child(3) { animation-delay: 0.3s; }
+@keyframes typing-dot {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.3; }
+  30% { transform: translateY(-2px); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .typing-dot { animation: none; opacity: 0.6; }
 }
 
 /* Loading (Keller, Dec 2, components/brand/bloom.tsx): what was waiting settles in as the wash lifts, from a touch

@@ -35,6 +35,7 @@ import {
 import { WhyspaceMark } from '@/components/brand/logo'
 import { ProjectMark } from '@/components/app/project-mark'
 import { PersonAvatar } from '@/components/app/person'
+import { Face, TypingDots, personName } from '@/components/app/presence'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Sidebar, SidebarContent } from '@/components/ui/sidebar'
 import { Button } from '@/components/ui/button'
@@ -43,7 +44,7 @@ import { platform } from '@/lib/platform'
 import { navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
-import { ME, MY_PROJECTS, firstName, useDataVersion, type Project } from '@/lib/workspace'
+import { ME, MY_PROJECTS, useDataVersion, type Project } from '@/lib/workspace'
 import { lastChat, useUnread } from './chats-model'
 import { DuetAvatar } from './duet-avatar'
 import { lastDuetChat } from './duet-state'
@@ -2366,15 +2367,24 @@ function WorkingNow({ doing, projectId }: { doing: Doing[]; projectId: string })
   const threadName = (part: string) => threads.find((t) => t.id === part)?.name
   return (
     <div className="flex min-h-0 flex-col overflow-hidden rounded-lg bg-background p-1">
+      {/* The same person row as Who's on what (Keller, Dec 5): face, name, the tool in words, and three dots while
+          they work right now. */}
       {shown.map((d) => (
         <div key={d.who} className="flex gap-2.5 rounded-md p-2">
-          <PersonAvatar id={d.who} className="size-6 shrink-0" />
+          <Face id={d.who} />
           <div className="min-w-0 flex-1 text-sm">
-            <p className="truncate">
-              <span className="font-medium">{d.who === ME.id ? 'You' : firstName(d.who)}</span>
-              {threadName(d.part) && (
-                <span className="text-muted-foreground"> in {threadName(d.part)}</span>
+            <p className="flex min-w-0 items-center gap-1.5">
+              <span className="truncate font-medium">{personName(d.who)}</span>
+              {d.tool ? (
+                <span className="truncate text-xs text-muted-foreground">In {d.tool}</span>
+              ) : (
+                threadName(d.part) && (
+                  <span className="truncate text-xs text-muted-foreground">
+                    In {threadName(d.part)}
+                  </span>
+                )
               )}
+              {d.live && <TypingDots />}
             </p>
             <p className="truncate">{d.text}</p>
           </div>

@@ -1,5 +1,5 @@
 import type { DragEvent, ReactNode } from 'react'
-import { ArrowUpRight, History, Link2, MoreHorizontal, RefreshCcw } from 'lucide-react'
+import { ArrowUpRight, Link2, MoreHorizontal, RefreshCcw } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,50 +11,48 @@ import {
 import { DocPicture } from '@/components/app/artifact-doc'
 import { ArtifactPicture } from '@/components/app/artifact-picture'
 import { ArtifactPage } from '@/components/app/artifact-page'
-import { PersonAvatar } from '@/components/app/person'
+import { Faces } from '@/components/app/presence'
 import { SourceLogo, SourceLogos } from '@/components/app/source-logo'
-import { ToolLogo } from '@/components/app/tool-logo'
 import { useTasks } from '@/lib/work'
 import { cn } from '@/lib/utils'
 import { hostingOf } from '@/lib/artifact-sources'
-import type { ArtifactSource } from '@/lib/workspace'
+import type { Activity, ArtifactSource } from '@/lib/workspace'
 import {
   accentOf,
   captionOf,
+  changeWordsOf,
+  changedAtOf,
   copyArtifactLink,
+  isNewArtifact,
   lastChangeOf,
-  onItWords,
+  onItOf,
   openInTool,
   openLabel,
+  savedWhen,
   statusOfArtifact,
   type ArtifactStatus
 } from '@/app/artifact-model'
-import { hasText, isDoc, logosOf, markOfTool } from '@/app/artifact-doc'
+import { hasText, isDoc, logosOf } from '@/app/artifact-doc'
 import { peekSinceOf } from '@/app/caught-model'
 import type { Item } from '@/app/work'
 
-// One artifact card, three sizes (Keller, Nov 23, "Whyspace artifacts: sources and look"). Every artifact is the same
-// paper card whatever tool it lives in; the tool's logo is its only color besides the picture.
-// - ArtifactTile, for Home, a thread and Library: the picture on the tray with the logo in its corner, the name,
-//   where it lives, and one status line. On hover: copy its link, open it in its tool. Clicking opens its drawer.
-// - ArtifactRow, the same facts in one line for lists; in a narrow column the status goes under the name.
-// - ArtifactChip, the logo and the name, for a mention inside a sentence or under an answer of your Duet's.
+// One card system (Keller, Dec 5, "Unify artifact cards and who's on what"): a tile, a row and a chip, the same
+// wherever an artifact shows.
+// - ArtifactTile: the picture with its status in the top left corner and ⋯ in the top right on hover, then one line,
+//   the name on the left and when it changed on the right, or the faces of whoever is on it now in the time's place.
+//   Who changed it lives in ⋯. One size, 216 × 96 (Latest updates, the Artifacts page, Done for you), and a smaller
+//   one, 184 × 80, for Who's on what.
+// - ArtifactRow: a bordered card (every item in a list gets the same frame, Keller picked A), the small picture, the
+//   name with its tool's logo in front, faces at the end of that line, and a line under it with what happened and when.
+// - ArtifactChip: the logo and the name, for a mention inside a sentence or under an answer of your Bobbin's.
 
-// One logo per card (Keller, Nov 24): it shows once, on the picture or after the name. The caption under the name
-// leaves out "From Claude" for a doc an AI tool saved, since the logo and the status line already say it, and the
-// status line drops a tool's logo the card shows already.
-const captionOnCard = (a: Item): string | undefined => {
-  const caption = captionOf(a)
-  return hostingOf(a) === 'hosted' && /^From /.test(caption) ? undefined : caption
-}
 // A card shows a tool's logo only for an artifact that lives in that tool, since it says where Open goes (Keller,
 // Dec 4). One kept here, uploaded or saved by an AI tool, shows none; who saved it is on its change line.
 const cardLogosOf = (a: Item): ArtifactSource[] => (hostingOf(a) === 'hosted' ? [] : [a.source])
-function withoutShownTool(status: ArtifactStatus, a: Item): ArtifactStatus {
-  if (status.kind === 'update' || !status.tool) return status
-  return cardLogosOf(a).includes(markOfTool(status.tool) as ArtifactSource)
-    ? { ...status, tool: undefined }
-    : status
+// Where it lives, said in ⋯. A doc an AI tool saved leaves out "From Claude", which its change line says.
+const whereOf = (a: Item): string | undefined => {
+  const caption = captionOf(a)
+  return hostingOf(a) === 'hosted' && /^From /.test(caption) ? undefined : caption
 }
 
 // The status line, worked out for this artifact unless a page passes one in (the Components page shows every state).
@@ -63,59 +61,28 @@ export function useArtifactStatus(a: Item, status?: ArtifactStatus): ArtifactSta
   return status ?? statusOfArtifact(a, tasks, peekSinceOf(a.project))
 }
 
-// A card's two parts (Keller, Nov 23, Who's on what): who is in it now, as faces on its picture, and the status line
-// under its name, which then says what else is true (changed since you looked, needs an update, or when it changed).
-function useTileStatus(a: Item, given?: ArtifactStatus) {
+// A card's two parts: who is on it now, as faces, and what else is true (new or changed since you looked, needs an
+// update, or when it last changed). A page that passes a status in draws that state instead (the Components page).
+function useCardState(a: Item, given?: ArtifactStatus): { on: Activity[]; status: ArtifactStatus } {
   const tasks = useTasks()
-  const since = peekSinceOf(a.project)
-  const status = given ?? statusOfArtifact(a, tasks, since)
-  if (status.kind !== 'on') return { on: undefined, line: status }
-  const line: ArtifactStatus = given
-    ? { kind: 'quiet', text: lastChangeOf(a) }
-    : statusOfArtifact(a, tasks, since, new Date(), false)
-  return { on: status, line }
-}
-
-// Who is in an artifact now: their faces, each with the live ring, and the tool they're working in only when it isn't
-// where the artifact lives (Claude Code on a GitHub repo, not Figma on a Figma file). `ring` is the color around
-// them, so the faces stay apart on any surface.
-export function ArtifactFaces({
-  who,
-  tool,
-  source,
-  max = 3,
-  ring = 'ring-offset-paper',
-  className
-}: {
-  who: string[]
-  tool?: string
-  source: ArtifactSource
-  max?: number
-  ring?: string
-  className?: string
-}) {
-  const shown = who.slice(0, max)
-  return (
-    <span className={cn('flex shrink-0 items-center gap-1.5', className)}>
-      <span className="flex items-center -space-x-1">
-        {shown.map((id) => (
-          <PersonAvatar
-            key={id}
-            id={id}
-            className={cn('size-5 shrink-0 ring-[1.5px] ring-foreground ring-offset-[1.5px]', ring)}
-          />
-        ))}
-      </span>
-      {who.length > max && (
-        <span className="text-xs text-muted-foreground tabular-nums">+{who.length - max}</span>
-      )}
-      {tool && tool !== source && (
-        <span title={tool} className="flex">
-          <ToolLogo tool={tool} className="size-3.5" />
-        </span>
-      )}
-    </span>
-  )
+  if (given?.kind === 'on')
+    return {
+      on: given.who.map((who) => ({
+        who,
+        tool: given.tool,
+        since: given.for ?? '',
+        project: a.project,
+        part: a.part,
+        doing: a.name,
+        state: 'active'
+      })),
+      status: { kind: 'quiet', text: changeWordsOf(a) }
+    }
+  if (given) return { on: [], status: given }
+  return {
+    on: onItOf(a),
+    status: statusOfArtifact(a, tasks, peekSinceOf(a.project), new Date(), false)
+  }
 }
 
 // The source's logo on its paper badge, as in a picture's corner.
@@ -200,77 +167,60 @@ export function ArtifactPreview({
   )
 }
 
-// One status line: who is on it, what changed since you looked, that it needs an update, or when it last changed.
-// `reason` adds what it needs updating for (rows in a list); `spread` puts the tool's logo at the far right (tiles).
-export function ArtifactStatusLine({
+// A tile's status, on its picture's top left corner (Keller, Dec 5): New, Changed, or Needs an update.
+type Badge = 'new' | 'changed' | 'update'
+const BADGE: Record<Badge, string> = { new: 'New', changed: 'Changed', update: 'Needs an update' }
+function badgeOf(a: Item, status: ArtifactStatus): Badge | undefined {
+  if (status.kind === 'changed') return isNewArtifact(a) ? 'new' : 'changed'
+  if (status.kind === 'update') return 'update'
+  return undefined
+}
+
+export function ArtifactStatusBadge({
   status,
-  reason = false,
-  spread = false,
+  reason,
+  inline = false,
   className
 }: {
-  status: ArtifactStatus
-  reason?: boolean
-  spread?: boolean
+  status: Badge
+  reason?: string
+  // Drawn by itself, as on the Components page, instead of on a picture's corner.
+  inline?: boolean
   className?: string
 }) {
-  const line = cn('flex min-w-0 items-center gap-1.5 text-xs', className)
-  if (status.kind === 'on') {
-    const { names, rest } = onItWords(status.who)
-    return (
-      <span className={line}>
-        <PersonAvatar
-          id={status.who[0]}
-          className="size-5 shrink-0 ring-2 ring-foreground ring-offset-1 ring-offset-paper"
-        />
-        <span className="min-w-0 truncate">
-          <span className="font-medium">{names}</span>
-          {rest}
-        </span>
-        {status.tool && (
-          <span title={status.tool} className={cn('flex shrink-0', spread && 'ml-auto')}>
-            <ToolLogo tool={status.tool} className="size-3.5" />
-          </span>
-        )}
-      </span>
-    )
-  }
-  // A doc an AI tool saved shows that tool's logo where the line's icon goes.
-  if (status.kind === 'changed')
-    return (
-      <span className={line}>
-        {status.tool ? (
-          <ToolLogo tool={status.tool} className="size-3.5" />
-        ) : (
-          <History className="size-3.5 shrink-0" />
-        )}
-        <span className="min-w-0 truncate">{status.text}</span>
-      </span>
-    )
-  if (status.kind === 'update')
-    return (
-      <span className={line}>
-        <RefreshCcw className="size-3.5 shrink-0" />
-        <span className="min-w-0 truncate">
-          Needs an update
-          {reason && status.reason && (
-            <span className="text-muted-foreground"> · {status.reason}</span>
-          )}
-        </span>
-      </span>
-    )
   return (
-    <span className={cn(line, 'text-muted-foreground')}>
-      {status.tool && <ToolLogo tool={status.tool} className="size-3.5" />}
-      <span className="min-w-0 truncate">{status.text}</span>
+    <span
+      title={reason}
+      className={cn(
+        'flex h-(--artifact-badge) w-fit items-center gap-1 rounded-picture border bg-paper px-2 text-xs font-medium whitespace-nowrap',
+        !inline && 'absolute top-(--artifact-inset) left-(--artifact-inset)',
+        className
+      )}
+    >
+      {status === 'update' && <RefreshCcw className="size-3" />}
+      {BADGE[status]}
     </span>
   )
 }
 
-// A tile's ⋯ in the picture's top right corner, shown on hover (Keller, Dec 4): open it in its tool, copy its link, and
-// where it lives, which the card itself leaves out.
-function ArtifactMenu({ artifact: a, onOpen }: { artifact: Item; onOpen: () => void }) {
+// ⋯ on a row: where its time is, shown on hover or while a key moves through the row.
+export const ROW_MENU_BUTTON =
+  'right-2 bottom-1.5 size-6 rounded-md group-hover/row:opacity-100 group-has-focus-visible/row:opacity-100 [&_svg]:size-4'
+
+// ⋯ on a card (Keller, Dec 4 and 5): open it in its tool, copy its link, then who changed it last and where it lives,
+// which the card itself leaves out. A tile shows it on its picture's top right corner, a row where its time was.
+function ArtifactMenu({
+  artifact: a,
+  onOpen,
+  place
+}: {
+  artifact: Item
+  onOpen: () => void
+  place: 'tile' | 'row'
+}) {
   const open = openLabel(a)
-  const where = captionOnCard(a)
+  const where = whereOf(a)
+  const change = lastChangeOf(a)
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -279,13 +229,18 @@ function ArtifactMenu({ artifact: a, onOpen }: { artifact: Item; onOpen: () => v
             type="button"
             aria-label={`${a.name} options`}
             onClick={(e) => e.stopPropagation()}
-            className="pointer-events-auto absolute top-(--artifact-inset) right-(--artifact-inset) flex size-(--artifact-badge) items-center justify-center rounded-picture bg-paper text-muted-foreground opacity-0 outline-none transition-[opacity,color] group-hover/tile:opacity-100 group-focus-within/tile:opacity-100 hover:text-foreground focus-ring data-popup-open:opacity-100 [&_svg]:size-3.5"
+            className={cn(
+              'pointer-events-auto absolute flex items-center justify-center text-muted-foreground opacity-0 outline-none transition-[opacity,color] hover:text-foreground focus-ring data-popup-open:text-foreground data-popup-open:opacity-100 [&_svg]:size-3.5',
+              place === 'tile'
+                ? 'top-(--artifact-inset) right-(--artifact-inset) size-(--artifact-badge) rounded-picture border bg-paper group-hover/tile:opacity-100 group-has-focus-visible/tile:opacity-100'
+                : ROW_MENU_BUTTON
+            )}
           />
         }
       >
         <MoreHorizontal />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
+      <DropdownMenuContent align="end" className="w-60">
         {open && (
           <DropdownMenuItem onClick={() => (isDoc(a) ? onOpen() : openInTool(a))}>
             <ArrowUpRight />
@@ -296,13 +251,16 @@ function ArtifactMenu({ artifact: a, onOpen }: { artifact: Item; onOpen: () => v
           <Link2 />
           Copy link
         </DropdownMenuItem>
+        {(change || where) && <DropdownMenuSeparator />}
+        {change && (
+          <DropdownMenuLabel className="truncate font-normal text-muted-foreground">
+            {change}
+          </DropdownMenuLabel>
+        )}
         {where && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel className="truncate font-normal text-muted-foreground">
-              {where}
-            </DropdownMenuLabel>
-          </>
+          <DropdownMenuLabel className="truncate font-normal text-muted-foreground">
+            {where}
+          </DropdownMenuLabel>
         )}
       </DropdownMenuContent>
     </DropdownMenu>
@@ -315,6 +273,8 @@ export function ArtifactTile({
   status: given,
   draggable = false,
   small = false,
+  faces = true,
+  mark,
   className
 }: {
   artifact: Item
@@ -322,11 +282,18 @@ export function ArtifactTile({
   status?: ArtifactStatus
   // Drag it onto another thread's shelf to move it there.
   draggable?: boolean
-  // The same tile, smaller, where it sits inside something else, like Latest updates (Keller, Dec 4).
+  // The smaller tile, 184 × 80, in a person's line in Who's on what.
   small?: boolean
+  // Who is on it now, in the time's place. A person's own card in Who's on what already says who.
+  faces?: boolean
+  // What goes in front of the name instead of the tool's logo, like a pull request's state.
+  mark?: ReactNode
   className?: string
 }) {
-  const { on, line } = useTileStatus(a, given)
+  const { on, status } = useCardState(a, given)
+  const badge = badgeOf(a, status)
+  const logo = cardLogosOf(a)[0]
+  const at = changedAtOf(a)
   return (
     <div
       draggable={draggable}
@@ -334,12 +301,12 @@ export function ArtifactTile({
         draggable ? (e: DragEvent) => e.dataTransfer.setData('whyspace/artifact', a.id) : undefined
       }
       className={cn(
-        'group/tile relative flex shrink-0 flex-col rounded-card border bg-paper p-(--artifact-card-pad) transition-colors hover:border-foreground/15',
-        small ? 'w-54' : 'w-56',
+        'group/tile relative flex shrink-0 flex-col rounded-card border bg-paper p-(--artifact-card-pad) transition-colors hover:border-foreground/15 has-data-popup-open:border-foreground/15',
+        small ? 'w-46' : 'w-54',
         className
       )}
     >
-      {/* The whole card opens the drawer; its corner buttons sit over it. */}
+      {/* The whole card opens the artifact; its corner button and faces sit over it. */}
       <button
         type="button"
         onClick={onOpen}
@@ -349,43 +316,32 @@ export function ArtifactTile({
       />
       <ArtifactPreview
         artifact={a}
-        size={small ? 'md' : 'lg'}
+        size="md"
         className={cn(
           'pointer-events-none',
-          small ? 'h-(--artifact-preview-h-small)' : 'h-(--artifact-preview-h)'
+          small ? 'h-(--artifact-preview-h-strip)' : 'h-(--artifact-preview-h-small)'
         )}
       >
-        {/* Who's in it now sits in the bottom right corner, under the logo, on the page. */}
-        {on && (
-          <span
-            title={`${onItWords(on.who).names}${onItWords(on.who).rest}`}
-            className={cn(
-              'absolute right-(--artifact-inset) bottom-(--artifact-inset) flex h-(--artifact-badge) items-center rounded-full bg-paper px-[3px] ring-1 ring-border',
-              on.tool && on.tool !== a.source && 'pr-2'
-            )}
-          >
-            <ArtifactFaces who={on.who} tool={on.tool} source={a.source} />
-          </span>
+        {badge && (
+          <ArtifactStatusBadge
+            status={badge}
+            reason={status.kind === 'update' ? status.reason : undefined}
+          />
         )}
-        <ArtifactMenu artifact={a} onOpen={onOpen} />
+        <ArtifactMenu artifact={a} onOpen={onOpen} place="tile" />
       </ArtifactPreview>
-      <div
-        className={cn(
-          'pointer-events-none flex min-w-0 flex-col',
-          small ? 'px-1.5 pt-2 pb-1' : 'px-2 pt-2.5 pb-1.5'
+      <div className="pointer-events-none flex h-8 min-w-0 items-center gap-1.5 px-1.5">
+        {mark ?? (logo && <SourceLogo source={logo} className="size-3 shrink-0" />)}
+        <span className="flex-1 truncate text-xs font-medium">{a.name}</span>
+        {faces && on.length ? (
+          <Faces people={on} />
+        ) : (
+          at && (
+            <span className="shrink-0 pl-1 text-xs text-muted-foreground tabular-nums">
+              {savedWhen(at)}
+            </span>
+          )
         )}
-      >
-        <span className="flex min-w-0 items-center gap-2">
-          <span className={cn('flex-1 truncate font-medium', small ? 'text-xs' : 'text-sm')}>
-            {a.name}
-          </span>
-          <SourceLogos sources={cardLogosOf(a)} className={small ? 'size-3' : 'size-3.5'} />
-        </span>
-        <ArtifactStatusLine
-          status={withoutShownTool(line, a)}
-          spread
-          className={small ? 'mt-0.5 h-4' : 'mt-1 h-5'}
-        />
       </div>
     </div>
   )
@@ -413,11 +369,131 @@ export function ArtifactThumb({
   )
 }
 
+// How every item in a list sits (Keller, Dec 5, picked A): in its own bordered card, so a repo with pull requests in it
+// and a single artifact sit on one level.
+export const listCard = 'rounded-card border bg-paper p-(--artifact-card-pad)'
+
+// A row's line under its name: what happened, with when at its right end. New, changed and needs-an-update read in
+// ink. On hover ⋯ takes the time's place.
+export function RowMeta({
+  text,
+  time,
+  tone = 'quiet',
+  icon,
+  extra,
+  hideTime = false,
+  className
+}: {
+  text: ReactNode
+  time?: string
+  tone?: 'quiet' | 'ink'
+  icon?: ReactNode
+  // Quiet words after the text, like what an artifact needs updating for.
+  extra?: string
+  // The row has ⋯, which takes the time's place on hover.
+  hideTime?: boolean
+  className?: string
+}) {
+  return (
+    <span
+      className={cn('flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground', className)}
+    >
+      {icon}
+      <span className={cn('min-w-0 truncate', tone === 'ink' && 'text-foreground')}>
+        {text}
+        {extra && <span className="text-muted-foreground"> · {extra}</span>}
+      </span>
+      {time && (
+        <span
+          className={cn(
+            'ml-auto shrink-0 pl-2 tabular-nums',
+            hideTime &&
+              'group-hover/row:invisible group-has-focus-visible/row:invisible group-has-data-popup-open/row:invisible'
+          )}
+        >
+          {time}
+        </span>
+      )}
+    </span>
+  )
+}
+
+// The inside of a row, for anything that lists like one (an artifact, a repo, a pull request): the picture, the name
+// with its mark in front, faces or a chevron at the end, and the line under it. The mark's place is kept even when
+// there is none, so names line up. Hover tints it.
+export function RowBody({
+  pic,
+  mark,
+  keepMark = false,
+  name,
+  meta,
+  end,
+  trail,
+  inset,
+  onOpen,
+  action,
+  label,
+  menu,
+  className
+}: {
+  pic?: ReactNode
+  mark?: ReactNode
+  keepMark?: boolean
+  name: ReactNode
+  meta: ReactNode
+  // At the end of the name's line: faces.
+  end?: ReactNode
+  // After both lines: a chevron.
+  trail?: ReactNode
+  // Left padding for a row inside an open row, so its name lines up with the name above.
+  inset?: string
+  onOpen?: () => void
+  // In place of the button `onOpen` makes, the row's own click target, like a collapsible's trigger.
+  action?: ReactNode
+  label?: string
+  menu?: ReactNode
+  className?: string
+}) {
+  return (
+    <div
+      className={cn(
+        'group/row relative flex min-h-13 w-full min-w-0 items-center gap-3 rounded-artifact-preview py-1.5 pr-2 transition-colors hover:bg-muted has-data-popup-open:bg-muted hover:[--face-cut:var(--color-muted)]',
+        inset ?? 'pl-2',
+        className
+      )}
+    >
+      {action}
+      {onOpen && !action && (
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={label}
+          className="absolute inset-0 rounded-artifact-preview outline-none focus-ring"
+        />
+      )}
+      {pic && <span className="pointer-events-none flex shrink-0">{pic}</span>}
+      <span className="pointer-events-none flex min-w-0 flex-1 flex-col gap-1">
+        <span className="flex min-w-0 items-center gap-1.5">
+          {(mark || keepMark) && (
+            <span className="flex size-3.5 shrink-0 items-center justify-center">{mark}</span>
+          )}
+          <span className="truncate text-sm font-medium">{name}</span>
+          {end && <span className="ml-auto flex shrink-0 pl-2">{end}</span>}
+        </span>
+        {meta}
+      </span>
+      {trail && <span className="pointer-events-none flex shrink-0">{trail}</span>}
+      {menu}
+    </div>
+  )
+}
+
 export function ArtifactRow({
   artifact: a,
   onOpen,
   status: given,
   reason = false,
+  bare = false,
   className
 }: {
   artifact: Item
@@ -425,34 +501,48 @@ export function ArtifactRow({
   status?: ArtifactStatus
   // Say what it needs updating for.
   reason?: boolean
+  // Without its card, where the row already sits inside one.
+  bare?: boolean
   className?: string
 }) {
-  const status = useArtifactStatus(a, given)
+  const { on, status } = useCardState(a, given)
+  const logo = cardLogosOf(a)[0]
+  const at = changedAtOf(a)
+  const time = at ? savedWhen(at) : undefined
+  const meta =
+    status.kind === 'changed' ? (
+      <RowMeta
+        tone="ink"
+        text={isNewArtifact(a) ? 'New since you looked' : 'Changed since you looked'}
+        time={time}
+        hideTime
+      />
+    ) : status.kind === 'update' ? (
+      <RowMeta
+        tone="ink"
+        icon={<RefreshCcw className="size-3.5 shrink-0 text-foreground" />}
+        text="Needs an update"
+        extra={reason ? status.reason : undefined}
+        time={time}
+        hideTime
+      />
+    ) : (
+      <RowMeta text={changeWordsOf(a)} time={time} hideTime />
+    )
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className={cn(
-        '@container/row flex w-full min-w-0 items-center gap-3 text-left outline-none focus-ring',
-        'rounded-card-inner px-2 py-1.5 hover:bg-muted',
-        className
-      )}
-    >
-      <ArtifactThumb artifact={a} />
-      <span className="flex min-w-0 flex-1 flex-col gap-1 @md/row:flex-row @md/row:items-center @md/row:gap-4">
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate text-sm font-medium">{a.name}</span>
-            <SourceLogos sources={cardLogosOf(a)} className="size-3.5" />
-          </span>
-        </span>
-        <ArtifactStatusLine
-          status={withoutShownTool(status, a)}
-          reason={reason}
-          className="@md/row:max-w-1/2 @md/row:shrink-0 @md/row:justify-end"
-        />
-      </span>
-    </button>
+    <div className={cn(!bare && listCard, className)}>
+      <RowBody
+        pic={<ArtifactThumb artifact={a} />}
+        mark={logo && <SourceLogo source={logo} className="size-3.5 shrink-0" />}
+        keepMark
+        name={a.name}
+        end={on.length ? <Faces people={on} /> : undefined}
+        meta={meta}
+        onOpen={onOpen}
+        label={a.name}
+        menu={<ArtifactMenu artifact={a} onOpen={onOpen} place="row" />}
+      />
+    </div>
   )
 }
 

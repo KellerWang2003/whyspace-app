@@ -347,7 +347,7 @@ function ArtifactRow({ artifacts, onOpen }: { artifacts: Item[]; onOpen: (id: st
         className="flex gap-2 overflow-x-auto scroll-px-5 px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {artifacts.map((a) => (
-          <ArtifactTile key={a.id} artifact={a} small onOpen={() => onOpen(a.id)} />
+          <ArtifactTile key={a.id} artifact={a} onOpen={() => onOpen(a.id)} />
         ))}
       </div>
       {edges.left && <Edge side="left" onClick={() => page(-1)} />}

@@ -131,6 +131,27 @@ export function lastChangeOf(a: Item, now = new Date()): string {
   return `${verb} ${dayWord(at, now)}${a.owner ? ` by ${nameOf(a.owner)}` : ''}`
 }
 
+// When it last changed: its newest version, or when it was changed or added.
+export const changedAtOf = (a: Item): string | undefined => a.versions?.[0]?.at ?? a.at ?? a.added
+
+// Added and never changed since: a tile's status says New, not Changed.
+export function isNewArtifact(a: Item): boolean {
+  const last = a.versions?.[0]
+  return last ? last.number === 1 : neverChanged(a)
+}
+
+// Who changed it last and how, without when, for a row whose time sits at its right end (Keller, Dec 5): "Kelly
+// edited", "You added", "Jordan pushed", "Keller’s Claude saved v3".
+export function changeWordsOf(a: Item): string {
+  const last = a.versions?.[0]
+  if (last?.tool) return `${savedByOf(last)} saved v${last.number}`
+  const by = last ? last.by : a.owner
+  const who = by ? (by === ME.id ? 'You' : firstName(by) || 'Someone') : 'Someone'
+  if (!last && !changedAtOf(a)) return by ? `${who} added` : ''
+  const verb = isNewArtifact(a) ? 'added' : !last && a.source === 'GitHub' ? 'pushed' : 'edited'
+  return `${who} ${verb}`
+}
+
 export function statusOfArtifact(
   a: Item,
   tasks: Task[],

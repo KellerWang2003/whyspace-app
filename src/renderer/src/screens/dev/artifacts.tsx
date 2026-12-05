@@ -14,6 +14,8 @@ import { CATEGORY_LABEL, categoryOf } from '@/components/app/artifact-category'
 import { ArtifactDrawer, NewerBanner } from '@/components/app/artifact-drawer'
 import { BuiltFromLine } from '@/components/app/built-from'
 import { PersonAvatar } from '@/components/app/person'
+import { Face, Faces, TypingDots } from '@/components/app/presence'
+import { PersonCard } from '@/app/people-cards'
 import { SOURCES, SourceLogo, SourceLogos } from '@/components/app/source-logo'
 import { StatusIcon } from '@/components/app/status-badge'
 import { KIND_OF_SOURCE } from '@/lib/artifact-sources'
@@ -23,6 +25,7 @@ import {
   MY_PROJECTS,
   PEOPLE,
   firstName,
+  type Activity,
   type ArtifactSource,
   type DocVersion
 } from '@/lib/workspace'
@@ -284,6 +287,33 @@ export function ArtifactsSection() {
     ['Changed since you looked', { kind: 'changed', text: `Edited today by ${name}` }],
     ['Needs an update', { kind: 'update', reason: 'Change the brand color from red to blue' }]
   ]
+  // Added since you looked and never changed: its status says New.
+  const added = {
+    ...figma,
+    id: 'sample-new',
+    name: 'Onboarding screens',
+    at: ADDED,
+    added: ADDED,
+    versions: undefined
+  }
+  // Who is on an artifact: one person, two, and five (two faces and +3).
+  const crowd = [teammate, another, ...others.slice(2).map((p) => p.id), ME.id]
+  // Someone working right now, made up here.
+  const activity = (who: string, artifact?: string, tool?: string): Activity => ({
+    project: project?.id ?? '',
+    who,
+    tool,
+    doing: 'Working',
+    part: '',
+    since: '40 min',
+    state: 'active',
+    artifact
+  })
+  const piles: [string, ArtifactStatus][] = [
+    ['One person on it', { kind: 'on', who: [teammate], tool: 'Claude Code', for: '40 min' }],
+    ['Two', { kind: 'on', who: [teammate, another], tool: 'Figma', for: '2h' }],
+    ['Five', { kind: 'on', who: crowd.slice(0, 5), tool: 'Claude Code', for: '1h' }]
+  ]
   const kinds: [string, Item, ArtifactStatus][] = [
     ['Connected', figma, { kind: 'quiet', text: `Edited Nov 18 by ${name}` }],
     [
@@ -358,12 +388,13 @@ export function ArtifactsSection() {
       </Group>
       <Group
         title="Picture"
-        note="One paper page per category, at two sizes: a tile and a row. Only the slot follows the artifact, and it's left out when it would repeat the name. Locked looks the same for every category."
+        note="One paper page per category, at three sizes: a tile, a small tile and a row. Only the slot follows the artifact, and it's left out when it would repeat the name. Locked looks the same for every category."
       >
         <div className="flex flex-col gap-6">
           <div className="flex items-end gap-6 font-mono type-caption text-muted-foreground">
             <span className="w-24 shrink-0" />
-            <span className="w-53">Tile</span>
+            <span className="w-50">Tile</span>
+            <span className="w-42">Small tile</span>
             <span className="w-14">Row</span>
           </div>
           {[
@@ -380,8 +411,15 @@ export function ArtifactsSection() {
               </span>
               <ArtifactPreview
                 artifact={a}
+                size="md"
                 locked={locked}
-                className="h-(--artifact-preview-h) w-53"
+                className="h-(--artifact-preview-h-small) w-50"
+              />
+              <ArtifactPreview
+                artifact={a}
+                size="md"
+                locked={locked}
+                className="h-(--artifact-preview-h-strip) w-42"
               />
               <ArtifactThumb artifact={a} locked={locked} />
             </div>
@@ -390,11 +428,25 @@ export function ArtifactsSection() {
       </Group>
       <Group
         title="Tile"
-        note="Artifacts pages, Latest updates, Decisions and artifacts expanded and Done for you. Latest updates uses the small one. One change line, in this order: on it now, changed since you looked, needs an update, last edited. The logo shows only for one that lives in another tool. Hover shows ⋯: open it in its tool, copy its link, and where it lives."
+        note="Latest updates, the Artifacts pages, Decisions and artifacts expanded and Done for you: 216 wide, a 96 tall picture. Its status sits on the picture's top left: New, Changed or Needs an update. One line under it: the tool's logo for one that lives in another tool, the name, and when it changed, or the faces of whoever is on it now in the time's place. Hover shows ⋯: open it in its tool, copy its link, who changed it last and where it lives."
       >
         <div className="flex flex-col gap-8">
           <Row className="gap-x-4">
             {states.map(([label, status]) => (
+              <Specimen key={label} name={label}>
+                <ArtifactTile artifact={figma} status={status} onOpen={opened(figma)} />
+              </Specimen>
+            ))}
+            <Specimen name="New since you looked">
+              <ArtifactTile
+                artifact={added}
+                status={{ kind: 'changed', text: `Added today by ${name}` }}
+                onOpen={opened(added)}
+              />
+            </Specimen>
+          </Row>
+          <Row className="gap-x-4">
+            {piles.map(([label, status]) => (
               <Specimen key={label} name={label}>
                 <ArtifactTile artifact={figma} status={status} onOpen={opened(figma)} />
               </Specimen>
@@ -409,8 +461,8 @@ export function ArtifactsSection() {
           </Row>
           <Row className="gap-x-4">
             {kinds.map(([label, a, status]) => (
-              <Specimen key={label} name={`${label}, small`}>
-                <ArtifactTile artifact={a} status={status} small onOpen={opened(a)} />
+              <Specimen key={label} name={`${label}, small tile`}>
+                <ArtifactTile artifact={a} status={status} small faces={false} onOpen={opened(a)} />
               </Specimen>
             ))}
           </Row>
@@ -418,7 +470,7 @@ export function ArtifactsSection() {
       </Group>
       <Group
         title="Row"
-        note="The Decisions and artifacts panel, Chats › Context and the decision window. Wide, it's one line; in a narrow column the change line goes under the name. A list can add what it needs updating for."
+        note="The Decisions and artifacts panel, Chats › Context and the decision window. Every row sits in its own bordered card, like a repo, so they're all on one level. The tool's logo goes in front of the name, its place kept when there's none; faces end the name's line. The line under it says what happened, with when at its right; ⋯ takes its place on hover. A list can add what it needs updating for."
       >
         <div className="flex flex-col gap-6">
           <div className="grid max-w-3xl gap-2">
@@ -431,6 +483,14 @@ export function ArtifactsSection() {
                 onOpen={opened(figma)}
               />
             ))}
+            <ArtifactRow
+              artifact={added}
+              status={{ kind: 'changed', text: `Added today by ${name}` }}
+              onOpen={opened(added)}
+            />
+            {piles.slice(1).map(([label, status]) => (
+              <ArtifactRow key={label} artifact={figma} status={status} onOpen={opened(figma)} />
+            ))}
           </div>
           <div className="grid max-w-3xl gap-2">
             {kinds.map(([label, a, status]) => (
@@ -438,7 +498,7 @@ export function ArtifactsSection() {
             ))}
           </div>
           <Specimen name="In a side panel" className="block w-80">
-            <ul className="flex w-80 flex-col gap-0.5 rounded-card border p-2">
+            <ul className="flex w-80 flex-col gap-2">
               {states.map(([label, status]) => (
                 <li key={label}>
                   <ArtifactRow artifact={figma} status={status} reason onOpen={opened(figma)} />
@@ -474,6 +534,51 @@ export function ArtifactsSection() {
             ?
           </p>
         </div>
+      </Group>
+      <Group
+        title="Who’s on what"
+        note="Home, a thread and Today. One card per person working right now: their face and name, the AI tool they're in, and three dots while they work (still when motion is reduced). Under it, what they're on as small tiles, in a line that scrolls sideways and runs to the card's edge. Someone working without an artifact shows what they're doing. Nobody working: “No one is working on anything yet.”"
+      >
+        <div className="flex flex-wrap items-start gap-x-6 gap-y-8">
+          <Specimen name="One thing" className="block w-[420px]">
+            <PersonCard
+              id={teammate}
+              doing={[activity(teammate, pictures[2].id, 'Claude Code')]}
+              artifacts={pictures}
+            />
+          </Specimen>
+          <Specimen name="Several, scrolling" className="block w-[420px]">
+            <PersonCard
+              id={another}
+              doing={pictures.slice(0, 5).map((a) => activity(another, a.id, 'ChatGPT'))}
+              artifacts={pictures}
+            />
+          </Specimen>
+          <Specimen name="No artifact, no AI tool" className="block w-[420px]">
+            <PersonCard
+              id={ME.id}
+              doing={[{ ...activity(ME.id, undefined), doing: 'Reading the week’s decisions' }]}
+              artifacts={pictures}
+            />
+          </Specimen>
+        </div>
+        <Row className="gap-x-8">
+          <Specimen name="Face">
+            <Face id={teammate} />
+          </Specimen>
+          <Specimen name="Faces: one, two, five">
+            <span className="flex items-center gap-4">
+              <Faces people={[activity(teammate, undefined, 'Claude Code')]} />
+              <Faces people={[teammate, another].map((id) => activity(id, undefined, 'Figma'))} />
+              <Faces
+                people={crowd.slice(0, 5).map((id) => activity(id, undefined, 'Claude Code'))}
+              />
+            </span>
+          </Specimen>
+          <Specimen name="Working now">
+            <TypingDots />
+          </Specimen>
+        </Row>
       </Group>
       <Group
         title="Overlay"

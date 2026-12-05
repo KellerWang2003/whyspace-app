@@ -57,7 +57,7 @@ function AddTile({ onClick, className }: { onClick: () => void; className?: stri
     <button
       onClick={onClick}
       className={cn(
-        'flex min-h-(--artifact-preview-h) shrink-0 flex-col items-center justify-center gap-1 rounded-card border border-dashed text-xs text-muted-foreground hover:border-foreground/40 hover:text-foreground',
+        'flex min-h-(--artifact-preview-h-small) shrink-0 flex-col items-center justify-center gap-1 rounded-card border border-dashed text-xs text-muted-foreground hover:border-foreground/40 hover:text-foreground',
         className
       )}
     >
@@ -232,7 +232,7 @@ function Shelf({
           {items.map((a) => (
             <ArtifactTile key={a.id} artifact={a} draggable onOpen={() => onOpen(a)} />
           ))}
-          {canAdd && <AddTile onClick={onAdd} className="w-56" />}
+          {canAdd && <AddTile onClick={onAdd} className="w-54" />}
         </div>
         {items.length > 3 && (
           <>
@@ -307,7 +307,7 @@ export function ThreadArtifacts({
       </ThreadToolbar>
       <div
         className={cn(
-          'grid grid-cols-[repeat(auto-fill,14rem)] gap-3 rounded-xl transition-colors',
+          'grid grid-cols-[repeat(auto-fill,13.5rem)] gap-3 rounded-xl transition-colors',
           over && 'bg-muted/60'
         )}
         onDragOver={(e) => {
@@ -328,7 +328,7 @@ export function ThreadArtifacts({
             onOpen={() => (inPlace ? setPicked(a.id) : navigate(`${base}/${a.id}`))}
           />
         ))}
-        {!query && <AddTile onClick={() => setAdding(true)} className="w-56" />}
+        {!query && <AddTile onClick={() => setAdding(true)} className="w-54" />}
       </div>
       {query && !items.length && (
         <p className="py-12 text-center text-sm text-muted-foreground">No matches.</p>

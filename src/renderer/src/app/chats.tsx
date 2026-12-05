@@ -2043,7 +2043,7 @@ function ChatSide({
               const thread = threadOf(t.project, t.part)
               return (
                 list.length > 0 && (
-                  <SideSection key={`${t.project}/${t.part}`} title={<ThreadTitle {...t} />}>
+                  <SideSection key={`${t.project}/${t.part}`} title={<ThreadTitle {...t} />} cards>
                     {list.map((a) => (
                       <li key={a.id}>
                         <ArtifactRow
@@ -2069,11 +2069,20 @@ function ChatSide({
   )
 }
 
-function SideSection({ title, children }: { title: ReactNode; children: ReactNode }) {
+function SideSection({
+  title,
+  cards = false,
+  children
+}: {
+  title: ReactNode
+  // Its items are cards, with room between them (artifacts).
+  cards?: boolean
+  children: ReactNode
+}) {
   return (
     <section className="flex flex-col gap-1">
       <h3 className="px-2 type-label text-muted-foreground">{title}</h3>
-      <ul className="flex flex-col">{children}</ul>
+      <ul className={cn('flex flex-col', cards && 'gap-2')}>{children}</ul>
     </section>
   )
 }
