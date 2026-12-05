@@ -146,7 +146,8 @@ export function WorkRow({
             <WorkStateMark state={work.state} className="text-foreground" />
             <span>·</span>
             <span className="truncate">
-              {work.number ? `#${work.number}` : work.branch} · {nameOf(by)}
+              {work.number ? `#${work.number} · ` : ''}
+              {nameOf(by)}
             </span>
             <span className="ml-auto shrink-0 tabular-nums">{sinceLabel(work.last_at)}</span>
           </span>
