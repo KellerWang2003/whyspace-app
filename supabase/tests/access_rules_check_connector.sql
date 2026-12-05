@@ -1,6 +1,6 @@
 -- Access rule checks for connected AI tools (the migration connector_for_ai_tools, and
--- ai_tools_named_by_address and gemini_by_all_its_addresses for the names of Gemini and Grok
--- Build).
+-- ai_tools_named_by_address, gemini_by_all_its_addresses and grok_and_perplexity_by_address for the
+-- names of Gemini, Grok Build, Grok and Perplexity).
 -- Paste into the Supabase SQL editor and run it on a database with the seed.
 -- Like the other two check files, it makes up people and tools inside one
 -- transaction, tries what each should and shouldn't be able to do, then throws
@@ -29,7 +29,14 @@ declare
   grok uuid := gen_random_uuid();
   grok_local uuid := gen_random_uuid();
   grok_mixed uuid := gen_random_uuid();
+  grok_com uuid := gen_random_uuid();
+  grok_com_elsewhere uuid := gen_random_uuid();
+  perplexity uuid := gen_random_uuid();
+  perplexity_lookalike uuid := gen_random_uuid();
+  perplexity_and_elsewhere uuid := gen_random_uuid();
+  codex uuid := gen_random_uuid();
   name_taker uuid := gen_random_uuid();
+  grok_taker uuid := gen_random_uuid();
   -- From the seed
   whiskr uuid := (select id from public.projects where name = 'Whiskr');
   recall uuid := (select id from public.projects where name = 'Recall');
@@ -82,7 +89,14 @@ begin
     (grok, 'dynamic', 'cursor://anysphere.cursor-mcp/oauth/callback,https://www.cursor.com/agents/mcp/oauth/callback,http://localhost:8787/callback,https://grok.com/connectors-oauth-exchange-code/', 'authorization_code,refresh_token', 'Cursor', 'public', 'none'),
     (grok_local, 'dynamic', 'http://localhost:8787/callback,http://127.0.0.1:8787/callback,https://grok.com/connectors-oauth-exchange-code/', 'authorization_code,refresh_token', 'Grok Build', 'public', 'none'),
     (grok_mixed, 'dynamic', 'https://www.cursor.com/bot/mcp/oauth/callback,https://elsewhere.example/callback', 'authorization_code,refresh_token', 'Grok Build', 'public', 'none'),
-    (name_taker, 'dynamic', 'http://localhost:4000/callback', 'authorization_code,refresh_token', E'Gemi\u200bni', 'public', 'none');
+    (grok_com, 'dynamic', 'https://grok.com/connectors-oauth-exchange-code/', 'authorization_code,refresh_token', 'Grok', 'public', 'none'),
+    (grok_com_elsewhere, 'dynamic', 'https://grok.com/connectors-oauth-exchange-code', 'authorization_code,refresh_token', 'Grok', 'public', 'none'),
+    (perplexity, 'dynamic', 'https://www.perplexity.ai/rest/connections/oauth_callback,https://enterprise.perplexity.ai/rest/connections/oauth_callback', 'authorization_code,refresh_token', 'Perplexity', 'public', 'none'),
+    (perplexity_lookalike, 'dynamic', 'https://www.perplexity.ai/somewhere/else', 'authorization_code,refresh_token', 'Perplexity', 'public', 'none'),
+    (perplexity_and_elsewhere, 'dynamic', 'https://www.perplexity.ai/rest/connections/oauth_callback,https://elsewhere.example/callback', 'authorization_code,refresh_token', 'Perplexity', 'public', 'none'),
+    (codex, 'dynamic', 'http://127.0.0.1/callback', 'authorization_code,refresh_token', 'Codex', 'public', 'none'),
+    (name_taker, 'dynamic', 'http://localhost:4000/callback', 'authorization_code,refresh_token', E'Gemi\u200bni', 'public', 'none'),
+    (grok_taker, 'dynamic', 'http://localhost:4000/callback', 'authorization_code,refresh_token', ' GROK ', 'public', 'none');
   insert into auth.oauth_consents (id, user_id, client_id, scopes) values
     (gen_random_uuid(), t_uid, claude, 'email'), (gen_random_uuid(), o_uid, claude, 'email');
 
@@ -108,9 +122,21 @@ begin
   from unnest(array[grok, grok_local, grok_mixed]) with ordinality as x (c, o);
   r := r || format(E'\n%s Grok Build by its cloud address, with its desktop app''s beside it, and nowhere else (%s)',
     case when v = 'Grok Build, AI tool, AI tool' then 'ok  ' else 'FAIL' end, v);
-  v := private.tool_name(name_taker);
-  r := r || format(E'\n%s a tool can''t take a known name by hiding a character in it (%s)',
-    case when v = 'AI tool' then 'ok  ' else 'FAIL' end, v);
+  select string_agg(private.tool_name(c), ', ' order by o) into v
+  from unnest(array[grok_com, grok_com_elsewhere]) with ordinality as x (c, o);
+  r := r || format(E'\n%s Grok only at grok.com''s exchange page, with its trailing slash (%s)',
+    case when v = 'Grok, AI tool' then 'ok  ' else 'FAIL' end, v);
+  select string_agg(private.tool_name(c), ', ' order by o) into v
+  from unnest(array[perplexity, perplexity_lookalike, perplexity_and_elsewhere]) with ordinality as x (c, o);
+  r := r || format(E'\n%s Perplexity only at its own path, on its own hosts and nowhere else (%s)',
+    case when v = 'Perplexity, AI tool, AI tool' then 'ok  ' else 'FAIL' end, v);
+  v := private.tool_name(codex);
+  r := r || format(E'\n%s Codex, on this computer, keeps the name it gives itself (%s)',
+    case when v = 'Codex' then 'ok  ' else 'FAIL' end, v);
+  select string_agg(private.tool_name(c), ', ' order by o) into v
+  from unnest(array[name_taker, grok_taker]) with ordinality as x (c, o);
+  r := r || format(E'\n%s a tool can''t take a known name by hiding a character in it or changing its case (%s)',
+    case when v = 'AI tool, AI tool' then 'ok  ' else 'FAIL' end, v);
 
   -- The member, signed in to Whyspace themselves -----------------------------------------
   perform set_config('role', 'authenticated', true);

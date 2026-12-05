@@ -2205,7 +2205,7 @@ export async function myAccount(userId: string): Promise<{ name: string; photo?:
 // ---- AI tools -----------------------------------------------------------------
 
 // A connection, with the address it sends people back to when the allow page noted one
-// (my_tool_addresses): it says which of a tool's places it's in (placeOf in lib/tools.ts).
+// (my_tool_addresses): it says which of a tool's places it's in (Place.has in lib/tools.ts).
 export type ConnectedTool =
   Database['public']['Functions']['my_connected_tools']['Returns'][number] & {
     back_to?: string | null
@@ -2265,17 +2265,22 @@ export async function disconnectTool(clientId: string): Promise<void> {
 // Claude and ChatGPT register themselves anew each time they connect, and Supabase keeps allowing
 // the old registration, so Settings › Connectors would list the tool twice. `keep` is the client
 // just allowed. Only for the tools a maker vouches for, by name (lib/tools.ts): an app on each of
-// your computers is a connection of its own. `at`, for a tool that signs in apart in each place it
-// runs (Grok Build), ends only the ones that came back to that same address (addressOf), so its
-// cloud agents never end Grok Bot's connection or the desktop app's.
+// your computers is a connection of its own. `names` are every name the company's connections come
+// in under (Grok and Grok Build). `at`, for a company whose apps sign in apart (Grok, ChatGPT), ends
+// only the ones that came back to that same address (addressOf), so Grok Build's cloud agents never
+// end Grok Bot's connection, the desktop app's or grok.com's, and ones under the same name whose
+// address was never noted.
 export async function replaceToolConnections(
-  name: string,
+  names: string[],
   keep: string,
-  at?: string
+  at?: { address: string; name: string }
 ): Promise<void> {
   if (!keep) return
   const older = (await connectedTools()).filter(
-    (t) => t.name === name && t.client_id !== keep && (at === undefined || t.back_to === at)
+    (t) =>
+      names.includes(t.name) &&
+      t.client_id !== keep &&
+      (!at || t.back_to === at.address || (!t.back_to && t.name === at.name))
   )
   await Promise.all(older.map((t) => disconnectTool(t.client_id)))
 }

@@ -102,7 +102,7 @@ export function ToolsSection() {
           >
             <AllowRequest
               className="min-h-0 p-0"
-              asking={{ from: 'maker', name: 'Grok Build', maker: 'SpaceXSI' }}
+              asking={{ from: 'maker', name: 'Grok Build', maker: 'SpaceXAI' }}
               account={ME}
               onAllow={nothing}
               onCancel={nothing}
@@ -117,6 +117,36 @@ export function ToolsSection() {
             <AllowRequest
               className="min-h-0 p-0"
               asking={{ from: 'this-computer', name: 'Grok Build' }}
+              account={ME}
+              onAllow={nothing}
+              onCancel={nothing}
+              onSwitch={nothing}
+            />
+          </Specimen>
+          <Specimen name="AllowRequest" note="Grok, at grok.com" className="w-80">
+            <AllowRequest
+              className="min-h-0 p-0"
+              asking={{ from: 'maker', name: 'Grok', maker: 'SpaceXAI' }}
+              account={ME}
+              onAllow={nothing}
+              onCancel={nothing}
+              onSwitch={nothing}
+            />
+          </Specimen>
+          <Specimen name="AllowRequest" note="Perplexity, at its own address" className="w-80">
+            <AllowRequest
+              className="min-h-0 p-0"
+              asking={{ from: 'maker', name: 'Perplexity', maker: 'Perplexity' }}
+              account={ME}
+              onAllow={nothing}
+              onCancel={nothing}
+              onSwitch={nothing}
+            />
+          </Specimen>
+          <Specimen name="AllowRequest" note="Codex, on this computer" className="w-80">
+            <AllowRequest
+              className="min-h-0 p-0"
+              asking={{ from: 'this-computer', name: 'Codex' }}
               account={ME}
               onAllow={nothing}
               onCancel={nothing}
@@ -160,17 +190,22 @@ const SAMPLE_TOOL: ConnectedTool = {
   scopes: ''
 }
 
-// Grok Build's two places, as samples: its desktop app and its cloud agents, connected today.
-const GROK = providerNamed('Grok Build')!
-const grokAt = (back_to: string): ConnectedTool => ({
+// The companies whose apps sign in apart, with samples connected today: Grok, with grok.com and
+// Grok Build's desktop app and cloud agents, and ChatGPT, with Codex.
+const GROK = providerNamed('Grok')!
+const CHATGPT = providerNamed('ChatGPT')!
+const sampleAt = (name: string, back_to: string): ConnectedTool => ({
   ...SAMPLE_TOOL,
-  client_id: `sample-${back_to}`,
+  client_id: `sample-${name}-${back_to}`,
   client_uri: '',
-  name: 'Grok Build',
+  name,
   back_to
 })
-const GROK_DESKTOP = grokAt('http://localhost:8787/callback')
-const GROK_CLOUD = grokAt('https://www.cursor.com/agents/mcp/oauth/callback')
+const GROK_COM = sampleAt('Grok', 'https://grok.com/connectors-oauth-exchange-code/')
+const GROK_DESKTOP = sampleAt('Grok Build', 'http://localhost:8787/callback')
+const GROK_CLOUD = sampleAt('Grok Build', 'https://www.cursor.com/agents/mcp/oauth/callback')
+const CHATGPT_WEB = sampleAt('ChatGPT', 'https://chatgpt.com/connector_platform_oauth_redirect')
+const CODEX = sampleAt('Codex', 'http://127.0.0.1:50211/callback')
 
 // Connect and Manage, as Settings › Connectors opens them. Connect before the tool connects, as it
 // reads while Whyspace's sign-in for AI tools is switched off, and once the tool is connected, on its
@@ -201,11 +236,11 @@ function Dialogs() {
     setConnected(how.connected ?? false)
     setConnecting({ provider: p, place: how.place })
   }
-  const places = (tools: ConnectedTool[]) => (
+  const places = (provider: Provider, tools: ConnectedTool[]) => (
     <PlacesRow
-      provider={GROK}
+      provider={provider}
       tools={tools}
-      onConnect={(place) => open(GROK, { place })}
+      onConnect={(place) => open(provider, { place })}
       onManage={(place, tool) => setManaging({ tool, place })}
     />
   )
@@ -219,6 +254,15 @@ function Dialogs() {
             </Button>
           </Specimen>
         ))}
+        <Specimen name="ConnectDialog" note="An app added from a terminal">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => open(CHATGPT, { place: CHATGPT.places![1] })}
+          >
+            Connect Codex
+          </Button>
+        </Specimen>
         <Specimen name="ConnectDialog" note="Connecting isn’t switched on yet">
           <Button variant="outline" size="sm" onClick={() => open(PROVIDERS[0], { signIn: 'off' })}>
             Connect {PROVIDERS[0].name}
@@ -242,13 +286,16 @@ function Dialogs() {
       </Row>
       <Row>
         <Specimen name="PlacesRow" note="Nothing connected: open" className="w-full max-w-xl">
-          {places([])}
+          {places(GROK, [])}
         </Specimen>
-        <Specimen name="PlacesRow" note="The desktop app connected" className="w-full max-w-xl">
-          {places([GROK_DESKTOP])}
+        <Specimen name="PlacesRow" note="grok.com connected" className="w-full max-w-xl">
+          {places(GROK, [GROK_COM])}
         </Specimen>
-        <Specimen name="PlacesRow" note="Both connected" className="w-full max-w-xl">
-          {places([GROK_DESKTOP, GROK_CLOUD])}
+        <Specimen name="PlacesRow" note="All three connected" className="w-full max-w-xl">
+          {places(GROK, [GROK_COM, GROK_DESKTOP, GROK_CLOUD])}
+        </Specimen>
+        <Specimen name="PlacesRow" note="ChatGPT and Codex connected" className="w-full max-w-xl">
+          {places(CHATGPT, [CHATGPT_WEB, CODEX])}
         </Specimen>
       </Row>
       <ConnectDialog
