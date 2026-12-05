@@ -224,7 +224,15 @@ describe('who gets in', () => {
     const token = supabase.token()
     const first = await ask(connector, token, 'initialize', hello)
     assert.equal(first.status, 200)
-    assert.deepEqual(first.body.result.serverInfo, { name: 'whyspace', version: '1.0.0' })
+    const info = first.body.result.serverInfo
+    assert.equal(info.name, 'whyspace')
+    assert.equal(info.title, 'Whyspace')
+    assert.equal(info.version, '1.0.0')
+    // The painted w, so a tool shows Whyspace's logo beside it.
+    assert.deepEqual(
+      info.icons.map((icon: { src: string }) => icon.src),
+      ['favicon.svg', 'icon-512.png', 'icon-192.png'].map((file) => `https://mcp.whyspace.app/${file}`)
+    )
     assert.equal(first.body.result.instructions, INSTRUCTIONS)
     assert.equal((await ask(connector, token, 'tools/list')).status, 200)
 
