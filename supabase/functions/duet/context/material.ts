@@ -436,7 +436,7 @@ function artifactLine(m: Material, a: ArtifactRow): string {
 const KNOT_STATE: Record<string, string> = {
   open: 'still to do',
   in_progress: 'in progress',
-  tied: 'tied'
+  tied: 'done'
 }
 
 function knotLine(m: Material, k: KnotRow): string {
@@ -512,15 +512,15 @@ export function changesOf(m: Material): string[] {
     if (after(k.created_at))
       lines.push({
         at: k.created_at,
-        text: `${firstName(m, k.created_by)} added the knot ${quoted(k.title)}`
+        text: `${firstName(m, k.created_by)} added the task ${quoted(k.title)}`
       })
     else if (k.state === 'tied' && after(k.tied_at))
       lines.push({
         at: k.tied_at!,
-        text: `${firstName(m, k.assignee_id ?? k.created_by)} tied the knot ${quoted(k.title)}`
+        text: `${firstName(m, k.assignee_id ?? k.created_by)} finished the task ${quoted(k.title)}`
       })
     else if (after(k.updated_at))
-      lines.push({ at: k.updated_at, text: `The knot ${quoted(k.title)} changed` })
+      lines.push({ at: k.updated_at, text: `The task ${quoted(k.title)} changed` })
   }
   for (const t of m.threads)
     if (t.doc && after(t.doc.written_at))
@@ -562,7 +562,7 @@ export function promptOf(m: Material): string {
         t.decisions.length
           ? `Its newest decisions: ${t.decisions.map((d) => `${quoted(d.title)}${d.open ? ' (open)' : ''}`).join(', ')}`
           : 'No decisions yet',
-        t.knotsOpen ? `${t.knotsOpen} knots still to do` : ''
+        t.knotsOpen ? `${t.knotsOpen} ${t.knotsOpen === 1 ? 'task' : 'tasks'} still to do` : ''
       ]
         .filter(Boolean)
         .map(sentence)
@@ -589,7 +589,7 @@ export function promptOf(m: Material): string {
       : `No decisions ${scope}.`
   )
   if (artifacts.length) parts.push(`Docs and other artifacts ${scope}:\n${artifacts.join('\n')}`)
-  if (knots.length) parts.push(`Knots ${scope}:\n${knots.join('\n')}`)
+  if (knots.length) parts.push(`Tasks ${scope}:\n${knots.join('\n')}`)
   return parts.join('\n\n')
 }
 
@@ -613,7 +613,7 @@ export function noteOf(m: Material): string {
     changed && plural(changed, 'changed decision', 'changed decisions'),
     archived && plural(archived, 'archived decision', 'archived decisions'),
     docs && plural(docs, 'updated artifact', 'updated artifacts'),
-    knots && plural(knots, 'knot changed', 'knots changed'),
+    knots && plural(knots, 'task changed', 'tasks changed'),
     threads && plural(threads, 'thread moved on', 'threads moved on')
   ].filter((p): p is string => !!p)
   if (!parts.length) return 'Brought up to date'
