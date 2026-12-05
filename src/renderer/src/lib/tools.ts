@@ -31,9 +31,21 @@ export type Provider = {
   instructions: string
   instructionsPage?: string
   projectsReplace: boolean
-  // Allowing it again leaves its earlier connection be, since its apps sign in apart under one name
-  // (allow-tool.tsx). The others replace it (replaceToolConnections).
-  keepsEarlier?: boolean
+  // The places its apps run, when each signs in apart (Grok Build). Settings › Connectors shows the
+  // tool once, with each place under it and its own Connect (account.tsx).
+  places?: Place[]
+}
+
+// Where one of a tool's apps runs: on your computer, or on its maker's servers. `label` names it in
+// Settings, and `of` in a sentence ("Grok Build's cloud agents"). `page`, `adds` and `where` are
+// Connect's, for that place.
+export type Place = {
+  id: 'computer' | 'cloud'
+  label: string
+  of: string
+  page: string
+  adds?: boolean
+  where: string
 }
 
 // Grok Build's install link (its docs, MCP install links): the page opens Grok Build with Whyspace's
@@ -70,7 +82,10 @@ export const PROVIDERS: Provider[] = [
     projectsReplace: false
   },
   // Grok Build, which was Cursor (Grok Build's docs, December 2026). Its rules live in the app, with
-  // no page to open. Its desktop app and its cloud agents sign in apart, both as Grok Build.
+  // no page to open. Its desktop app and its cloud agents sign in apart, both as Grok Build, so each
+  // is a connection of its own (Keller, Dec 5). Cloud agents add a server on cursor.com/agents, from
+  // the + beside the prompt (Grok Build's staff on its forum, July 2026), and Grok Bot comes back
+  // on the same servers, so it counts as the cloud too.
   {
     name: 'Grok Build',
     page: GROK_BUILD_INSTALL,
@@ -78,9 +93,42 @@ export const PROVIDERS: Provider[] = [
     where: 'Customize › MCPs › New MCP Server',
     instructions: 'Customize › Rules › User Rules',
     projectsReplace: false,
-    keepsEarlier: true
+    places: [
+      {
+        id: 'computer',
+        label: 'Desktop app',
+        of: 'desktop app',
+        page: GROK_BUILD_INSTALL,
+        adds: true,
+        where: 'Customize › MCPs › New MCP Server'
+      },
+      {
+        id: 'cloud',
+        label: 'Cloud agents',
+        of: 'cloud agents',
+        page: 'https://cursor.com/agents',
+        where: 'Cloud agents › + › MCP Servers › Add MCP'
+      }
+    ]
   }
 ]
+
+/** One of a tool's places, as Connect shows it: the tool, with that place's page and way there. */
+export const atPlace = (provider: Provider, place: Place): Provider => ({
+  ...provider,
+  page: place.page,
+  adds: place.adds,
+  where: place.where
+})
+
+/** The address a tool sends people back to, without the answer added to it. note_tool_address in
+ *  supabase/migrations keeps addresses the same way, so the two compare. */
+export const addressOf = (url: string): string => url.split('#')[0].split('?')[0]
+
+/** Which place a connection is in, by the address the allow page noted for it: its maker's servers
+ *  for a web address, your computer for anything else, and when none was noted. */
+export const placeOf = (backTo: string | null | undefined): Place['id'] =>
+  backTo?.startsWith('https://') ? 'cloud' : 'computer'
 
 /** One of the first tools, by the name the database checked. */
 export const providerNamed = (name: string): Provider | undefined =>

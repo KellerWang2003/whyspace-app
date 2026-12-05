@@ -2204,14 +2204,34 @@ export async function myAccount(userId: string): Promise<{ name: string; photo?:
 
 // ---- AI tools -----------------------------------------------------------------
 
-export type ConnectedTool = Database['public']['Functions']['my_connected_tools']['Returns'][number]
+// A connection, with the address it sends people back to when the allow page noted one
+// (my_tool_addresses): it says which of a tool's places it's in (placeOf in lib/tools.ts).
+export type ConnectedTool =
+  Database['public']['Functions']['my_connected_tools']['Returns'][number] & {
+    back_to?: string | null
+  }
 
 // The AI tools you connected to Whyspace, like Claude or ChatGPT, under the names the database
 // checked (private.tool_name).
 export async function connectedTools(): Promise<ConnectedTool[]> {
-  const { data, error } = await supabase.rpc('my_connected_tools')
+  const [tools, addresses] = await Promise.all([
+    supabase.rpc('my_connected_tools'),
+    supabase.rpc('my_tool_addresses')
+  ])
+  fail(tools.error)
+  // A database without the addresses yet (ai_tool_addresses) lists every tool without one.
+  const at = new Map((addresses.data ?? []).map((a) => [a.client_id, a.back_to]))
+  return (tools.data ?? []).map((t) => ({ ...t, back_to: at.get(t.client_id) ?? null }))
+}
+
+// Notes where the tool you just allowed sends people back to (note_tool_address), from Supabase's
+// own record of the request. Supabase forgets the request once the tool has used its code, so the
+// allow page asks right after Allow. `id` is the request's id as the allow page's address holds it.
+export async function noteToolAddress(id: string): Promise<void> {
+  const { error } = await supabase.rpc('note_tool_address', {
+    p_authorization: decodeURIComponent(id)
+  })
   fail(error)
-  return data ?? []
 }
 
 // Whether AI tools can sign people in to Whyspace. Supabase's sign-in server for tools is a switch
@@ -2245,10 +2265,18 @@ export async function disconnectTool(clientId: string): Promise<void> {
 // Claude and ChatGPT register themselves anew each time they connect, and Supabase keeps allowing
 // the old registration, so Settings › Connectors would list the tool twice. `keep` is the client
 // just allowed. Only for the tools a maker vouches for, by name (lib/tools.ts): an app on each of
-// your computers is a connection of its own.
-export async function replaceToolConnections(name: string, keep: string): Promise<void> {
+// your computers is a connection of its own. `at`, for a tool that signs in apart in each place it
+// runs (Grok Build), ends only the ones that came back to that same address (addressOf), so its
+// cloud agents never end Grok Bot's connection or the desktop app's.
+export async function replaceToolConnections(
+  name: string,
+  keep: string,
+  at?: string
+): Promise<void> {
   if (!keep) return
-  const older = (await connectedTools()).filter((t) => t.name === name && t.client_id !== keep)
+  const older = (await connectedTools()).filter(
+    (t) => t.name === name && t.client_id !== keep && (at === undefined || t.back_to === at)
+  )
   await Promise.all(older.map((t) => disconnectTool(t.client_id)))
 }
 
