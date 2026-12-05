@@ -147,7 +147,7 @@ export function GitHubSection() {
         <div className="flex w-full max-w-(--library-w) flex-col gap-6">
           {ROWS.map(([name, w]) => (
             <Specimen key={name} name={name} className="block w-full">
-              <WorkRow work={w} threads className="px-3 py-2" onOpen={() => undefined} />
+              <WorkRow work={w} threads inRepo className="px-3 py-2" onOpen={() => undefined} />
             </Specimen>
           ))}
         </div>
