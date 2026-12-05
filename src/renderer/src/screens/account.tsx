@@ -472,13 +472,15 @@ export function ConnectDialog({
                       A {p.name} project with its own instructions needs it there too.
                     </p>
                   )}
-                  <Button
-                    className="w-full"
-                    onClick={() => platform.openExternal(p.instructionsPage)}
-                  >
-                    Open {p.name}’s settings
-                    <ExternalLink className="size-3.5" />
-                  </Button>
+                  {p.instructionsPage && (
+                    <Button
+                      className="w-full"
+                      onClick={() => platform.openExternal(p.instructionsPage!)}
+                    >
+                      Open {p.name}’s settings
+                      <ExternalLink className="size-3.5" />
+                    </Button>
+                  )}
                 </Step>
               ) : (
                 <Step mark="2" title={`Paste a line in ${p.name}’s settings`} muted />

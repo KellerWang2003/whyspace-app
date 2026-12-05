@@ -138,7 +138,8 @@ export const startsWithTitle = (text: string) => /^\s*#\s/.test(text)
 const AI_TOOLS: Record<string, ArtifactSource> = {
   Claude: 'Claude',
   'Claude Code': 'Claude',
-  ChatGPT: 'ChatGPT'
+  ChatGPT: 'ChatGPT',
+  Gemini: 'Gemini'
 }
 
 // An AI tool's mark among an artifact's logos ("Claude Code" shows Claude's).
