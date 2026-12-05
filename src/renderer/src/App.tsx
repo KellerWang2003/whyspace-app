@@ -26,6 +26,7 @@ import { navigate, useRoute } from '@/lib/router'
 import { StoreProvider } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { configProblem, supabase } from '@/lib/supabase'
+import { githubReturn } from '@/lib/github-return'
 import { allowRequest } from '@/lib/tools'
 import { useWorkspaceNews } from '@/lib/use-workspace-news'
 import {
@@ -41,6 +42,7 @@ import {
   workspaceOfProject
 } from '@/lib/workspace'
 import { AllowTool, SignInToConnect } from '@/screens/allow-tool'
+import { GitHubReturn } from '@/screens/github-return'
 import { Join, NewPassword, ResetPassword, SignIn, SignUp } from '@/screens/auth'
 import { OverlayPage } from '@/screens/desktop-overlay'
 import { resetOverlay } from '@/screens/overlay-model'
@@ -58,6 +60,10 @@ const DebugTab = import.meta.env.DEV ? lazy(() => import('@/components/app/debug
 // An AI tool sent this browser to the allow page (screens/allow-tool.tsx). Read once: the address
 // doesn't change while the page is open.
 const allowing = allowRequest()
+
+// GitHub sent this browser back after signing in there or adding Whyspace's GitHub App
+// (screens/github-return.tsx). Signed out, they sign in first, then it finishes.
+const returning = githubReturn()
 
 // Every page has a link you can paste (lib/router.ts). Today is the page after signing in.
 // Settings has a link too, but opens over the page instead (SettingsDialog, below).
@@ -203,7 +209,7 @@ function SessionGate(): React.JSX.Element {
   }
 
   // Anything but the workspace, like signing in, takes the opening cover down (app/opening.tsx).
-  const workspace = !!session && !choosing && !allowing && !askedReset
+  const workspace = !!session && !choosing && !allowing && !returning && !askedReset
   useLayoutEffect(() => {
     if (session !== undefined && !workspace) dropCover()
   }, [session, workspace])
@@ -223,6 +229,7 @@ function SessionGate(): React.JSX.Element {
         tool={allowing.tool}
       />
     )
+  if (session && returning) return <GitHubReturn key={session.user.id} returned={returning} />
   if (session && askedReset)
     return (
       <ResetPassword
