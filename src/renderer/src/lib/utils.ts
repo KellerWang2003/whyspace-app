@@ -25,7 +25,8 @@ const twMerge = extendTailwindMerge<'type'>({
         'menu-item',
         'artifact-panel',
         'artifact-panel-row',
-        'thumb-page'
+        'thumb-page',
+        'nav-tray-inner'
       ]
     },
     classGroups: {

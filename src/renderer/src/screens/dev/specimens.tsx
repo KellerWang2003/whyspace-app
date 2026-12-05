@@ -90,7 +90,7 @@ import {
 import { SUGGESTIONS } from '@/components/app/conversation'
 import { CountBadge, NeedsDot } from '@/components/app/count-badge'
 import { PersonAvatar } from '@/components/app/person'
-import { ArchivedProjects, ProjectCard } from '@/screens/projects'
+import { ArchivedProjects, ProjectCard, ProjectRow } from '@/screens/projects'
 import { ProjectCover } from '@/components/app/project-cover'
 import { MARK_COLORS } from '@/components/app/project-icon'
 import { ProjectIconButton } from '@/components/app/project-icon-picker'
@@ -141,7 +141,7 @@ import { Count } from '@/app/home'
 import { NeedsFocus, Skipped } from '@/app/needs-focus'
 import { useNeedsItems, useNeedsQueue } from '@/app/needs-model'
 import { ProjectSearch } from '@/app/project-search'
-import { LatestUpdatesCard, hasUpdates, updatesOf, type Updates } from '@/app/latest-updates'
+import { LatestUpdatesCard, updatesOf, type Updates } from '@/app/latest-updates'
 import { CAUGHT_UP, NOTHING_NEW, plainSummary, type Said } from '@/app/updates-summary'
 import { accentOf } from '@/app/artifact-parts'
 import { ArtifactPicture } from '@/components/app/artifact-picture'
@@ -1468,6 +1468,13 @@ function Places({ project }: { project: Project }) {
           >
             <ProjectCard project={project} />
           </Specimen>
+          <Specimen
+            name="Project row"
+            note="All projects in list mode: its cover, name and when it changed, what needs you, and its pin."
+            className="block w-full max-w-2xl"
+          >
+            <ProjectRow project={project} />
+          </Specimen>
         </div>
       </Group>
       <Group
@@ -1593,7 +1600,6 @@ function LatestUpdatesStates({ projectId }: { projectId: string }) {
             updates={state.updates}
             said={state.said}
             defaultOpen={state.open}
-            onDismiss={hasUpdates(state.updates) ? () => toast('Dismissed') : undefined}
           />
         </Specimen>
       ))}

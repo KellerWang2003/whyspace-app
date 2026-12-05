@@ -407,19 +407,22 @@ function RenameDialog({
   )
 }
 
-// A thread's ⋯ menu: rename, icon, move (the keyboard way to reorder), archive or restore.
+// A thread's ⋯ menu: rename, icon, move (the keyboard way to reorder), archive or restore. `move={false}` leaves
+// Move up and Move down out where the threads are dragged into order instead (the nav, Keller, Dec 4).
 export function ThreadMenu({
   projectId,
   thread,
   trigger,
   align = 'start',
-  side
+  side,
+  move = true
 }: {
   projectId: string
   thread: Thread
   trigger?: ReactElement
   align?: 'start' | 'end'
   side?: 'right' | 'bottom'
+  move?: boolean
 }) {
   const [renaming, setRenaming] = useState(false)
   const threads = useThreads(projectId)
@@ -468,7 +471,7 @@ export function ThreadMenu({
               />
             </DropdownMenuSubContent>
           </DropdownMenuSub>
-          {at >= 0 && threads.length > 1 && (
+          {move && at >= 0 && threads.length > 1 && (
             <>
               <DropdownMenuSeparator />
               <DropdownMenuItem

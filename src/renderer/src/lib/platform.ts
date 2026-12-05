@@ -41,6 +41,17 @@ export const platform = {
   isOverlayWindow: isDesktop && window.location.hash.startsWith('#/overlay-window'),
   overlayShortcut: isMac ? ['⌘', '⇧', 'Y'] : ['Ctrl', 'Shift', 'Y'],
 
+  // Hears your fingers lift off the trackpad, which a web page can't (src/main/index.ts): while watching, it hears
+  // every wheel event the window gets, the lift's too, which never reaches the page. The web app hears nothing.
+  // A desktop app still running an older preload has no wheel hook until it restarts.
+  hearsWheel: isDesktop && Boolean(window.api?.wheel),
+  watchWheel(on: boolean): void {
+    if (isDesktop) window.api?.wheel?.watch(on)
+  },
+  onWheel(listener: () => void): () => void {
+    return (isDesktop && window.api?.wheel?.onEvent(listener)) || (() => undefined)
+  },
+
   // Opens a link (like a file attached to a decision) in the person's browser.
   // In the desktop app, the main process sends new windows to the default browser.
   // On the web, it opens in a new tab.

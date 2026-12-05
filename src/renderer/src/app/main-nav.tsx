@@ -46,6 +46,8 @@ import { inPinOrder, orderPinned, setPinned, usePinned, usePinnedFilter } from '
 import { NewThreadDialog } from './thread-ui'
 import { peek, usePeeking } from './nav-peek'
 import { archiveProject, bringBackProject } from './project-archive'
+import { ActiveNav } from './active-nav'
+import { useNavVersion } from './nav-version'
 
 // The main nav (Keller, Nov 21, IA refresh): one wide column with words instead of the rail and its panel.
 // Search sits on top (⌘K), then Today, Duet and Chats, then your projects. A project's row is its Home; its threads
@@ -54,6 +56,12 @@ import { archiveProject, bringBackProject } from './project-archive'
 // The nav is the same on every page. The Duet tab's and Chats' own lists sit inside their pages (app/list-column.tsx).
 
 export function MainNav() {
+  // Active projects is the main nav; Settings › Navigation switches back to the classic one (app/nav-version.ts,
+  // Keller, Dec 5).
+  return useNavVersion() === 'classic' ? <ClassicNav /> : <ActiveNav />
+}
+
+function ClassicNav() {
   const route = useRoute()
   const { current, setNewProjectOpen, setSearchOpen } = useStore()
   useDataVersion()
@@ -205,66 +213,80 @@ export function MainNav() {
               onClick={() => navigate(lastChat() ? `/chats/${lastChat()}` : '/chats')}
             />
           </div>
-          {/* You, under a hairline inset like the rows: your name, and the workspace you're in under it. */}
-          <div className="mx-2 mt-2 h-px shrink-0 bg-border" />
-          <div className="pt-2">
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <button
-                    type="button"
-                    className="flex h-11 w-full shrink-0 items-center gap-2.5 rounded-lg px-2 text-left outline-none hover:bg-foreground/5 focus-ring data-popup-open:bg-foreground/5"
-                  />
-                }
-              >
-                <PersonAvatar id={ME.id} className="size-6 shrink-0" />
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate text-sm">{ME.name || 'Account'}</span>
-                  <span className="truncate text-xs text-muted-foreground">
-                    {current?.name ||
-                      (current?.ownerId === ME.id
-                        ? 'Owner'
-                        : current?.limited
-                          ? 'Limited access'
-                          : 'Member')}
-                  </span>
-                </span>
-              </DropdownMenuTrigger>
-              <AccountMenuContent side="top" align="start" />
-            </DropdownMenu>
-          </div>
+          <AccountFooter />
         </nav>
       </SidebarContent>
     </Sidebar>
   )
 }
 
+// You, under a hairline inset like the rows: your name, and the workspace you're in under it.
+export function AccountFooter() {
+  const { current } = useStore()
+  return (
+    <>
+      <div className="mx-2 mt-2 h-px shrink-0 bg-border" />
+      <div className="pt-2">
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <button
+                type="button"
+                className="flex h-11 w-full shrink-0 items-center gap-2.5 rounded-lg px-2 text-left outline-none hover:bg-foreground/5 focus-ring data-popup-open:bg-foreground/5"
+              />
+            }
+          >
+            <PersonAvatar id={ME.id} className="size-6 shrink-0" />
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate text-sm">{ME.name || 'Account'}</span>
+              <span className="truncate text-xs text-muted-foreground">
+                {current?.name ||
+                  (current?.ownerId === ME.id
+                    ? 'Owner'
+                    : current?.limited
+                      ? 'Limited access'
+                      : 'Member')}
+              </span>
+            </span>
+          </DropdownMenuTrigger>
+          <AccountMenuContent side="top" align="start" />
+        </DropdownMenu>
+      </div>
+    </>
+  )
+}
+
 // The open page is a paper row, like the open tab used to be a paper tile. Hover is a faint gray.
 // Keyboard focus is the app's one focus ring (focus-ring, Keller, Nov 24), drawn inside the row so the scrolling list
 // can't cut it off.
-const NAV_ROW =
+export const NAV_ROW =
   'group/row relative flex h-(--nav-row-h) w-full shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-left text-sm text-sidebar-foreground outline-none hover:bg-foreground/5 focus-ring aria-[current=page]:bg-background aria-[current=page]:hover:bg-background'
 
 // `count`: only Chats shows one (Keller, Nov 21); no other row in the nav carries a number. Nothing shows at 0.
-function NavRow({
+export function NavRow({
   icon,
   label,
   active,
   count,
-  onClick
+  end,
+  onClick,
+  className
 }: {
   icon: ReactNode
   label: string
   active?: boolean
   count?: number
+  /** Something small at the row's right end, like the dot of a project your agent is working in. */
+  end?: ReactNode
   onClick: () => void
+  className?: string
 }) {
   return (
     <button
       type="button"
       aria-current={active ? 'page' : undefined}
       onClick={onClick}
-      className={NAV_ROW}
+      className={cn(NAV_ROW, className)}
     >
       <span
         className={cn(
@@ -276,6 +298,7 @@ function NavRow({
       </span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {count ? <CountBadge n={count} /> : null}
+      {end}
     </button>
   )
 }
@@ -460,7 +483,7 @@ function PinItem({ id }: { id: string }) {
 
 // Today's icon: a calendar page with the date, drawn like a Lucide icon (24 grid, round joins) so its line
 // weight matches the other icons; the date is set in the page below the binding line.
-function DateGlyph({ day }: { day: number }) {
+export function DateGlyph({ day }: { day: number }) {
   return (
     <svg
       aria-hidden
