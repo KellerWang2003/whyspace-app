@@ -4,7 +4,10 @@
   "installCommand": "npm ci --ignore-scripts",
   "buildCommand": "npm run build:web",
   "outputDirectory": "out/web",
-  "rewrites": [{ "source": "/oauth/consent", "destination": "/index.html" }],
+  "rewrites": [
+    { "source": "/oauth/consent", "destination": "/index.html" },
+    { "source": "/github", "destination": "/index.html" }
+  ],
   "headers": [
     {
       "source": "/(.*)",

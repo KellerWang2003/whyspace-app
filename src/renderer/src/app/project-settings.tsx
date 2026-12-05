@@ -39,6 +39,7 @@ import { archiveProject, bringBackProject } from './project-archive'
 import { AI_TOOLS as TOOL_LOGOS, ToolLogo } from '@/components/app/tool-logo'
 import { addProjectMember, removeProjectMember } from '@/lib/data'
 import { PROJECT_TABS } from '@/lib/project-tabs'
+import { ProjectGitHub } from './project-github'
 import { navigate } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import {
@@ -80,6 +81,7 @@ export function ProjectSettings({ project, tab: asked }: { project: Project; tab
       </Tabs>
       {tab === 'general' && <General key={project.id} project={project} />}
       {tab === 'people' && <People project={project} />}
+      {tab === 'github' && <ProjectGitHub project={project} />}
     </div>
   )
 }

@@ -1861,6 +1861,161 @@ export type Database = {
           },
         ]
       }
+      github_accounts: {
+        Row: {
+          connected_at: string
+          github_id: number
+          login: string
+          profile_id: string
+        }
+        Insert: {
+          connected_at?: string
+          github_id: number
+          login: string
+          profile_id: string
+        }
+        Update: {
+          connected_at?: string
+          github_id?: number
+          login?: string
+          profile_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "github_accounts_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      github_installs: {
+        Row: {
+          account_login: string
+          added_at: string
+          added_by: string | null
+          installation_id: number
+          workspace_id: string
+        }
+        Insert: {
+          account_login: string
+          added_at?: string
+          added_by?: string | null
+          installation_id: number
+          workspace_id: string
+        }
+        Update: {
+          account_login?: string
+          added_at?: string
+          added_by?: string | null
+          installation_id?: number
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "github_installs_added_by_fkey"
+            columns: ["added_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "github_installs_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      github_work: {
+        Row: {
+          author_github_id: number | null
+          author_login: string | null
+          branch: string | null
+          created_at: string
+          decision_ids: string[]
+          id: string
+          key: string
+          kind: string
+          last_action: string
+          last_at: string
+          last_github_id: number | null
+          last_login: string | null
+          number: number | null
+          project_id: string
+          project_repo_id: string
+          state: string
+          thread_from: string | null
+          thread_id: string | null
+          title: string
+          updated_at: string
+          url: string
+        }
+        Insert: {
+          author_github_id?: number | null
+          author_login?: string | null
+          branch?: string | null
+          created_at?: string
+          decision_ids?: string[]
+          id?: string
+          key: string
+          kind: string
+          last_action: string
+          last_at: string
+          last_github_id?: number | null
+          last_login?: string | null
+          number?: number | null
+          project_id: string
+          project_repo_id: string
+          state: string
+          thread_from?: string | null
+          thread_id?: string | null
+          title: string
+          updated_at?: string
+          url: string
+        }
+        Update: {
+          author_github_id?: number | null
+          author_login?: string | null
+          branch?: string | null
+          created_at?: string
+          decision_ids?: string[]
+          id?: string
+          key?: string
+          kind?: string
+          last_action?: string
+          last_at?: string
+          last_github_id?: number | null
+          last_login?: string | null
+          number?: number | null
+          project_id?: string
+          project_repo_id?: string
+          state?: string
+          thread_from?: string | null
+          thread_id?: string | null
+          title?: string
+          updated_at?: string
+          url?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "github_work_repo_fkey"
+            columns: ["project_repo_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "project_repos"
+            referencedColumns: ["id", "project_id"]
+          },
+          {
+            foreignKeyName: "github_work_thread_fkey"
+            columns: ["thread_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "threads"
+            referencedColumns: ["id", "project_id"]
+          },
+        ]
+      }
       hidden_threads: {
         Row: {
           hidden_at: string
@@ -2620,6 +2775,60 @@ export type Database = {
           },
         ]
       }
+      project_repos: {
+        Row: {
+          id: string
+          installation_id: number | null
+          last_activity_at: string | null
+          linked_at: string
+          linked_by: string | null
+          name: string
+          owner: string
+          project_id: string
+          repo_id: number
+          state: string
+        }
+        Insert: {
+          id?: string
+          installation_id?: number | null
+          last_activity_at?: string | null
+          linked_at?: string
+          linked_by?: string | null
+          name: string
+          owner: string
+          project_id: string
+          repo_id: number
+          state?: string
+        }
+        Update: {
+          id?: string
+          installation_id?: number | null
+          last_activity_at?: string | null
+          linked_at?: string
+          linked_by?: string | null
+          name?: string
+          owner?: string
+          project_id?: string
+          repo_id?: number
+          state?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_repos_linked_by_fkey"
+            columns: ["linked_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "project_repos_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       projects: {
         Row: {
           archived_at: string | null
@@ -3229,6 +3438,51 @@ export type Database = {
         }
         Returns: number
       }
+      github_add_install: {
+        Args: {
+          p_installation: number
+          p_login: string
+          p_profile: string
+          p_workspace: string
+        }
+        Returns: undefined
+      }
+      github_connect: {
+        Args: { p_github_id: number; p_login: string; p_profile: string }
+        Returns: string
+      }
+      github_drop: { Args: { p_key: string; p_repo_id: number }; Returns: number }
+      github_link: {
+        Args: {
+          p_installation: number
+          p_name: string
+          p_owner: string
+          p_profile: string
+          p_project: string
+          p_repo_id: number
+        }
+        Returns: Database["public"]["Tables"]["project_repos"]["Row"]
+      }
+      github_paused: {
+        Args: { p_forget: boolean; p_installation: number; p_repo_ids: number[] }
+        Returns: number
+      }
+      github_repo_gone: { Args: { p_repo_id: number }; Returns: number }
+      github_repo_seen: {
+        Args: {
+          p_installation: number
+          p_name: string
+          p_owner: string
+          p_private: boolean
+          p_repo_id: number
+        }
+        Returns: number
+      }
+      github_resumed: {
+        Args: { p_installation: number; p_repo_ids: number[] }
+        Returns: number
+      }
+      github_save: { Args: { p_items: Json; p_repo_id: number }; Returns: number }
       invite_preview: {
         Args: { p_code: string }
         Returns: {

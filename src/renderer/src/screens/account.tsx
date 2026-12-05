@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, Copy, ExternalLink } from 'lucide-react'
 import { toast } from 'sonner'
+import { GitHubConnector } from '@/app/github-connector'
 import { PersonAvatar } from '@/components/app/person'
 import { StandingInstructions, StandingLine } from '@/components/app/standing-instructions'
 import { ToolLogo } from '@/components/app/tool-logo'
@@ -350,6 +351,7 @@ export function AiTools() {
             </ItemActions>
           </Item>
         ))}
+        <GitHubConnector />
         <ComingSoon except={rows.map((r) => r.name)} />
       </ItemGroup>
       {tools.length > 0 && <StandingInstructions className="pt-4" />}
