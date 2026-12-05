@@ -184,11 +184,26 @@
      just as far in, with the same corners. A row's picture sits in the row's border and the same 6px. The tray is the
      gray that Latest updates and a new project's start sit on. */
   --artifact-card-pad: 6px;
-  --artifact-preview-h: 150px;
+  --artifact-preview-h: 136px;
+  /* The one tile (Keller, Dec 5, card system round 4): 216 wide with a 96 tall picture, and one line of text under it. */
+  --artifact-preview-h-small: 96px;
+  /* How much of its thread's pigment a picture's background adds to the pigment's pale wash. */
+  --artifact-tray-tint: 15%;
   --artifact-preview-radius: calc(var(--card-radius) - 1px - var(--artifact-card-pad));
   --artifact-inset: calc(var(--artifact-preview-radius) - var(--picture-radius));
   --artifact-badge: 26px;
   --artifact-row-radius: calc(var(--picture-radius) + 1px + var(--artifact-card-pad));
+  /* Who's on what (Keller, Dec 5): a side card like Events, with each person on a paper card 6px in. Its corner is the
+     side card's less those 6px, and a row inside it takes that less its 1px border and 6px padding. */
+  --side-inner-pad: 6px;
+  --side-inner-radius: calc(var(--card-radius) - var(--side-inner-pad));
+  --side-row-radius: calc(var(--side-inner-radius) - 1px - var(--side-inner-pad));
+  /* GitHub's own colors on a pull request's mark (Keller, Dec 5): open green, merged purple, closed red, draft gray.
+     A branch keeps the ink. */
+  --gh-open: #1a7f37;
+  --gh-merged: #8250df;
+  --gh-closed: #cf222e;
+  --gh-draft: #59636e;
   --tray-fill: color-mix(in oklab, var(--foreground) 4%, var(--background));
   /* An artifact's drawer (components/app/artifact-drawer.tsx): its preview, and its top row, which lines up with the
      drawer's corner buttons (the overlay switch and the X, ui/sheet.tsx) and keeps their room free. */
@@ -209,6 +224,25 @@
   /* A row's small picture of a doc: a page set in from the picture's top, its corners the picture's minus that gap. */
   --thumb-page-inset: 6px;
   --thumb-page-radius: calc(var(--picture-radius) - var(--thumb-page-inset));
+  /* Every artifact's picture is one paper page (components/app/artifact-page.tsx, Keller, Dec 4), like Figma's and
+     Claude's file thumbnails: set in from the tray's sides and top by the same space, with a hairline, and running off
+     the tray's bottom edge. No logo sits on it; a tile shows the logo after the name. Corners inside the page
+     are concentric with the page's. It comes in three sizes; these are a tile's (lg), and [data-artifact-page-size]
+     below sets Latest updates' (md) and a row's (sm). Anything set in from the page further than its corner is square. */
+  --artifact-page-side: 18px;
+  --artifact-page-top: var(--artifact-page-side);
+  --artifact-page-radius: var(--picture-radius);
+  --artifact-page-pad: 12px;
+  --artifact-page-gap: 5px;
+  --artifact-page-line: 4px;
+  --artifact-page-title: 7px;
+  --artifact-page-button: 12px;
+  --artifact-page-cell: 14px;
+  --artifact-page-play: 28px;
+  --artifact-page-icon: 16px;
+  --artifact-page-text: var(--text-sm);
+  --artifact-page-number: 10px;
+  /* A card's picture in Latest updates (md). */
   --drawer-bar-h: calc(2 * var(--settings-close-inset) + 2rem);
   --drawer-corner-w: calc(var(--settings-close-inset) + 4.5rem);
   /* Needs you on Today (app/needs-focus.tsx): every card in the stack is at least this tall, so nothing below it
@@ -292,6 +326,12 @@
   --radius-picture: var(--picture-radius);
   --radius-artifact-preview: var(--artifact-preview-radius);
   --radius-artifact-row: var(--artifact-row-radius);
+  --radius-side-inner: var(--side-inner-radius);
+  --radius-side-row: var(--side-row-radius);
+  --color-gh-open: var(--gh-open);
+  --color-gh-merged: var(--gh-merged);
+  --color-gh-closed: var(--gh-closed);
+  --color-gh-draft: var(--gh-draft);
   --color-tray: var(--tray-fill);
   --radius-overlay: var(--overlay-radius);
   --radius-overlay-card: var(--overlay-card-radius);
@@ -384,6 +424,12 @@
 }
 /* A decision's folded corner: cuts the top right corner off its slip, as far in as the flap that covers it
    (the flap's side over the square root of 2). */
+/* A tile's or a row's picture background in its thread's color: the pigment's pale wash, a little brighter with some
+   of the pigment (`--thread` and `--thread-wash`, set on it), or the plain tray. */
+@utility bg-thread-tray {
+  background-color: color-mix(in oklch, var(--thread, var(--tray-fill)) var(--artifact-tray-tint), var(--thread-wash, var(--tray-fill)));
+}
+
 @utility decision-fold {
   mask-image: linear-gradient(
     225deg,
@@ -514,6 +560,19 @@ html[data-resizing] * {
 }
 @media (prefers-reduced-motion: reduce) {
   .shimmer-text { animation: none; background: none; color: var(--foreground); }
+}
+
+/* Someone working right now (Keller, Dec 5, Who's on what): three dots after the tool they're in, rising in turn like
+   someone typing. Still when motion is reduced. */
+.typing-dot { animation: typing-dot 1.2s ease-in-out infinite; }
+.typing-dot:nth-child(2) { animation-delay: 0.15s; }
+.typing-dot:nth-child(3) { animation-delay: 0.3s; }
+@keyframes typing-dot {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.3; }
+  30% { transform: translateY(-2px); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .typing-dot { animation: none; opacity: 0.6; }
 }
 
 /* Loading (Keller, Dec 2, components/brand/bloom.tsx): what was waiting settles in as the wash lifts, from a touch
@@ -947,6 +1006,38 @@ html[data-resizing] * {
 /* An artifact's picture on its card's tray (components/app/artifact-card.tsx): the drawing's own gray canvas takes the
    tray's gray, so a Figma file's frames or a doc's page sit right on the tray. */
 :root [data-artifact-tray] { --muted: var(--tray-fill); }
+/* An artifact's page draws its lines, bars and frames in a gray that shows on paper. */
+:root [data-artifact-page] {
+  --muted: color-mix(in oklab, var(--foreground) 8%, var(--background));
+}
+/* The page in Latest updates (md) and in a row (sm): the same templates, set in less and drawn smaller. */
+:root [data-artifact-page-size='md'] {
+  --artifact-page-side: 12px;
+  --artifact-page-top: var(--artifact-page-side);
+  --artifact-page-pad: 8px;
+  --artifact-page-gap: 3px;
+  --artifact-page-line: 3px;
+  --artifact-page-title: 5px;
+  --artifact-page-button: 8px;
+  --artifact-page-cell: 9px;
+  --artifact-page-play: 18px;
+  --artifact-page-icon: 12px;
+  --artifact-page-text: var(--text-xs);
+  --artifact-page-number: 8px;
+}
+:root [data-artifact-page-size='sm'] {
+  --artifact-page-side: var(--thumb-page-inset);
+  --artifact-page-top: var(--thumb-page-inset);
+  --artifact-page-radius: var(--thumb-page-radius);
+  --artifact-page-pad: 3px;
+  --artifact-page-gap: 2px;
+  --artifact-page-line: 2px;
+  --artifact-page-title: 3px;
+  --artifact-page-button: 3px;
+  --artifact-page-cell: 5px;
+  --artifact-page-play: 8px;
+  --artifact-page-icon: 8px;
+}
 /* In an artifact's drawer its preview takes the tray's corners, like the tray under it, and the picture and the logo sit
    as far in as those corners need. */
 :root [data-artifact-drawer] { --artifact-preview-radius: var(--tray-radius); --artifact-inset: calc(var(--tray-radius) - var(--picture-radius)); }

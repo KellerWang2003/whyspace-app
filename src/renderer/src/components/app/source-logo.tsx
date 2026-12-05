@@ -1,12 +1,12 @@
 import { useId, type ReactNode } from 'react'
-import { FileUp, Link2 } from 'lucide-react'
+import { FileText, FileUp, Link2 } from 'lucide-react'
 import type { ArtifactSource } from '@/lib/workspace'
 import { cn } from '@/lib/utils'
 
 // Where an artifact lives, as the tool's own mark in its own colors (Keller, Nov 23: the logo is the only color on an
 // artifact's card besides its picture). Paths from Simple Icons (CC0), Figma's five-color mark from its brand page;
-// Canva, Runway, Word, Markdown and PDF have none there, so they're drawn simply here. Black marks take the theme's
-// ink. A plain link and a file kept in Whyspace get a Lucide icon instead of a mark.
+// Canva, Runway, Word and PDF have none there, so they're drawn simply here. Black marks take the theme's ink. A plain
+// link, a Markdown file and a file kept in Whyspace get a Lucide icon instead of a mark.
 
 // Every source, in the order the Components page shows them.
 export const SOURCES: ArtifactSource[] = [
@@ -206,21 +206,14 @@ export function SourceLogo({ source, className }: { source: ArtifactSource; clas
           />
         </Mark>
       )
-    // Markdown: the outlined "M↓".
+    // Markdown: a plain page with its lines, like Claude marks a document (Keller, Dec 4), not the "M↓" mark.
     case 'Markdown':
       return (
-        <Mark label="Markdown" className={className}>
-          <g
-            fill="none"
-            className="stroke-foreground"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <rect x="1.5" y="5.5" width="21" height="13" rx="2.5" />
-            <path d="M5.5 15V9l2.75 3.25L11 9v6M16.5 9v5.5M14.25 12.5l2.25 2.5 2.25-2.5" />
-          </g>
-        </Mark>
+        <FileText
+          role="img"
+          aria-label="Markdown"
+          className={cn('size-4 shrink-0 text-muted-foreground', className)}
+        />
       )
     // Word: a blue rounded square with its W.
     case 'Word':

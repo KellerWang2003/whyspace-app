@@ -576,18 +576,18 @@ function DecisionBody({
 
       {reach.length > 0 && (
         <Block title="Artifacts">
-          <div className="flex flex-col gap-2">
+          <ul className="flex flex-col gap-2">
             {[...reach]
               .sort((a, b) => Number(b.needsUpdate) - Number(a.needsUpdate))
               .map(({ artifact: a }) => (
-                <ArtifactRow
-                  key={a.id}
-                  artifact={itemOf(a)}
-                  framed
-                  onOpen={() => onLeave(`/p/${d.project}/artifacts/${a.id}`)}
-                />
+                <li key={a.id}>
+                  <ArtifactRow
+                    artifact={itemOf(a)}
+                    onOpen={() => onLeave(`/p/${d.project}/artifacts/${a.id}`)}
+                  />
+                </li>
               ))}
-          </div>
+          </ul>
         </Block>
       )}
 

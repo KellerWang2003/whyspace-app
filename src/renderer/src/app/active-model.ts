@@ -77,7 +77,8 @@ export function peopleIn(projectId: string, part: string, tasks: Task[]): string
   return [...new Set([...live, ...busy])].filter((id) => id && id !== ME.id && stillHere(id))
 }
 
-export type Doing = { who: string; part: string; text: string }
+// `live`: working right now (an activity), not only a task in progress. `tool`: the AI tool they're in.
+export type Doing = { who: string; part: string; text: string; live?: boolean; tool?: string }
 
 /** Who's working on what in a project right now: live work first, then knots in progress. */
 export function workingNow(projectId: string, tasks: Task[]): Doing[] {
@@ -87,7 +88,7 @@ export function workingNow(projectId: string, tasks: Task[]): Doing[] {
     if (a.state !== 'active' || a.project !== projectId || seen.has(a.who) || !stillHere(a.who))
       continue
     seen.add(a.who)
-    out.push({ who: a.who, part: a.part, text: a.doing })
+    out.push({ who: a.who, part: a.part, text: a.doing, live: true, tool: a.tool })
   }
   for (const t of tasks) {
     if (t.status !== 'prog' || projectIdOf(t.project) !== projectId) continue

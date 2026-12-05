@@ -4,13 +4,19 @@ import { Button } from '@/components/ui/button'
 import {
   ArtifactBadge,
   ArtifactChip,
+  ArtifactPreview,
   ArtifactRow,
+  ArtifactThumb,
   ArtifactTile
 } from '@/components/app/artifact-card'
 import { DocBody, DocReader } from '@/components/app/artifact-doc'
+import { CATEGORY_LABEL, categoryOf } from '@/components/app/artifact-category'
 import { ArtifactDrawer, NewerBanner } from '@/components/app/artifact-drawer'
 import { BuiltFromLine } from '@/components/app/built-from'
 import { PersonAvatar } from '@/components/app/person'
+import { Face, Faces, TypingDots } from '@/components/app/presence'
+import { PersonCard } from '@/app/people-cards'
+import { SIDE_CARD } from '@/app/project-side'
 import { SOURCES, SourceLogo, SourceLogos } from '@/components/app/source-logo'
 import { StatusIcon } from '@/components/app/status-badge'
 import { KIND_OF_SOURCE } from '@/lib/artifact-sources'
@@ -20,6 +26,7 @@ import {
   MY_PROJECTS,
   PEOPLE,
   firstName,
+  type Activity,
   type ArtifactSource,
   type DocVersion
 } from '@/lib/workspace'
@@ -137,6 +144,49 @@ export function ArtifactsSection() {
     ...over
   })
   const figma = all.find((a) => a.source === 'Figma' && a.part) ?? make('Figma')
+  // One made-up artifact per category, each with its slot filled in.
+  const pictures: Item[] = [
+    make('Whyspace', {
+      id: 'sample-doc-picture',
+      name: 'Launch brief',
+      text: '# Why cats ignore the bowl\n\nWhat we heard in research.'
+    }),
+    make('Figma', { id: 'sample-design', name: 'App screens' }),
+    make('Vercel', {
+      id: 'sample-site',
+      name: 'Onboarding prototype',
+      url: 'https://whiskr-onboarding.vercel.app'
+    }),
+    make('GitHub', {
+      id: 'sample-code',
+      name: 'Feeder firmware',
+      where: 'litterbox/feeder',
+      url: 'https://github.com'
+    }),
+    make('Loom', { id: 'sample-video', name: 'Walkthrough', url: 'https://loom.com' }),
+    make('Google Sheets', {
+      id: 'sample-sheet',
+      name: 'Survey results',
+      url: 'https://docs.google.com'
+    }),
+    make('Link', {
+      id: 'sample-link',
+      name: 'Competitor teardown',
+      url: 'https://www.petcube.com/blog'
+    })
+  ]
+  const docPicture = { ...pictures[0], part: figma.part }
+  const sameName = make('Whyspace', {
+    id: 'sample-doc-same',
+    name: 'Launch brief.md',
+    text: '# Launch brief\n\nWhat we heard in research.'
+  })
+  // A doc's page past its heading: without one, with the heading repeating its name, and locked.
+  const docStates: [string, Item, boolean][] = [
+    ['No heading', make('Google Docs', { id: 'sample-doc-linked', name: 'Launch brief' }), false],
+    ['Slot repeats the name', sameName, false],
+    ['Locked', docPicture, true]
+  ]
   // Two of the pilot project's artifacts, for Built from.
   const sources = all
     .filter((a) => a.project === project?.id)
@@ -238,6 +288,44 @@ export function ArtifactsSection() {
     ['Changed since you looked', { kind: 'changed', text: `Edited today by ${name}` }],
     ['Needs an update', { kind: 'update', reason: 'Change the brand color from red to blue' }]
   ]
+  // Added since you looked and never changed: its status says New.
+  const added = {
+    ...figma,
+    id: 'sample-new',
+    name: 'Onboarding screens',
+    at: ADDED,
+    added: ADDED,
+    versions: undefined
+  }
+  // Who is on an artifact: one person, two, and five (two faces and +3).
+  const crowd = [teammate, another, ...others.slice(2).map((p) => p.id), ME.id]
+  // Someone working right now, made up here.
+  const activity = (who: string, artifact?: string, tool?: string): Activity => ({
+    project: project?.id ?? '',
+    who,
+    tool,
+    doing: 'Working',
+    part: '',
+    since: '40 min',
+    state: 'active',
+    artifact
+  })
+  // Someone on six things at once, newest first.
+  const busy: Activity[] = (
+    [
+      ['Claude Code', '5 min'],
+      ['Figma', '20 min'],
+      ['Cursor', '40 min'],
+      ['Claude Code', '1 h'],
+      ['ChatGPT', '2 h'],
+      ['Claude', '3 h']
+    ] as const
+  ).map(([tool, since], i) => ({ ...activity(teammate, pictures[i].id, tool), since }))
+  const piles: [string, ArtifactStatus][] = [
+    ['One person on it', { kind: 'on', who: [teammate], tool: 'Claude Code', for: '40 min' }],
+    ['Two', { kind: 'on', who: [teammate, another], tool: 'Figma', for: '2h' }],
+    ['Five', { kind: 'on', who: crowd.slice(0, 5), tool: 'Claude Code', for: '1h' }]
+  ]
   const kinds: [string, Item, ArtifactStatus][] = [
     ['Connected', figma, { kind: 'quiet', text: `Edited Nov 18 by ${name}` }],
     [
@@ -311,12 +399,59 @@ export function ArtifactsSection() {
         </Row>
       </Group>
       <Group
+        title="Picture"
+        note="One paper page per category, at two sizes: a tile and a row. Only the slot follows the artifact, and it's left out when it would repeat the name. Locked looks the same for every category."
+      >
+        <div className="flex flex-col gap-6">
+          <div className="flex items-end gap-6 font-mono type-caption text-muted-foreground">
+            <span className="w-24 shrink-0" />
+            <span className="w-50">Tile</span>
+            <span className="w-14">Row</span>
+          </div>
+          {[
+            ...pictures.map((a): [string, Item, boolean] => [
+              CATEGORY_LABEL[categoryOf(a)],
+              a,
+              false
+            ]),
+            ...docStates
+          ].map(([label, a, locked]) => (
+            <div key={label} className="flex items-end gap-6">
+              <span className="w-24 shrink-0 self-center font-mono type-caption text-muted-foreground">
+                {label}
+              </span>
+              <ArtifactPreview
+                artifact={a}
+                size="md"
+                locked={locked}
+                className="h-(--artifact-preview-h-small) w-50"
+              />
+              <ArtifactThumb artifact={a} locked={locked} />
+            </div>
+          ))}
+        </div>
+      </Group>
+      <Group
         title="Tile"
-        note="Home, a thread and the Decisions and artifacts panel. One status line, in this order: on it now, changed since you looked, needs an update, last edited. Hover shows Copy link and Open in its tool."
+        note="The Artifacts pages, Decisions and artifacts expanded and Done for you: 216 wide, a 96 tall picture. In the Decisions and artifacts panel, the same size on a shelf per thread that scrolls sideways. The picture's background is its thread's color, or the plain tray for the project's own. Its status sits on the picture's top left: New, Changed or Needs an update. One line under it: the tool's logo for one that lives in another tool, the name, and when it changed, or the faces of whoever is on it now in the time's place. Hover shows ⋯: open it in its tool, copy its link, who changed it last and where it lives."
       >
         <div className="flex flex-col gap-8">
           <Row className="gap-x-4">
             {states.map(([label, status]) => (
+              <Specimen key={label} name={label}>
+                <ArtifactTile artifact={figma} status={status} onOpen={opened(figma)} />
+              </Specimen>
+            ))}
+            <Specimen name="New since you looked">
+              <ArtifactTile
+                artifact={added}
+                status={{ kind: 'changed', text: `Added today by ${name}` }}
+                onOpen={opened(added)}
+              />
+            </Specimen>
+          </Row>
+          <Row className="gap-x-4">
+            {piles.map(([label, status]) => (
               <Specimen key={label} name={label}>
                 <ArtifactTile artifact={figma} status={status} onOpen={opened(figma)} />
               </Specimen>
@@ -333,7 +468,7 @@ export function ArtifactsSection() {
       </Group>
       <Group
         title="Row"
-        note="Lists and side panels. Wide, it's one line; in a narrow column the status goes under the name. A list can add what it needs updating for."
+        note="Chats › Context and the decision window. Every row sits in its own bordered card, like a repo, so they're all on one level. The tool's logo goes in front of the name, its place kept when there's none; faces end the name's line. The line under it says what happened, with when at its right; ⋯ takes its place on hover. A list can add what it needs updating for."
       >
         <div className="flex flex-col gap-6">
           <div className="grid max-w-3xl gap-2">
@@ -343,18 +478,25 @@ export function ArtifactsSection() {
                 artifact={figma}
                 status={status}
                 reason
-                framed
                 onOpen={opened(figma)}
               />
+            ))}
+            <ArtifactRow
+              artifact={added}
+              status={{ kind: 'changed', text: `Added today by ${name}` }}
+              onOpen={opened(added)}
+            />
+            {piles.slice(1).map(([label, status]) => (
+              <ArtifactRow key={label} artifact={figma} status={status} onOpen={opened(figma)} />
             ))}
           </div>
           <div className="grid max-w-3xl gap-2">
             {kinds.map(([label, a, status]) => (
-              <ArtifactRow key={label} artifact={a} status={status} framed onOpen={opened(a)} />
+              <ArtifactRow key={label} artifact={a} status={status} onOpen={opened(a)} />
             ))}
           </div>
           <Specimen name="In a side panel" className="block w-80">
-            <ul className="flex w-80 flex-col gap-0.5 rounded-card border p-2">
+            <ul className="flex w-80 flex-col gap-2">
               {states.map(([label, status]) => (
                 <li key={label}>
                   <ArtifactRow artifact={figma} status={status} reason onOpen={opened(figma)} />
@@ -364,7 +506,10 @@ export function ArtifactsSection() {
           </Specimen>
         </div>
       </Group>
-      <Group title="Chip" note="Inside a decision or a message: the logo and the name.">
+      <Group
+        title="Chip"
+        note="Inside a decision or a message, and Latest updates' changed artifacts: the logo and the name."
+      >
         <div className="flex max-w-2xl flex-col gap-3 text-sm">
           <p className="flex flex-wrap items-center gap-2">
             <StatusIcon status="decided" className="size-3.5" />
@@ -390,6 +535,71 @@ export function ArtifactsSection() {
             ?
           </p>
         </div>
+      </Group>
+      <Group
+        title="Who’s on what"
+        note="Home, a thread and Today, on a side card like Events. One paper card per person working right now: their face, name and three dots (still when motion is reduced), then what they're on, one artifact row each under their name: its thumbnail, its tool's logo and name, and the AI tool they're in, with no time. Three show, then Show N more. Nobody working: “No one is working on anything yet.”"
+      >
+        <div className="flex flex-wrap items-start gap-x-6 gap-y-8">
+          <Specimen name="Two people" className="block w-80">
+            <div
+              className={cn(
+                'flex flex-col gap-(--side-inner-pad)',
+                SIDE_CARD,
+                'p-(--side-inner-pad)'
+              )}
+            >
+              <PersonCard
+                id={teammate}
+                doing={[
+                  activity(teammate, pictures[2].id, 'Claude Code'),
+                  activity(teammate, pictures[1].id)
+                ]}
+                artifacts={pictures}
+              />
+              <PersonCard
+                id={another}
+                doing={pictures
+                  .slice(0, 5)
+                  .map((a, i) => activity(another, a.id, i % 2 ? undefined : 'ChatGPT'))}
+                artifacts={pictures}
+              />
+            </div>
+          </Specimen>
+          {['Busy', 'Busy, opened'].map((label) => (
+            <Specimen key={label} name={label} className="block w-74">
+              <div className={cn(SIDE_CARD, 'p-(--side-inner-pad)')}>
+                <PersonCard id={teammate} doing={busy} artifacts={pictures} />
+              </div>
+            </Specimen>
+          ))}
+          <Specimen name="No artifact" className="block w-80">
+            <div className={cn(SIDE_CARD, 'p-(--side-inner-pad)')}>
+              <PersonCard
+                id={ME.id}
+                doing={[{ ...activity(ME.id, undefined), doing: 'Reading the week’s decisions' }]}
+                artifacts={pictures}
+              />
+            </div>
+          </Specimen>
+        </div>
+        <Row className="gap-x-8">
+          <Specimen name="Face">
+            <Face id={teammate} />
+          </Specimen>
+          <Specimen name="Faces: one, two, five">
+            <span className="flex items-center gap-4">
+              <Faces people={[activity(teammate, undefined, 'Claude Code')]} />
+              <Faces people={[teammate, another].map((id) => activity(id, undefined, 'Figma'))} />
+              <Faces
+                people={crowd.slice(0, 5).map((id) => activity(id, undefined, 'Claude Code'))}
+              />
+            </span>
+          </Specimen>
+          <Specimen name="Working now">
+            <TypingDots />
+          </Specimen>
+        </Row>
       </Group>
       <Group
         title="Overlay"

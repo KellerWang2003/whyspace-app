@@ -1,5 +1,13 @@
-import type { Work } from '@/app/github-model'
-import { CodeThumb, GitHubMark, GitHubPair, WorkRow, WorkStateMark } from '@/components/app/github'
+import { useState } from 'react'
+import type { Repo, Work } from '@/app/github-model'
+import {
+  CodeThumb,
+  GitHubMark,
+  GitHubPair,
+  RepoRow,
+  WorkRow,
+  WorkStateMark
+} from '@/components/app/github'
 import { Group, Row, Specimen } from './kit'
 
 // GitHub's parts (components/app/github.tsx) in every state: a public repo's pull requests and
@@ -88,17 +96,79 @@ const ROWS: [string, Work][] = [
   ]
 ]
 
+const REPO: Repo = {
+  id: 'r',
+  installation_id: 1,
+  last_activity_at: ago(20),
+  linked_at: ago(60 * 24 * 3),
+  linked_by: null,
+  name: 'whiskr',
+  owner: 'litterbox-labs',
+  project_id: '',
+  repo_id: 1,
+  state: 'linked'
+}
+
+const ALL = ROWS.map(([, w]) => w).sort((a, b) => b.last_at.localeCompare(a.last_at))
+const GOING = ALL.filter((w) => ['open', 'draft', 'active'].includes(w.state))
+const DONE = ALL.filter((w) => !GOING.includes(w))
+
+// Five going, for "Show 2 more".
+const MANY = [
+  ...GOING,
+  work({
+    id: 'w5',
+    key: 'pull:15',
+    number: 15,
+    title: 'Shake the card on a wrong swipe',
+    last_at: ago(30)
+  }),
+  work({
+    id: 'w6',
+    key: 'pull:16',
+    number: 16,
+    title: 'Add a cat face to the empty state',
+    state: 'draft',
+    last_at: ago(40)
+  })
+].sort((a, b) => b.last_at.localeCompare(a.last_at))
+
+const REPOS: [string, Repo, Work[], boolean][] = [
+  ['Folded', REPO, ALL, false],
+  ['Open: the ones still going', REPO, ALL, true],
+  ['More than three: Show N more', REPO, MANY, true],
+  ['Nothing open: the newest done', { ...REPO, name: 'whiskr-api' }, DONE, true],
+  ['Nothing from GitHub yet', { ...REPO, name: 'whiskr-site' }, [], false]
+]
+
+function RepoSpecimen({ repo, work, open }: { repo: Repo; work: Work[]; open: boolean }) {
+  const [isOpen, setOpen] = useState(open)
+  return <RepoRow repo={repo} work={work} threads open={isOpen} onOpenChange={setOpen} />
+}
+
 export function GitHubSection() {
   return (
     <>
       <Group
+        title="Repo cards"
+        note="In Decisions and artifacts, above the artifacts, in its own card like every item there. The first opens by itself. Three show, then Show N more."
+      >
+        <div className="flex w-full max-w-(--library-w) flex-col gap-6">
+          {REPOS.map(([name, repo, work, open]) => (
+            <Specimen key={name} name={name} className="block w-full">
+              <RepoSpecimen repo={repo} work={work} open={open} />
+            </Specimen>
+          ))}
+        </div>
+      </Group>
+      <Group
         title="Pull request rows"
-        note="In Decisions and artifacts: going ones above the artifacts, the newest done ones below. The menu puts one on a thread."
+        note="Inside a repo card: its state's mark in GitHub's color in front of the name, lined up under the repo's name. ⋯ takes the time's place on hover and puts one on a thread."
       >
         <div className="flex w-full max-w-(--library-w) flex-col gap-6">
           {ROWS.map(([name, w]) => (
             <Specimen key={name} name={name} className="block w-full">
-              <WorkRow work={w} threads className="px-3 py-2" onOpen={() => undefined} />
+              <WorkRow work={w} threads inRepo onOpen={() => undefined} />
             </Specimen>
           ))}
         </div>
