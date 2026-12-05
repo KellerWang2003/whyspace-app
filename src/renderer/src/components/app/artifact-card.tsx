@@ -40,11 +40,11 @@ import type { Item } from '@/app/work'
 // wherever an artifact shows.
 // - ArtifactTile: the picture with its status in the top left corner and ⋯ in the top right on hover, then one line,
 //   the name on the left and when it changed on the right, or the faces of whoever is on it now in the time's place.
-//   Who changed it lives in ⋯. One size, 216 × 96 (Latest updates, the Artifacts page, Done for you), and a smaller
-//   one, 184 × 80, for Who's on what.
+//   Who changed it lives in ⋯. One size, 216 × 96 (the Artifacts pages and Done for you).
 // - ArtifactRow: a bordered card (every item in a list gets the same frame, Keller picked A), the small picture, the
 //   name with its tool's logo in front, faces at the end of that line, and a line under it with what happened and when.
-// - ArtifactChip: the logo and the name, for a mention inside a sentence or under an answer of your Bobbin's.
+// - ArtifactChip: the logo and the name, for a mention inside a sentence, under an answer of your Bobbin's, and in
+//   Latest updates.
 
 // A card shows a tool's logo only for an artifact that lives in that tool, since it says where Open goes (Keller,
 // Dec 4). One kept here, uploaded or saved by an AI tool, shows none; who saved it is on its change line.
@@ -272,8 +272,6 @@ export function ArtifactTile({
   onOpen,
   status: given,
   draggable = false,
-  small = false,
-  faces = true,
   mark,
   className
 }: {
@@ -282,10 +280,6 @@ export function ArtifactTile({
   status?: ArtifactStatus
   // Drag it onto another thread's shelf to move it there.
   draggable?: boolean
-  // The smaller tile, 184 × 80, in a person's line in Who's on what.
-  small?: boolean
-  // Who is on it now, in the time's place. A person's own card in Who's on what already says who.
-  faces?: boolean
   // What goes in front of the name instead of the tool's logo, like a pull request's state.
   mark?: ReactNode
   className?: string
@@ -301,8 +295,7 @@ export function ArtifactTile({
         draggable ? (e: DragEvent) => e.dataTransfer.setData('whyspace/artifact', a.id) : undefined
       }
       className={cn(
-        'group/tile relative flex shrink-0 flex-col rounded-card border bg-paper p-(--artifact-card-pad) transition-colors hover:border-foreground/15 has-data-popup-open:border-foreground/15',
-        small ? 'w-46' : 'w-54',
+        'group/tile relative flex w-54 shrink-0 flex-col rounded-card border bg-paper p-(--artifact-card-pad) transition-colors hover:border-foreground/15 has-data-popup-open:border-foreground/15',
         className
       )}
     >
@@ -317,10 +310,7 @@ export function ArtifactTile({
       <ArtifactPreview
         artifact={a}
         size="md"
-        className={cn(
-          'pointer-events-none',
-          small ? 'h-(--artifact-preview-h-strip)' : 'h-(--artifact-preview-h-small)'
-        )}
+        className="pointer-events-none h-(--artifact-preview-h-small)"
       >
         {badge && (
           <ArtifactStatusBadge
@@ -333,7 +323,7 @@ export function ArtifactTile({
       <div className="pointer-events-none flex h-8 min-w-0 items-center gap-1.5 px-1.5">
         {mark ?? (logo && <SourceLogo source={logo} className="size-3 shrink-0" />)}
         <span className="flex-1 truncate text-xs font-medium">{a.name}</span>
-        {faces && on.length ? (
+        {on.length ? (
           <Faces people={on} />
         ) : (
           at && (

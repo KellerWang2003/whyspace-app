@@ -16,6 +16,7 @@ import { BuiltFromLine } from '@/components/app/built-from'
 import { PersonAvatar } from '@/components/app/person'
 import { Face, Faces, TypingDots } from '@/components/app/presence'
 import { PersonCard } from '@/app/people-cards'
+import { SIDE_CARD } from '@/app/project-side'
 import { SOURCES, SourceLogo, SourceLogos } from '@/components/app/source-logo'
 import { StatusIcon } from '@/components/app/status-badge'
 import { KIND_OF_SOURCE } from '@/lib/artifact-sources'
@@ -388,13 +389,12 @@ export function ArtifactsSection() {
       </Group>
       <Group
         title="Picture"
-        note="One paper page per category, at three sizes: a tile, a small tile and a row. Only the slot follows the artifact, and it's left out when it would repeat the name. Locked looks the same for every category."
+        note="One paper page per category, at two sizes: a tile and a row. Only the slot follows the artifact, and it's left out when it would repeat the name. Locked looks the same for every category."
       >
         <div className="flex flex-col gap-6">
           <div className="flex items-end gap-6 font-mono type-caption text-muted-foreground">
             <span className="w-24 shrink-0" />
             <span className="w-50">Tile</span>
-            <span className="w-42">Small tile</span>
             <span className="w-14">Row</span>
           </div>
           {[
@@ -415,12 +415,6 @@ export function ArtifactsSection() {
                 locked={locked}
                 className="h-(--artifact-preview-h-small) w-50"
               />
-              <ArtifactPreview
-                artifact={a}
-                size="md"
-                locked={locked}
-                className="h-(--artifact-preview-h-strip) w-42"
-              />
               <ArtifactThumb artifact={a} locked={locked} />
             </div>
           ))}
@@ -428,7 +422,7 @@ export function ArtifactsSection() {
       </Group>
       <Group
         title="Tile"
-        note="Latest updates, the Artifacts pages, Decisions and artifacts expanded and Done for you: 216 wide, a 96 tall picture. Its status sits on the picture's top left: New, Changed or Needs an update. One line under it: the tool's logo for one that lives in another tool, the name, and when it changed, or the faces of whoever is on it now in the time's place. Hover shows ⋯: open it in its tool, copy its link, who changed it last and where it lives."
+        note="The Artifacts pages, Decisions and artifacts expanded and Done for you: 216 wide, a 96 tall picture. Its status sits on the picture's top left: New, Changed or Needs an update. One line under it: the tool's logo for one that lives in another tool, the name, and when it changed, or the faces of whoever is on it now in the time's place. Hover shows ⋯: open it in its tool, copy its link, who changed it last and where it lives."
       >
         <div className="flex flex-col gap-8">
           <Row className="gap-x-4">
@@ -456,13 +450,6 @@ export function ArtifactsSection() {
             {kinds.map(([label, a, status]) => (
               <Specimen key={label} name={label}>
                 <ArtifactTile artifact={a} status={status} onOpen={opened(a)} />
-              </Specimen>
-            ))}
-          </Row>
-          <Row className="gap-x-4">
-            {kinds.map(([label, a, status]) => (
-              <Specimen key={label} name={`${label}, small tile`}>
-                <ArtifactTile artifact={a} status={status} small faces={false} onOpen={opened(a)} />
               </Specimen>
             ))}
           </Row>
@@ -508,7 +495,10 @@ export function ArtifactsSection() {
           </Specimen>
         </div>
       </Group>
-      <Group title="Chip" note="Inside a decision or a message: the logo and the name.">
+      <Group
+        title="Chip"
+        note="Inside a decision or a message, and Latest updates' changed artifacts: the logo and the name."
+      >
         <div className="flex max-w-2xl flex-col gap-3 text-sm">
           <p className="flex flex-wrap items-center gap-2">
             <StatusIcon status="decided" className="size-3.5" />
@@ -537,29 +527,42 @@ export function ArtifactsSection() {
       </Group>
       <Group
         title="Who’s on what"
-        note="Home, a thread and Today. One card per person working right now: their face and name, the AI tool they're in, and three dots while they work (still when motion is reduced). Under it, what they're on as small tiles, in a line that scrolls sideways and runs to the card's edge. Someone working without an artifact shows what they're doing. Nobody working: “No one is working on anything yet.”"
+        note="Home, a thread and Today, on a side card like Events. One paper card per person working right now: their face, name and three dots (still when motion is reduced), a hairline, then what they're on, one row each with the AI tool they're in. The rows' logos hang to the left so the names line up under the person's. Three show, then Show N more. Nobody working: “No one is working on anything yet.”"
       >
         <div className="flex flex-wrap items-start gap-x-6 gap-y-8">
-          <Specimen name="One thing" className="block w-[420px]">
-            <PersonCard
-              id={teammate}
-              doing={[activity(teammate, pictures[2].id, 'Claude Code')]}
-              artifacts={pictures}
-            />
+          <Specimen name="Two people" className="block w-80">
+            <div
+              className={cn(
+                'flex flex-col gap-(--side-inner-pad)',
+                SIDE_CARD,
+                'p-(--side-inner-pad)'
+              )}
+            >
+              <PersonCard
+                id={teammate}
+                doing={[
+                  activity(teammate, pictures[2].id, 'Claude Code'),
+                  activity(teammate, pictures[1].id)
+                ]}
+                artifacts={pictures}
+              />
+              <PersonCard
+                id={another}
+                doing={pictures
+                  .slice(0, 5)
+                  .map((a, i) => activity(another, a.id, i % 2 ? undefined : 'ChatGPT'))}
+                artifacts={pictures}
+              />
+            </div>
           </Specimen>
-          <Specimen name="Several, scrolling" className="block w-[420px]">
-            <PersonCard
-              id={another}
-              doing={pictures.slice(0, 5).map((a) => activity(another, a.id, 'ChatGPT'))}
-              artifacts={pictures}
-            />
-          </Specimen>
-          <Specimen name="No artifact, no AI tool" className="block w-[420px]">
-            <PersonCard
-              id={ME.id}
-              doing={[{ ...activity(ME.id, undefined), doing: 'Reading the week’s decisions' }]}
-              artifacts={pictures}
-            />
+          <Specimen name="No artifact" className="block w-80">
+            <div className={cn(SIDE_CARD, 'p-(--side-inner-pad)')}>
+              <PersonCard
+                id={ME.id}
+                doing={[{ ...activity(ME.id, undefined), doing: 'Reading the week’s decisions' }]}
+                artifacts={pictures}
+              />
+            </div>
           </Specimen>
         </div>
         <Row className="gap-x-8">

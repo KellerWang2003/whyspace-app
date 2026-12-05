@@ -336,36 +336,29 @@ function EventsCard() {
   )
 }
 
-// Who's on what (app/people-cards.tsx): a card per person, their face and name, then their small tiles.
+// Who's on what (app/people-cards.tsx): a side card like Events, a paper card per person, their rows.
 function WhosOnWhat() {
   return (
-    <section className="flex flex-col gap-2">
-      <div className="flex h-8 items-center px-1">
+    <section className={cn('flex flex-col', SIDE_CARD, 'p-(--side-inner-pad)')}>
+      <div className="mx-3.5 mt-3.5 mb-3 flex h-8 items-center">
         <Line className="h-3 w-24" />
       </div>
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-(--side-inner-pad)">
         {[0, 1].map((i) => (
           <div
             key={i}
-            className="flex flex-col gap-2.5 overflow-hidden rounded-person-card border bg-paper p-(--person-card-pad)"
+            className="flex flex-col rounded-side-inner border bg-paper p-(--side-inner-pad)"
           >
-            <span className="flex items-center gap-2.5 px-1">
+            <span className="flex h-11 items-center gap-2.5 px-2.5">
               <Skeleton className="size-7 shrink-0 rounded-full" />
-              <Line className="w-24" />
+              <Line className="w-20" />
             </span>
-            <span className="-mr-(--person-card-pad) flex gap-2">
-              {[0, 1].map((j) => (
-                <span
-                  key={j}
-                  className="flex w-46 shrink-0 flex-col rounded-card border bg-paper p-(--artifact-card-pad)"
-                >
-                  <Skeleton className="h-(--artifact-preview-h-strip) rounded-artifact-preview" />
-                  <span className="flex h-8 items-center px-1.5">
-                    <Line className="w-2/3" />
-                  </span>
-                </span>
-              ))}
-            </span>
+            <span className="mx-2.5 mb-1 h-px" />
+            {[0, 1].map((j) => (
+              <span key={j} className="flex flex-col gap-2 py-2.5 pr-2.5 pl-12">
+                <Line className="w-3/5" />
+              </span>
+            ))}
           </div>
         ))}
       </div>

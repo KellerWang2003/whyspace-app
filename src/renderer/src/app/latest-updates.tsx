@@ -1,6 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react'
-import { ChevronDown, ChevronLeft, ChevronRight, CircleCheck } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { useId, useState } from 'react'
+import { ChevronDown, CircleCheck } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Bloom, useArrived } from '@/components/brand/bloom'
 import { PersonAvatar } from '@/components/app/person'
@@ -18,7 +17,7 @@ import {
   type Project,
   type Task
 } from '@/lib/workspace'
-import { ArtifactTile } from '@/components/app/artifact-card'
+import { ArtifactChip } from '@/components/app/artifact-card'
 import { ArtifactDrawer } from '@/components/app/artifact-drawer'
 import { useArtifactActions } from './artifact-views'
 import { sinceOf } from './caught-model'
@@ -30,7 +29,7 @@ import { useAllTasks, useArtifacts, type Item } from './work'
 
 // Latest updates (Keller, Nov 23 and 24): the first thing on a project's Home is what changed since you were last here.
 // Your Duet's one or two sentences lead, and there's always one, even with nothing new (app/updates-summary.ts). Under
-// them, the artifacts that changed scroll sideways, one line each (name, how long ago). The single changes (decisions
+// them, the artifacts that changed, as chips (Keller, Dec 5). The single changes (decisions
 // added, open questions decided, decisions edited, knots tied) fold into one quiet line that counts them, "5 decisions
 // added", and opens them in place, each saying who did it: "You decided", "Maya edited". Archiving tells nobody, so
 // it isn't here. It can't be dismissed (Keller, Dec 4): it always shows what's new since your last visit.
@@ -262,9 +261,14 @@ export function LatestUpdatesCard({
             </div>
           </div>
           {artifacts.length > 0 && (
-            <div className="flex flex-col gap-2 sm:pl-12">
-              <h3 className="px-5 type-caption text-muted-foreground">Updated artifacts</h3>
-              <ArtifactRow artifacts={artifacts} onOpen={setArtifactId} />
+            <div className="flex flex-col gap-2 px-5 sm:pl-17">
+              <h3 className="type-caption text-muted-foreground">Updated artifacts</h3>
+              {/* As chips, the way an artifact sits inside a sentence (Keller, Dec 5). */}
+              <div className="flex flex-wrap gap-1.5">
+                {artifacts.map((a) => (
+                  <ArtifactChip key={a.id} artifact={a} onOpen={() => setArtifactId(a.id)} />
+                ))}
+              </div>
             </div>
           )}
         </div>
@@ -312,74 +316,6 @@ export function LatestUpdatesCard({
         onRemove={() => openArtifact && remove(openArtifact, () => setArtifactId(null))}
       />
     </section>
-  )
-}
-
-// The artifacts that changed, scrolling sideways. Arrows show at an edge only while there's more past it.
-function ArtifactRow({ artifacts, onOpen }: { artifacts: Item[]; onOpen: (id: string) => void }) {
-  const ref = useRef<HTMLDivElement>(null)
-  const [edges, setEdges] = useState({ left: false, right: false })
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const update = () =>
-      setEdges({
-        left: el.scrollLeft > 1,
-        right: el.scrollLeft + el.clientWidth < el.scrollWidth - 1
-      })
-    update()
-    el.addEventListener('scroll', update, { passive: true })
-    const observer = new ResizeObserver(update)
-    observer.observe(el)
-    return () => {
-      el.removeEventListener('scroll', update)
-      observer.disconnect()
-    }
-  }, [artifacts.length])
-  const page = (dir: 1 | -1) => {
-    const el = ref.current
-    if (el) el.scrollBy({ left: dir * el.clientWidth * 0.8, behavior: 'smooth' })
-  }
-  return (
-    <div className="relative">
-      <div
-        ref={ref}
-        className="flex gap-2 overflow-x-auto scroll-px-5 px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      >
-        {artifacts.map((a) => (
-          <ArtifactTile key={a.id} artifact={a} onOpen={() => onOpen(a.id)} />
-        ))}
-      </div>
-      {edges.left && <Edge side="left" onClick={() => page(-1)} />}
-      {edges.right && <Edge side="right" onClick={() => page(1)} />}
-    </div>
-  )
-}
-
-function Edge({ side, onClick }: { side: 'left' | 'right'; onClick: () => void }) {
-  const left = side === 'left'
-  return (
-    <>
-      <div
-        aria-hidden
-        className={cn(
-          'pointer-events-none absolute inset-y-0 w-16 from-paper to-transparent',
-          left ? 'left-0 bg-linear-to-r' : 'right-0 bg-linear-to-l'
-        )}
-      />
-      <Button
-        variant="outline"
-        size="icon-sm"
-        className={cn(
-          'absolute top-1/2 -translate-y-1/2 rounded-full bg-paper',
-          left ? 'left-3' : 'right-3'
-        )}
-        aria-label={left ? 'Earlier artifacts' : 'More artifacts'}
-        onClick={onClick}
-      >
-        {left ? <ChevronLeft /> : <ChevronRight />}
-      </Button>
-    </>
   )
 }
 

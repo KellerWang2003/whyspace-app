@@ -185,18 +185,17 @@
      gray that Latest updates and a new project's start sit on. */
   --artifact-card-pad: 6px;
   --artifact-preview-h: 136px;
-  /* The one tile (Keller, Dec 5, card system round 4): 216 wide with a 96 tall picture, and one line of text under it.
-     Who's on what lines up smaller tiles, 184 wide with an 80 tall picture. */
+  /* The one tile (Keller, Dec 5, card system round 4): 216 wide with a 96 tall picture, and one line of text under it. */
   --artifact-preview-h-small: 96px;
-  --artifact-preview-h-strip: 80px;
   --artifact-preview-radius: calc(var(--card-radius) - 1px - var(--artifact-card-pad));
   --artifact-inset: calc(var(--artifact-preview-radius) - var(--picture-radius));
   --artifact-badge: 26px;
   --artifact-row-radius: calc(var(--picture-radius) + 1px + var(--artifact-card-pad));
-  /* A person's card in Who's on what (Keller, Dec 5): it holds a line of tiles 12px in, so its corner is the tile's
-     corner plus its 1px border and that 12px. */
-  --person-card-pad: calc(var(--spacing) * 3);
-  --person-card-radius: calc(var(--card-radius) + 1px + var(--person-card-pad));
+  /* Who's on what (Keller, Dec 5): a side card like Events, with each person on a paper card 6px in. Its corner is the
+     side card's less those 6px, and a row inside it takes that less its 1px border and 6px padding. */
+  --side-inner-pad: 6px;
+  --side-inner-radius: calc(var(--card-radius) - var(--side-inner-pad));
+  --side-row-radius: calc(var(--side-inner-radius) - 1px - var(--side-inner-pad));
   /* GitHub's own colors on a pull request's mark (Keller, Dec 5): open green, merged purple, closed red, draft gray.
      A branch keeps the ink. */
   --gh-open: #1a7f37;
@@ -325,7 +324,8 @@
   --radius-picture: var(--picture-radius);
   --radius-artifact-preview: var(--artifact-preview-radius);
   --radius-artifact-row: var(--artifact-row-radius);
-  --radius-person-card: var(--person-card-radius);
+  --radius-side-inner: var(--side-inner-radius);
+  --radius-side-row: var(--side-row-radius);
   --color-gh-open: var(--gh-open);
   --color-gh-merged: var(--gh-merged);
   --color-gh-closed: var(--gh-closed);
