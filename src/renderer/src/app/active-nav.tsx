@@ -98,6 +98,13 @@ export function ActiveNav() {
   const projects = visiting ? [...active, visiting] : active
   // The expanded view draws over the whole window, outside the shell that sets the nav's width, so it takes it along.
   const navRef = useRef<HTMLElement>(null)
+  // The nav itself, as a value too: on a phone it's a drawer, drawn anew each time it opens while this stays
+  // mounted, so everything that measures or watches it starts again with the new one.
+  const [navEl, setNavEl] = useState<HTMLElement | null>(null)
+  const navMount = useCallback((el: HTMLElement | null) => {
+    navRef.current = el
+    setNavEl(el)
+  }, [])
   const [navW, setNavW] = useState('')
   // The window's frame, where the nav's backdrop goes.
   const [shell, setShell] = useState<HTMLElement | null>(null)
@@ -139,7 +146,7 @@ export function ActiveNav() {
   // and the cards never show at the size they had before.
   useLayoutEffect(() => {
     const nav = navRef.current
-    const shell = nav?.closest<HTMLElement>('[data-slot="sidebar-wrapper"]')
+    const shell = frameOf(nav)
     const cardRow = boardRef.current?.querySelector<HTMLElement>('[data-card-row]')
     const read = (): void => {
       // The cards sit beside the nav in the same frame, not once React has heard its new width.
@@ -168,7 +175,7 @@ export function ActiveNav() {
     }
     // The page is drawn anew for every page you open, so it's found again each time. Putting your pinned projects
     // in a new order moves their dots, so they're read again then too.
-  }, [navW, pageOrder, routeKey])
+  }, [navEl, navW, pageOrder, routeKey])
   const draw = useCallback(
     (pos: number, into: number, free: number): Frame =>
       layout.current ? drawNav(layout.current, pos, into, free) : [],
@@ -183,12 +190,10 @@ export function ActiveNav() {
     return () => {
       box?.removeAttribute('data-bleed')
       landed.set(false)
-      const sheet = nav
-        ?.closest('[data-slot="sidebar-wrapper"]')
-        ?.querySelector<HTMLElement>('[data-slot="sidebar-inset"]')
+      const sheet = frameOf(nav)?.querySelector<HTMLElement>('[data-slot="sidebar-inset"]')
       if (sheet) sheet.style.willChange = sheet.style.zIndex = sheet.style.transform = ''
     }
-  }, [])
+  }, [navEl])
   // The cards are drawn ahead of time, hidden, so a swipe never waits for them; they take the nav's width along.
   useLayoutEffect(() => {
     const nav = navRef.current
@@ -200,7 +205,7 @@ export function ActiveNav() {
     })
     ro.observe(nav)
     return () => ro.disconnect()
-  }, [])
+  }, [navEl])
   // Turn to a project's page, from the overview too (which closes it, in reverse).
   const turnTo = (i: number) => {
     setPage(i)
@@ -274,7 +279,7 @@ export function ActiveNav() {
       {shell && createPortal(<NavBackdrop projects={projects} at={tintAt} />, shell)}
       <SidebarContent className="flex-row gap-0 overflow-visible">
         <nav
-          ref={navRef}
+          ref={navMount}
           aria-label="Main"
           className="flex w-full shrink-0 flex-col px-2 pb-2 md:w-(--nav-w)"
         >
@@ -375,6 +380,15 @@ type NavLayout = {
   /** The hairline between your pinned projects' dots and the rest, and how many dots come before it. */
   divider: { el: HTMLElement; at: number } | null
 }
+// The window's frame, around the nav and the page. On a phone the nav is a drawer drawn outside it (Base UI's
+// portal), so it's found in the document instead; without it nothing was measured, the dots weren't placed and
+// Active projects never showed.
+function frameOf(nav: HTMLElement | null | undefined): HTMLElement | null {
+  return (
+    nav?.closest<HTMLElement>('[data-slot="sidebar-wrapper"]') ??
+    document.querySelector<HTMLElement>('[data-slot="sidebar-wrapper"]')
+  )
+}
 function measureLayout(
   nav: HTMLElement | null,
   board: HTMLElement | null,
@@ -382,7 +396,7 @@ function measureLayout(
   ring: HTMLElement | null,
   row: HTMLElement | null
 ): NavLayout | null {
-  const shell = nav?.closest<HTMLElement>('[data-slot="sidebar-wrapper"]')
+  const shell = frameOf(nav)
   const sheet = shell?.querySelector<HTMLElement>('[data-slot="sidebar-inset"]')
   if (!nav || !shell || !sheet) return null
   const navWide = nav.offsetWidth
