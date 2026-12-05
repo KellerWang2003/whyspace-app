@@ -45,7 +45,7 @@ Creating an account without an invite and creating a workspace are built and clo
 
 ## AI tools
 
-Claude and ChatGPT connect to Whyspace through the connector in `connector/`, which runs at mcp.whyspace.app. Its README has the details.
+Claude, ChatGPT and Gemini connect to Whyspace through the connector in `connector/`, which runs at mcp.whyspace.app. Its README has the details.
 
 - Settings › Connectors › Connect shows the address to paste into the tool.
 - The tool sends you to `app.whyspace.app/oauth/consent`, where you sign in and allow it. For that, Supabase's OAuth server is on (Authentication › OAuth Server), with the Authorization Path `/oauth/consent` and dynamic client registration allowed.

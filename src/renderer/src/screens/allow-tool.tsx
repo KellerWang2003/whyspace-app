@@ -15,7 +15,7 @@ import {
   toolRequest,
   type ToolRequest
 } from '@/lib/data'
-import { UNNAMED_TOOL, leadsTo, whoIsAsking, type Asking } from '@/lib/tools'
+import { KNOWN_TOOLS_TEXT, UNNAMED_TOOL, leadsTo, whoIsAsking, type Asking } from '@/lib/tools'
 import { cn } from '@/lib/utils'
 import { initials } from '@/lib/workspace'
 import { SignInForm } from '@/screens/auth'
@@ -177,7 +177,7 @@ export function AllowTool({
         <Rare
           art="no-access"
           title="Whyspace can’t connect this tool"
-          description={`It would take you to ${step.where}. Whyspace connects Claude and ChatGPT for now.`}
+          description={`It would take you to ${step.where}. Whyspace connects ${KNOWN_TOOLS_TEXT} for now.`}
           action={<Button onClick={openWhyspace}>Open Whyspace</Button>}
         />
       ) : step.at === 'failed' ? (
