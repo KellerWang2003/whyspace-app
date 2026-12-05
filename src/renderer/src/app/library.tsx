@@ -29,6 +29,7 @@ import { threadOf, useThreads, type Thread } from './threads'
 import { useArtifacts } from './work'
 import { ContentBar, type BarCrumb } from './content-bar'
 import { ContextCard } from './context-card'
+import { ThreadFilter } from './thread-filter'
 import { isActive, useGitHub, workMatches, workOf } from './github-model'
 import { setLibrary, useLibrary, type LibraryTab } from './library-state'
 
@@ -41,6 +42,7 @@ import { setLibrary, useLibrary, type LibraryTab } from './library-state'
 // the page with the full lists (Keller, Nov 23), the one way to see everything (Nov 24: no "See all" beside it).
 // Under its tabs, on top of its lists, sits the context doc for where you are (Keller, Dec 2): the project's on Home,
 // the thread's in a thread (app/context-card.tsx), cut to four lines at full size too. It steps aside while you search.
+// Under it, the Thread filter chip says which thread the lists show and picks another (app/thread-filter.tsx).
 
 const LIBRARY_TABS: { value: LibraryTab; label: string }[] = [
   { value: 'decisions', label: 'Decisions' },
@@ -160,6 +162,7 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
             className="mb-3"
           />
         )}
+        <ThreadFilter project={project} thread={thread} className="mb-2" />
         {tab === 'decisions' ? (
           decisions.length ? (
             <ul className="flex flex-col gap-0.5">
