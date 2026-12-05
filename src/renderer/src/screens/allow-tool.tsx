@@ -10,12 +10,21 @@ import { FieldError } from '@/components/ui/field'
 import {
   answerToolRequest,
   myAccount,
+  noteToolAddress,
   replaceToolConnections,
   signOut,
   toolRequest,
   type ToolRequest
 } from '@/lib/data'
-import { KNOWN_TOOLS_TEXT, UNNAMED_TOOL, leadsTo, whoIsAsking, type Asking } from '@/lib/tools'
+import {
+  KNOWN_TOOLS_TEXT,
+  UNNAMED_TOOL,
+  addressOf,
+  leadsTo,
+  providerNamed,
+  whoIsAsking,
+  type Asking
+} from '@/lib/tools'
 import { cn } from '@/lib/utils'
 import { initials } from '@/lib/workspace'
 import { SignInForm } from '@/screens/auth'
@@ -141,13 +150,21 @@ export function AllowTool({
         const there = whoIsAsking(goTo)
         return setStep({ at: 'refused', where: there.from === 'elsewhere' ? there.where : goTo })
       }
-      // Allowing Claude or ChatGPT again replaces your earlier connection to it. The tool is
-      // waiting, so this gets a few seconds at most, and the tool is connected either way.
-      if (kind === 'allow' && step.asking.from === 'maker')
-        await Promise.race([
-          replaceToolConnections(step.asking.name, step.client).catch(() => undefined),
-          new Promise((done) => window.setTimeout(done, REPLACE_MS))
-        ])
+      // Allowing notes where the tool comes back to, for Settings to say which place it's in, then
+      // allowing Claude or ChatGPT again replaces your earlier connection to it. Grok Build signs in
+      // apart in each place it runs, so it replaces only the one that came back to the same
+      // address. The tool is waiting, so this gets a few seconds at most, and the tool is
+      // connected either way.
+      if (kind === 'allow') {
+        const asking = step.asking
+        const settle = async (): Promise<void> => {
+          await noteToolAddress(id).catch(() => undefined)
+          if (asking.from !== 'maker') return
+          const at = providerNamed(asking.name)?.places ? addressOf(goTo) : undefined
+          await replaceToolConnections(asking.name, step.client, at).catch(() => undefined)
+        }
+        await Promise.race([settle(), new Promise((done) => window.setTimeout(done, REPLACE_MS))])
+      }
       window.location.assign(goTo)
     } catch (e) {
       setBusy(null)
@@ -209,7 +226,8 @@ export function AllowTool({
 }
 
 const NOT_ANSWERING = 'Whyspace isn’t answering. Check your internet connection, then try again.'
-// The longest Allow waits for earlier connections to end before going back to the tool.
+// The longest Allow waits to note the tool's address and end earlier connections before going
+// back to the tool.
 const REPLACE_MS = 4000
 
 // What a connected tool can do, in the order the page lists it. It matches the connector's tools

@@ -306,6 +306,7 @@ export type ArtifactSource =
   | 'Claude'
   | 'ChatGPT'
   | 'Gemini'
+  | 'Grok Build'
   | 'Markdown'
   | 'Word'
   | 'PDF'
@@ -603,6 +604,7 @@ const SOURCE_NAMES: ArtifactSource[] = [
   'Claude',
   'ChatGPT',
   'Gemini',
+  'Grok Build',
   'Markdown',
   'Word',
   'PDF',

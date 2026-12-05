@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, Copy, ExternalLink } from 'lucide-react'
+import { Check, ChevronDown, ChevronUp, Cloud, Copy, ExternalLink, Monitor } from 'lucide-react'
 import { toast } from 'sonner'
 import { GitHubConnector } from '@/app/github-connector'
 import { PersonAvatar } from '@/components/app/person'
@@ -7,6 +7,7 @@ import { StandingInstructions, StandingLine } from '@/components/app/standing-in
 import { ToolLogo } from '@/components/app/tool-logo'
 import { Pair, ProviderTile } from '@/components/app/tool-pair'
 import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import {
   Dialog,
   DialogContent,
@@ -55,7 +56,15 @@ import {
 import { formatDate } from '@/lib/format'
 import { platform } from '@/lib/platform'
 import { cn } from '@/lib/utils'
-import { CONNECTOR_URL, PROVIDERS, providerNamed, type Provider } from '@/lib/tools'
+import {
+  CONNECTOR_URL,
+  PROVIDERS,
+  atPlace,
+  placeOf,
+  providerNamed,
+  type Place,
+  type Provider
+} from '@/lib/tools'
 import {
   ACCOUNT_EMAIL,
   ME,
@@ -230,9 +239,20 @@ export function PhotoField() {
 
 // Connectors on the way. They sit under the list, grayed out, so people see what's coming;
 // none of them connects yet.
-const COMING_SOON = ['Slack', 'Cursor', 'Figma']
+const COMING_SOON = ['Slack', 'Figma']
 // A row of the list: a tool you connected, or one of the first tools, still to connect.
-type ToolRow = { key: string; name: string; provider?: Provider; tool?: ConnectedTool }
+// A row of Connectors: a tool you connected, one you can connect, or a tool with places (`places`:
+// its connections, in every place).
+type ToolRow = {
+  key: string
+  name: string
+  provider?: Provider
+  tool?: ConnectedTool
+  places?: ConnectedTool[]
+}
+// What Connect and Manage are open on: a tool, and the place when it has places.
+type Connecting = { provider: Provider; place?: Place }
+type Managing = { tool: ConnectedTool; place?: Place; also?: ConnectedTool[] }
 
 // Connectors: the AI tools you connected to Whyspace. Connectors are yours, so they reach every
 // project you're in. A new account has nothing connected yet: the tools strung on one ribbon sit above
@@ -241,8 +261,8 @@ type ToolRow = { key: string; name: string; provider?: Provider; tool?: Connecte
 export function AiTools() {
   const [tools, setTools] = useState<ConnectedTool[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [connecting, setConnecting] = useState<Provider | null>(null)
-  const [managing, setManaging] = useState<ConnectedTool | null>(null)
+  const [connecting, setConnecting] = useState<Connecting | null>(null)
+  const [managing, setManaging] = useState<Managing | null>(null)
   // Whether tools can sign people in at all, for the Connect dialog to say when they can't yet.
   const [signIn, setSignIn] = useState<ToolSignIn>('unknown')
   // The connections on the list so far, to tell when a new one comes in.
@@ -313,6 +333,8 @@ export function AiTools() {
   const rows: ToolRow[] = [
     ...PROVIDERS.flatMap((provider): ToolRow[] => {
       const mine = tools.filter((t) => t.name === provider.name)
+      if (provider.places)
+        return [{ key: provider.name, name: provider.name, provider, places: mine }]
       return mine.length
         ? mine.map((tool) => ({ key: tool.client_id, name: provider.name, tool }))
         : [{ key: provider.name, name: provider.name, provider }]
@@ -325,44 +347,68 @@ export function AiTools() {
     <div className="max-w-2xl space-y-4">
       {tools.length === 0 && <Illo name="connect-tools" className="mx-auto my-4 h-24" />}
       <ItemGroup className="gap-3">
-        {rows.map((r) => (
-          <Item key={r.key} variant="outline">
-            <ItemMedia variant="icon">
-              <ToolLogo tool={r.name} className="size-4" />
-            </ItemMedia>
-            <ItemContent>
-              <ItemTitle>{r.name}</ItemTitle>
-              {r.tool && (
-                <ItemDescription>Connected {formatDate(r.tool.connected_at)}</ItemDescription>
-              )}
-            </ItemContent>
-            <ItemActions>
-              {r.tool ? (
-                <Button size="sm" variant="outline" onClick={() => setManaging(r.tool!)}>
-                  Manage
-                </Button>
-              ) : (
-                r.provider && (
-                  <Button size="sm" onClick={() => setConnecting(r.provider!)}>
-                    Connect
+        {rows.map((r) =>
+          r.places && r.provider ? (
+            <PlacesRow
+              key={r.key}
+              provider={r.provider}
+              tools={r.places}
+              onConnect={(place) => setConnecting({ provider: r.provider!, place })}
+              onManage={(place, tool, also) => setManaging({ tool, place, also })}
+            />
+          ) : (
+            <Item key={r.key} variant="outline">
+              <ItemMedia variant="icon">
+                <ToolLogo tool={r.name} className="size-4" />
+              </ItemMedia>
+              <ItemContent>
+                <ItemTitle>{r.name}</ItemTitle>
+                {r.tool && (
+                  <ItemDescription>Connected {formatDate(r.tool.connected_at)}</ItemDescription>
+                )}
+              </ItemContent>
+              <ItemActions>
+                {r.tool ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setManaging({ tool: r.tool! })}
+                  >
+                    Manage
                   </Button>
-                )
-              )}
-            </ItemActions>
-          </Item>
-        ))}
+                ) : (
+                  r.provider && (
+                    <Button size="sm" onClick={() => setConnecting({ provider: r.provider! })}>
+                      Connect
+                    </Button>
+                  )
+                )}
+              </ItemActions>
+            </Item>
+          )
+        )}
         <GitHubConnector />
         <ComingSoon except={rows.map((r) => r.name)} />
       </ItemGroup>
       {tools.length > 0 && <StandingInstructions className="pt-4" />}
       <ConnectDialog
-        provider={connecting}
-        connected={!!connecting && tools.some((t) => t.name === connecting.name)}
+        provider={connecting?.provider ?? null}
+        place={connecting?.place}
+        connected={
+          !!connecting &&
+          tools.some(
+            (t) =>
+              t.name === connecting.provider.name &&
+              (!connecting.place || placeOf(t.back_to) === connecting.place.id)
+          )
+        }
         signIn={signIn}
         onOpenChange={(o) => !o && setConnecting(null)}
       />
       <ManageDialog
-        tool={managing}
+        tool={managing?.tool ?? null}
+        place={managing?.place}
+        also={managing?.also}
         onOpenChange={(o) => !o && setManaging(null)}
         onDisconnected={() => {
           setManaging(null)
@@ -370,6 +416,93 @@ export function AiTools() {
         }}
       />
     </div>
+  )
+}
+
+// A tool that signs in apart in each place it runs (Grok Build): one row that opens up into its
+// places, each with its own Connect or Manage (Keller picked this, Dec 5). Folded, it says which
+// places are connected. It starts open while none is, so Connect is in sight. A place's Manage acts
+// on all its connections there: an app on two of your computers is two.
+export function PlacesRow({
+  provider,
+  tools,
+  onConnect,
+  onManage
+}: {
+  provider: Provider
+  tools: ConnectedTool[]
+  onConnect: (place: Place) => void
+  onManage: (place: Place, tool: ConnectedTool, also: ConnectedTool[]) => void
+}) {
+  const places = provider.places ?? []
+  // Oldest first, as the database lists them, so the newest is last.
+  const at = (place: Place) => tools.filter((t) => placeOf(t.back_to) === place.id)
+  const on = places.filter((place) => at(place).length > 0)
+  const [open, setOpen] = useState(on.length === 0)
+  const said = on.map((place, i) => (i === 0 ? place.label : place.of))
+  return (
+    <Collapsible open={open} onOpenChange={setOpen} className="rounded-md border">
+      <Item>
+        <ItemMedia variant="icon">
+          <ToolLogo tool={provider.name} className="size-4" />
+        </ItemMedia>
+        <ItemContent>
+          <ItemTitle>{provider.name}</ItemTitle>
+          {said.length > 0 && (
+            <ItemDescription>
+              {said.length > 1
+                ? `${said.slice(0, -1).join(', ')} and ${said[said.length - 1]}`
+                : said[0]}{' '}
+              connected
+            </ItemDescription>
+          )}
+        </ItemContent>
+        <ItemActions>
+          <CollapsibleTrigger
+            render={
+              <Button size="icon-sm" variant="ghost" aria-label={`${provider.name}’s places`} />
+            }
+          >
+            {open ? <ChevronUp /> : <ChevronDown />}
+          </CollapsibleTrigger>
+        </ItemActions>
+      </Item>
+      <CollapsibleContent className="border-t">
+        {places.map((place) => {
+          const mine = at(place)
+          const newest = mine[mine.length - 1]
+          const Icon = place.id === 'cloud' ? Cloud : Monitor
+          return (
+            <Item key={place.id} size="sm" className="pl-16">
+              <ItemMedia>
+                <Icon className="size-4 text-muted-foreground" />
+              </ItemMedia>
+              <ItemContent>
+                <ItemTitle>{place.label}</ItemTitle>
+                {newest && (
+                  <ItemDescription>Connected {formatDate(newest.connected_at)}</ItemDescription>
+                )}
+              </ItemContent>
+              <ItemActions>
+                {newest ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => onManage(place, newest, mine.slice(0, -1))}
+                  >
+                    Manage
+                  </Button>
+                ) : (
+                  <Button size="sm" onClick={() => onConnect(place)}>
+                    Connect
+                  </Button>
+                )}
+              </ItemActions>
+            </Item>
+          )
+        })}
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
 
@@ -402,17 +535,21 @@ export function ComingSoon({ except = [] }: { except?: string[] }) {
 // the tool is connected (`connected`), paste the standing line in its instructions, so it uses
 // Whyspace in every chat. Until then step 2 shows only its title.
 export function ConnectDialog({
-  provider: p,
+  provider,
+  place,
   connected = false,
   signIn = 'unknown',
   onOpenChange
 }: {
   provider: Provider | null
+  // One of the tool's places (PlacesRow): Connect shows that place's page and way there.
+  place?: Place
   connected?: boolean
   signIn?: ToolSignIn
   onOpenChange: (open: boolean) => void
 }) {
   const [copied, setCopied] = useState(false)
+  const p = provider && place ? atPlace(provider, place) : provider
   const copy = () => {
     navigator.clipboard?.writeText(CONNECTOR_URL).then(
       () => setCopied(true),
@@ -432,7 +569,9 @@ export function ConnectDialog({
           <>
             <DialogHeader className="items-center gap-5 pt-2 text-center sm:text-center">
               <Pair name={p.name} />
-              <DialogTitle className="type-heading">Connect {p.name}</DialogTitle>
+              <DialogTitle className="type-heading">
+                Connect {place ? `${p.name}’s ${place.of}` : p.name}
+              </DialogTitle>
               <DialogDescription className="sr-only">
                 Add Whyspace in {p.name}, then paste a line in {p.name}’s settings.
               </DialogDescription>
@@ -457,7 +596,7 @@ export function ConnectDialog({
                     </Button>
                   </div>
                   <Button className="w-full" onClick={() => platform.openExternal(p.page)}>
-                    Continue in {p.name}
+                    {p.adds ? `Add to ${p.name}` : `Continue in ${p.name}`}
                   </Button>
                   {(signIn === 'off' || signIn === 'no-registration') && (
                     <FieldError className="text-center">
@@ -534,11 +673,17 @@ function Step({
 // show the dialog without a real connection.
 export function ManageDialog({
   tool,
+  place,
+  also = [],
   onOpenChange,
   onDisconnected,
   revoke = disconnectTool
 }: {
   tool: ConnectedTool | null
+  // The place it's in, for a tool with places (PlacesRow), and its other connections there, which
+  // Disconnect ends too.
+  place?: Place
+  also?: ConnectedTool[]
   onOpenChange: (open: boolean) => void
   onDisconnected: () => void
   revoke?: (clientId: string) => Promise<void>
@@ -549,8 +694,8 @@ export function ManageDialog({
   const disconnect = async (connected: ConnectedTool) => {
     setBusy(true)
     try {
-      await revoke(connected.client_id)
-      toast(`${connected.name} disconnected`)
+      await Promise.all([connected, ...also].map((t) => revoke(t.client_id)))
+      toast(`${place ? `${connected.name}’s ${place.of}` : connected.name} disconnected`)
       onDisconnected()
     } catch (e) {
       toast.error(errorText(e))
@@ -564,7 +709,9 @@ export function ManageDialog({
           <>
             <DialogHeader className="flex-row items-center gap-3 text-left">
               <ProviderTile name={tool.name} />
-              <DialogTitle className="type-heading">{tool.name}</DialogTitle>
+              <DialogTitle className="type-heading">
+                {place ? `${tool.name}’s ${place.of}` : tool.name}
+              </DialogTitle>
               <DialogDescription className="sr-only">
                 Your connection to {tool.name}.
               </DialogDescription>

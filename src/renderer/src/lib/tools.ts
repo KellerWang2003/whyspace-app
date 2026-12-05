@@ -25,11 +25,34 @@ export const ALLOW_PATH = '/oauth/consent'
 export type Provider = {
   name: string
   page: string
+  // `page` adds Whyspace in one click, so Connect's button says "Add to <name>".
+  adds?: boolean
   where: string
   instructions: string
   instructionsPage?: string
   projectsReplace: boolean
+  // The places its apps run, when each signs in apart (Grok Build). Settings › Connectors shows the
+  // tool once, with each place under it and its own Connect (account.tsx).
+  places?: Place[]
 }
+
+// Where one of a tool's apps runs: on your computer, or on its maker's servers. `label` names it in
+// Settings, and `of` in a sentence ("Grok Build's cloud agents"). `page`, `adds` and `where` are
+// Connect's, for that place.
+export type Place = {
+  id: 'computer' | 'cloud'
+  label: string
+  of: string
+  page: string
+  adds?: boolean
+  where: string
+}
+
+// Grok Build's install link (its docs, MCP install links): the page opens Grok Build with Whyspace's
+// address filled in. `config` is Whyspace's entry in mcp.json, in base64.
+const GROK_BUILD_INSTALL = `https://cursor.com/en-US/install-mcp?name=Whyspace&config=${encodeURIComponent(
+  btoa(JSON.stringify({ url: CONNECTOR_URL }))
+)}`
 export const PROVIDERS: Provider[] = [
   {
     name: 'Claude',
@@ -57,8 +80,55 @@ export const PROVIDERS: Provider[] = [
     instructions: 'Settings › Personal Intelligence › Instructions for Gemini',
     instructionsPage: 'https://gemini.google.com/app',
     projectsReplace: false
+  },
+  // Grok Build, which was Cursor (Grok Build's docs, December 2026). Its rules live in the app, with
+  // no page to open. Its desktop app and its cloud agents sign in apart, both as Grok Build, so each
+  // is a connection of its own (Keller, Dec 5). Cloud agents add a server on cursor.com/agents, from
+  // the + beside the prompt (Grok Build's staff on its forum, July 2026), and Grok Bot comes back
+  // on the same servers, so it counts as the cloud too.
+  {
+    name: 'Grok Build',
+    page: GROK_BUILD_INSTALL,
+    adds: true,
+    where: 'Customize › MCPs › New MCP Server',
+    instructions: 'Customize › Rules › User Rules',
+    projectsReplace: false,
+    places: [
+      {
+        id: 'computer',
+        label: 'Desktop app',
+        of: 'desktop app',
+        page: GROK_BUILD_INSTALL,
+        adds: true,
+        where: 'Customize › MCPs › New MCP Server'
+      },
+      {
+        id: 'cloud',
+        label: 'Cloud agents',
+        of: 'cloud agents',
+        page: 'https://cursor.com/agents',
+        where: 'Cloud agents › + › MCP Servers › Add MCP'
+      }
+    ]
   }
 ]
+
+/** One of a tool's places, as Connect shows it: the tool, with that place's page and way there. */
+export const atPlace = (provider: Provider, place: Place): Provider => ({
+  ...provider,
+  page: place.page,
+  adds: place.adds,
+  where: place.where
+})
+
+/** The address a tool sends people back to, without the answer added to it. note_tool_address in
+ *  supabase/migrations keeps addresses the same way, so the two compare. */
+export const addressOf = (url: string): string => url.split('#')[0].split('?')[0]
+
+/** Which place a connection is in, by the address the allow page noted for it: its maker's servers
+ *  for a web address, your computer for anything else, and when none was noted. */
+export const placeOf = (backTo: string | null | undefined): Place['id'] =>
+  backTo?.startsWith('https://') ? 'cloud' : 'computer'
 
 /** One of the first tools, by the name the database checked. */
 export const providerNamed = (name: string): Provider | undefined =>
@@ -83,8 +153,18 @@ export function allowRequest(): { id: string | null; tool?: string } | null {
 // sign-in, and anything else, like an app that opened the browser, names no one.
 function sentBy(): string | undefined {
   const came = whoIsAsking(document.referrer)
-  return came.from === 'maker' ? came.name : undefined
+  if (came.from === 'maker') return came.name
+  // Grok Build's cloud agents send people here from its website, not from its sign-in address.
+  try {
+    return SENT_FROM.get(new URL(document.referrer).hostname.toLowerCase())
+  } catch {
+    return undefined
+  }
 }
+const SENT_FROM = new Map([
+  ['cursor.com', 'Grok Build'],
+  ['www.cursor.com', 'Grok Build']
+])
 
 // The tools Whyspace knows by their maker's own address. A host its maker keeps for itself counts
 // whole. A host its maker shares with other products counts only at `paths`, the ones that lead to
@@ -136,11 +216,22 @@ const makerAt = (url: URL): Maker | undefined =>
 // An address on the person's own computer: only an app running there can receive what's sent to it.
 const THIS_COMPUTER = new Set(['localhost', '127.0.0.1', '[::1]'])
 
+// Where a known tool's desktop app takes people back: on this computer too, so Whyspace still can't
+// check who answers there, but the address is that tool's own, so it goes by the tool's name rather
+// than the one the app registered. Grok Build's desktop app registers these (its docs and its client
+// metadata document, December 2026), and the database names it by them (private.tool_name).
+const DESKTOP_APPS = new Map([
+  ['http://localhost:8787/callback', 'Grok Build'],
+  ['http://127.0.0.1:8787/callback', 'Grok Build'],
+  ['cursor://anysphere.cursor-mcp/oauth/callback', 'Grok Build']
+])
+
 export type Asking =
   // A tool Whyspace knows, like Claude or Gemini, at its maker's own address (MAKERS).
   | { from: 'maker'; name: string; maker: string }
   // An app on this computer, like Claude Code. Whyspace can't check its name, so it never gets to
-  // call itself by a known tool's name.
+  // call itself by a known tool's name, unless it comes back at that tool's own desktop address
+  // (DESKTOP_APPS).
   | { from: 'this-computer'; name: string }
   // Anywhere else. Whyspace doesn't connect it.
   | { from: 'elsewhere'; where: string }
@@ -169,6 +260,8 @@ export function whoIsAsking(backTo: string, registered = ''): Asking {
   const maker = makerAt(url)
   if (maker && url.protocol === 'https:' && !url.username && !url.password)
     return { from: 'maker', name: maker.name, maker: maker.maker }
+  const desktop = DESKTOP_APPS.get(`${url.protocol}//${url.host}${url.pathname}`)
+  if (desktop && !url.username && !url.password) return { from: 'this-computer', name: desktop }
   if (web && THIS_COMPUTER.has(host)) return { from: 'this-computer', name: ownName(registered) }
   return { from: 'elsewhere', where: web && url.host ? url.host : `${url.protocol}//` }
 }

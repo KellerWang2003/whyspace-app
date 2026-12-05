@@ -3560,6 +3560,14 @@ export type Database = {
           workspace_name: string
         }[]
       }
+      my_tool_addresses: {
+        Args: never
+        Returns: {
+          back_to: string
+          client_id: string
+        }[]
+      }
+      note_tool_address: { Args: { p_authorization: string }; Returns: string }
       remove_member: {
         Args: { p_profile_id: string; p_workspace_id: string }
         Returns: undefined
