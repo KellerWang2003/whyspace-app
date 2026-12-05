@@ -12,14 +12,13 @@
 //        installs they reach, then it's revoked: no GitHub token is kept. A sign-in for a workspace
 //        whose GitHub account doesn't have the App yet comes with next: GitHub's page to add it
 //        there, where the same trip goes on (Keller, Dec 5).
-//   POST { action: 'repos', project_id, q? }
+//   POST { action: 'repos', project_id }
 //     -> { repos: [...] } the public repos of the workspace's installs on organizations and the
-//        asker's own public repos, each saying whether Whyspace reads it yet (installed), or, for
-//        a repo's name or link in q, { found: { status: 'ok' | 'private' | 'missing' |
-//        'not_installed', ... } }
+//        asker's own public repos, each saying whether Whyspace reads it yet (installed)
 //   POST { action: 'link', project_id, repo }
-//     -> { link, brought }  Links a public repo to the project, for anyone in it, and brings in its
-//        recent pull requests.
+//     -> { link, brought }  Links one of those repos to the project, for anyone in it, and brings
+//        in its recent pull requests. Only a repo the asker could pick from that list: their own,
+//        or an organization's the workspace has Whyspace on (Keller, Dec 5).
 //   POST /github/webhook  GitHub's deliveries, signed with GITHUB_WEBHOOK_SECRET.
 //
 // Unlinking a repo and disconnecting GitHub need no GitHub: the app deletes the row, and the
@@ -275,18 +274,6 @@ async function repos({ admin, profile, body }: Call): Promise<Response> {
     .eq('state', 'linked')
   const linked = new Set((linkedRows ?? []).map((r: { repo_id: number }) => Number(r.repo_id)))
 
-  if (typeof body.q === 'string' && body.q.trim()) {
-    const named = repoOf(body.q)
-    if (!named) return reply(200, { found: null })
-    const found = await findRepo(named.owner, named.name)
-    if (found.status === 'ok') {
-      return reply(200, {
-        found: { status: 'ok', ...shown(found.repo), linked: linked.has(found.repo.id) }
-      })
-    }
-    return reply(200, { found })
-  }
-
   const { data: me } = await admin
     .from('github_accounts')
     .select('github_id, login')
@@ -369,6 +356,28 @@ async function link({ admin, profile, body }: Call): Promise<Response> {
   }
   if (found.status === 'missing')
     return reply(404, { error: "There's no public repo at that link.", found })
+
+  // Only from the list: your own repo, or an organization's that Whyspace is on for the workspace.
+  const { data: me } = await admin
+    .from('github_accounts')
+    .select('github_id')
+    .eq('profile_id', profile)
+    .maybeSingle()
+  const ownerId = found.status === 'ok' ? found.repo.owner.id : found.owner_id
+  const yours = me !== null && Number(me.github_id) === Number(ownerId)
+  let theirs = false
+  if (!yours && found.status === 'ok' && found.repo.owner.type === 'Organization') {
+    const { data: install } = await admin
+      .from('github_installs')
+      .select('installation_id')
+      .eq('workspace_id', project.workspace)
+      .eq('installation_id', found.installation)
+      .maybeSingle()
+    theirs = install !== null
+  }
+  if (!yours && !theirs) {
+    return reply(403, { error: "Pick one of your own repos or your organizations'.", found })
+  }
   if (found.status === 'not_installed') {
     return reply(409, { error: `Whyspace isn't on GitHub for ${found.owner} yet.`, found })
   }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Check, ExternalLink, Loader2, Lock, MoreHorizontal, Plus, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { GitHubMark } from '@/components/app/github'
@@ -40,7 +40,7 @@ import {
 } from '@/components/ui/item'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
-import { errorText, findRepos, lookUpRepo, type FoundRepo, type PickableRepo } from '@/lib/data'
+import { errorText, findRepos, type PickableRepo } from '@/lib/data'
 import { agoLabel, formatDate } from '@/lib/format'
 import { platform } from '@/lib/platform'
 import { cn } from '@/lib/utils'
@@ -91,8 +91,17 @@ function latestIn(work: Work[], repo: Repo): string | null {
 // the way, so someone who never pressed Connect is connected after it too. GitHub sends you back to
 // the page you started from.
 async function addWhyspaceOnGitHub(back: string, targetId?: number): Promise<void> {
+  await offToGitHub('install', back, targetId)
+}
+
+// Off to GitHub from here; the desktop app waits for the browser.
+async function offToGitHub(
+  kind: 'connect' | 'install',
+  back: string,
+  targetId?: number
+): Promise<void> {
   try {
-    if (await goToGitHub('install', back, targetId)) toast('Finish in your browser.')
+    if (await goToGitHub(kind, back, targetId)) toast('Finish in your browser.')
   } catch (e) {
     toast.error(errorText(e))
   }
@@ -306,11 +315,9 @@ function RepoRow({
   )
 }
 
-// "owner/name" or a link to a repo on GitHub: looked up on GitHub as it's typed.
-const looksLikeRepo = (text: string): boolean => /^\S+\/\S+$/.test(text.trim())
-
-// Link a repo: the public repos Whyspace is on for the workspace, or a name or link typed or
-// pasted in. The heads-up that everyone in the project sees its activity sits by the button.
+// Link a repo: pick one of your own public repos or your organizations' (Keller, Dec 5). There's
+// no pasting a link to anyone's repo: the github function only links a repo the asker could pick.
+// The heads-up that everyone in the project sees its activity sits by the button.
 export function LinkRepoDialog({
   project,
   back,
@@ -329,7 +336,6 @@ export function LinkRepoDialog({
   const [problem, setProblem] = useState<string | null>(null)
   const [value, setValue] = useState('')
   const [picked, setPicked] = useState<string | null>(null)
-  const [found, setFound] = useState<{ q: string; found: FoundRepo | null } | null>(null)
   // Each time it opens, it starts empty.
   const [wasOpen, setWasOpen] = useState(open)
   if (open !== wasOpen) {
@@ -337,7 +343,6 @@ export function LinkRepoDialog({
     if (open) {
       setValue('')
       setPicked(null)
-      setFound(null)
       setProblem(null)
     }
   }
@@ -364,73 +369,28 @@ export function LinkRepoDialog({
     }
   }, [open, project.id])
 
-  // A name or link, looked up a moment after typing stops.
+  // Typing narrows the list.
   const q = value.trim()
-  const typedRepo = looksLikeRepo(q)
-  useEffect(() => {
-    if (!open || !typedRepo) return
-    let live = true
-    const wait = window.setTimeout(() => {
-      lookUpRepo(project.id, q).then(
-        (r) => live && setFound({ q, found: r.found }),
-        (e) => {
-          if (!live) return
-          setFound({ q, found: null })
-          setProblem(errorText(e))
-        }
-      )
-    }, 400)
-    return () => {
-      live = false
-      window.clearTimeout(wait)
-    }
-  }, [open, q, typedRepo, project.id])
-
-  const answer = typedRepo && found?.q === q ? found.found : undefined
-  const looking = typedRepo && found?.q !== q
   const shown = useMemo(
     () =>
-      (repos ?? []).filter((r) =>
-        !q || typedRepo ? true : `${r.owner}/${r.name}`.toLowerCase().includes(q.toLowerCase())
-      ),
-    [repos, q, typedRepo]
+      (repos ?? []).filter((r) => `${r.owner}/${r.name}`.toLowerCase().includes(q.toLowerCase())),
+    [repos, q]
   )
-
-  let error: ReactNode = null
-  if (answer === null) error = 'There’s no public repo at that link.'
-  else if (answer?.status === 'missing') error = 'There’s no public repo at that link.'
-  else if (answer?.status === 'private')
-    error = (
-      <>
-        <Lock className="size-3.5" />
-        {answer.name} is private. Only public repos can be linked.
-      </>
-    )
-  else if (answer?.status === 'ok' && answer.linked)
-    error = `${answer.name} is already in ${project.name}.`
-
-  const choice =
-    answer?.status === 'ok' && !answer.linked
-      ? `${answer.owner}/${answer.name}`
-      : !typedRepo
-        ? picked
-        : null
+  const choice = picked && shown.some((r) => `${r.owner}/${r.name}` === picked) ? picked : null
   // One of your own repos that Whyspace doesn't read yet: Link adds Whyspace on GitHub first, and
   // the repo links when you're back.
-  const notYet = !typedRepo
-    ? repos?.find((r) => `${r.owner}/${r.name}` === picked && r.installed === false)
-    : undefined
-  const noRepos = repos !== null && repos.length === 0 && !q
-  // A repo on a teammate's own account that Whyspace isn't on: only they can add it there.
-  const myLogin = accountOf(ME.id)?.login.toLowerCase()
-  const theirsToAdd =
-    answer?.status === 'not_installed' &&
-    answer.owner_type === 'User' &&
-    !!myLogin &&
-    answer.owner.toLowerCase() !== myLogin
+  const notYet = repos?.find((r) => `${r.owner}/${r.name}` === choice && r.installed === false)
+  const noRepos = repos !== null && repos.length === 0
   const addThenLink = (repo: string, ownerId?: number): void => {
     linkAfterGitHub(project.id, repo)
     void addWhyspaceOnGitHub(back, ownerId)
+  }
+  // Not connected: Connect signs you in and adds Whyspace to your own account. Connected: GitHub's
+  // page to add it to an organization you're in.
+  const connected = !!accountOf(ME.id)
+  const connectOrAdd = (): void => {
+    if (connected) void addWhyspaceOnGitHub(back)
+    else void offToGitHub('connect', back)
   }
 
   return (
@@ -446,78 +406,54 @@ export function LinkRepoDialog({
               <Input
                 autoFocus
                 className="pl-9"
-                placeholder="Find a repo or paste a link"
+                placeholder="Find a repo"
                 value={value}
-                onChange={(e) => {
-                  setValue(e.target.value)
-                  setPicked(null)
-                }}
-                aria-invalid={!!error || undefined}
+                onChange={(e) => setValue(e.target.value)}
               />
-              {looking && (
-                <Loader2 className="absolute top-1/2 right-3 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />
-              )}
             </div>
-            {error && (
-              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">{error}</p>
-            )}
-            {problem && !error && <p className="text-xs text-muted-foreground">{problem}</p>}
+            {problem && <p className="text-xs text-muted-foreground">{problem}</p>}
           </div>
-          {theirsToAdd ? (
-            <p className="rounded-xl bg-tray p-4 text-sm">
-              Only @{answer.owner} can add Whyspace to their repos. Ask them to connect GitHub in
-              Whyspace.
-            </p>
-          ) : answer?.status === 'not_installed' ? (
-            <AddWhyspace
-              text={`Whyspace isn’t on GitHub for ${answer.owner} yet.`}
-              onAdd={() =>
-                // Not connected yet: GitHub asks which account, and signs you in on the way.
-                addThenLink(`${answer.owner}/${answer.name}`, myLogin ? answer.owner_id : undefined)
-              }
-            />
-          ) : noRepos ? (
+          {noRepos ? (
             <AddWhyspace
               text={
-                accountOf(ME.id)
-                  ? 'Pick the repos Whyspace can read on GitHub.'
-                  : 'Connect GitHub to see your repos.'
+                connected ? 'No public repos to link yet.' : 'Connect GitHub to see your repos.'
               }
-              action={accountOf(ME.id) ? 'Pick repos' : 'Connect GitHub'}
-              onAdd={() => void addWhyspaceOnGitHub(back)}
+              action={connected ? 'Add Whyspace to an organization' : 'Connect GitHub'}
+              onAdd={connectOrAdd}
             />
-          ) : answer?.status === 'ok' && !answer.linked ? (
-            <RepoChoice repo={answer} picked onPick={() => undefined} />
           ) : (
-            !typedRepo && (
-              <div className="flex max-h-72 flex-col gap-1 overflow-y-auto">
-                {repos === null
-                  ? ['w-40', 'w-32', 'w-48'].map((w) => (
-                      <span key={w} className="flex items-center gap-3 px-2 py-2">
-                        <Skeleton className="size-4 rounded-sm" />
-                        <Skeleton className={cn('h-2.5 rounded-full', w)} />
-                      </span>
-                    ))
-                  : shown.map((r) => (
-                      <RepoChoice
-                        key={r.id}
-                        repo={r}
-                        picked={picked === `${r.owner}/${r.name}`}
-                        onPick={() => setPicked(`${r.owner}/${r.name}`)}
-                      />
-                    ))}
-                {repos !== null && (
-                  <button
-                    type="button"
-                    onClick={() => void addWhyspaceOnGitHub(back)}
-                    className="flex items-center gap-3 rounded-lg px-2 py-2 text-left text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
-                  >
-                    <Plus className="size-4" />
-                    Add Whyspace to another GitHub account
-                  </button>
-                )}
-              </div>
-            )
+            <div className="flex max-h-72 flex-col gap-1 overflow-y-auto">
+              {repos === null
+                ? ['w-40', 'w-32', 'w-48'].map((w) => (
+                    <span key={w} className="flex items-center gap-3 px-2 py-2">
+                      <Skeleton className="size-4 rounded-sm" />
+                      <Skeleton className={cn('h-2.5 rounded-full', w)} />
+                    </span>
+                  ))
+                : shown.map((r) => (
+                    <RepoChoice
+                      key={r.id}
+                      repo={r}
+                      picked={choice === `${r.owner}/${r.name}`}
+                      onPick={() => setPicked(`${r.owner}/${r.name}`)}
+                    />
+                  ))}
+              {repos !== null && q && shown.length === 0 && (
+                <p className="px-2 py-2 text-sm text-muted-foreground">No matches.</p>
+              )}
+              {repos !== null && (
+                <button
+                  type="button"
+                  onClick={connectOrAdd}
+                  className="flex items-center gap-3 rounded-lg px-2 py-2 text-left text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <Plus className="size-4" />
+                  {connected
+                    ? 'Add Whyspace to an organization'
+                    : 'Connect GitHub to see your repos'}
+                </button>
+              )}
+            </div>
           )}
         </div>
         <DialogFooter className="items-center sm:justify-between">
