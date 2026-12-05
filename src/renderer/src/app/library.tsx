@@ -14,6 +14,7 @@ import { PanelTabsHeader } from '@/components/app/panel-tabs-header'
 import { StatusIcon } from '@/components/app/status-badge'
 import { stateLabel } from '@/lib/marks'
 import { useStore } from '@/lib/store'
+import { useScrollFade } from '@/lib/use-scroll-fade'
 import { cn } from '@/lib/utils'
 import { DECISIONS, PEOPLE, type Project } from '@/lib/workspace'
 import {
@@ -25,8 +26,8 @@ import {
 import { DecisionList, DecisionsFooter, decisionMatches } from './decision-list'
 import { pigmentOf } from './hifi-model'
 import { ThreadIcon } from './thread-ui'
-import { threadOf, useThreads, type Thread } from './threads'
-import { useArtifacts } from './work'
+import { threadOf, useArchived, useThreads, type Thread } from './threads'
+import { useArtifacts, type Item } from './work'
 import { ContentBar, type BarCrumb } from './content-bar'
 import { ContextCard } from './context-card'
 import { ThreadFilter } from './thread-filter'
@@ -111,6 +112,92 @@ function RepoRows({
       />
     </li>
   ))
+}
+
+// The panel's artifacts (Keller, Dec 5), like the full view's: a shelf per thread, its tiles in a row that scrolls
+// sideways and runs to the panel's edge, so every tile keeps its one size whatever the panel's width. Home has the
+// project's own artifacts first, then each thread, then archived threads that still hold some; a thread shows only
+// its own. A thread with nothing in it (or nothing that matches a search) has no shelf.
+function ArtifactShelves({
+  project,
+  thread,
+  artifacts,
+  onOpen
+}: {
+  project: Project
+  thread?: Thread
+  artifacts: Item[]
+  onOpen: (a: Item) => void
+}) {
+  const threads = useThreads(project.id)
+  const archived = useArchived(project.id)
+  const shelves = thread
+    ? [thread]
+    : [threadOf(project.id, ''), ...threads, ...archived].filter(
+        (t, i, all) => all.findIndex((x) => x.part === t.part) === i
+      )
+  return shelves.map((t) => {
+    const items = artifacts.filter((a) => a.part === t.part)
+    return items.length ? (
+      <Shelf
+        key={t.id}
+        project={project}
+        thread={t}
+        here={!!thread}
+        items={items}
+        onOpen={onOpen}
+      />
+    ) : null
+  })
+}
+
+function Shelf({
+  project,
+  thread,
+  here,
+  items,
+  onOpen
+}: {
+  project: Project
+  thread: Thread
+  // The thread you're on: its name doesn't need to take you there.
+  here: boolean
+  items: Item[]
+  onOpen: (a: Item) => void
+}) {
+  const fade = useScrollFade<HTMLDivElement>({ wheel: false })
+  const name = (
+    <>
+      <ThreadIcon thread={thread} className={cn(thread.archived && 'opacity-50')} />
+      <span className="truncate">{thread.name}</span>
+    </>
+  )
+  return (
+    <section className="flex min-w-0 flex-col gap-2">
+      <h3 className="flex h-6 min-w-0 items-center gap-2 px-1 text-sm font-medium">
+        {thread.part && !here ? (
+          <button
+            type="button"
+            onClick={() => navigate(`/p/${project.id}/t/${thread.id}`)}
+            className={cn(
+              'flex min-w-0 items-center gap-1.5 rounded-sm outline-none hover:underline focus-ring',
+              thread.archived && 'text-muted-foreground'
+            )}
+          >
+            {name}
+          </button>
+        ) : (
+          <span className="flex min-w-0 items-center gap-1.5">{name}</span>
+        )}
+        <span className="text-xs text-muted-foreground tabular-nums">{items.length}</span>
+      </h3>
+      <div ref={fade} className="scroll-fade -mx-3 flex gap-2 overflow-x-auto px-3">
+        {items.map((a) => (
+          <ArtifactTile key={a.id} artifact={a} onOpen={() => onOpen(a)} />
+        ))}
+      </div>
+    </section>
+  )
 }
 
 // An artifact opens in its drawer, from the panel or the full view.
@@ -205,7 +292,8 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
             className="mb-3"
           />
         )}
-        <ThreadFilter project={project} thread={thread} className="mb-2" />
+        {/* Artifacts sit on a shelf per thread, which names it, so only Decisions needs the filter. */}
+        {tab === 'decisions' && <ThreadFilter project={project} thread={thread} className="mb-2" />}
         {tab === 'decisions' ? (
           decisions.length ? (
             <ul className="flex flex-col gap-0.5">
@@ -236,21 +324,18 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
             </p>
           )
         ) : artifacts.length || repos.length ? (
-          // The artifacts as tiles (Keller, Dec 5): two columns once the panel is wide enough for two whole
-          // tiles, one before that. A repo's card takes the whole width.
-          <div className="@container">
-            <ul className="grid grid-cols-1 gap-2 @md:grid-cols-2">
-              <RepoRows repos={repos} query={query} />
-              {artifacts.map((a) => (
-                <li key={a.id} className="min-w-0">
-                  <ArtifactTile
-                    artifact={a}
-                    onOpen={() => setOpenArtifact(a.id)}
-                    className="w-full"
-                  />
-                </li>
-              ))}
-            </ul>
+          <div className="flex flex-col gap-4">
+            {repos.length > 0 && (
+              <ul className="flex flex-col gap-2">
+                <RepoRows repos={repos} query={query} />
+              </ul>
+            )}
+            <ArtifactShelves
+              project={project}
+              thread={thread}
+              artifacts={artifacts}
+              onOpen={(a) => setOpenArtifact(a.id)}
+            />
           </div>
         ) : (
           <p className="px-3 py-2 text-sm text-muted-foreground">

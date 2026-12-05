@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ArtifactThumb, RowBody, RowMeta } from '@/components/app/artifact-card'
 import { SourceLogo } from '@/components/app/source-logo'
 import { Face, TypingDots, personName } from '@/components/app/presence'
 import { hostingOf } from '@/lib/artifact-sources'
@@ -10,9 +11,8 @@ import { threadOf } from './threads'
 import { useArtifactsOf, type Item } from './work'
 
 // Who's on what (Keller, Dec 5): a side card like Events, with the same corners and gray. In it, one paper card per
-// person working right now: their face, their name and three dots while they work, then what they're on, one row
-// each, lined up under their name, with its tool's logo in front and the AI tool they're in under it. No hairline
-// (Keller, Dec 5), and nothing hangs out to the left. Three show, then "Show N more". Only people working now show: if someone shows, they're working
+// person working right now: their face, their name and three dots while they work, then what they're on, one
+// artifact row each, lined up under their name. No hairline (Keller, Dec 5). Three show, then "Show N more". Only people working now show: if someone shows, they're working
 // (Keller, Dec 4). A thread's page shows that thread's, a project's Home the project's, Today all of yours.
 
 const SHOWN = 3
@@ -107,9 +107,12 @@ export function PersonCard({
   )
 }
 
-// What they're on: its tool's logo and its name, then the AI tool they're in and for how long, under the person's name.
+// What they're on, as an artifact row (Keller, Dec 5): its thumbnail, its tool's logo and name, and the AI tool
+// they're in, lined up under the person's name. Nothing about who changed it or when: the dots already say they're
+// on it now.
 function OnItRow({ row: { activity: a, artifact }, inThread }: { row: OnRow; inThread: boolean }) {
   const logo = artifact && hostingOf(artifact) !== 'hosted' ? artifact.source : undefined
+  const meta = a.tool ? `In ${a.tool}` : artifact ? 'Editing' : undefined
   const open = artifact
     ? () =>
         navigate(
@@ -118,30 +121,21 @@ function OnItRow({ row: { activity: a, artifact }, inThread }: { row: OnRow; inT
             : `/p/${a.project}/artifacts/${artifact.id}`
         )
     : undefined
-  const body = (
-    <>
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="flex min-w-0 items-center gap-1.5">
-          {logo && <SourceLogo source={logo} className="size-3.5" />}
-          <span className="truncate text-sm">{artifact?.name ?? a.aiDoing ?? a.doing}</span>
-        </span>
-        <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-          <span className="truncate">{a.tool ? `In ${a.tool}` : artifact ? 'Editing' : ''}</span>
-          <span className="ml-auto shrink-0 pl-2 tabular-nums">{a.since}</span>
-        </span>
-      </span>
-    </>
-  )
-  const row = 'flex w-full min-w-0 items-start rounded-side-row py-1.5 pr-2.5 pl-12 text-left'
-  if (!open) return <div className={row}>{body}</div>
   return (
-    <button
-      type="button"
-      onClick={open}
-      className={cn(row, 'outline-none transition-colors hover:bg-muted focus-ring')}
-    >
-      {body}
-    </button>
+    <RowBody
+      pic={artifact && <ArtifactThumb artifact={artifact} />}
+      mark={logo && <SourceLogo source={logo} className="size-3.5" />}
+      keepMark={!!artifact}
+      name={artifact?.name ?? a.aiDoing ?? a.doing}
+      meta={meta && <RowMeta text={meta} />}
+      inset="pl-12"
+      onOpen={open}
+      label={artifact?.name}
+      className={cn(
+        'rounded-side-row [&>button]:rounded-side-row',
+        !open && 'hover:bg-transparent'
+      )}
+    />
   )
 }
 

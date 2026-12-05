@@ -433,7 +433,7 @@ export function ArtifactsSection() {
       </Group>
       <Group
         title="Tile"
-        note="The Artifacts pages, Decisions and artifacts expanded and Done for you: 216 wide, a 96 tall picture. In the Decisions and artifacts panel it fills one or two columns, by the panel's width. Its status sits on the picture's top left: New, Changed or Needs an update. One line under it: the tool's logo for one that lives in another tool, the name, and when it changed, or the faces of whoever is on it now in the time's place. Hover shows ⋯: open it in its tool, copy its link, who changed it last and where it lives."
+        note="The Artifacts pages, Decisions and artifacts expanded and Done for you: 216 wide, a 96 tall picture. In the Decisions and artifacts panel, the same size on a shelf per thread that scrolls sideways. Its status sits on the picture's top left: New, Changed or Needs an update. One line under it: the tool's logo for one that lives in another tool, the name, and when it changed, or the faces of whoever is on it now in the time's place. Hover shows ⋯: open it in its tool, copy its link, who changed it last and where it lives."
       >
         <div className="flex flex-col gap-8">
           <Row className="gap-x-4">
@@ -538,7 +538,7 @@ export function ArtifactsSection() {
       </Group>
       <Group
         title="Who’s on what"
-        note="Home, a thread and Today, on a side card like Events. One paper card per person working right now: their face, name and three dots (still when motion is reduced), then what they're on, one row each under their name: its tool's logo and name, and the AI tool they're in. Three show, then Show N more. Nobody working: “No one is working on anything yet.”"
+        note="Home, a thread and Today, on a side card like Events. One paper card per person working right now: their face, name and three dots (still when motion is reduced), then what they're on, one artifact row each under their name: its thumbnail, its tool's logo and name, and the AI tool they're in, with no time. Three show, then Show N more. Nobody working: “No one is working on anything yet.”"
       >
         <div className="flex flex-wrap items-start gap-x-6 gap-y-8">
           <Specimen name="Two people" className="block w-80">
