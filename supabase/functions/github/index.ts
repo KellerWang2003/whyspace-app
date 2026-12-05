@@ -6,15 +6,17 @@
 //     -> { url }  GitHub's page to sign in, or to install the App (on the account target_id when
 //        given). GitHub sends people back to app.whyspace.app/github, which finishes.
 //   POST { action: 'finish', code, state, installation_id?, setup_action? }
-//     -> { result: 'connected' | 'installed' | 'requested' | 'taken' | 'wrong' | 'expired', login?, back?, next? }
+//     -> { result: 'connected' | 'installed' | 'requested' | 'taken' | 'wrong' | 'expired',
+//          login?, back?, next? }
 //        Only the person who started can finish. Their GitHub sign-in says who they are and which
 //        installs they reach, then it's revoked: no GitHub token is kept. A sign-in for a workspace
 //        whose GitHub account doesn't have the App yet comes with next: GitHub's page to add it
 //        there, where the same trip goes on (Keller, Dec 5).
 //   POST { action: 'repos', project_id, q? }
 //     -> { repos: [...] } the public repos of the workspace's installs on organizations and the
-//        asker's own public repos, each saying whether Whyspace reads it yet (installed), or, for a repo's name or
-//        link in q, { found: { status: 'ok' | 'private' | 'missing' | 'not_installed', ... } }
+//        asker's own public repos, each saying whether Whyspace reads it yet (installed), or, for
+//        a repo's name or link in q, { found: { status: 'ok' | 'private' | 'missing' |
+//        'not_installed', ... } }
 //   POST { action: 'link', project_id, repo }
 //     -> { link, brought }  Links a public repo to the project, for anyone in it, and brings in its
 //        recent pull requests.
