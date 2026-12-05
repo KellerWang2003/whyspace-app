@@ -156,11 +156,11 @@ test('what changed lists what came after the newest version, oldest first, by fi
     '- Maya logged a decision: “Make the promo video 10 seconds”.',
     '- The decision “Use blue for the end card” was changed.',
     '- The decision “Make the end card red” was archived, so it no longer stands.',
-    '- Kelly tied the knot “Export the end card”.'
+    '- Kelly finished the task “Export the end card”.'
   ])
   assert.equal(
     noteOf(m),
-    'After 2 new decisions, 1 changed decision, 1 archived decision and 1 knot changed'
+    'After 2 new decisions, 1 changed decision, 1 archived decision and 1 task changed'
   )
 })
 
@@ -211,7 +211,7 @@ test('decisions say how settled they are, knots who has them', () => {
   // Knots still to do come before tied ones.
   assert.ok(prompt.indexOf('Nobody yet') < prompt.indexOf('Done one'))
   assert.match(prompt, /- “Nobody yet”, still to do, nobody has it yet\./)
-  assert.match(prompt, /- “Done one”, tied\./)
+  assert.match(prompt, /- “Done one”, done\./)
 })
 
 test('a project’s doc reads its threads’ docs, and a little about a thread with none', () => {
@@ -245,7 +245,7 @@ test('a project’s doc reads its threads’ docs, and a little about a thread w
   assert.match(prompt, /The thread Brand\. Its context doc says:\nThe brand is blue now\./)
   assert.match(
     prompt,
-    /The thread App, with no context doc yet\. What it's for: The swipe app itself\. Its newest decisions: “Add a moving dot”\. 2 knots still to do\./
+    /The thread App, with no context doc yet\. What it's for: The swipe app itself\. Its newest decisions: “Add a moving dot”\. 2 tasks still to do\./
   )
   assert.match(prompt, /No decisions in no thread\./)
 })
