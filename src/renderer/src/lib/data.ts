@@ -2771,10 +2771,13 @@ export async function acceptInvite(
 // Where the link in an account email lands: the web app, since the desktop app has no address
 // of its own. A link only lands where Supabase allows it: its Site URL, https://app.whyspace.app,
 // and anything in its Redirect URLs. Otherwise Supabase sends it to the Site URL. What comes
-// after the ? says what the link was for, and lib/links.ts reads it when the app opens.
+// after the ? says what the link was for, and lib/links.ts reads it when the app opens. A link
+// the desktop app asked for says so (app=desktop), and the web app hands it back to the desktop
+// app (screens/open-in-app.tsx), which signs in with it.
 function landing(query: Record<string, string | undefined> = {}): string {
   const origin = platform.kind === 'web' ? window.location.origin : WEB_APP_URL
   const params = new URLSearchParams()
+  if (platform.kind === 'desktop') params.set('app', 'desktop')
   for (const [key, value] of Object.entries(query)) if (value) params.set(key, value)
   const rest = params.toString()
   return rest ? `${origin}/?${rest}` : origin
@@ -2831,11 +2834,11 @@ export async function signOut(): Promise<void> {
 }
 
 // Forgot your password: Supabase emails a link that opens the web app, signed in, to choose a new
-// password (App.tsx). The desktop app sends people there too, then they sign in with the new
-// password.
+// password (App.tsx). Asked for from the desktop app, the web app hands it back there, and the
+// desktop app asks for the new password instead.
 export async function sendResetLink(email: string): Promise<void> {
   const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-    redirectTo: landing()
+    redirectTo: landing({ link: platform.kind === 'desktop' ? 'reset' : undefined })
   })
   if (error) throw error
 }

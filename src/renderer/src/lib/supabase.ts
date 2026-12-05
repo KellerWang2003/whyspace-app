@@ -49,7 +49,12 @@ export const supabase = createClient<Database>(
       // Only the web app opens from a link: a link from an account email signs in there (to
       // choose a new password, or after confirming an email). The desktop app never does, so it
       // ignores its address.
-      detectSessionInUrl: platform.kind === 'web'
+      detectSessionInUrl: platform.kind === 'web',
+      // A link from an account email the desktop app asked for comes back to the web app, which
+      // hands its one-time code to the desktop app (app/app-links.ts). With PKCE the code only
+      // signs in together with a secret this app kept when it asked, so it's no use to anyone
+      // else on the way. The web app keeps signing in from the link itself.
+      flowType: platform.kind === 'desktop' ? 'pkce' : 'implicit'
     }
   }
 )

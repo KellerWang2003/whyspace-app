@@ -52,6 +52,24 @@ export const platform = {
     return (isDesktop && window.api?.wheel?.onEvent(listener)) || (() => undefined)
   },
 
+  // whyspace:// links that bring something finished in the browser back to the desktop app, like signing in to
+  // GitHub (src/main/app-links.ts, app/app-links.ts): the ones that came before the page listened, then each
+  // new one. A desktop app still running an older main process gets none until it restarts, and the web app
+  // never does.
+  onAppLink(listener: (url: string) => void): () => void {
+    const links = isDesktop ? window.api?.links : undefined
+    if (!links) return () => undefined
+    let live = true
+    const stop = links.onLink(listener)
+    void links.take().then((urls) => {
+      if (live) urls.forEach(listener)
+    })
+    return () => {
+      live = false
+      stop()
+    }
+  },
+
   // Opens a link (like a file attached to a decision) in the person's browser.
   // In the desktop app, the main process sends new windows to the default browser.
   // On the web, it opens in a new tab.

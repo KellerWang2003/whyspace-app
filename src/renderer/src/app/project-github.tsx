@@ -54,6 +54,7 @@ import { agoLabel, formatDate } from '@/lib/format'
 import { platform } from '@/lib/platform'
 import { cn } from '@/lib/utils'
 import { WORKSPACE, type Project } from '@/lib/workspace'
+import { rememberGitHubStart } from './app-links'
 import {
   lastBy,
   nameOf,
@@ -93,7 +94,8 @@ function latestIn(work: Work[], repo: Repo): string | null {
 }
 
 // GitHub's page to add Whyspace's App, on one account when it's known. The web app goes in the
-// same tab and comes back here; the desktop app opens the browser.
+// same tab and comes back here; the desktop app opens the browser, which hands it back to the app
+// when it's done (app/app-links.ts).
 async function addWhyspaceOnGitHub(project: Project, targetId?: number): Promise<void> {
   try {
     const url = await startGitHub({
@@ -103,6 +105,7 @@ async function addWhyspaceOnGitHub(project: Project, targetId?: number): Promise
       targetId: targetId ?? null
     })
     if (platform.kind === 'web') return window.location.assign(url)
+    rememberGitHubStart(`/p/${project.id}/settings/github`)
     platform.openExternal(url)
     toast('Finish in your browser.')
   } catch (e) {
