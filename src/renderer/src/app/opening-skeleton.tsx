@@ -349,11 +349,10 @@ function WhosOnWhat() {
             key={i}
             className="flex flex-col rounded-side-inner border bg-paper p-(--side-inner-pad)"
           >
-            <span className="flex h-11 items-center gap-2.5 px-2.5">
+            <span className="flex h-10 items-center gap-2.5 px-2.5">
               <Skeleton className="size-7 shrink-0 rounded-full" />
               <Line className="w-20" />
             </span>
-            <span className="mx-2.5 mb-1 h-px" />
             {[0, 1].map((j) => (
               <span key={j} className="flex flex-col gap-2 py-2.5 pr-2.5 pl-12">
                 <Line className="w-3/5" />

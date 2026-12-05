@@ -527,7 +527,7 @@ export function ArtifactsSection() {
       </Group>
       <Group
         title="Who’s on what"
-        note="Home, a thread and Today, on a side card like Events. One paper card per person working right now: their face, name and three dots (still when motion is reduced), a hairline, then what they're on, one row each with the AI tool they're in. The rows' logos hang to the left so the names line up under the person's. Three show, then Show N more. Nobody working: “No one is working on anything yet.”"
+        note="Home, a thread and Today, on a side card like Events. One paper card per person working right now: their face, name and three dots (still when motion is reduced), then what they're on, one row each under their name: its tool's logo and name, and the AI tool they're in. Three show, then Show N more. Nobody working: “No one is working on anything yet.”"
       >
         <div className="flex flex-wrap items-start gap-x-6 gap-y-8">
           <Specimen name="Two people" className="block w-80">

@@ -10,9 +10,9 @@ import { threadOf } from './threads'
 import { useArtifactsOf, type Item } from './work'
 
 // Who's on what (Keller, Dec 5): a side card like Events, with the same corners and gray. In it, one paper card per
-// person working right now: their face, their name and three dots while they work, a hairline, then what they're on,
-// one row each, the AI tool they're in said under it. The rows' marks hang to the left, so every name lines up under
-// the person's. Three show, then "Show N more". Only people working now show: if someone shows, they're working
+// person working right now: their face, their name and three dots while they work, then what they're on, one row
+// each, lined up under their name, with its tool's logo in front and the AI tool they're in under it. No hairline
+// (Keller, Dec 5), and nothing hangs out to the left. Three show, then "Show N more". Only people working now show: if someone shows, they're working
 // (Keller, Dec 4). A thread's page shows that thread's, a project's Home the project's, Today all of yours.
 
 const SHOWN = 3
@@ -86,12 +86,11 @@ export function PersonCard({
   const shown = all ? rows : rows.slice(0, SHOWN)
   return (
     <div className="flex flex-col rounded-side-inner border bg-paper p-(--side-inner-pad)">
-      <div className="flex h-11 min-w-0 items-center gap-2.5 px-2.5">
+      <div className="flex h-10 min-w-0 items-center gap-2.5 px-2.5">
         <Face id={id} />
         <span className="truncate text-sm font-medium">{personName(id)}</span>
         <TypingDots />
       </div>
-      <div className="mx-2.5 mb-1 h-px bg-border" />
       {shown.map((r, i) => (
         <OnItRow key={r.artifact?.id ?? `doing-${i}`} row={r} inThread={inThread} />
       ))}
@@ -108,7 +107,7 @@ export function PersonCard({
   )
 }
 
-// What they're on: its tool's logo hanging to the left of its name, then the AI tool they're in and for how long.
+// What they're on: its tool's logo and its name, then the AI tool they're in and for how long, under the person's name.
 function OnItRow({ row: { activity: a, artifact }, inThread }: { row: OnRow; inThread: boolean }) {
   const logo = artifact && hostingOf(artifact) !== 'hosted' ? artifact.source : undefined
   const open = artifact
@@ -121,11 +120,11 @@ function OnItRow({ row: { activity: a, artifact }, inThread }: { row: OnRow; inT
     : undefined
   const body = (
     <>
-      <span className="flex h-5 w-12 shrink-0 items-center justify-end pr-1.5">
-        {logo && <SourceLogo source={logo} className="size-3.5" />}
-      </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate text-sm">{artifact?.name ?? a.aiDoing ?? a.doing}</span>
+        <span className="flex min-w-0 items-center gap-1.5">
+          {logo && <SourceLogo source={logo} className="size-3.5" />}
+          <span className="truncate text-sm">{artifact?.name ?? a.aiDoing ?? a.doing}</span>
+        </span>
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
           <span className="truncate">{a.tool ? `In ${a.tool}` : 'Editing'}</span>
           <span className="ml-auto shrink-0 pl-2 tabular-nums">{a.since}</span>
@@ -133,7 +132,7 @@ function OnItRow({ row: { activity: a, artifact }, inThread }: { row: OnRow; inT
       </span>
     </>
   )
-  const row = 'flex w-full min-w-0 items-start rounded-side-row py-1.5 pr-2.5 text-left'
+  const row = 'flex w-full min-w-0 items-start rounded-side-row py-1.5 pr-2.5 pl-12 text-left'
   if (!open) return <div className={row}>{body}</div>
   return (
     <button
