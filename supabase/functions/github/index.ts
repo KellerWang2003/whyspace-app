@@ -10,7 +10,8 @@
 //        Only the person who started can finish. Their GitHub sign-in says who they are and which
 //        installs they reach, then it's revoked: no GitHub token is kept.
 //   POST { action: 'repos', project_id, q? }
-//     -> { repos: [...] } the public repos of the workspace's installs, or, for a repo's name or
+//     -> { repos: [...] } the public repos of the workspace's installs and the asker's own public
+//        repos, each saying whether Whyspace reads it yet (installed), or, for a repo's name or
 //        link in q, { found: { status: 'ok' | 'private' | 'missing' | 'not_installed', ... } }
 //   POST { action: 'link', project_id, repo }
 //     -> { link, brought }  Links a public repo to the project, for anyone in it, and brings in its
@@ -36,6 +37,7 @@ import {
 import {
   type Pull,
   type Repo,
+  appToken,
   env,
   gh,
   ghMaybe,
@@ -111,20 +113,25 @@ async function findRepo(owner: string, name: string): Promise<Found> {
 type Shown = {
   id: number
   owner: string
+  owner_id: number
   name: string
   url: string
   description: string | null
   pushed_at: string | null
+  /** Whyspace's GitHub App reads it already, so it links at once. */
+  installed: boolean
 }
 
-function shown(repo: Repo): Shown {
+function shown(repo: Repo, installed = true): Shown {
   return {
     id: repo.id,
     owner: repo.owner.login,
+    owner_id: repo.owner.id,
     name: repo.name,
     url: repo.html_url,
     description: repo.description,
-    pushed_at: repo.pushed_at
+    pushed_at: repo.pushed_at,
+    installed
   }
 }
 
@@ -253,16 +260,52 @@ async function repos({ admin, profile, body }: Call): Promise<Response> {
     .order('added_at')
     .limit(10)
   const all: Shown[] = []
+  let reader: string | null = null
+  const readInstall = async (installation: number): Promise<void> => {
+    const token = await installToken(installation)
+    reader ??= token
+    const page = await gh<{ repositories: Repo[] }>(
+      '/installation/repositories?per_page=100',
+      token
+    )
+    for (const repo of page.repositories)
+      if (!repo.private && !all.some((r) => r.id === repo.id)) all.push(shown(repo))
+  }
   for (const install of installs ?? []) {
     try {
-      const page = await gh<{ repositories: Repo[] }>(
-        '/installation/repositories?per_page=100',
-        await installToken(Number(install.installation_id))
-      )
-      for (const repo of page.repositories) if (!repo.private) all.push(shown(repo))
+      await readInstall(Number(install.installation_id))
     } catch (e) {
       // An install that was removed on GitHub: the webhook forgets it.
       console.error("Listing an install's repos failed", install.installation_id, e)
+    }
+  }
+
+  // The asker's own public repos, by who they are on GitHub, so the list shows them before
+  // Whyspace is on their account (Keller, Dec 5). One that it can't read yet says so, and linking
+  // it sends them to GitHub to add Whyspace there first.
+  const { data: me } = await admin
+    .from('github_accounts')
+    .select('login')
+    .eq('profile_id', profile)
+    .maybeSingle()
+  if (me?.login) {
+    const login = encodeURIComponent(me.login)
+    try {
+      const mine = await ghMaybe<{ id: number }>(`/users/${login}/installation`, await appToken())
+      if (mine && !(installs ?? []).some((i) => Number(i.installation_id) === mine.id))
+        await readInstall(mine.id)
+    } catch (e) {
+      console.error("Reading the asker's own install failed", e)
+    }
+    try {
+      const own = await gh<Repo[]>(
+        `/users/${login}/repos?type=owner&sort=pushed&per_page=100`,
+        reader
+      )
+      for (const repo of own)
+        if (!repo.private && !all.some((r) => r.id === repo.id)) all.push(shown(repo, false))
+    } catch (e) {
+      console.error("Listing the asker's own repos failed", e)
     }
   }
   all.sort((a, b) => (b.pushed_at ?? '').localeCompare(a.pushed_at ?? ''))

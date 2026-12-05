@@ -4,6 +4,7 @@ import { GitHubPair } from '@/components/app/github'
 import { Button } from '@/components/ui/button'
 import { errorText, finishGitHub, type GitHubFinish } from '@/lib/data'
 import { backFrom, describeGitHub, type GitHubReturn as Returned } from '@/lib/github-return'
+import { forgetLinkAfterGitHub } from '@/app/github-model'
 
 // The page GitHub sends people back to, app.whyspace.app/github, after they signed in there or
 // added Whyspace's GitHub App. It finishes as the person signed in to Whyspace here, who must be
@@ -54,7 +55,11 @@ export function GitHubReturn({ returned }: { returned: Returned }) {
   const back =
     shown.at === 'done' && shown.finish.back ? shown.finish.back : backFrom(returned.state)
   const desktop = back === 'desktop'
-  const goBack = (): void => window.location.assign(`/#${desktop ? '/settings/connectors' : back}`)
+  const goBack = (): void => {
+    // A repo picked before coming here links back on that page, unless GitHub didn't finish.
+    if (shown.at !== 'done') forgetLinkAfterGitHub()
+    window.location.assign(`/#${desktop ? '/settings/connectors' : back}`)
+  }
 
   let title: string
   let text: string | null = null

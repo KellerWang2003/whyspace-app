@@ -49,11 +49,13 @@ import { goToGitHub } from './app-links'
 import {
   accountOf,
   lastBy,
+  linkAfterGitHub,
   linkToProject,
   nameOf,
   reposOf,
   unlink,
   useGitHub,
+  useLinkAfterGitHub,
   workOf,
   type Repo,
   type Work
@@ -111,12 +113,13 @@ export function ProjectGitHub({ project }: { project: Project }) {
   const canLink = !project.archived
 
   const back = `/p/${project.id}/settings/github`
-  const link = async (repo: string): Promise<void> => {
+  const link = async (repo: string, quiet = false): Promise<void> => {
     setLinking(false)
     setBringing(repo)
-    await linkToProject(project.id, repo)
+    await linkToProject(project.id, repo, quiet)
     setBringing(null)
   }
+  useLinkAfterGitHub(project.id, (repo) => void link(repo, true))
 
   if (!github.loaded)
     return (
@@ -412,7 +415,16 @@ export function LinkRepoDialog({
       : !typedRepo
         ? picked
         : null
-  const noInstalls = repos !== null && repos.length === 0 && !q
+  // One of your own repos that Whyspace doesn't read yet: Link adds Whyspace on GitHub first, and
+  // the repo links when you're back.
+  const notYet = !typedRepo
+    ? repos?.find((r) => `${r.owner}/${r.name}` === picked && r.installed === false)
+    : undefined
+  const noRepos = repos !== null && repos.length === 0 && !q
+  const addThenLink = (repo: string, ownerId?: number): void => {
+    linkAfterGitHub(project.id, repo)
+    void addWhyspaceOnGitHub(back, ownerId)
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -447,14 +459,14 @@ export function LinkRepoDialog({
           {answer?.status === 'not_installed' ? (
             <AddWhyspace
               text={`Whyspace isn’t on GitHub for ${answer.owner} yet.`}
-              onAdd={() => void addWhyspaceOnGitHub(back, answer.owner_id)}
+              onAdd={() => addThenLink(`${answer.owner}/${answer.name}`, answer.owner_id)}
             />
-          ) : noInstalls ? (
+          ) : noRepos ? (
             <AddWhyspace
               text={
                 accountOf(ME.id)
                   ? 'Pick the repos Whyspace can read on GitHub.'
-                  : 'Connect GitHub to pick a repo.'
+                  : 'Connect GitHub to see your repos.'
               }
               action={accountOf(ME.id) ? 'Pick repos' : 'Connect GitHub'}
               onAdd={() => void addWhyspaceOnGitHub(back)}
@@ -497,9 +509,16 @@ export function LinkRepoDialog({
           <p className="text-xs text-muted-foreground">
             Everyone in {project.name} will see its activity.
           </p>
-          <Button disabled={!choice} onClick={() => choice && onLink(choice)}>
-            Link
-          </Button>
+          {notYet ? (
+            <Button onClick={() => addThenLink(`${notYet.owner}/${notYet.name}`, notYet.owner_id)}>
+              <GitHubMark />
+              Continue on GitHub
+            </Button>
+          ) : (
+            <Button disabled={!choice} onClick={() => choice && onLink(choice)}>
+              Link
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

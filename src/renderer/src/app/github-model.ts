@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useEffectEvent, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import {
   LinkRefused,
@@ -143,17 +143,74 @@ export const builtIn = (decisionId: string): Work[] =>
 
 // Changes -------------------------------------------------------------------------------------------
 
-// Link a repo to a project, then bring in its pull requests. Says whether it linked.
-export async function linkToProject(projectId: string, repo: string): Promise<boolean> {
+// Link a repo to a project, then bring in its pull requests. Says whether it linked. `quiet` says
+// nothing when Whyspace still isn't on the repo's account, as when someone stopped on GitHub.
+export async function linkToProject(
+  projectId: string,
+  repo: string,
+  quiet = false
+): Promise<boolean> {
   try {
     await linkRepo(projectId, repo)
     await reloadGitHub()
     toast(`${repo.split('/')[1]} linked`)
     return true
   } catch (e) {
+    if (quiet && e instanceof LinkRefused && e.found?.status === 'not_installed') return false
     toast.error(e instanceof LinkRefused ? e.message : errorText(e))
     return false
   }
+}
+
+// A repo someone picked before Whyspace was on its account: kept while they add Whyspace on GitHub,
+// then linked when they're back on the page they started from (Keller, Dec 5). The desktop app
+// says when GitHub finished there (GITHUB_FINISHED); the web app comes back as a new page.
+const LINK_AFTER = 'whyspace.github.link-after'
+export const GITHUB_FINISHED = 'whyspace:github-finished'
+
+export function linkAfterGitHub(projectId: string, repo: string): void {
+  try {
+    localStorage.setItem(LINK_AFTER, JSON.stringify({ project: projectId, repo, at: Date.now() }))
+  } catch {
+    /* storage blocked */
+  }
+}
+
+export function forgetLinkAfterGitHub(): void {
+  try {
+    localStorage.removeItem(LINK_AFTER)
+  } catch {
+    /* storage blocked */
+  }
+}
+
+function takeLinkAfterGitHub(projectId: string): string | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(LINK_AFTER) ?? 'null') as {
+      project: string
+      repo: string
+      at: number
+    } | null
+    if (!saved || saved.project !== projectId) return null
+    localStorage.removeItem(LINK_AFTER)
+    return Date.now() - saved.at < 30 * 60_000 ? saved.repo : null
+  } catch {
+    return null
+  }
+}
+
+// Links the repo picked before going to GitHub, once, on the page that shows the project's repos.
+export function useLinkAfterGitHub(projectId: string, link: (repo: string) => void): void {
+  const look = useEffectEvent(() => {
+    const repo = takeLinkAfterGitHub(projectId)
+    if (repo) link(repo)
+  })
+  useEffect(() => {
+    const finished = (): void => look()
+    finished()
+    window.addEventListener(GITHUB_FINISHED, finished)
+    return () => window.removeEventListener(GITHUB_FINISHED, finished)
+  }, [projectId])
 }
 
 export function unlink(repo: Repo): Promise<boolean> {

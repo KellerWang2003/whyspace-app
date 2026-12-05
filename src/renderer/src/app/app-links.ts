@@ -5,7 +5,7 @@ import { platform } from '@/lib/platform'
 import { navigate } from '@/lib/router'
 import { supabase } from '@/lib/supabase'
 import { WORKSPACE } from '@/lib/workspace'
-import { reloadGitHub } from './github-model'
+import { GITHUB_FINISHED, forgetLinkAfterGitHub, reloadGitHub } from './github-model'
 
 // The desktop app's end of a whyspace:// link (src/main/app-links.ts). Some things the desktop app
 // starts can only finish in the browser, which comes back to the web app. The web app sees they
@@ -59,6 +59,7 @@ async function finishGitHubHere(q: URLSearchParams): Promise<void> {
   const code = q.get('code')
   const state = q.get('state')
   if (q.get('cancelled') || !code || !state) {
+    forgetLinkAfterGitHub()
     toast('GitHub wasn’t connected')
     return
   }
@@ -72,10 +73,12 @@ async function finishGitHubHere(q: URLSearchParams): Promise<void> {
     githubFinishedAt = Date.now()
     await reloadGitHub()
     navigate(githubStartedOn)
+    window.dispatchEvent(new Event(GITHUB_FINISHED))
     const { title, text, done } = describeGitHub(finish)
     if (done) toast(title)
     else toast(title, text ? { description: text } : undefined)
   } catch (e) {
+    forgetLinkAfterGitHub()
     toast.error('GitHub wasn’t connected', { description: errorText(e) })
   }
 }
