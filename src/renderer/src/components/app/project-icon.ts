@@ -101,6 +101,16 @@ export const MARK_WASH_INK: Record<MarkColor, string> = {
 // ribbon back toward the old orange.
 export const projectHex = (c: MarkColor): string => (c === 'apricot' ? '#F3C14D' : MARK_HEX[c])
 export const projectWash = (c: MarkColor): string => (c === 'apricot' ? '#FFF3D1' : MARK_WASH[c])
+// Each color's hue in oklch, for tinting gray toward it (the Active projects nav's backdrop, Keller, Dec 5). Gray has
+// none.
+export const MARK_HUE: Record<MarkColor, number | null> = {
+  apricot: 85,
+  rose: 5,
+  sky: 235,
+  leaf: 135,
+  lavender: 295,
+  gray: null
+}
 
 export type ProjectIcon = { icon?: string; color: MarkColor }
 
