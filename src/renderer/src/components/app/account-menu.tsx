@@ -1,4 +1,13 @@
-import { Check, Globe, LogIn as JoinIcon, LogOut, Plus, Settings, UserPlus } from 'lucide-react'
+import {
+  Check,
+  Globe,
+  LogIn as JoinIcon,
+  LogOut,
+  Plug,
+  Plus,
+  Settings,
+  UserPlus
+} from 'lucide-react'
 import { toast } from 'sonner'
 import {
   DropdownMenuContent,
@@ -36,7 +45,8 @@ const logOut = (): void =>
 const join = (invite: MyInvite): void =>
   void joinWorkspace(invite).then((ok) => ok && navigate('/today'))
 
-// The account menu under your photo: the workspace you're in, Settings and inviting people, then
+// The account menu under your photo: the workspace you're in, Settings, Connectors (Settings
+// opened on its Connectors section, Keller, Dec 5) and inviting people, then
 // your workspaces to switch between, the ones you're invited to and a new one, then the home page
 // and logging out. Creating a workspace is closed for now, so "New workspace" says "Coming soon".
 // With limited access the workspace says so where its members are counted, and there is no
@@ -69,6 +79,10 @@ export function AccountMenuContent({
           <DropdownMenuItem onClick={() => navigate('/settings/profile')}>
             <Settings />
             Settings
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => navigate('/settings/connectors')}>
+            <Plug />
+            Connectors
           </DropdownMenuItem>
           {!current.limited && (
             <DropdownMenuItem onClick={() => setInviteOpen(true)}>
