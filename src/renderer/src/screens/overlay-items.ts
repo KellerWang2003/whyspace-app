@@ -178,7 +178,7 @@ export function useOverlay(where: Where | undefined): {
         flash: (why) => ({ text: 'Kept yours', note: why?.trim() ? sentence(why) : undefined })
       },
       {
-        label: 'Create a knot',
+        label: 'Create a task',
         icon: 'task',
         run: () =>
           answer(
@@ -186,10 +186,10 @@ export function useOverlay(where: Where | undefined): {
             async () => {
               knot = await clashKnot(d, other)
             },
-            { mark: 'task', title: clashKnotTitle(other), note: 'A knot, for today' }
+            { mark: 'task', title: clashKnotTitle(other), note: 'A task, for today' }
           ),
         flash: () => ({
-          text: 'Knot created for today',
+          text: 'Task created for today',
           note: clashKnotTitle(other),
           undo: undo(r, async () => {
             if (knot) await deleteKnot(knot)

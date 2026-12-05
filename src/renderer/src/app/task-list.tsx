@@ -71,10 +71,10 @@ const BLANK: Filters = { thread: 'all', status: 'all', owner: 'all', due: 'any',
 // because "My open knots" needs to know who is signed in.
 const builtInViews = (): SavedView<Filters>[] => [
   // "All knots", not "All", so it doesn't read like the project's All tab (Keller, Nov 21).
-  { id: 'all', name: 'All knots', filters: BLANK, sort: null, locked: true },
+  { id: 'all', name: 'All tasks', filters: BLANK, sort: null, locked: true },
   {
     id: 'mine',
-    name: 'My open knots',
+    name: 'My open tasks',
     filters: { ...BLANK, owner: ME.id, status: 'open' },
     sort: null
   },
@@ -88,7 +88,7 @@ const builtInViews = (): SavedView<Filters>[] => [
 type SortKey = 'thread' | 'title' | 'status' | 'owner' | 'due'
 const SORTS: [SortKey | 'default', string][] = [
   ['default', 'Default'],
-  ['title', 'Knot'],
+  ['title', 'Task'],
   ['status', 'Status'],
   ['owner', 'Assignee'],
   ['due', 'Due date'],
@@ -231,14 +231,14 @@ export function TaskList({
       {empty ? (
         <EmptyStart
           icon={ListTodo}
-          title="Create your first knot"
+          title="Create your first task"
           art={<Illo name="new-project" className="mb-3 h-28" />}
           action={
-            // A project starts without threads (Keller, Nov 23): New knot leads, New thread sits beside it on Home.
+            // A project starts without threads (Keller, Nov 23): New task leads, New thread sits beside it on Home.
             <div className="flex flex-wrap justify-center gap-2">
               <Button size="sm" onClick={() => setCreating(true)}>
                 <Plus />
-                New knot
+                New task
               </Button>
               {!inThread && (
                 <Button size="sm" variant="secondary" onClick={() => setThreading(true)}>
@@ -391,7 +391,7 @@ export function TaskList({
               {/* Secondary, not the page's main action (Keller, Nov 21): each kind of thing has its own +. */}
               <Button size="sm" variant="secondary" onClick={() => setCreating(true)}>
                 <Plus />
-                New knot
+                New task
               </Button>
             </div>
           </ThreadToolbar>
@@ -405,7 +405,7 @@ export function TaskList({
                     Thread
                   </SortableHead>
                   <SortableHead id="title" sort={sort} onSort={toggle}>
-                    Knot
+                    Task
                   </SortableHead>
                   <SortableHead id="status" sort={sort} onSort={toggle} className="w-28 @4xl:w-32">
                     Status
@@ -431,7 +431,7 @@ export function TaskList({
                       colSpan={cols}
                       className="py-12 text-center text-sm text-muted-foreground"
                     >
-                      {own.length ? 'No matches.' : 'No open knots.'}
+                      {own.length ? 'No matches.' : 'No open tasks.'}
                     </TableCell>
                   </TableRow>
                 )}
@@ -456,7 +456,7 @@ export function TaskList({
                         <ChevronRight
                           className={cn('size-3.5 transition-transform', showDone && 'rotate-90')}
                         />
-                        Tied <span className="tabular-nums">{done.length}</span>
+                        Done <span className="tabular-nums">{done.length}</span>
                       </button>
                     </TableCell>
                   </TableRow>

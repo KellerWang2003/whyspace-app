@@ -63,7 +63,7 @@ export const CARD_KIND_LABEL: Record<CardKind, string> = {
   review: 'To review',
   asked: 'Question for you',
   invite: 'Meeting invite',
-  task: 'Knot'
+  task: 'Task'
 }
 export const kindOfRow = (r: Row): CardKind =>
   r.kind === 'decide'
@@ -343,9 +343,9 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
                 }
               },
               {
-                label: 'Create a knot',
+                label: 'Create a task',
                 icon: 'task',
-                run: () => void change(() => clashKnot(d, other), 'Knot created for today')
+                run: () => void change(() => clashKnot(d, other), 'Task created for today')
               },
               // Your Duet brings you both into one conversation in Chats, with each decision and why.
               ...(canTalkOver(d, other)
@@ -685,7 +685,7 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
     const tie = () => {
       patchTask(t.id, { status: 'done' })
       if (item) setInboxDone(item.id, true)
-      toast('Knot tied', {
+      toast('Task done', {
         action: {
           label: 'Undo',
           onClick: () => {
@@ -720,7 +720,7 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
               ? { face: item.from, who: first(item.from), what: 'asked you for this' }
               : {
                   face: t.owner,
-                  who: t.owner === ME.id ? 'Your knot' : first(t.owner),
+                  who: t.owner === ME.id ? 'Your task' : first(t.owner),
                   what: t.due ? `due ${lower(t.due)}` : 'no due date'
                 },
         title: t.title,
@@ -750,7 +750,7 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
           }
         ],
         answers: [
-          { label: 'Tie it', primary: true, icon: 'done', run: tie },
+          { label: 'Mark done', primary: true, icon: 'done', run: tie },
           ...(t.prompt
             ? [
                 {

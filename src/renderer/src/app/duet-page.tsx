@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Check,
   ChevronDown,
-  ChevronRight,
   MoreHorizontal,
   Pencil,
   Settings2,
@@ -129,8 +128,9 @@ export function DuetPage({ view }: { view?: string }) {
   )
 }
 
-// The page's top bar: "Duet ›", the chat's name (the chat picker) and a new chat, then at the right the ⋯ and
-// Done for you (Keller, Nov 23: the ⋯ sits just left of it).
+// The page's top bar: the chat's name (the chat picker) and a new chat, then at the right the ⋯ and Done for you
+// (Keller, Nov 23: the ⋯ sits just left of it). No "Duet ›" before the name: the nav already says where you are
+// (Keller, Nov 24).
 export function DuetBar({ chat }: { chat?: Chat }) {
   return (
     <ContentBar
@@ -142,9 +142,6 @@ export function DuetBar({ chat }: { chat?: Chat }) {
         </>
       }
     >
-      {/* "Duet" keeps its room in a narrow window; the chat's name gives way first. */}
-      <span className="shrink-0 px-1">Bobbin</span>
-      <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
       <ChatPicker chat={chat} />
       <Button
         variant="ghost"

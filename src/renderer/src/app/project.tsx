@@ -8,7 +8,7 @@ import { NoAccess } from './rare-states'
 import { ThreadPage, type ThreadTab } from './thread-page'
 import { useAnyThread } from './threads'
 
-const PAGE_NAME = { tasks: 'Knots', decisions: 'Decisions', artifacts: 'Artifacts' } as const
+const PAGE_NAME = { tasks: 'Tasks', decisions: 'Decisions', artifacts: 'Artifacts' } as const
 
 // A project's routes:
 //   /p/<id>/home | tasks | decisions(/<decision>) | artifacts(/<artifact>)   Home and its tabs
@@ -72,7 +72,7 @@ export function ProjectPage() {
             tab === 'home'
               ? 'Home'
               : tab === 'tasks'
-                ? 'Knots'
+                ? 'Tasks'
                 : tab[0].toUpperCase() + tab.slice(1)
         }
       ]}

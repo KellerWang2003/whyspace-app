@@ -65,7 +65,7 @@ export function plainSummary(u: Updates): string {
       `${peopleWords(decided)} decided ${plural(decided.length, 'open question', 'open questions')}`,
     edited.length &&
       `${peopleWords(edited)} edited ${plural(edited.length, 'decision', 'decisions')}`,
-    tied.length && `${peopleWords(tied)} tied ${plural(tied.length, 'knot', 'knots')}`,
+    tied.length && `${peopleWords(tied)} finished ${plural(tied.length, 'task', 'tasks')}`,
     updated.length &&
       `${peopleWords(updated)} updated ${plural(updated.length, 'artifact', 'artifacts')}`
   ].filter((p): p is string => !!p)

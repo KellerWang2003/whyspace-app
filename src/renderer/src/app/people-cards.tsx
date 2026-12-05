@@ -117,7 +117,7 @@ function PersonCard({
           <p className="truncate text-xs text-muted-foreground">
             {active
               ? `Active for ${sorted[0].since}`
-              : `${tasks.length} open knot${tasks.length === 1 ? '' : 's'}`}
+              : `${tasks.length} open task${tasks.length === 1 ? '' : 's'}`}
           </p>
         </div>
       </div>
@@ -334,7 +334,7 @@ export function WhosOnWhat({
               })}
               {others.length > 0 && (
                 <div className="flex flex-col gap-1 rounded-tray-inner bg-paper p-3">
-                  <p className="pb-1 text-xs text-muted-foreground">On knots</p>
+                  <p className="pb-1 text-xs text-muted-foreground">On tasks</p>
                   {(all ? others : others.slice(0, cap)).map((o) => (
                     <div key={o.id} className="flex min-w-0 items-center gap-2.5 py-1 text-sm">
                       <PersonAvatar
@@ -356,7 +356,7 @@ export function WhosOnWhat({
                         )}
                         {o.open > 0 && (
                           <span className="shrink-0 tabular-nums">
-                            {part ? `${o.open} open knot${o.open === 1 ? '' : 's'}` : `· ${o.open}`}
+                            {part ? `${o.open} open task${o.open === 1 ? '' : 's'}` : `· ${o.open}`}
                           </span>
                         )}
                       </span>

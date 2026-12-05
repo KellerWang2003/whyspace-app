@@ -98,8 +98,8 @@ const PARTS: Part[] = [
   { id: 'clashes', label: 'Clashes', group: 'Components', render: () => <ClashesSection /> },
   { id: 'messages', label: 'Messages', group: 'Components', render: () => <MessagesSection /> },
   { id: 'overlay', label: 'Overlay', group: 'Components', render: () => <OverlaySection /> },
-  { id: 'table', label: 'Knot table', group: 'Components', render: () => <TableSection /> },
-  { id: 'board', label: 'Knot board', group: 'Components', render: () => <BoardSection /> },
+  { id: 'table', label: 'Task table', group: 'Components', render: () => <TableSection /> },
+  { id: 'board', label: 'Task board', group: 'Components', render: () => <BoardSection /> },
   { id: 'empty', label: 'Empty states', group: 'Components', render: () => <EmptySection /> },
   { id: 'loading', label: 'Loading', group: 'Components', render: () => <LoadingSection /> }
 ]
