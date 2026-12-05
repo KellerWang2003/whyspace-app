@@ -125,6 +125,7 @@ import {
   type ChatMsg
 } from '@/app/chats-model'
 import { DecisionCount, ThreadCount } from '@/app/decision-count'
+import { ThreadFilter } from '@/app/thread-filter'
 import { DuetAvatar, DuetFaceMaker } from '@/app/duet-avatar'
 import { PIGMENTS, SHAPES, startFace } from '@/app/duet-face'
 import {
@@ -670,6 +671,12 @@ function Tabbed({ project }: { project: Project }) {
         <PanelHeaderSpecimen />
       </Group>
       <Group
+        title="Thread filter"
+        note="Under the context doc in Decisions and artifacts: which thread the lists show. Picking one opens that thread"
+      >
+        <ThreadFilterSpecimen project={project} />
+      </Group>
+      <Group
         title="Panel toggle"
         note="Opens a panel docked at the page's right. While it's open, a sidebar icon closes it"
       >
@@ -722,6 +729,24 @@ function PanelHeaderSpecimen() {
             </div>
           )}
         </div>
+      </Specimen>
+    </Row>
+  )
+}
+
+// The Thread filter on all of the project and in a thread. Here a pick stays on the page.
+function ThreadFilterSpecimen({ project }: { project: Project }) {
+  const threads = useThreads(project.id)
+  const [picked, setPicked] = useState<Thread | undefined>(
+    () => threads.find((t) => t.name === 'Marketing') ?? threads[0]
+  )
+  return (
+    <Row>
+      <Specimen name="All threads">
+        <ThreadFilter project={project} onPick={setPicked} />
+      </Specimen>
+      <Specimen name="In a thread" note="The × shows all threads">
+        <ThreadFilter project={project} thread={picked} onPick={setPicked} />
       </Specimen>
     </Row>
   )
