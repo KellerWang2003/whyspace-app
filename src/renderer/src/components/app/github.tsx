@@ -120,7 +120,8 @@ export function WorkFace({ work, className }: { work: Work; className?: string }
 // A pull request or branch as a row, the way an artifact row reads: its paper page, its name with
 // GitHub's mark, then one line of where it stands, who did the newest thing and when. The menu
 // puts it on a thread or takes it off one; it shows on hover, in place of the time. Inside a repo
-// row the repo already shows GitHub's mark, so the rows leave it out (Keller, Dec 5: less noise).
+// row the repo already shows its picture and GitHub's mark, so the rows are only their two lines
+// of text (Keller, Dec 5, picked B: less noise).
 export function WorkRow({
   work,
   threads = false,
@@ -149,7 +150,7 @@ export function WorkRow({
         onClick={open}
         className="flex min-w-0 flex-1 items-center gap-3 text-left outline-none"
       >
-        <CodeThumb />
+        {!inRepo && <CodeThumb />}
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="truncate text-sm font-medium">{work.title}</span>
