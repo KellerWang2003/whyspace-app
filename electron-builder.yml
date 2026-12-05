@@ -46,3 +46,5 @@ linux:
 appImage:
   artifactName: ${name}-${version}.${ext}
 npmRebuild: false
+# No auto-update yet: without this, electron-builder guesses a GitHub feed from the git remote.
+publish: null
