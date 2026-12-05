@@ -348,6 +348,7 @@ type NavLayout = {
   grow: {
     row: HTMLElement
     body: HTMLElement
+    fill: HTMLElement
     cap: HTMLElement
     /** The tray's height below the top of All projects at rest, and once it has grown down to the dots. */
     from: number
@@ -412,14 +413,16 @@ function measureLayout(
       el.style.height = `${full}px`
     }
     const body = paper.querySelector<HTMLElement>('[data-tray-body]')
+    const fill = body?.firstElementChild as HTMLElement | null
     const cap = paper.querySelector<HTMLElement>('[data-tray-cap]')
     const head = tray.querySelector<HTMLElement>('[data-tray-top]')
-    if (body && cap && head) {
+    if (body && fill && cap && head) {
       head.style.height = `${top}px`
       tray.setAttribute('data-layers', '')
       grow = {
         row: allRow,
         body,
+        fill,
         cap,
         from: tray.offsetHeight - top,
         full,
@@ -527,11 +530,16 @@ function drawNav(at: NavLayout, pos: number, into: number, free: number): Frame 
   // Once it's opening, the tray grows down over the project's page, which slides away to the right underneath,
   // and All projects gives way to the list of every project. Leaving, they follow your fingers back.
   if (at.grow) {
-    const { row, body, cap, from, full, round } = at.grow
+    const { row, body, fill, cap, from, full, round } = at.grow
     const grown = into * played(free, 0.05, 0.65)
     const h = from + (full - from) * grown
+    // The paper's body is uncovered rather than stretched: its window slides up by what's still hidden and the paper
+    // slides down by as much, so it stays put and only moves are composited. Stretched, its hairline sides were
+    // painted at a fraction of their width and went missing (Keller, Dec 5).
+    const hidden = full - Math.max(0, h - round)
     f.push([row, { opacity: String(1 - Math.min(1, grown * 2)) }])
-    f.push([body, { transform: `scaleY(${Math.max(0, h - round) / full})` }])
+    f.push([body, { transform: `translateY(${-hidden}px)` }])
+    f.push([fill, { transform: `translateY(${hidden}px)` }])
     f.push([cap, { transform: `translateY(${h - round}px)` }])
   }
   if (at.panel) {
@@ -732,8 +740,10 @@ function PinnedTray({ route, panel }: { route: string[]; panel: Ref<HTMLDivEleme
       >
         <div
           data-tray-body
-          className="absolute inset-x-0 top-0 h-full origin-top border-x border-foreground/12 bg-nav-tray will-change-transform"
-        />
+          className="absolute inset-x-0 top-0 h-full overflow-hidden will-change-transform"
+        >
+          <div className="absolute inset-0 border-x border-foreground/12 bg-nav-tray will-change-transform" />
+        </div>
         <div
           data-tray-cap
           className="absolute inset-x-0 top-0 h-(--sheet-radius) rounded-b-sheet border-x border-b border-foreground/12 bg-nav-tray will-change-transform"
