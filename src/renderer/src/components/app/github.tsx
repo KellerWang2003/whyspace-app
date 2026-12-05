@@ -119,16 +119,19 @@ export function WorkFace({ work, className }: { work: Work; className?: string }
 
 // A pull request or branch as a row, the way an artifact row reads: its paper page, its name with
 // GitHub's mark, then one line of where it stands, who did the newest thing and when. The menu
-// puts it on a thread or takes it off one; it shows on hover, in place of the time.
+// puts it on a thread or takes it off one; it shows on hover, in place of the time. Inside a repo
+// row the repo already shows GitHub's mark, so the rows leave it out (Keller, Dec 5: less noise).
 export function WorkRow({
   work,
   threads = false,
+  inRepo = false,
   onOpen,
   className
 }: {
   work: Work
   // The menu with the project's threads, to put it on one.
   threads?: boolean
+  inRepo?: boolean
   onOpen?: () => void
   className?: string
 }) {
@@ -150,7 +153,7 @@ export function WorkRow({
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="truncate text-sm font-medium">{work.title}</span>
-            <GitHubMark className="size-3.5 shrink-0" />
+            {!inRepo && <GitHubMark className="size-3.5 shrink-0" />}
           </span>
           <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
             <WorkStateMark state={work.state} className="text-foreground" />
@@ -264,7 +267,7 @@ export function RepoRow({
         <ul className="mt-0.5 ml-6 flex flex-col gap-0.5 border-l pl-1">
           {shown.map((w) => (
             <li key={w.id}>
-              <WorkRow work={w} threads={threads} className="px-2 py-2" />
+              <WorkRow work={w} threads={threads} inRepo className="px-2 py-2" />
             </li>
           ))}
         </ul>
