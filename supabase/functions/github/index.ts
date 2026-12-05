@@ -65,7 +65,11 @@ function backOf(value: unknown): string {
   return '/settings/connectors'
 }
 
-async function inProject(admin: SupabaseClient, project: string, profile: string) {
+async function inProject(
+  admin: SupabaseClient,
+  project: string,
+  profile: string
+): Promise<{ workspace: string; name: string } | null> {
   const { data } = await admin
     .from('project_members')
     .select('project_id, projects!inner(workspace_id, name)')
@@ -104,7 +108,16 @@ async function findRepo(owner: string, name: string): Promise<Found> {
   }
 }
 
-function shown(repo: Repo) {
+type Shown = {
+  id: number
+  owner: string
+  name: string
+  url: string
+  description: string | null
+  pushed_at: string | null
+}
+
+function shown(repo: Repo): Shown {
   return {
     id: repo.id,
     owner: repo.owner.login,
@@ -141,7 +154,10 @@ async function start({ admin, profile, body }: Call): Promise<Response> {
     url.searchParams.set('state', state)
     return reply(200, { url: url.toString() })
   }
-  const target = typeof body.target_id === 'number' && Number.isSafeInteger(body.target_id) ? body.target_id : null
+  const target =
+    typeof body.target_id === 'number' && Number.isSafeInteger(body.target_id)
+      ? body.target_id
+      : null
   const url = new URL(
     `https://github.com/apps/${encodeURIComponent(env('GITHUB_APP_SLUG'))}/installations/new${target ? '/permissions' : ''}`
   )
@@ -172,15 +188,15 @@ async function finish({ admin, profile, body }: Call): Promise<Response> {
       p_login: me.login
     })
     if (error) return refusal(error, 'github_connect')
-    if (connected === 'taken') return reply(200, { result: 'taken', login: me.login, back: state.b })
+    if (connected === 'taken')
+      return reply(200, { result: 'taken', login: me.login, back: state.b })
 
     // The installs this person reaches on GitHub become ones the workspace can pick repos from.
     let account: string | null = null
     if (state.w) {
-      const reach = await gh<{ installations: { id: number; account: { login: string } | null }[] }>(
-        '/user/installations?per_page=100',
-        userToken
-      )
+      const reach = await gh<{
+        installations: { id: number; account: { login: string } | null }[]
+      }>('/user/installations?per_page=100', userToken)
       for (const install of reach.installations) {
         if (!install.account) continue
         const { error: added } = await admin.rpc('github_add_install', {
@@ -194,7 +210,8 @@ async function finish({ admin, profile, body }: Call): Promise<Response> {
       }
     }
     if (state.k === 'install') {
-      if (body.setup_action === 'request') return reply(200, { result: 'requested', login: me.login, back: state.b })
+      if (body.setup_action === 'request')
+        return reply(200, { result: 'requested', login: me.login, back: state.b })
       return reply(200, { result: 'installed', login: me.login, account, back: state.b })
     }
     return reply(200, { result: 'connected', login: me.login, back: state.b })
@@ -222,7 +239,9 @@ async function repos({ admin, profile, body }: Call): Promise<Response> {
     if (!named) return reply(200, { found: null })
     const found = await findRepo(named.owner, named.name)
     if (found.status === 'ok') {
-      return reply(200, { found: { status: 'ok', ...shown(found.repo), linked: linked.has(found.repo.id) } })
+      return reply(200, {
+        found: { status: 'ok', ...shown(found.repo), linked: linked.has(found.repo.id) }
+      })
     }
     return reply(200, { found })
   }
@@ -233,7 +252,7 @@ async function repos({ admin, profile, body }: Call): Promise<Response> {
     .eq('workspace_id', project.workspace)
     .order('added_at')
     .limit(10)
-  const all: ReturnType<typeof shown>[] = []
+  const all: Shown[] = []
   for (const install of installs ?? []) {
     try {
       const page = await gh<{ repositories: Repo[] }>(
@@ -262,9 +281,13 @@ async function link({ admin, profile, body }: Call): Promise<Response> {
   // Checked on GitHub now, whatever the app showed a moment ago.
   const found = await findRepo(named.owner, named.name)
   if (found.status === 'private') {
-    return reply(403, { error: `${found.name} is private. Only public repos can be linked.`, found })
+    return reply(403, {
+      error: `${found.name} is private. Only public repos can be linked.`,
+      found
+    })
   }
-  if (found.status === 'missing') return reply(404, { error: "There's no public repo at that link.", found })
+  if (found.status === 'missing')
+    return reply(404, { error: "There's no public repo at that link.", found })
   if (found.status === 'not_installed') {
     return reply(409, { error: `Whyspace isn't on GitHub for ${found.owner} yet.`, found })
   }
@@ -354,7 +377,11 @@ Deno.serve(async (req) => {
   // An AI tool's token names the tool. GitHub is connected by people, from the app.
   if (claimsOf(token).client_id) return reply(403, { error: 'Open Whyspace to do this.' })
 
-  const { data: me } = await admin.from('profiles').select('id').eq('user_id', who.user.id).maybeSingle()
+  const { data: me } = await admin
+    .from('profiles')
+    .select('id')
+    .eq('user_id', who.user.id)
+    .maybeSingle()
   if (!me) return reply(403, { error: 'Join a workspace first.' })
 
   const body = await readBody(req)

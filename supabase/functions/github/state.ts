@@ -30,7 +30,10 @@ async function stateKey(): Promise<CryptoKey> {
     'SHA-256',
     encoder.encode(`whyspace github state:${env('GITHUB_CLIENT_SECRET')}`)
   )
-  return crypto.subtle.importKey('raw', seed, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify'])
+  return crypto.subtle.importKey('raw', seed, { name: 'HMAC', hash: 'SHA-256' }, false, [
+    'sign',
+    'verify'
+  ])
 }
 
 export async function signState(state: Omit<State, 'e' | 'n'>): Promise<string> {
@@ -48,9 +51,14 @@ export async function signState(state: Omit<State, 'e' | 'n'>): Promise<string> 
 export async function readState(text: string): Promise<State | 'expired' | null> {
   const [body, signature, extra] = text.split('.')
   if (!body || !signature || extra !== undefined) return null
-  let ok = false
+  let ok: boolean
   try {
-    ok = await crypto.subtle.verify('HMAC', await stateKey(), fromBase64url(signature), encoder.encode(body))
+    ok = await crypto.subtle.verify(
+      'HMAC',
+      await stateKey(),
+      fromBase64url(signature),
+      encoder.encode(body)
+    )
   } catch {
     return null
   }

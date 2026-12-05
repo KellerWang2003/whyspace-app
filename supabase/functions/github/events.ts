@@ -57,12 +57,18 @@ const DECISION_LINK = new RegExp(`#/p/(${UUID})(?:/t/${UUID})?/decisions/(${UUID
 /** The Whyspace threads and decisions a description links to. The database keeps only the ones in the project. */
 export function linksIn(text: string | null): Pick<Item, 'links' | 'decisions'> {
   const body = (text ?? '').slice(0, 65536)
-  const once = <T>(list: T[]) => [...new Map(list.map((x) => [JSON.stringify(x), x])).values()]
+  const once = <T>(list: T[]): T[] => [...new Map(list.map((x) => [JSON.stringify(x), x])).values()]
   const links = once(
-    [...body.matchAll(THREAD_LINK)].map((m) => ({ project: m[1].toLowerCase(), thread: m[2].toLowerCase() }))
+    [...body.matchAll(THREAD_LINK)].map((m) => ({
+      project: m[1].toLowerCase(),
+      thread: m[2].toLowerCase()
+    }))
   ).slice(0, 20)
   const decisions = once(
-    [...body.matchAll(DECISION_LINK)].map((m) => ({ project: m[1].toLowerCase(), decision: m[2].toLowerCase() }))
+    [...body.matchAll(DECISION_LINK)].map((m) => ({
+      project: m[1].toLowerCase(),
+      decision: m[2].toLowerCase()
+    }))
   ).slice(0, 50)
   return { links, decisions }
 }
@@ -100,8 +106,10 @@ export function pullItem(
 
 /** A pull request read back when a repo is linked, with what last happened to it as far as the list says. */
 export function pullFromList(pr: Pull, repoId: number): Item {
-  if (pr.merged_at) return pullItem(pr, repoId, { action: 'merged', at: pr.merged_at, by: pr.merged_by ?? null })
-  if (pr.state === 'closed') return pullItem(pr, repoId, { action: 'closed', at: pr.closed_at ?? pr.updated_at, by: null })
+  if (pr.merged_at)
+    return pullItem(pr, repoId, { action: 'merged', at: pr.merged_at, by: pr.merged_by ?? null })
+  if (pr.state === 'closed')
+    return pullItem(pr, repoId, { action: 'closed', at: pr.closed_at ?? pr.updated_at, by: null })
   return pullItem(pr, repoId, { action: 'opened', at: pr.created_at, by: pr.user })
 }
 
@@ -127,14 +135,22 @@ function idsOf(list: { id: number }[] | undefined): number[] | null {
   return list ? list.map((r) => r.id) : null
 }
 
-async function rpc(admin: SupabaseClient, name: string, args: Record<string, unknown>): Promise<number> {
+async function rpc(
+  admin: SupabaseClient,
+  name: string,
+  args: Record<string, unknown>
+): Promise<number> {
   const { data, error } = await admin.rpc(name, args)
   if (error) throw new Error(`${name} failed: ${error.message}`)
   return typeof data === 'number' ? data : 0
 }
 
 /** Handles one delivery. Returns what it did, for the log. */
-export async function handleEvent(admin: SupabaseClient, event: string, p: Payload): Promise<string> {
+export async function handleEvent(
+  admin: SupabaseClient,
+  event: string,
+  p: Payload
+): Promise<string> {
   const installation = p.installation?.id ?? null
 
   // The install itself -------------------------------------------------------------------------
@@ -154,9 +170,15 @@ export async function handleEvent(admin: SupabaseClient, event: string, p: Paylo
   if (event === 'installation_repositories' && installation) {
     const added = idsOf(p.repositories_added) ?? []
     const removed = idsOf(p.repositories_removed) ?? []
-    const back = added.length ? await rpc(admin, 'github_resumed', { p_installation: installation, p_repo_ids: added }) : 0
+    const back = added.length
+      ? await rpc(admin, 'github_resumed', { p_installation: installation, p_repo_ids: added })
+      : 0
     const gone = removed.length
-      ? await rpc(admin, 'github_paused', { p_installation: installation, p_repo_ids: removed, p_forget: false })
+      ? await rpc(admin, 'github_paused', {
+          p_installation: installation,
+          p_repo_ids: removed,
+          p_forget: false
+        })
       : 0
     return `resumed ${back}, paused ${gone}`
   }
@@ -179,14 +201,15 @@ export async function handleEvent(admin: SupabaseClient, event: string, p: Paylo
   if (repo.private) return 'went private: unlinked'
   if (!linked) return 'not linked'
 
-  const save = async (items: Item[]) =>
+  const save = async (items: Item[]): Promise<string> =>
     `saved ${await rpc(admin, 'github_save', { p_repo_id: repo.id, p_items: items })}`
 
   if (event === 'push' && p.ref?.startsWith('refs/heads/')) {
     const branch = p.ref.slice('refs/heads/'.length)
     // Merges land on the main branch; the pull requests already say so.
     if (branch === repo.default_branch) return 'main branch'
-    if (p.deleted) return `dropped ${await rpc(admin, 'github_drop', { p_repo_id: repo.id, p_key: `branch:${branch}` })}`
+    if (p.deleted)
+      return `dropped ${await rpc(admin, 'github_drop', { p_repo_id: repo.id, p_key: `branch:${branch}` })}`
     return save([
       {
         key: `branch:${branch}`,

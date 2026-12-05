@@ -18,6 +18,9 @@ export function env(name: string): string {
 
 const encoder = new TextEncoder()
 
+/** Bytes Web Crypto takes: what Uint8Array.from makes, whichever TypeScript reads this. */
+type Bytes = ReturnType<typeof Uint8Array.from>
+
 export function base64url(bytes: Uint8Array | string): string {
   const raw = typeof bytes === 'string' ? encoder.encode(bytes) : bytes
   let text = ''
@@ -25,8 +28,11 @@ export function base64url(bytes: Uint8Array | string): string {
   return btoa(text).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
-export function fromBase64url(text: string) {
-  const padded = text.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(text.length / 4) * 4, '=')
+export function fromBase64url(text: string): Bytes {
+  const padded = text
+    .replace(/-/g, '+')
+    .replace(/_/g, '/')
+    .padEnd(Math.ceil(text.length / 4) * 4, '=')
   return Uint8Array.from(atob(padded), (c) => c.charCodeAt(0))
 }
 
@@ -35,7 +41,7 @@ export function fromBase64url(text: string) {
 // into a one-line field can also lose its line breaks or gain literal "\n"s, so only the base64
 // between the two markers counts.
 
-function derLength(n: number) {
+function derLength(n: number): Bytes {
   if (n < 0x80) return Uint8Array.of(n)
   const bytes: number[] = []
   while (n > 0) {
@@ -45,7 +51,7 @@ function derLength(n: number) {
   return Uint8Array.of(0x80 | bytes.length, ...bytes)
 }
 
-function der(tag: number, ...parts: Uint8Array[]) {
+function der(tag: number, ...parts: Uint8Array[]): Bytes {
   const length = parts.reduce((sum, p) => sum + p.length, 0)
   const head = derLength(length)
   const out = new Uint8Array(1 + head.length + length)
@@ -60,18 +66,32 @@ function der(tag: number, ...parts: Uint8Array[]) {
 }
 
 // PrivateKeyInfo { version 0, AlgorithmIdentifier { rsaEncryption, NULL }, OCTET STRING pkcs1 }
-function pkcs1ToPkcs8(pkcs1: Uint8Array) {
+function pkcs1ToPkcs8(pkcs1: Uint8Array): Bytes {
   const version = Uint8Array.of(0x02, 0x01, 0x00)
-  const rsaEncryption = Uint8Array.of(0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01)
+  const rsaEncryption = Uint8Array.of(
+    0x06,
+    0x09,
+    0x2a,
+    0x86,
+    0x48,
+    0x86,
+    0xf7,
+    0x0d,
+    0x01,
+    0x01,
+    0x01
+  )
   const nothing = Uint8Array.of(0x05, 0x00)
   return der(0x30, version, der(0x30, rsaEncryption, nothing), der(0x04, pkcs1))
 }
 
-export function keyBytes(pem: string) {
+export function keyBytes(pem: string): Bytes {
   const text = pem.replace(/\\n/g, '\n')
   const marker = /-----BEGIN ([A-Z ]+)-----([\s\S]*?)-----END \1-----/.exec(text)
   if (!marker) throw new Error('GITHUB_PRIVATE_KEY is not a PEM key')
-  const body = Uint8Array.from(atob(marker[2].replace(/[^A-Za-z0-9+/=]/g, '')), (c) => c.charCodeAt(0))
+  const body = Uint8Array.from(atob(marker[2].replace(/[^A-Za-z0-9+/=]/g, '')), (c) =>
+    c.charCodeAt(0)
+  )
   if (marker[1] === 'RSA PRIVATE KEY') return pkcs1ToPkcs8(body)
   if (marker[1] === 'PRIVATE KEY') return body
   throw new Error(`GITHUB_PRIVATE_KEY is a ${marker[1]}, not an RSA private key`)
@@ -120,7 +140,11 @@ export class GitHubError extends Error {
   }
 }
 
-export async function gh<T>(path: string, token: string | null, init: RequestInit = {}): Promise<T> {
+export async function gh<T>(
+  path: string,
+  token: string | null,
+  init: RequestInit = {}
+): Promise<T> {
   const res = await fetch(path.startsWith('https://') ? path : `${API}${path}`, {
     ...init,
     headers: {
@@ -209,7 +233,9 @@ export async function installOn(owner: string, name: string): Promise<number | n
 export function repoOf(text: string): { owner: string; name: string } | null {
   const t = text.trim()
   const m =
-    /^(?:https?:\/\/)?(?:www\.)?github\.com[/:]([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100}?)(?:\.git)?(?:[/?#].*)?$/i.exec(t) ??
+    /^(?:https?:\/\/)?(?:www\.)?github\.com[/:]([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100}?)(?:\.git)?(?:[/?#].*)?$/i.exec(
+      t
+    ) ??
     /^git@github\.com:([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100}?)(?:\.git)?$/i.exec(t) ??
     /^([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100}?)(?:\.git)?$/.exec(t)
   return m ? { owner: m[1], name: m[2] } : null
@@ -220,7 +246,11 @@ export function repoOf(text: string): { owner: string; name: string } | null {
 export async function trade(code: string): Promise<string | null> {
   const res = await fetch('https://github.com/login/oauth/access_token', {
     method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'User-Agent': 'Whyspace' },
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      'User-Agent': 'Whyspace'
+    },
     body: JSON.stringify({
       client_id: env('GITHUB_CLIENT_ID'),
       client_secret: env('GITHUB_CLIENT_SECRET'),
@@ -229,7 +259,8 @@ export async function trade(code: string): Promise<string | null> {
   })
   const body = (await res.json().catch(() => ({}))) as { access_token?: string; error?: string }
   if (body.access_token) return body.access_token
-  if (body.error && body.error !== 'bad_verification_code') console.error('GitHub sign-in failed', body.error)
+  if (body.error && body.error !== 'bad_verification_code')
+    console.error('GitHub sign-in failed', body.error)
   return null
 }
 
