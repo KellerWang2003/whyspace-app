@@ -21,7 +21,7 @@ import {
   UNNAMED_TOOL,
   addressOf,
   leadsTo,
-  providerNamed,
+  providerOf,
   whoIsAsking,
   type Asking
 } from '@/lib/tools'
@@ -150,18 +150,20 @@ export function AllowTool({
         const there = whoIsAsking(goTo)
         return setStep({ at: 'refused', where: there.from === 'elsewhere' ? there.where : goTo })
       }
-      // Allowing notes where the tool comes back to, for Settings to say which place it's in, then
-      // allowing Claude or ChatGPT again replaces your earlier connection to it. Grok Build signs in
-      // apart in each place it runs, so it replaces only the one that came back to the same
-      // address. The tool is waiting, so this gets a few seconds at most, and the tool is
-      // connected either way.
+      // Allowing notes where the tool comes back to, for Settings to say which app it's in, then
+      // allowing a tool its maker vouches for again replaces your earlier connection to it. Where a
+      // company's apps sign in apart (Grok and Grok Build, ChatGPT and Codex), it replaces only the
+      // one that came back to the same address. The tool is waiting, so this gets a few seconds at
+      // most, and the tool is connected either way.
       if (kind === 'allow') {
         const asking = step.asking
         const settle = async (): Promise<void> => {
           await noteToolAddress(id).catch(() => undefined)
           if (asking.from !== 'maker') return
-          const at = providerNamed(asking.name)?.places ? addressOf(goTo) : undefined
-          await replaceToolConnections(asking.name, step.client, at).catch(() => undefined)
+          const provider = providerOf(asking.name)
+          const names = provider ? [provider.name, ...(provider.alsoNamed ?? [])] : [asking.name]
+          const at = provider?.places ? { address: addressOf(goTo), name: asking.name } : undefined
+          await replaceToolConnections(names, step.client, at).catch(() => undefined)
         }
         await Promise.race([settle(), new Promise((done) => window.setTimeout(done, REPLACE_MS))])
       }

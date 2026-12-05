@@ -26,9 +26,9 @@ export type Provider = {
   name: string
   // The app it adds Whyspace in, when that has a name of its own: GitHub Copilot adds it in VS Code.
   app?: string
-  // Other names its connections can come in under: an app on your computer names itself, and
-  // Whyspace can't check that name (whoIsAsking), so Settings only uses it to put the connection in
-  // this tool's row.
+  // Other names its connections can come in under: another app of the same company (Grok Build
+  // under Grok), or an app on your computer that names itself, which Whyspace can't check
+  // (whoIsAsking), so Settings only uses it to put the connection in this tool's row.
   alsoNamed?: string[]
   page: string
   // `page` adds Whyspace in one click, so Connect's button says "Add to <app>", and the address
@@ -38,21 +38,30 @@ export type Provider = {
   instructions: string
   instructionsPage?: string
   projectsReplace: boolean
-  // The places its apps run, when each signs in apart (Grok Build). Settings › Connectors shows the
-  // tool once, with each place under it and its own Connect (account.tsx).
+  // The company's apps, when each signs in apart (Grok: grok.com, Grok Build's desktop app and its
+  // cloud agents). Settings › Connectors shows the company once, with each app under it and its own
+  // Connect (account.tsx). One row per company (Keller, Dec 5).
   places?: Place[]
 }
 
-// Where one of a tool's apps runs: on your computer, or on its maker's servers. `label` names it in
-// Settings, and `of` in a sentence ("Grok Build's cloud agents"). `page`, `adds` and `where` are
-// Connect's, for that place.
+// One of a company's apps that signs in apart: on the web, on your computer, or on its maker's
+// servers. `label` names it under the company in Settings, `title` in Connect's and Manage's titles,
+// and `app` is the app Whyspace is added in, whose logo shows. `has` says which connections are in
+// it. The rest is Connect's, for that app, over the company's own: a `command` to run in a terminal
+// takes the place of a page to open.
 export type Place = {
-  id: 'computer' | 'cloud'
+  id: 'web' | 'computer' | 'cloud' | 'terminal'
   label: string
-  of: string
+  title: string
+  app: string
+  has: (tool: { name: string; back_to?: string | null }) => boolean
   page: string
   adds?: boolean
   where: string
+  command?: string
+  instructions?: string
+  instructionsPage?: string
+  projectsReplace?: boolean
 }
 
 // Grok Build's install link (its docs, MCP install links): the page opens Grok Build with Whyspace's
@@ -73,6 +82,32 @@ const VS_CODE_INSTALL = `https://vscode.dev/redirect?url=${encodeURIComponent(
     JSON.stringify({ name: 'Whyspace', type: 'http', url: CONNECTOR_URL })
   )}`
 )}`
+// Where a connection came back to, as the allow page noted it (note_tool_address): a web address
+// for an app on its maker's servers, anything else for one on your computer, and nothing when it
+// wasn't noted.
+const onWeb = (backTo?: string | null): boolean => !!backTo?.startsWith('https://')
+const hostOf = (backTo?: string | null): string => {
+  try {
+    return backTo ? new URL(backTo).hostname.toLowerCase() : ''
+  } catch {
+    return ''
+  }
+}
+// Grok's three apps, by where a connection came back to: grok.com, its maker's other servers (Grok
+// Build's cloud agents and Grok Bot), or your computer. One named Grok whose address wasn't noted
+// can only be grok.com's. Every connection is in exactly one of them.
+type Back = { name: string; back_to?: string | null }
+const onGrokCom = (t: Back): boolean =>
+  (onWeb(t.back_to) && hostOf(t.back_to) === 'grok.com') || (t.name === 'Grok' && !t.back_to)
+const onGrokCloud = (t: Back): boolean => onWeb(t.back_to) && hostOf(t.back_to) !== 'grok.com'
+
+// Codex signs in from your computer (127.0.0.1), so it connects as an app there, under the name it
+// registers. These are the names it may give itself; Settings puts them under ChatGPT.
+export const CODEX_NAMES = ['Codex', 'Codex CLI', 'OpenAI Codex']
+// Codex adds a server from the terminal, then signs in to it (OpenAI's Codex MCP docs, December
+// 2026). Its desktop app and editor extension read the same settings.
+const CODEX_COMMAND = `codex mcp add whyspace --url ${CONNECTOR_URL} && codex mcp login whyspace`
+
 export const PROVIDERS: Provider[] = [
   {
     name: 'Claude',
@@ -83,13 +118,39 @@ export const PROVIDERS: Provider[] = [
     instructionsPage: 'https://claude.ai/settings',
     projectsReplace: false
   },
+  // ChatGPT, and Codex under it: chatgpt.com and its apps share one connection, and Codex signs in
+  // apart, from your computer.
   {
     name: 'ChatGPT',
+    alsoNamed: CODEX_NAMES,
     page: 'https://chatgpt.com/plugins',
     where: 'Plugins › + › Add custom MCP server',
     instructions: 'Settings › Personalization › Custom instructions',
     instructionsPage: 'https://chatgpt.com/#settings/Personalization',
-    projectsReplace: true
+    projectsReplace: true,
+    places: [
+      {
+        id: 'web',
+        label: 'chatgpt.com',
+        title: 'ChatGPT',
+        app: 'ChatGPT',
+        has: (t) => t.name === 'ChatGPT',
+        page: 'https://chatgpt.com/plugins',
+        where: 'Plugins › + › Add custom MCP server'
+      },
+      {
+        id: 'terminal',
+        label: 'Codex',
+        title: 'Codex',
+        app: 'Codex',
+        has: (t) => CODEX_NAMES.includes(t.name),
+        page: 'https://developers.openai.com/codex/mcp',
+        where: 'a terminal',
+        command: CODEX_COMMAND,
+        instructions: '~/.codex/AGENTS.md',
+        projectsReplace: false
+      }
+    ]
   },
   // Gemini's custom apps: personal Google accounts, 18 and older, in the US, in English, with
   // History on, and added on the web. Both settings are on the web app's own page, with no address
@@ -102,35 +163,62 @@ export const PROVIDERS: Provider[] = [
     instructionsPage: 'https://gemini.google.com/app',
     projectsReplace: false
   },
-  // Grok Build, which was Cursor (Grok Build's docs, December 2026). Its rules live in the app, with
-  // no page to open. Its desktop app and its cloud agents sign in apart, both as Grok Build, so each
-  // is a connection of its own (Keller, Dec 5). Cloud agents add a server on cursor.com/agents, from
-  // the + beside the prompt (Grok Build's staff on its forum, July 2026), and Grok Bot comes back
-  // on the same servers, so it counts as the cloud too.
+  // Grok, and Grok Build under it: one company, SpaceXAI. grok.com adds a connector under
+  // grok.com/connectors (its help pages, December 2026). Grok Build, which was Cursor, signs in apart
+  // from its desktop app and from its cloud agents, both as Grok Build (Keller, Dec 5). Its rules
+  // live in the app, with no page to open. Cloud agents add a server on cursor.com/agents, from the
+  // + beside the prompt (Grok Build's staff on its forum, July 2026), and Grok Bot comes back on the
+  // same servers, so it counts as the cloud too. Which app a connection is in goes by where it came
+  // back to, since grok.com and Grok Build may share a registration.
   {
-    name: 'Grok Build',
-    page: GROK_BUILD_INSTALL,
-    adds: true,
-    where: 'Customize › MCPs › New MCP Server',
-    instructions: 'Customize › Rules › User Rules',
+    name: 'Grok',
+    alsoNamed: ['Grok Build'],
+    page: 'https://grok.com/connectors',
+    where: 'Connectors › New Connector › Custom',
+    instructions: 'Settings › Customize › Custom Instructions',
     projectsReplace: false,
     places: [
       {
+        id: 'web',
+        label: 'grok.com',
+        title: 'Grok',
+        app: 'Grok',
+        has: onGrokCom,
+        page: 'https://grok.com/connectors',
+        where: 'Connectors › New Connector › Custom'
+      },
+      {
         id: 'computer',
-        label: 'Desktop app',
-        of: 'desktop app',
+        label: 'Grok Build app',
+        title: 'Grok Build’s desktop app',
+        app: 'Grok Build',
+        has: (t) => !onGrokCom(t) && !onGrokCloud(t),
         page: GROK_BUILD_INSTALL,
         adds: true,
-        where: 'Customize › MCPs › New MCP Server'
+        where: 'Customize › MCPs › New MCP Server',
+        instructions: 'Customize › Rules › User Rules'
       },
       {
         id: 'cloud',
-        label: 'Cloud agents',
-        of: 'cloud agents',
+        label: 'Grok Build cloud agents',
+        title: 'Grok Build’s cloud agents',
+        app: 'Grok Build',
+        has: onGrokCloud,
         page: 'https://cursor.com/agents',
-        where: 'Cloud agents › + › MCP Servers › Add MCP'
+        where: 'Cloud agents › + › MCP Servers › Add MCP',
+        instructions: 'Customize › Rules › User Rules'
       }
     ]
+  },
+  // Perplexity's custom connectors: Pro, Max or Enterprise, and in an organization only once its
+  // admin lets members add them (Perplexity's help center, December 2026).
+  {
+    name: 'Perplexity',
+    page: 'https://www.perplexity.ai/computer/plugins',
+    where: 'Plugins › Add custom › Add MCP connector › Remote',
+    instructions: 'Settings › Personalization › Custom instructions',
+    instructionsPage: 'https://www.perplexity.ai/account/details',
+    projectsReplace: false
   },
   // GitHub Copilot, in VS Code (VS Code's MCP guide and custom instructions docs, December 2026).
   // VS Code signs in from your computer (127.0.0.1), so it connects as an app there, under the name
@@ -147,22 +235,21 @@ export const PROVIDERS: Provider[] = [
   }
 ]
 
-/** One of a tool's places, as Connect shows it: the tool, with that place's page and way there. */
+/** One of a company's apps, as Connect shows it: the company, with that app's way there. */
 export const atPlace = (provider: Provider, place: Place): Provider => ({
   ...provider,
+  app: place.app,
   page: place.page,
   adds: place.adds,
-  where: place.where
+  where: place.where,
+  instructions: place.instructions ?? provider.instructions,
+  instructionsPage: place.instructions ? place.instructionsPage : provider.instructionsPage,
+  projectsReplace: place.projectsReplace ?? provider.projectsReplace
 })
 
 /** The address a tool sends people back to, without the answer added to it. note_tool_address in
  *  supabase/migrations keeps addresses the same way, so the two compare. */
 export const addressOf = (url: string): string => url.split('#')[0].split('?')[0]
-
-/** Which place a connection is in, by the address the allow page noted for it: its maker's servers
- *  for a web address, your computer for anything else, and when none was noted. */
-export const placeOf = (backTo: string | null | undefined): Place['id'] =>
-  backTo?.startsWith('https://') ? 'cloud' : 'computer'
 
 /** One of the first tools, by the name the database checked. */
 export const providerNamed = (name: string): Provider | undefined =>
@@ -193,7 +280,8 @@ export function allowRequest(): { id: string | null; tool?: string } | null {
 function sentBy(): string | undefined {
   const came = whoIsAsking(document.referrer)
   if (came.from === 'maker') return came.name
-  // Grok Build's cloud agents send people here from its website, not from its sign-in address.
+  // Grok Build's cloud agents, grok.com and Perplexity send people here from their websites, not
+  // from their sign-in addresses.
   try {
     return SENT_FROM.get(new URL(document.referrer).hostname.toLowerCase())
   } catch {
@@ -202,7 +290,11 @@ function sentBy(): string | undefined {
 }
 const SENT_FROM = new Map([
   ['cursor.com', 'Grok Build'],
-  ['www.cursor.com', 'Grok Build']
+  ['www.cursor.com', 'Grok Build'],
+  ['grok.com', 'Grok'],
+  ['www.perplexity.ai', 'Perplexity'],
+  ['perplexity.ai', 'Perplexity'],
+  ['enterprise.perplexity.ai', 'Perplexity']
 ])
 
 // The tools Whyspace knows by their maker's own address. A host its maker keeps for itself counts
@@ -231,7 +323,29 @@ const MAKERS: Maker[] = [
     host: 'www.cursor.com',
     paths: [/^\/agents\/mcp\/oauth\/callback$/, /^\/bot\/mcp\/oauth\/callback$/],
     name: 'Grok Build',
-    maker: 'SpaceXSI'
+    maker: 'SpaceXAI'
+  },
+  // Grok on grok.com: its connectors come back to this one page, with its trailing slash (servers
+  // that let Grok in, November 2026).
+  {
+    host: 'grok.com',
+    paths: [/^\/connectors-oauth-exchange-code\/$/],
+    name: 'Grok',
+    maker: 'SpaceXAI'
+  },
+  // Perplexity's custom connectors come back here, and on its enterprise host for organizations
+  // there (Perplexity's help center, December 2026).
+  {
+    host: 'www.perplexity.ai',
+    paths: [/^\/rest\/connections\/oauth_callback$/],
+    name: 'Perplexity',
+    maker: 'Perplexity'
+  },
+  {
+    host: 'enterprise.perplexity.ai',
+    paths: [/^\/rest\/connections\/oauth_callback$/],
+    name: 'Perplexity',
+    maker: 'Perplexity'
   }
 ]
 

@@ -26,6 +26,8 @@ export const SOURCES: ArtifactSource[] = [
   'ChatGPT',
   'Gemini',
   'Grok Build',
+  'Grok',
+  'Perplexity',
   'Markdown',
   'Word',
   'PDF',
@@ -108,6 +110,14 @@ const GEMINI =
 const CURSOR =
   'M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131a1.01 1.01 0 0 0-.996 0M2.657 6.338h18.55c.263 0 .43.287.297.515L12.23 22.918c-.062.107-.229.064-.229-.06V12.335a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23'
 
+// Grok's mark (LobeHub's icons, MIT).
+const GROK =
+  'M9.27 15.29l7.978-5.897c.391-.29.95-.177 1.137.272.98 2.369.542 5.215-1.41 7.169-1.951 1.954-4.667 2.382-7.149 1.406l-2.711 1.257c3.889 2.661 8.611 2.003 11.562-.953 2.341-2.344 3.066-5.539 2.388-8.42l.006.007c-.983-4.232.242-5.924 2.75-9.383.06-.082.12-.164.179-.248l-3.301 3.305v-.01L9.267 15.292M7.623 16.723c-2.792-2.67-2.31-6.801.071-9.184 1.761-1.763 4.647-2.483 7.166-1.425l2.705-1.25a7.808 7.808 0 00-1.829-1A8.975 8.975 0 005.984 5.83c-2.533 2.536-3.33 6.436-1.962 9.764 1.022 2.487-.653 4.246-2.34 6.022-.599.63-1.199 1.259-1.682 1.925l7.62-6.815'
+
+// Perplexity's mark.
+const PERPLEXITY =
+  'M22.3977 7.0896h-2.3106V.0676l-7.5094 6.3542V.1577h-1.1554v6.1966L4.4904 0v7.0896H1.6023v10.3976h2.8882V24l6.932-6.3591v6.2005h1.1554v-6.0469l6.9318 6.1807v-6.4879h2.8882V7.0896zm-3.4657-4.531v4.531h-5.355l5.355-4.531zm-13.2862.0676 4.8691 4.4634H5.6458V2.6262zM2.7576 16.332V8.245h7.8476l-6.1149 6.1147v1.9723H2.7576zm2.8882 5.0404v-3.8852h.0001v-2.6488l5.7763-5.7764v7.0111l-5.7764 5.2993zm12.7086.0248-5.7766-5.1509V9.0618l5.7766 5.7766v6.5588zm2.8882-5.0652h-1.733v-1.9723L13.3948 8.245h7.8478v8.087z'
+
 // One-color marks from Simple Icons: [path, color]. `INK` marks are black and take the theme's ink.
 const MARKS: Partial<Record<ArtifactSource, [string, string]>> = {
   'Google Docs': [
@@ -142,7 +152,9 @@ const MARKS: Partial<Record<ArtifactSource, [string, string]>> = {
   Claude: [CLAUDE, '#D97757'],
   ChatGPT: [OPENAI, INK],
   Gemini: [GEMINI, '#8E75B2'],
-  'Grok Build': [CURSOR, INK]
+  'Grok Build': [CURSOR, INK],
+  Grok: [GROK, INK],
+  Perplexity: [PERPLEXITY, '#1FB8CD']
 }
 
 function OneColor({ source, className }: { source: ArtifactSource; className?: string }) {
