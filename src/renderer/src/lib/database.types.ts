@@ -2864,6 +2864,49 @@ export type Database = {
           },
         ]
       }
+      project_work: {
+        Row: {
+          last_at: string
+          profile_id: string
+          project_id: string
+          tool: string | null
+        }
+        Insert: {
+          last_at?: string
+          profile_id: string
+          project_id: string
+          tool?: string | null
+        }
+        Update: {
+          last_at?: string
+          profile_id?: string
+          project_id?: string
+          tool?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_work_member_fkey"
+            columns: ["project_id", "profile_id"]
+            isOneToOne: true
+            referencedRelation: "project_members"
+            referencedColumns: ["project_id", "profile_id"]
+          },
+          {
+            foreignKeyName: "project_work_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "project_work_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       projects: {
         Row: {
           archived_at: string | null
@@ -3672,6 +3715,7 @@ export type Database = {
         Returns: string
       }
       talk_about_clash: { Args: { p_clash_id: string }; Returns: string }
+      touch_project: { Args: { p_project_id: string }; Returns: undefined }
       transfer_workspace: {
         Args: { p_profile_id: string; p_workspace_id: string }
         Returns: undefined

@@ -61,14 +61,31 @@ function refusalOf(
 export async function call<T>(
   token: string,
   fn: string,
-  args: Record<string, unknown> = {}
+  args: Record<string, unknown> = {},
+  ms = 12_000
 ): Promise<T> {
   const { data, error, status } = await supabase
     .rpc(fn, args)
     .setHeader('Authorization', `Bearer ${token}`)
-    .abortSignal(AbortSignal.timeout(12_000))
+    .abortSignal(AbortSignal.timeout(ms))
   if (error) throw refusalOf(fn, status, error)
   return data as T
+}
+
+// Working in a project ---------------------------------------------------------------------------
+
+/**
+ * Notes that the member worked in a project through this tool, so it shows as active for them in
+ * Whyspace for 2 hours (Keller, Dec 5). It never holds up or changes the tool's answer: when it
+ * can't be noted, only the mark is lost.
+ */
+export async function workedIn(token: string, projectId: unknown): Promise<void> {
+  if (typeof projectId !== 'string' || !projectId) return
+  try {
+    await call(token, 'connector_touch_project', { p_project_id: projectId }, 3_000)
+  } catch {
+    // Only the mark is lost.
+  }
 }
 
 // The clash check -------------------------------------------------------------------------------

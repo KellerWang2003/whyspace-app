@@ -51,6 +51,7 @@ const CONTEXT_DOC_COLUMNS =
 // Duet load beside it (loadChatRows, loadDuetRows).
 export async function loadWorkspaceRows() {
   const creditsRead = loadAiCredits()
+  const workRead = loadWork()
   const q = await Promise.all([
     supabase.from('workspaces').select('id, name, owner_id, ai_on'),
     supabase
@@ -272,6 +273,7 @@ export async function loadWorkspaceRows() {
     noticeArtifacts: noticeArtifacts.data ?? [],
     skipped: skipped.data ?? [],
     activity: activity.data ?? [],
+    work: await workRead,
     summaries: summaries.data ?? [],
     contextDocs: contextDocs.data ?? [],
     savedViews: savedViews.data ?? [],
@@ -282,6 +284,13 @@ export async function loadWorkspaceRows() {
 }
 
 export type WorkspaceRows = Awaited<ReturnType<typeof loadWorkspaceRows>>
+
+// When you last worked in each of your projects (only your own rows come back), for Active projects. A workspace
+// still opens without it: its projects just show as inactive until it can be read.
+async function loadWork() {
+  const { data, error } = await supabase.from('project_work').select('project_id, last_at, tool')
+  return error ? [] : data
+}
 
 // How much of this month's AI credits each of your workspaces has used (my_ai_credits), or null when
 // it can't be read. A workspace still opens without it, and its AI goes on as if there were room: the
@@ -1416,6 +1425,13 @@ export async function markProjectSeen(projectId: string, meId: string): Promise<
     .update({ last_seen_at: new Date().toISOString() })
     .eq('project_id', projectId)
     .eq('profile_id', meId)
+  fail(error)
+}
+
+// You're working in a project (Keller, Dec 5): the database keeps the time, and Active projects reads it. The
+// database writes at most once a minute for each project, and nothing for one you aren't in.
+export async function touchProject(projectId: string): Promise<void> {
+  const { error } = await supabase.rpc('touch_project', { p_project_id: projectId })
   fail(error)
 }
 

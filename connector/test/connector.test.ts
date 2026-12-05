@@ -43,6 +43,8 @@ supabase.answer('connector_find_decisions', () => ({
   decisions: [decision(CONFIRMED, { mark: 'Confirmed' })]
 }))
 supabase.answer('connector_decision', (args) => decision(String(args.p_decision_id)))
+// Working in a project makes it active for the member in Whyspace (Keller, Dec 5).
+supabase.answer('connector_touch_project', () => null)
 supabase.answer('connector_log_decision', (args) => ({
   // Logged again without open, an open question is decided.
   saved: !args.p_decision_id ? 'new' : args.p_decision_id === QUESTION ? 'decided' : 'updated',
@@ -231,7 +233,9 @@ describe('who gets in', () => {
     // The painted w, so a tool shows Whyspace's logo beside it.
     assert.deepEqual(
       info.icons.map((icon: { src: string }) => icon.src),
-      ['favicon.svg', 'icon-512.png', 'icon-192.png'].map((file) => `https://mcp.whyspace.app/${file}`)
+      ['favicon.svg', 'icon-512.png', 'icon-192.png'].map(
+        (file) => `https://mcp.whyspace.app/${file}`
+      )
     )
     assert.equal(first.body.result.instructions, INSTRUCTIONS)
     assert.equal((await ask(connector, token, 'tools/list')).status, 200)
@@ -522,6 +526,31 @@ describe('the tools', () => {
       p_thread_id: null,
       p_limit: 3
     })
+  })
+
+  it('notes the project each tool worked in, and only when it knows which', async () => {
+    const token = supabase.token()
+    const touched = (): unknown[] =>
+      supabase.callsTo('connector_touch_project', token).map((c) => c.args.p_project_id)
+    await callTool(connector, token, 'list_projects', {})
+    await callTool(connector, token, 'find_decisions', { query: 'end card color' })
+    assert.deepEqual(touched(), [], 'no project named, nothing noted')
+    await callTool(connector, token, 'find_decisions', { project_id: PROJECT })
+    await callTool(connector, token, 'get_decision', { decision_id: DECISION })
+    await callTool(connector, token, 'log_decision', { project_id: PROJECT, title: 'Use teal' })
+    assert.deepEqual(touched(), [PROJECT, PROJECT, PROJECT])
+  })
+
+  it("still answers when the project can't be noted", async (t) => {
+    t.mock.method(console, 'error', () => {})
+    supabase.answer('connector_touch_project', () => {
+      throw new DatabaseSays(404, 'PGRST202', 'Could not find the function')
+    })
+    const token = supabase.token()
+    const got = await callTool(connector, token, 'get_decision', { decision_id: DECISION })
+    assert.equal(got.failed, false)
+    assert.equal(got.value.id, DECISION)
+    supabase.answer('connector_touch_project', () => null)
   })
 
   it('gets one decision', async () => {
