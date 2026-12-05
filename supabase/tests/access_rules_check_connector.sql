@@ -1,5 +1,6 @@
 -- Access rule checks for connected AI tools (the migration connector_for_ai_tools, and
--- ai_tools_named_by_address for the names of Gemini and Grok Build).
+-- ai_tools_named_by_address and gemini_by_all_its_addresses for the names of Gemini and Grok
+-- Build).
 -- Paste into the Supabase SQL editor and run it on a database with the seed.
 -- Like the other two check files, it makes up people and tools inside one
 -- transaction, tries what each should and shouldn't be able to do, then throws
@@ -22,6 +23,9 @@ declare
   local_app uuid := gen_random_uuid();
   gemini uuid := gen_random_uuid();
   gemini_lookalike uuid := gen_random_uuid();
+  gemini_full uuid := gen_random_uuid();
+  gemini_testing_only uuid := gen_random_uuid();
+  gemini_and_elsewhere uuid := gen_random_uuid();
   grok uuid := gen_random_uuid();
   grok_local uuid := gen_random_uuid();
   grok_mixed uuid := gen_random_uuid();
@@ -72,6 +76,9 @@ begin
     (local_app, 'dynamic', 'http://127.0.0.1:33418/callback,http://localhost:33418/callback', 'authorization_code,refresh_token', 'Claude Code', 'public', 'none'),
     (gemini, 'dynamic', 'https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-31337-mcp.whyspace.app', 'authorization_code,refresh_token', 'Gemini', 'public', 'none'),
     (gemini_lookalike, 'dynamic', 'https://oauth-redirect.googleusercontent.com/r/someones-cloud-project', 'authorization_code,refresh_token', 'Gemini', 'public', 'none'),
+    (gemini_full, 'dynamic', 'https://oauth-redirect-sandbox.googleusercontent.com/r/user_bound_custom-mcp-0a1b2c3d4e5f60718293a4b5,https://oauth-redirect-test.googleusercontent.com/r/user_bound_custom-mcp-0a1b2c3d4e5f60718293a4b5,https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-0a1b2c3d4e5f60718293a4b5,https://oauth-redirect-sandbox.googleusercontent.com/a/user_bound_custom-mcp-0a1b2c3d4e5f60718293a4b5,https://oauth-redirect-test.googleusercontent.com/a/user_bound_custom-mcp-0a1b2c3d4e5f60718293a4b5,https://oauth-redirect.googleusercontent.com/a/user_bound_custom-mcp-0a1b2c3d4e5f60718293a4b5', 'authorization_code,refresh_token', 'Google', 'public', 'none'),
+    (gemini_testing_only, 'dynamic', 'https://oauth-redirect-sandbox.googleusercontent.com/r/user_bound_custom-mcp-0a1b2c,https://oauth-redirect.googleusercontent.com/a/user_bound_custom-mcp-0a1b2c', 'authorization_code,refresh_token', 'Gemini', 'public', 'none'),
+    (gemini_and_elsewhere, 'dynamic', 'https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-0a1b2c,https://oauth-redirect-staging.googleusercontent.com/r/user_bound_custom-mcp-0a1b2c', 'authorization_code,refresh_token', 'Google', 'public', 'none'),
     (grok, 'dynamic', 'cursor://anysphere.cursor-mcp/oauth/callback,https://www.cursor.com/agents/mcp/oauth/callback,http://localhost:8787/callback,https://grok.com/connectors-oauth-exchange-code/', 'authorization_code,refresh_token', 'Cursor', 'public', 'none'),
     (grok_local, 'dynamic', 'http://localhost:8787/callback,http://127.0.0.1:8787/callback,https://grok.com/connectors-oauth-exchange-code/', 'authorization_code,refresh_token', 'Grok Build', 'public', 'none'),
     (grok_mixed, 'dynamic', 'https://www.cursor.com/bot/mcp/oauth/callback,https://elsewhere.example/callback', 'authorization_code,refresh_token', 'Grok Build', 'public', 'none'),
@@ -93,6 +100,10 @@ begin
   from unnest(array[gemini, gemini_lookalike]) with ordinality as x (c, o);
   r := r || format(E'\n%s Gemini only at its own path on Google''s shared relay (%s)',
     case when v = 'Gemini, AI tool' then 'ok  ' else 'FAIL' end, v);
+  select string_agg(private.tool_name(c), ', ' order by o) into v
+  from unnest(array[gemini_full, gemini_testing_only, gemini_and_elsewhere]) with ordinality as x (c, o);
+  r := r || format(E'\n%s Gemini with the relay''s testing addresses beside its own, never without it (%s)',
+    case when v = 'Gemini, AI tool, Google' then 'ok  ' else 'FAIL' end, v);
   select string_agg(private.tool_name(c), ', ' order by o) into v
   from unnest(array[grok, grok_local, grok_mixed]) with ordinality as x (c, o);
   r := r || format(E'\n%s Grok Build by its cloud address, with its desktop app''s beside it, and nowhere else (%s)',
