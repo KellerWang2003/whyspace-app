@@ -6,6 +6,7 @@ import {
   GitPullRequest,
   GitPullRequestClosed,
   GitPullRequestDraft,
+  Loader2,
   MoreHorizontal
 } from 'lucide-react'
 import { useState } from 'react'
@@ -293,6 +294,27 @@ export function RepoRow({
         )}
       </CollapsibleContent>
     </Collapsible>
+  )
+}
+
+// A repo just linked, in its card while its pull requests come in.
+export function RepoBringing({ name, className }: { name: string; className?: string }) {
+  return (
+    <div className={cn(listCard, className)} role="status">
+      <RowBody
+        pic={<CodeThumb name={name} />}
+        mark={<GitHubMark className="size-3.5" />}
+        name={name}
+        meta={
+          <RowMeta
+            icon={<Loader2 className="size-3 shrink-0 animate-spin" />}
+            text="Bringing in pull requests"
+          />
+        }
+        trail={<span aria-hidden className="size-4" />}
+        className="hover:bg-transparent"
+      />
+    </div>
   )
 }
 

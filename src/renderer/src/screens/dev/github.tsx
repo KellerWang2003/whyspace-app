@@ -4,6 +4,7 @@ import {
   CodeThumb,
   GitHubMark,
   GitHubPair,
+  RepoBringing,
   RepoRow,
   WorkRow,
   WorkStateMark
@@ -151,7 +152,7 @@ export function GitHubSection() {
     <>
       <Group
         title="Repo cards"
-        note="In Decisions and artifacts, above the artifacts, in its own card like every item there. The first opens by itself. Three show, then Show N more."
+        note="In Decisions and artifacts, above the artifacts, in its own card like every item there. The first opens by itself. Three show, then Show N more. + in the header links another."
       >
         <div className="flex w-full max-w-(--library-w) flex-col gap-6">
           {REPOS.map(([name, repo, work, open]) => (
@@ -159,6 +160,9 @@ export function GitHubSection() {
               <RepoSpecimen repo={repo} work={work} open={open} />
             </Specimen>
           ))}
+          <Specimen name="Just linked: its pull requests coming in" className="block w-full">
+            <RepoBringing name="whiskr-site" />
+          </Specimen>
         </div>
       </Group>
       <Group
