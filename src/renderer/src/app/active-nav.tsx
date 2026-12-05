@@ -372,6 +372,8 @@ type NavLayout = {
   }[]
   dotsWide: number
   dotButton: number
+  /** The hairline between your pinned projects' dots and the rest, and how many dots come before it. */
+  divider: { el: HTMLElement; at: number } | null
 }
 function measureLayout(
   nav: HTMLElement | null,
@@ -450,9 +452,12 @@ function measureLayout(
       }
     ]
   })
+  const line = row?.querySelector<HTMLElement>('[data-dot-divider]')
+  const divider = line ? { el: line, at: Number(line.dataset.at) } : null
   const dotsWide =
     dots.reduce((sum, d) => sum + d.rest + DOT_GAP, 0) +
-    Math.max(0, ...dots.map((d) => d.full - d.rest))
+    Math.max(0, ...dots.map((d) => d.full - d.rest)) +
+    (divider ? DIVIDER_ROOM : 0)
   if (row) row.style.width = `${dotsWide}px`
   // The cards never fill the row when there are more than fit (Keller, Dec 4): they narrow a little, never widen,
   // so part of the next one always shows at the edge, which says the row scrolls. When they all fit, they keep
@@ -494,7 +499,8 @@ function measureLayout(
     scroll: cardRow?.scrollLeft ?? 0,
     dots,
     dotsWide,
-    dotButton: dots[0]?.button.offsetWidth ?? 0
+    dotButton: dots[0]?.button.offsetWidth ?? 0,
+    divider
   }
 }
 
@@ -587,8 +593,16 @@ function drawNav(at: NavLayout, pos: number, into: number, free: number): Frame 
   const wide = at.dots.map(
     (d, k) => d.rest + (d.full - d.rest) * Math.max(0, 1 - Math.abs(pos - k))
   )
-  let x = (at.dotsWide - wide.reduce((sum, v) => sum + v + DOT_GAP, 0)) / 2
+  let x =
+    (at.dotsWide -
+      wide.reduce((sum, v) => sum + v + DOT_GAP, 0) -
+      (at.divider ? DIVIDER_ROOM : 0)) /
+    2
   at.dots.forEach((d, k) => {
+    if (at.divider?.at === k) {
+      f.push([at.divider.el, { transform: `translateX(${x + DOT_GAP / 2}px)` }])
+      x += DIVIDER_ROOM
+    }
     const on = Math.max(0, 1 - Math.abs(pos - k))
     const v = wide[k]
     f.push([d.button, { transform: `translateX(${x + (v + DOT_GAP - at.dotButton) / 2}px)` }])
@@ -964,6 +978,10 @@ const TITLE_IN = 200
 // A page dot at its fullest is this many spacing steps wide, with this many px between dots.
 const DOT_FULL = 5
 const DOT_GAP = 8
+// The hairline between your pinned projects' dots and the rest (Keller, Dec 5) has the same gap on each side as
+// between two dots, so the spacing reads even.
+const DIVIDER_LINE = 1
+const DIVIDER_ROOM = DOT_GAP + DIVIDER_LINE
 
 // What a frame does: for each thing it moves, where it goes and how see-through it is.
 type Look = Partial<Record<'transform' | 'opacity' | 'strokeDashoffset', string>>
@@ -1900,6 +1918,16 @@ function PageDots({
         </TooltipContent>
       </Tooltip>
       <div ref={row} className="relative h-6">
+        {/* Between your pinned projects' dots and the ones that are only active (Keller, Dec 5). Placed with the
+            dots, by drawNav and layDots. */}
+        {pinned.length > 0 && projects.length > pinned.length && (
+          <span
+            data-dot-divider
+            data-at={pinned.length + 1}
+            aria-hidden
+            className="pointer-events-none absolute inset-y-1.75 left-0 w-px rounded-full bg-foreground/15 will-change-transform"
+          />
+        )}
         {dots.map((p, k) => {
           const i = k - 1
           const pin = pinned.includes(p.id)
@@ -2135,9 +2163,20 @@ function layDots(
     if (!id || !pins.has(id)) return drawn(b)
     return id === held ? DRAG_HELD : DRAG_ICON
   })
-  let x = (r.offsetWidth - wide.reduce((sum, v) => sum + v + DOT_GAP, 0)) / 2
+  // The hairline goes before the first dot that isn't pinned, as in the swipe.
+  const line = r.querySelector<HTMLElement>('[data-dot-divider]')
+  const split = line ? list.findIndex((b) => b.dataset.dotId && !pins.has(b.dataset.dotId)) : -1
+  let x =
+    (r.offsetWidth -
+      wide.reduce((sum, v) => sum + v + DOT_GAP, 0) -
+      (split > 0 ? DIVIDER_ROOM : 0)) /
+    2
   const at: Record<string, number> = {}
   list.forEach((b, k) => {
+    if (line && k === split) {
+      line.style.transform = `translateX(${x + DOT_GAP / 2}px)`
+      x += DIVIDER_ROOM
+    }
     const v = wide[k]
     const id = b.dataset.dotId ?? ''
     at[id] = x + (v + DOT_GAP) / 2
