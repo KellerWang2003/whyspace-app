@@ -4,7 +4,7 @@
 import type { AuthInfo, CallToolResult } from '@modelcontextprotocol/server'
 import { createMcpHandler } from 'mcp-handler'
 import { z } from 'zod'
-import { APP_URL } from './env.js'
+import { APP_URL, CONNECTOR_URL } from './env.js'
 import {
   FIELDS,
   INSTRUCTIONS,
@@ -127,6 +127,20 @@ async function run(
 }
 
 // Some tools send null for what they leave out, so every optional field takes null too.
+// Who the connector says it is when a tool connects. The title and icons are what a tool shows
+// beside it (MCP's Implementation: title, websiteUrl, icons), the painted w from public/.
+const SERVER_INFO = {
+  name: 'whyspace',
+  title: 'Whyspace',
+  version: '1.0.0',
+  websiteUrl: 'https://whyspace.app',
+  icons: [
+    { src: `${CONNECTOR_URL}/favicon.svg`, mimeType: 'image/svg+xml', sizes: ['any'] },
+    { src: `${CONNECTOR_URL}/icon-512.png`, mimeType: 'image/png', sizes: ['512x512'] },
+    { src: `${CONNECTOR_URL}/icon-192.png`, mimeType: 'image/png', sizes: ['192x192'] }
+  ]
+}
+
 export const mcp = createMcpHandler(
   (server) => {
     server.registerTool(
@@ -549,7 +563,7 @@ export const mcp = createMcpHandler(
     )
   },
   {
-    serverInfo: { name: 'whyspace', version: '1.0.0' },
+    serverInfo: SERVER_INFO,
     instructions: INSTRUCTIONS,
     // The tools never change, so there is nothing to listen for. Saying so stops a tool on
     // MCP's 2026-07-28 revision, like Claude, from holding a listening stream open, which Vercel

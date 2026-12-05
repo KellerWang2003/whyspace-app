@@ -11,6 +11,8 @@ export const SUPABASE_URL = read('SUPABASE_URL')
 export const SUPABASE_KEY = read('SUPABASE_PUBLISHABLE_KEY')
 /** The web app, for links to a decision. */
 export const APP_URL = read('APP_URL', 'https://app.whyspace.app')
+/** The connector's own address, where its icons are. */
+export const CONNECTOR_URL = read('CONNECTOR_URL', 'https://mcp.whyspace.app')
 /** Supabase's sign-in server, which gives AI tools their tokens. */
 export const AUTH_SERVER = `${SUPABASE_URL}/auth/v1`
 
