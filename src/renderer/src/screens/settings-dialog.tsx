@@ -10,6 +10,7 @@ import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { useDataVersion } from '@/lib/workspace'
 import { AiTools, Notifications, Profile } from '@/screens/account'
+import { NavSettings } from '@/screens/nav-settings'
 import { OverlaySettings } from '@/screens/overlay-settings'
 import { General, Members } from '@/screens/settings'
 
@@ -19,12 +20,14 @@ import { General, Members } from '@/screens/settings'
 // sections down the left, behind a hairline, and the open one on a gray tile. Settings in the
 // account menu opens it, and so does a link to one of its sections (#/settings/<section>, see
 // lib/router.ts), like the ones in Whyspace's emails. Closing it goes back to the page under it.
+// Navigation picks between the two versions of the nav, for this computer (screens/nav-settings.tsx).
 // Overlay is only in the desktop app: the web app has no overlay (screens/overlay-settings.tsx).
 const SECTIONS: { group: 'account' | 'workspace'; id: string; label: string }[] = [
   { group: 'account', id: 'profile', label: 'Profile' },
   { group: 'account', id: 'connectors', label: 'Connectors' },
   { group: 'account', id: 'duet', label: 'Bobbin' },
   { group: 'account', id: 'notifications', label: 'Notifications' },
+  { group: 'account', id: 'navigation', label: 'Navigation' },
   ...(platform.hasOverlay ? [{ group: 'account' as const, id: 'overlay', label: 'Overlay' }] : []),
   { group: 'workspace', id: 'workspace', label: 'General' },
   { group: 'workspace', id: 'members', label: 'Members' }
@@ -124,6 +127,7 @@ export function SettingsDialog() {
             {section.id === 'connectors' && <AiTools />}
             {section.id === 'duet' && <DuetSettingsPage />}
             {section.id === 'notifications' && <Notifications />}
+            {section.id === 'navigation' && <NavSettings />}
             {section.id === 'overlay' && <OverlaySettings />}
             {section.id === 'workspace' && <General />}
             {section.id === 'members' && <Members />}

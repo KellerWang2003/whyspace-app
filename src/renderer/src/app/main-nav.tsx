@@ -47,7 +47,7 @@ import { NewThreadDialog } from './thread-ui'
 import { peek, usePeeking } from './nav-peek'
 import { archiveProject, bringBackProject } from './project-archive'
 import { ActiveNav } from './active-nav'
-import { useNavDemo } from './nav-demo'
+import { useNavVersion } from './nav-version'
 
 // The main nav (Keller, Nov 21, IA refresh): one wide column with words instead of the rail and its panel.
 // Search sits on top (⌘K), then Today, Duet and Chats, then your projects. A project's row is its Home; its threads
@@ -56,8 +56,9 @@ import { useNavDemo } from './nav-demo'
 // The nav is the same on every page. The Duet tab's and Chats' own lists sit inside their pages (app/list-column.tsx).
 
 export function MainNav() {
-  // The active-projects nav is a demo, switched on in the debug tab (app/nav-demo.ts, Keller, Dec 3).
-  return useNavDemo() ? <ActiveNav /> : <ClassicNav />
+  // Active projects is the main nav; Settings › Navigation switches back to the classic one (app/nav-version.ts,
+  // Keller, Dec 5).
+  return useNavVersion() === 'classic' ? <ClassicNav /> : <ActiveNav />
 }
 
 function ClassicNav() {
