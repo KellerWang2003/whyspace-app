@@ -42,6 +42,7 @@ import {
   linkToProject,
   reposOf,
   useGitHub,
+  useLinkAfterGitHub,
   workMatches,
   workOf,
   type Repo,
@@ -254,6 +255,12 @@ function useAddMenu(project: Project, thread: Thread | undefined) {
   const [bringing, setBringing] = useState<string | null>(null)
   const threads = useThreads(project.id)
   const back = thread ? `/p/${project.id}/t/${thread.id}` : `/p/${project.id}/home`
+  const link = (repo: string, quiet = false): void => {
+    setLinking(false)
+    setBringing(repo)
+    void linkToProject(project.id, repo, quiet).then(() => setBringing(null))
+  }
+  useLinkAfterGitHub(project.id, (repo) => link(repo, true))
   const menu = project.archived ? null : (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -296,11 +303,7 @@ function useAddMenu(project: Project, thread: Thread | undefined) {
         back={back}
         open={linking}
         onOpenChange={setLinking}
-        onLink={(repo) => {
-          setLinking(false)
-          setBringing(repo)
-          void linkToProject(project.id, repo).then(() => setBringing(null))
-        }}
+        onLink={(repo) => link(repo)}
       />
     </>
   )

@@ -2512,11 +2512,15 @@ export function finishGitHub(input: {
 export type PickableRepo = {
   id: number
   owner: string
+  owner_id?: number
   name: string
   url: string
   description: string | null
   pushed_at: string | null
   linked: boolean
+  // false: one of your own repos that Whyspace's GitHub App doesn't read yet, so linking it adds
+  // Whyspace on GitHub first.
+  installed?: boolean
 }
 
 export type FoundRepo =
