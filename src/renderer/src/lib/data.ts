@@ -50,6 +50,7 @@ const CONTEXT_DOC_COLUMNS =
 // for a member of the workspace) and what's in those projects. Chats and your chats with your
 // Duet load beside it (loadChatRows, loadDuetRows).
 export async function loadWorkspaceRows() {
+  const creditsRead = loadAiCredits()
   const q = await Promise.all([
     supabase.from('workspaces').select('id, name, owner_id, ai_on'),
     supabase
@@ -237,6 +238,7 @@ export async function loadWorkspaceRows() {
   // Kept for Today's look at what AI tools logged since this load (toolChatNews, below).
   loadedToolNews = toolNews(toolChats.data ?? [])
   return {
+    aiCredits: await creditsRead,
     workspaces: workspaces.data ?? [],
     workspaceMembers: workspaceMembers.data ?? [],
     myInvites: myInvites.data ?? [],
@@ -280,6 +282,18 @@ export async function loadWorkspaceRows() {
 }
 
 export type WorkspaceRows = Awaited<ReturnType<typeof loadWorkspaceRows>>
+
+// How much of this month's AI credits each of your workspaces has used (my_ai_credits), or null when
+// it can't be read. A workspace still opens without it, and its AI goes on as if there were room: the
+// duet function checks the credits again before every call.
+export async function loadAiCredits() {
+  const { data, error } = await supabase.rpc('my_ai_credits')
+  if (error) {
+    console.warn('The AI credits could not be read.', error)
+    return null
+  }
+  return data ?? []
+}
 
 // Links to private files (profile photos, project covers) that work for an hour.
 // A link is kept and given out again for most of its hour, so a picture keeps the same address between loads and
@@ -1964,7 +1978,7 @@ export type DuetQuestion = {
 // What your Duet says when it couldn't answer, in its own voice.
 export const COULDNT_ANSWER = 'I couldn’t answer that. Try again in a moment.'
 // Why your Duet didn't answer, as errorCode() reads it. ai_off: the owner turned AI off for the
-// workspace. dropped: the answer broke off on its way here, and may still have been saved.
+// workspace. no_credits: the workspace has used this month's AI credits. dropped: the answer broke off on its way here, and may still have been saved.
 const unanswered = (message: string, code?: string): Error =>
   Object.assign(new Error(message), code ? { code } : {})
 
@@ -2583,6 +2597,19 @@ export async function setWorkspaceAi(id: string, on: boolean): Promise<void> {
     .select('id')
   fail(error)
   if (!data?.length) throw new Error('Only the owner can turn AI on or off.')
+}
+
+// How many of this month's AI credits each person in the workspace used, most first, with what
+// nobody asked for (profileId null). Only the owner sees it (ai_credits_by_person). Settings › Plan
+// loads it when the owner opens it.
+export async function loadCreditsByPerson(
+  workspaceId: string
+): Promise<{ profileId: string | null; used: number }[]> {
+  const { data, error } = await supabase.rpc('ai_credits_by_person', {
+    p_workspace_id: workspaceId
+  })
+  fail(error)
+  return (data ?? []).map((r) => ({ profileId: r.profile_id, used: Number(r.used) }))
 }
 
 // Leave a workspace and all its projects. What you decided stays. The owner hands it over first.

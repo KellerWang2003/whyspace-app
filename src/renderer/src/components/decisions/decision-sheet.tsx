@@ -414,8 +414,9 @@ function DecisionBody({
   )
   const [reply, setReply] = useState('')
   // "Ask Duet" opens the Duet tab and asks why, about this decision, as long as something listens
-  // for it. Your Duet's AI answers, so with AI off for the workspace the button isn't there.
-  const canAsk = useCanAsk() && WORKSPACE.aiOn
+  // for it. Your Duet's AI answers, so with AI off for the workspace, or this month's AI credits
+  // used, the button isn't there.
+  const canAsk = useCanAsk() && WORKSPACE.answersOn
   const replies = [...(d.replies ?? []), ...(added[d.id] ?? [])]
   const versions = DECISION_VERSIONS[d.id] ?? []
   // What it builds on, and what it replaced.

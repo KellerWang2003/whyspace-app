@@ -122,7 +122,8 @@ function ask(projectId: string, key: string, since: string): Promise<string | nu
 export function useUpdatesSentence(projectId: string, updates: Updates, caughtUp: boolean): Said {
   const key = keyOf(updates)
   const quiet = !updates.changes.length && !updates.artifacts.length
-  const aiOn = WORKSPACE.aiOn
+  // Off with AI, and once this month's AI credits are used: then the plain sentence.
+  const aiOn = WORKSPACE.answersOn
   const ready = kept[projectId]?.key === key ? kept[projectId].text : undefined
   const [heard, setHeard] = useState<{ key: string; text: string | null } | null>(null)
 

@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils'
 import { useDataVersion } from '@/lib/workspace'
 import { AiTools, Notifications, Profile } from '@/screens/account'
 import { OverlaySettings } from '@/screens/overlay-settings'
+import { PlanSettings } from '@/screens/plan-settings'
 import { General, Members } from '@/screens/settings'
 
 // Settings for everything (Keller, Nov 11): your account (profile, connectors, Duet,
@@ -27,7 +28,8 @@ const SECTIONS: { group: 'account' | 'workspace'; id: string; label: string }[] 
   { group: 'account', id: 'notifications', label: 'Notifications' },
   ...(platform.hasOverlay ? [{ group: 'account' as const, id: 'overlay', label: 'Overlay' }] : []),
   { group: 'workspace', id: 'workspace', label: 'General' },
-  { group: 'workspace', id: 'members', label: 'Members' }
+  { group: 'workspace', id: 'members', label: 'Members' },
+  { group: 'workspace', id: 'plan', label: 'Plan' }
 ]
 
 // Older names for two sections (/settings/ai-tools, /settings/general) land on them.
@@ -127,6 +129,7 @@ export function SettingsDialog() {
             {section.id === 'overlay' && <OverlaySettings />}
             {section.id === 'workspace' && <General />}
             {section.id === 'members' && <Members />}
+            {section.id === 'plan' && <PlanSettings />}
           </div>
         </div>
 

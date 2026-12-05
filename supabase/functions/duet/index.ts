@@ -28,13 +28,14 @@
 // turned away here, so a connected tool can't spend the key, unless the job says `tools`: such a
 // job is called by the connector itself and checks the tool in the database.
 //
-// When the owner has turned AI off, a job answers 403 { error, code: 'ai_off' }. When Claude can't
+// When the owner has turned AI off, a job answers 403 { error, code: 'ai_off' }. When the workspace
+// has used this month's AI credits it answers 403 { error, code: 'no_credits' }. When Claude can't
 // be reached it answers 502 { error, code: 'failed' }.
 //
 // Deployed with verify_jwt off: the function checks the sign-in itself.
 
 import { createClient } from 'npm:@supabase/supabase-js@2.119.0'
-import { AI_OFF, AiOff, ClaudeFailed } from '../_shared/claude.ts'
+import { AI_OFF, AiOff, ClaudeFailed, NO_CREDITS, NoCredits } from '../_shared/claude.ts'
 import {
   SOMETHING_WRONG,
   claimsOf,
@@ -91,6 +92,8 @@ export async function handle(req: Request): Promise<Response> {
   try {
     return await job.run({ req, body, token, db, userId: who.user.id, clientId })
   } catch (e) {
+    // NoCredits is a kind of AiOff, so it's asked first.
+    if (e instanceof NoCredits) return reply(403, { error: NO_CREDITS, code: 'no_credits' })
     if (e instanceof AiOff) return reply(403, { error: AI_OFF, code: 'ai_off' })
     if (e instanceof ClaudeFailed) return reply(502, { error: AI_FAILED, code: 'failed' })
     console.error(`duet: ${String(body.job)} failed`, e)

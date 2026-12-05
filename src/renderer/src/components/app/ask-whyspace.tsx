@@ -195,7 +195,8 @@ export function Jumpstarts({
 // words come back. `busy`: your Duet is still answering, so the next message waits.
 // `max`: the most characters it sends. Near it a count shows; past it Send waits and `tooLong`
 // says why. `given`: words to put in the box, like a question asked from a decision that got no
-// answer; `onGiven` once they're in.
+// answer; `onGiven` once they're in. `note`: a line in the box's corner, like how much of the
+// month's AI credits are used.
 export function Composer({
   placeholder,
   onSend,
@@ -205,6 +206,7 @@ export function Composer({
   given,
   onGiven,
   onDraft,
+  note,
   className
 }: {
   placeholder: string
@@ -216,6 +218,7 @@ export function Composer({
   onGiven?: () => void
   // Told what's typed and not sent yet, and '' when the box goes away.
   onDraft?: (words: string) => void
+  note?: string
   className?: string
 }) {
   const [text, setText] = useState('')
@@ -267,7 +270,15 @@ export function Composer({
         className="block max-h-40 min-h-12 w-full resize-none bg-transparent px-1.5 py-1 text-sm leading-relaxed outline-none placeholder:text-muted-foreground/70"
       />
       <div className="mt-1 flex items-center justify-end gap-2">
-        {over && tooLong && <FieldError className="mr-auto px-1.5 text-xs">{tooLong}</FieldError>}
+        {over && tooLong ? (
+          <FieldError className="mr-auto px-1.5 text-xs">{tooLong}</FieldError>
+        ) : (
+          note && (
+            <p role="status" className="mr-auto min-w-0 px-1.5 text-xs text-muted-foreground">
+              {note}
+            </p>
+          )
+        )}
         {max !== undefined && length > max - COUNT_FROM && (
           <span
             className={cn(

@@ -81,6 +81,7 @@ Everything for Supabase lives in `supabase/`:
 - `tests/access_rules_check_connector.sql`: checks what an AI tool's token can and can't reach, the same way.
 - `tests/workspaces_check.sql`: checks workspaces the same way: who gets in with an invite, what a member and someone with limited access each see, and what only the owner can do.
 - `tests/duet_ai_check.sql`: checks Whyspace's AI the same way: who flips the AI switch and reads the usage log, what a Bobbin reads for the owner, someone with limited access and an outsider, what an answer saves, and that an AI tool's token reaches none of it.
+- `tests/ai_credits_check.sql`: checks AI credits the same way: each plan's credits and extra credits for a month, the room left at 90%, 100% and a quarter over, that only this month counts, that nobody changes the plan or gives credits from the app, and who reads the credits and who used them.
 - `tests/logged_means_decided_check.sql`: checks decisions the same way: that nothing is a guess, who can edit, archive and restore a decision, the versions each change makes, that two people editing at once can't save over each other, and what an AI tool can still change.
 - `tests/whyspace_judges_clashes_check.sql`: checks clashes the same way: what a check reads and in what order, what it records, who sees a held clash, each of the four answers, that "Not a clash" sticks until a decision changes, that an AI tool's token only checks a decision it logged, and that no function the API serves runs with its owner's rights.
 

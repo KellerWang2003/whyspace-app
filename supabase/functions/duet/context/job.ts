@@ -18,6 +18,8 @@
 //   -> 200 { text, prompt, usage, version, note }   with dry
 //   -> 400 { error }                          no project, or a thread that isn't an id
 //   -> 403 { error, code: 'ai_off' }          the owner turned AI off for the workspace
+//   -> 403 { error, code: 'no_credits' }      the workspace is past this month's AI credits, and the
+//                                             quarter more that record-keeping may use
 //   -> 404 { error }                          the project or thread isn't theirs to see
 //   -> 409 { error, code: 'archived' }        the project or thread is archived, so its docs stay as they are
 //   -> 502 { error, code: 'failed' }          Claude couldn't be reached, or wrote nothing usable

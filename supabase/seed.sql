@@ -87,8 +87,9 @@ begin
 
   -- Workspace and projects -------------------------------------------------
 
-  insert into public.workspaces (name, created_at)
-  values ('Litterbox Labs', day0 - interval '29 days')
+  -- The pilot workspace: Whyspace is tested here, so its AI has no monthly limit (ai_credits).
+  insert into public.workspaces (name, created_at, plan)
+  values ('Litterbox Labs', day0 - interval '29 days', 'pilot')
   returning id into ws;
 
   insert into public.projects (workspace_id, name, brief, created_at)
