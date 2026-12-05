@@ -771,6 +771,10 @@ const TURN_EASE_PX = 48
 const PAN_V = 0.5
 // A pause this long between wheel events starts a new swipe, unless your fingers are still holding the pages.
 const NEW_SWIPE_MS = 250
+// How far (px) a swipe goes before it counts as sideways or up and down. Until then none of it reaches the browser,
+// since a browser only lets the page stop a swipe if it stops the swipe's first event: one let through, even with
+// no move in it, hands the rest to the browser, whose sideways swipe goes back a page while the nav turns too.
+const AXIS_PX = 3
 // How far back your fingers' last moves count toward how fast they let go.
 const SPEED_WINDOW_MS = 80
 // Fingers lifting off the trackpad: the desktop app hears it (lib/platform.ts) as a wheel event with no move this
@@ -1132,10 +1136,13 @@ function runPager(
   }
 
   // Your fingers. Each swipe is either sideways (the pages) or up and down (the list on the page), decided by its
-  // first move and kept until it ends. Sideways, the pages stay under your fingers until they lift, however long
+  // first few px and kept until it ends. Sideways, the pages stay under your fingers until they lift, however long
   // they rest (Keller, Dec 4).
   let held = false
   let axis: 'x' | 'y' | '' = ''
+  // A new swipe's moves so far, while it hasn't shown which way it goes.
+  let soFarX = 0
+  let soFarY = 0
   let prevAt = -Infinity
   let lift = 0
   let liftFrame = 0
@@ -1294,24 +1301,42 @@ function runPager(
       }
       trail = null
       axis = ''
+      soFarX = soFarY = 0
     }
     lastRate = rate
     lastSize = size
     // Fingers after a glide, or after a pause, start a new swipe. While they hold the pages, a pause doesn't.
-    if (!glide && (gliding || (!held && e.timeStamp - prevAt > NEW_SWIPE_MS))) axis = ''
+    if (!glide && (gliding || (!held && e.timeStamp - prevAt > NEW_SWIPE_MS))) {
+      axis = ''
+      soFarX = soFarY = 0
+    }
     gliding = glide
     prevAt = e.timeStamp
     const still = e.deltaX === 0 && e.deltaY === 0
+    const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY)
+    // Sideways swipes over the nav are the nav's, never the browser's (its swipe back a page).
+    let d = e.deltaX
     if (!axis) {
+      // Only a glide going up and down is the list's to scroll.
+      if (!glide || sideways) e.preventDefault()
       if (glide || still) return
-      axis = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? 'x' : 'y'
+      soFarX += e.deltaX
+      soFarY += e.deltaY
+      if (Math.max(Math.abs(soFarX), Math.abs(soFarY)) < AXIS_PX) return
+      axis = Math.abs(soFarX) > Math.abs(soFarY) ? 'x' : 'y'
+      d = soFarX
+      soFarX = soFarY = 0
     }
-    if (axis !== 'x') return
+    if (axis !== 'x') {
+      // Up and down scrolls the list on the page, but a sideways move in it still never reaches the browser.
+      if (sideways) e.preventDefault()
+      return
+    }
     e.preventDefault()
     // The glide after you let go, or fingers that lift without moving, end the swipe.
     if (glide || still) return letGo({ trail: true })
     if (!held) grab(e.timeStamp, true)
-    drag(e.deltaX, e.timeStamp)
+    drag(d, e.timeStamp)
     const shape = glideIn(moves)
     if (shape) return letGo({ glide: shape, trail: true })
     lastMove = e.timeStamp
@@ -1335,6 +1360,7 @@ function runPager(
     if (e.pointerType !== 'touch' || touch) return
     touch = { id: e.pointerId, x: e.clientX, y: e.clientY }
     axis = ''
+    soFarX = soFarY = 0
   }
   const onMove = (e: PointerEvent): void => {
     if (!touch || e.pointerId !== touch.id) return
