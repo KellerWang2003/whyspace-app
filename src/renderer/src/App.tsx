@@ -17,6 +17,7 @@ import { ProjectPage } from '@/app/project'
 import { coverUp, dropCover, liftCover, useCover } from '@/app/opening'
 import { CouldNotLoad, NoAccess, NotSetUp, Opening, WentWrong } from '@/app/rare-states'
 import { Today } from '@/app/today'
+import { useWorkHere } from '@/app/work-here'
 import { checkSavedDecisions } from '@/lib/clash-check'
 import { followContextDocs } from '@/app/context-docs'
 import { errorText } from '@/lib/data'
@@ -378,6 +379,8 @@ function Ready({
   route: string[]
   settling: boolean
 }): React.JSX.Element {
+  // Working in a project here makes it active for you for 2 hours (Keller, Dec 5).
+  useWorkHere(route)
   if (link) return <AcceptInvite key={link} code={link} />
   if (!WORKSPACE.id) return <CreateWorkspaceStep />
   // A link to a project in another of your workspaces opens that workspace.

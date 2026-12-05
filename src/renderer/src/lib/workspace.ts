@@ -577,6 +577,9 @@ export let ARTIFACT_SOURCE: Record<
   { source: ArtifactSource; where: string; url?: string; file?: string }
 > = {}
 export let ACTIVITY: Activity[] = []
+// When you last worked in each of your projects, in the app or through an AI tool, as a time in ms, by project
+// (Keller, Dec 5). Active projects reads it (app/active-model.ts).
+export let WORKED_AT: Record<string, number> = {}
 export let TIMELINE: Record<
   string,
   { name: string; date: string; dueOn: string; done: boolean }[]
@@ -625,6 +628,16 @@ export function useDataVersion(): number {
 const bump = (): void => {
   version += 1
   listeners.forEach((l) => l())
+}
+
+/** Draws again what reads the lists, with nothing new loaded: for what changes with time or on this computer. */
+export const redrawData = bump
+
+/** You're working in a project now: shows it at once, before the database has it (app/work-here.ts). */
+export function workedHere(projectId: string, at = Date.now()): void {
+  if ((WORKED_AT[projectId] ?? 0) >= at) return
+  WORKED_AT[projectId] = at
+  bump()
 }
 
 // The names a row's source can say. Anything else reads as a link, and either way its address has the last word
@@ -812,6 +825,7 @@ function rowsIn(all: WorkspaceRows, workspaceId: string, meId: string | undefine
         isDuetAction(x.duet_action_id)
     ),
     activity: all.activity.filter((a) => inProject(a.project_id)),
+    work: all.work.filter((w) => inProject(w.project_id)),
     summaries: all.summaries.filter((x) => inProject(x.project_id)),
     contextDocs: all.contextDocs.filter((x) => inProject(x.project_id)),
     // Your knots across projects (no project) are one set of views, the same in every workspace.
@@ -1357,6 +1371,9 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
     state: a.state,
     artifact: a.artifact_id ?? undefined
   }))
+
+  WORKED_AT = {}
+  for (const w of rows.work) WORKED_AT[w.project_id] = new Date(w.last_at).getTime()
 
   // Summaries: the newest of each kind wins (rows come oldest first).
   PART_SUMMARY = {}
