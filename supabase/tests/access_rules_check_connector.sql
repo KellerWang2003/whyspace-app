@@ -1,4 +1,5 @@
--- Access rule checks for connected AI tools (the migration connector_for_ai_tools).
+-- Access rule checks for connected AI tools (the migration connector_for_ai_tools, and
+-- ai_tools_named_by_address for the names of Gemini and Grok Build).
 -- Paste into the Supabase SQL editor and run it on a database with the seed.
 -- Like the other two check files, it makes up people and tools inside one
 -- transaction, tries what each should and shouldn't be able to do, then throws
@@ -19,6 +20,12 @@ declare
   chatgpt uuid := gen_random_uuid();
   lookalike uuid := gen_random_uuid();
   local_app uuid := gen_random_uuid();
+  gemini uuid := gen_random_uuid();
+  gemini_lookalike uuid := gen_random_uuid();
+  grok uuid := gen_random_uuid();
+  grok_local uuid := gen_random_uuid();
+  grok_mixed uuid := gen_random_uuid();
+  name_taker uuid := gen_random_uuid();
   -- From the seed
   whiskr uuid := (select id from public.projects where name = 'Whiskr');
   recall uuid := (select id from public.projects where name = 'Recall');
@@ -62,7 +69,13 @@ begin
     (claude, 'dynamic', 'https://claude.ai/api/mcp/auth_callback', 'authorization_code,refresh_token', 'Claude', 'public', 'none'),
     (chatgpt, 'dynamic', 'https://chatgpt.com/connector_platform_oauth_redirect,https://chatgpt.com/connector/oauth/abc123', 'authorization_code,refresh_token', 'ChatGPT', 'public', 'none'),
     (lookalike, 'dynamic', 'https://claude.ai:443@elsewhere.example/callback', 'authorization_code,refresh_token', 'Claude', 'public', 'none'),
-    (local_app, 'dynamic', 'http://127.0.0.1:33418/callback,http://localhost:33418/callback', 'authorization_code,refresh_token', 'Claude Code', 'public', 'none');
+    (local_app, 'dynamic', 'http://127.0.0.1:33418/callback,http://localhost:33418/callback', 'authorization_code,refresh_token', 'Claude Code', 'public', 'none'),
+    (gemini, 'dynamic', 'https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-31337-mcp.whyspace.app', 'authorization_code,refresh_token', 'Gemini', 'public', 'none'),
+    (gemini_lookalike, 'dynamic', 'https://oauth-redirect.googleusercontent.com/r/someones-cloud-project', 'authorization_code,refresh_token', 'Gemini', 'public', 'none'),
+    (grok, 'dynamic', 'cursor://anysphere.cursor-mcp/oauth/callback,https://www.cursor.com/agents/mcp/oauth/callback,http://localhost:8787/callback,https://grok.com/connectors-oauth-exchange-code/', 'authorization_code,refresh_token', 'Cursor', 'public', 'none'),
+    (grok_local, 'dynamic', 'http://localhost:8787/callback,http://127.0.0.1:8787/callback,https://grok.com/connectors-oauth-exchange-code/', 'authorization_code,refresh_token', 'Grok Build', 'public', 'none'),
+    (grok_mixed, 'dynamic', 'https://www.cursor.com/bot/mcp/oauth/callback,https://elsewhere.example/callback', 'authorization_code,refresh_token', 'Grok Build', 'public', 'none'),
+    (name_taker, 'dynamic', 'http://localhost:4000/callback', 'authorization_code,refresh_token', E'Gemi\u200bni', 'public', 'none');
   insert into auth.oauth_consents (id, user_id, client_id, scopes) values
     (gen_random_uuid(), t_uid, claude, 'email'), (gen_random_uuid(), o_uid, claude, 'email');
 
@@ -76,6 +89,17 @@ begin
   from unnest(array[claude, chatgpt, lookalike, local_app]) with ordinality as x (c, o);
   r := r || format(E'\n%s tool names come from where the tool sends people back to (%s)',
     case when v = 'Claude, ChatGPT, AI tool, Claude Code' then 'ok  ' else 'FAIL' end, v);
+  select string_agg(private.tool_name(c), ', ' order by o) into v
+  from unnest(array[gemini, gemini_lookalike]) with ordinality as x (c, o);
+  r := r || format(E'\n%s Gemini only at its own path on Google''s shared relay (%s)',
+    case when v = 'Gemini, AI tool' then 'ok  ' else 'FAIL' end, v);
+  select string_agg(private.tool_name(c), ', ' order by o) into v
+  from unnest(array[grok, grok_local, grok_mixed]) with ordinality as x (c, o);
+  r := r || format(E'\n%s Grok Build by its cloud address, with its desktop app''s beside it, and nowhere else (%s)',
+    case when v = 'Grok Build, AI tool, AI tool' then 'ok  ' else 'FAIL' end, v);
+  v := private.tool_name(name_taker);
+  r := r || format(E'\n%s a tool can''t take a known name by hiding a character in it (%s)',
+    case when v = 'AI tool' then 'ok  ' else 'FAIL' end, v);
 
   -- The member, signed in to Whyspace themselves -----------------------------------------
   perform set_config('role', 'authenticated', true);

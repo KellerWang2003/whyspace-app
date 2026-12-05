@@ -38,6 +38,7 @@ export const KIND_OF_SOURCE: Record<ArtifactSource, ArtifactKind> = {
   Vercel: 'Prototype',
   Claude: 'AI output',
   ChatGPT: 'AI output',
+  Gemini: 'AI output',
   Markdown: 'Doc',
   Word: 'Doc',
   PDF: 'Doc',
@@ -95,6 +96,7 @@ export function sourceOfLink(url: string, kind?: ArtifactKind): ArtifactSource {
   if (is(host, 'runwayml.com') || is(host, 'runway.com')) return 'Runway'
   if (is(host, 'claude.ai') || is(host, 'claude.com')) return 'Claude'
   if (is(host, 'chatgpt.com') || is(host, 'chat.openai.com')) return 'ChatGPT'
+  if (host === 'gemini.google.com') return 'Gemini'
   // A file shared by its address, like a PDF on a site or a Word file in OneDrive.
   const file = sourceOfFile(decode(p)) ?? sourceOfFile(url.split('?')[0])
   return file ?? 'Link'

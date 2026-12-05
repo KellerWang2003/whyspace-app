@@ -20,6 +20,10 @@ export function statusPage(problem: string | null, address: string): Response {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Whyspace connector</title>
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <style>
   body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f0f0ec; color: oklch(0.145 0 0); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; }
   main { box-sizing: border-box; width: min(32rem, calc(100vw - 2rem)); padding: 2rem; background: #fdfdfc; border: 1px solid oklch(0.922 0 0); border-radius: 1rem; }
