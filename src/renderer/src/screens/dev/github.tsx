@@ -142,7 +142,7 @@ export function GitHubSection() {
       </Group>
       <Group
         title="Pull request rows"
-        note="Inside a repo row. The menu shows on hover and puts one on a thread."
+        note="Inside a repo row: two lines of text, since the repo has the picture and the logo. The menu shows on hover and puts one on a thread."
       >
         <div className="flex w-full max-w-(--library-w) flex-col gap-6">
           {ROWS.map(([name, w]) => (
