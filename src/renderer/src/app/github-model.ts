@@ -125,6 +125,16 @@ export const repoOfWork = (w: Work): Repo | undefined =>
 export const installsOf = (workspaceId: string): GitHubRows['installs'] =>
   rows.installs.filter((i) => i.workspace_id === workspaceId)
 
+/** Whether a pull request or branch matches a search: its title, branch or number. */
+export const workMatches = (w: Work, query: string): boolean =>
+  !query ||
+  w.title.toLowerCase().includes(query) ||
+  (w.branch ?? '').toLowerCase().includes(query) ||
+  (w.number !== null && `#${w.number}`.includes(query))
+
+/** Still going: open, a draft, or a branch without a pull request yet. */
+export const isActive = (w: Work): boolean => ['open', 'draft', 'active'].includes(w.state)
+
 /** Pull requests a decision was built in: their descriptions link to it. */
 export const builtIn = (decisionId: string): Work[] =>
   rows.work.filter((w) => w.decision_ids.includes(decisionId))
