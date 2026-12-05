@@ -307,7 +307,7 @@ export function ActiveNav() {
                 )}
               />
             ) : (
-              <p className="px-2.5 py-1 text-sm text-muted-foreground">
+              <p className="px-3.5 py-1 text-sm text-muted-foreground">
                 Pin a project to keep it here.
               </p>
             )}
@@ -324,7 +324,9 @@ export function ActiveNav() {
               }}
             />
           </div>
-          <AccountFooter />
+          <div className="px-(--nav-tray-pad)">
+            <AccountFooter />
+          </div>
         </nav>
       </SidebarContent>
       <PullRing ref={ring} />
@@ -691,7 +693,7 @@ function TitleStrip() {
   // Search is an icon at the right of this strip, level with the window's buttons (Keller, Dec 4), not a row of
   // its own in the tray.
   return (
-    <div data-title-bar className="flex h-(--titlebar-h) shrink-0 items-center px-2.5">
+    <div data-title-bar className="flex h-(--titlebar-h) shrink-0 items-center px-3.5">
       {!platform.titleBar && <WhyspaceMark className="w-[20px]" />}
       <Tooltip>
         <TooltipTrigger
@@ -701,7 +703,7 @@ function TitleStrip() {
               size="icon-sm"
               aria-label="Search"
               onClick={() => setSearchOpen(true)}
-              className="-mr-2.5 ml-auto text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+              className="-mr-3.5 ml-auto text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
             />
           }
         >
@@ -1598,7 +1600,8 @@ function ProjectColumn({
   const onTasks = here && route[2] === 'tasks'
   const onHome = here && !onTasks && route[2] !== 't' && route[2] !== 'settings'
   return (
-    <div className="flex flex-col gap-0.5">
+    // Inset like the tray's rows, so every icon and every label in the nav starts at the same place (Keller, Dec 5).
+    <div className="flex flex-col gap-0.5 px-(--nav-tray-pad)">
       <div className="group/project flex h-9 shrink-0 items-center gap-2.5 pr-1 pl-2.5">
         <ProjectMark project={project.id} look="tile" className="size-5" />
         <a

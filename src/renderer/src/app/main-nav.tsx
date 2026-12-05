@@ -225,14 +225,14 @@ export function AccountFooter() {
   const { current } = useStore()
   return (
     <>
-      <div className="mx-2 mt-2 h-px shrink-0 bg-border" />
+      <div className="mx-2.5 mt-2 h-px shrink-0 bg-border" />
       <div className="pt-2">
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
               <button
                 type="button"
-                className="flex h-11 w-full shrink-0 items-center gap-2.5 rounded-lg px-2 text-left outline-none hover:bg-foreground/5 focus-ring data-popup-open:bg-foreground/5"
+                className="flex h-11 w-full shrink-0 items-center gap-2 rounded-lg px-2 text-left outline-none hover:bg-foreground/5 focus-ring data-popup-open:bg-foreground/5"
               />
             }
           >
