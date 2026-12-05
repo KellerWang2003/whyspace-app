@@ -187,8 +187,8 @@
   --artifact-preview-h: 136px;
   /* The one tile (Keller, Dec 5, card system round 4): 216 wide with a 96 tall picture, and one line of text under it. */
   --artifact-preview-h-small: 96px;
-  /* How much of its thread's pigment a picture's background adds to the pigment's pale wash. */
-  --artifact-tray-tint: 15%;
+  /* How much of its thread's pale wash a picture's background takes, the rest paper (Keller, Dec 5: half). */
+  --artifact-tray-tint: 50%;
   --artifact-preview-radius: calc(var(--card-radius) - 1px - var(--artifact-card-pad));
   --artifact-inset: calc(var(--artifact-preview-radius) - var(--picture-radius));
   --artifact-badge: 26px;
@@ -424,10 +424,10 @@
 }
 /* A decision's folded corner: cuts the top right corner off its slip, as far in as the flap that covers it
    (the flap's side over the square root of 2). */
-/* A tile's or a row's picture background in its thread's color: the pigment's pale wash, a little brighter with some
-   of the pigment (`--thread` and `--thread-wash`, set on it), or the plain tray. */
+/* A tile's or a row's picture background in its thread's color: half its pale wash, half paper (`--thread-wash` and
+   `--thread-wash-share`, set on it), or the plain tray when it's in no thread. */
 @utility bg-thread-tray {
-  background-color: color-mix(in oklch, var(--thread, var(--tray-fill)) var(--artifact-tray-tint), var(--thread-wash, var(--tray-fill)));
+  background-color: color-mix(in oklch, var(--thread-wash, var(--tray-fill)) var(--thread-wash-share, 100%), var(--color-paper));
 }
 
 @utility decision-fold {
