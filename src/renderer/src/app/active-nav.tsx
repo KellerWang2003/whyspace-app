@@ -58,6 +58,7 @@ import { useUpdatesSentence } from './updates-summary'
 import { peekSinceOf } from './caught-model'
 import { projectHex, projectWash, useProjectIcon } from '@/components/app/project-icon'
 import { Paint } from '@/components/brand/paint'
+import { PaintedFill } from '@/components/brand/painted-fill'
 import { handPath } from '@/components/brand/hand'
 import {
   activeProjects,
@@ -2293,47 +2294,15 @@ function ProjectCard({
 // the watercolor kit's pigment, with its blooms and grain. The quiet words on the card go darker so they
 // stay readable on it, as on Latest updates.
 function CardWash({ color, seed, quiet }: { color: string; seed: number; quiet: boolean }) {
-  const box = useRef<HTMLDivElement>(null)
-  const [[w, h], setSize] = useState<[number, number]>([0, 0])
-  useLayoutEffect(() => {
-    const el = box.current
-    if (!el) return
-    const ro = new ResizeObserver(([e]) =>
-      setSize([Math.round(e.contentRect.width), Math.round(e.contentRect.height)])
-    )
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-  const id = `card-wash-${seed}`
   return (
     <div
-      ref={box}
       aria-hidden
       className={cn(
         'pointer-events-none absolute inset-x-0 top-0 -z-10 h-(--active-tint-reach) mask-b-from-30%',
         quiet && 'grayscale'
       )}
     >
-      {w > 0 && (
-        <svg width={w} height={h} className="absolute inset-0">
-          <defs>
-            <Paint id={id} level="painted" seed={seed} />
-          </defs>
-          <path
-            fill={color}
-            filter={`url(#${id})`}
-            d={handPath(
-              [
-                [-30, -30],
-                [w + 30, -30],
-                [w + 30, h + 30],
-                [-30, h + 30]
-              ],
-              { seed, radius: 20, wobble: 4 }
-            )}
-          />
-        </svg>
-      )}
+      <PaintedFill color={color} seed={seed} radius={20} wobble={4} bleed={30} />
     </div>
   )
 }
