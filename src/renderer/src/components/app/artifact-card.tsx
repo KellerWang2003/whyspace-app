@@ -1,11 +1,19 @@
 import type { DragEvent, ReactNode } from 'react'
-import { ArrowUpRight, History, Link2, RefreshCcw } from 'lucide-react'
+import { ArrowUpRight, History, Link2, MoreHorizontal, RefreshCcw } from 'lucide-react'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
 import { DocPicture } from '@/components/app/artifact-doc'
 import { ArtifactPicture } from '@/components/app/artifact-picture'
+import { ArtifactPage } from '@/components/app/artifact-page'
 import { PersonAvatar } from '@/components/app/person'
 import { SourceLogo, SourceLogos } from '@/components/app/source-logo'
 import { ToolLogo } from '@/components/app/tool-logo'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTasks } from '@/lib/work'
 import { cn } from '@/lib/utils'
 import { hostingOf } from '@/lib/artifact-sources'
@@ -39,9 +47,12 @@ const captionOnCard = (a: Item): string | undefined => {
   const caption = captionOf(a)
   return hostingOf(a) === 'hosted' && /^From /.test(caption) ? undefined : caption
 }
+// A card shows a tool's logo only for an artifact that lives in that tool, since it says where Open goes (Keller,
+// Dec 4). One kept here, uploaded or saved by an AI tool, shows none; who saved it is on its change line.
+const cardLogosOf = (a: Item): ArtifactSource[] => (hostingOf(a) === 'hosted' ? [] : [a.source])
 function withoutShownTool(status: ArtifactStatus, a: Item): ArtifactStatus {
   if (status.kind === 'update' || !status.tool) return status
-  return logosOf(a).includes(markOfTool(status.tool) as ArtifactSource)
+  return cardLogosOf(a).includes(markOfTool(status.tool) as ArtifactSource)
     ? { ...status, tool: undefined }
     : status
 }
@@ -149,31 +160,41 @@ export function ArtifactBadges({
 export function ArtifactPreview({
   artifact: a,
   interactive = false,
+  locked,
+  size = 'lg',
   className,
   children
 }: {
   artifact: Item
   // In the drawer you can scroll pasted text.
   interactive?: boolean
+  // A small tile's page draws at the middle size.
+  size?: 'lg' | 'md'
+  // What the page says about where it stands (a tile passes it from its status).
+  locked?: boolean
   className?: string
   children?: ReactNode
 }) {
   return (
     <div className={cn('relative overflow-hidden rounded-artifact-preview bg-tray', className)}>
-      <div
-        data-artifact-tray
-        className={cn('absolute inset-(--artifact-inset)', !interactive && 'pointer-events-none')}
-      >
-        {hasText(a) ? (
-          <DocPicture artifact={a} interactive={interactive} />
-        ) : (
-          <ArtifactPicture artifact={a} accent={accentOf(a)} />
-        )}
-      </div>
-      <ArtifactBadges
-        sources={logosOf(a)}
-        className="absolute top-(--artifact-inset) left-(--artifact-inset)"
-      />
+      {interactive ? (
+        <div data-artifact-tray className="absolute inset-(--artifact-inset)">
+          {hasText(a) ? (
+            <DocPicture artifact={a} interactive />
+          ) : (
+            <ArtifactPicture artifact={a} accent={accentOf(a)} />
+          )}
+        </div>
+      ) : (
+        <ArtifactPage artifact={a} size={size} locked={locked} />
+      )}
+      {/* The overlay's picture keeps the logo in its corner; a tile shows it after the name instead. */}
+      {interactive && (
+        <ArtifactBadges
+          sources={logosOf(a)}
+          className="absolute top-(--artifact-inset) left-(--artifact-inset)"
+        />
+      )}
       {children}
     </div>
   )
@@ -245,35 +266,46 @@ export function ArtifactStatusLine({
   )
 }
 
-// The paper buttons in a picture's top right corner, shown on hover.
-function CornerButton({
-  label,
-  onClick,
-  children
-}: {
-  label: string
-  onClick: () => void
-  children: ReactNode
-}) {
+// A tile's ⋯ in the picture's top right corner, shown on hover (Keller, Dec 4): open it in its tool, copy its link, and
+// where it lives, which the card itself leaves out.
+function ArtifactMenu({ artifact: a, onOpen }: { artifact: Item; onOpen: () => void }) {
+  const open = openLabel(a)
+  const where = captionOnCard(a)
   return (
-    <Tooltip>
-      <TooltipTrigger
+    <DropdownMenu>
+      <DropdownMenuTrigger
         render={
           <button
             type="button"
-            aria-label={label}
-            onClick={(e) => {
-              e.stopPropagation()
-              onClick()
-            }}
-            className="pointer-events-auto flex size-(--artifact-badge) items-center justify-center rounded-picture bg-paper text-muted-foreground outline-none transition-colors hover:text-foreground focus-ring [&_svg]:size-3.5"
+            aria-label={`${a.name} options`}
+            onClick={(e) => e.stopPropagation()}
+            className="pointer-events-auto absolute top-(--artifact-inset) right-(--artifact-inset) flex size-(--artifact-badge) items-center justify-center rounded-picture bg-paper text-muted-foreground opacity-0 outline-none transition-[opacity,color] group-hover/tile:opacity-100 group-focus-within/tile:opacity-100 hover:text-foreground focus-ring data-popup-open:opacity-100 [&_svg]:size-3.5"
           />
         }
       >
-        {children}
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
+        <MoreHorizontal />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56">
+        {open && (
+          <DropdownMenuItem onClick={() => (isDoc(a) ? onOpen() : openInTool(a))}>
+            <ArrowUpRight />
+            {open}
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem onClick={() => copyArtifactLink(a)}>
+          <Link2 />
+          Copy link
+        </DropdownMenuItem>
+        {where && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="truncate font-normal text-muted-foreground">
+              {where}
+            </DropdownMenuLabel>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -282,6 +314,7 @@ export function ArtifactTile({
   onOpen,
   status: given,
   draggable = false,
+  small = false,
   className
 }: {
   artifact: Item
@@ -289,10 +322,11 @@ export function ArtifactTile({
   status?: ArtifactStatus
   // Drag it onto another thread's shelf to move it there.
   draggable?: boolean
+  // The same tile, smaller, where it sits inside something else, like Latest updates (Keller, Dec 4).
+  small?: boolean
   className?: string
 }) {
   const { on, line } = useTileStatus(a, given)
-  const open = openLabel(a)
   return (
     <div
       draggable={draggable}
@@ -300,7 +334,8 @@ export function ArtifactTile({
         draggable ? (e: DragEvent) => e.dataTransfer.setData('whyspace/artifact', a.id) : undefined
       }
       className={cn(
-        'group/tile relative flex w-56 shrink-0 flex-col rounded-card border bg-paper p-(--artifact-card-pad) transition-colors hover:border-foreground/15',
+        'group/tile relative flex shrink-0 flex-col rounded-card border bg-paper p-(--artifact-card-pad) transition-colors hover:border-foreground/15',
+        small ? 'w-54' : 'w-56',
         className
       )}
     >
@@ -312,71 +347,68 @@ export function ArtifactTile({
         data-press
         className="absolute inset-0 rounded-card outline-none focus-ring"
       />
-      <ArtifactPreview artifact={a} className="pointer-events-none h-(--artifact-preview-h)">
-        {/* Who's in it now sits in the corner opposite the logo, and gives way to the buttons on hover. */}
+      <ArtifactPreview
+        artifact={a}
+        size={small ? 'md' : 'lg'}
+        className={cn(
+          'pointer-events-none',
+          small ? 'h-(--artifact-preview-h-small)' : 'h-(--artifact-preview-h)'
+        )}
+      >
+        {/* Who's in it now sits in the bottom right corner, under the logo, on the page. */}
         {on && (
           <span
             title={`${onItWords(on.who).names}${onItWords(on.who).rest}`}
             className={cn(
-              'absolute top-(--artifact-inset) right-(--artifact-inset) flex h-(--artifact-badge) items-center rounded-full bg-paper px-[3px] transition-opacity group-hover/tile:opacity-0 group-focus-within/tile:opacity-0',
+              'absolute right-(--artifact-inset) bottom-(--artifact-inset) flex h-(--artifact-badge) items-center rounded-full bg-paper px-[3px] ring-1 ring-border',
               on.tool && on.tool !== a.source && 'pr-2'
             )}
           >
             <ArtifactFaces who={on.who} tool={on.tool} source={a.source} />
           </span>
         )}
-        <div className="absolute top-(--artifact-inset) right-(--artifact-inset) flex gap-1 opacity-0 transition-opacity group-hover/tile:opacity-100 group-focus-within/tile:opacity-100">
-          <CornerButton label="Copy link" onClick={() => copyArtifactLink(a)}>
-            <Link2 />
-          </CornerButton>
-          {open && (
-            <CornerButton label={open} onClick={() => (isDoc(a) ? onOpen() : openInTool(a))}>
-              <ArrowUpRight />
-            </CornerButton>
-          )}
-        </div>
+        <ArtifactMenu artifact={a} onOpen={onOpen} />
       </ArtifactPreview>
-      <div className="pointer-events-none flex min-w-0 flex-col px-2 pt-2.5 pb-1.5">
-        <span className="truncate text-sm font-medium">{a.name}</span>
-        {captionOnCard(a) && (
-          <span className="truncate text-xs text-muted-foreground">{captionOnCard(a)}</span>
+      <div
+        className={cn(
+          'pointer-events-none flex min-w-0 flex-col',
+          small ? 'px-1.5 pt-2 pb-1' : 'px-2 pt-2.5 pb-1.5'
         )}
-        <ArtifactStatusLine status={withoutShownTool(line, a)} spread className="mt-2 h-5" />
+      >
+        <span className="flex min-w-0 items-center gap-2">
+          <span className={cn('flex-1 truncate font-medium', small ? 'text-xs' : 'text-sm')}>
+            {a.name}
+          </span>
+          <SourceLogos sources={cardLogosOf(a)} className={small ? 'size-3' : 'size-3.5'} />
+        </span>
+        <ArtifactStatusLine
+          status={withoutShownTool(line, a)}
+          spread
+          className={small ? 'mt-0.5 h-4' : 'mt-1 h-5'}
+        />
       </div>
     </div>
   )
 }
 
-// A doc's page, too small to read in a row: a paper page with a title and a few lines (Keller, Nov 24).
-function DocThumbPage() {
+// A small picture for a row: the same page as a tile's, at the smallest size.
+export function ArtifactThumb({
+  artifact: a,
+  locked,
+  className
+}: {
+  artifact: Item
+  locked?: boolean
+  className?: string
+}) {
   return (
     <span
-      aria-hidden
-      className="absolute inset-x-2.5 top-(--thumb-page-inset) -bottom-1 flex flex-col gap-1 rounded-t-thumb-page border bg-paper px-1.5 pt-1.5"
-    >
-      <span className="h-0.5 w-2/3 rounded-full bg-muted-foreground/60" />
-      <span className="h-px w-full bg-muted-foreground/30" />
-      <span className="h-px w-4/5 bg-muted-foreground/30" />
-      <span className="h-px w-full bg-muted-foreground/30" />
-    </span>
-  )
-}
-
-// A small picture for a row: the drawing itself, or a page for text, which is too small to read there.
-export function ArtifactThumb({ artifact: a, className }: { artifact: Item; className?: string }) {
-  return (
-    <span
-      data-artifact-tray
       className={cn(
-        'relative flex h-10 w-14 shrink-0 items-center justify-center overflow-hidden rounded-picture border bg-tray',
+        'relative flex h-10 w-14 shrink-0 overflow-hidden rounded-picture border bg-tray',
         className
       )}
     >
-      {hasText(a) ? (
-        <DocThumbPage />
-      ) : (
-        <ArtifactPicture artifact={a} accent={accentOf(a)} className="rounded-none" />
-      )}
+      <ArtifactPage artifact={a} size="sm" locked={locked} />
     </span>
   )
 }
@@ -386,7 +418,6 @@ export function ArtifactRow({
   onOpen,
   status: given,
   reason = false,
-  framed = false,
   className
 }: {
   artifact: Item
@@ -394,8 +425,6 @@ export function ArtifactRow({
   status?: ArtifactStatus
   // Say what it needs updating for.
   reason?: boolean
-  // A paper card of its own with a border, where it stands alone; otherwise a row in a list.
-  framed?: boolean
   className?: string
 }) {
   const status = useArtifactStatus(a, given)
@@ -405,9 +434,7 @@ export function ArtifactRow({
       onClick={onOpen}
       className={cn(
         '@container/row flex w-full min-w-0 items-center gap-3 text-left outline-none focus-ring',
-        framed
-          ? 'rounded-artifact-row border bg-paper p-(--artifact-card-pad) pr-3 transition-colors hover:border-foreground/15'
-          : 'rounded-card-inner px-2 py-1.5 hover:bg-muted',
+        'rounded-card-inner px-2 py-1.5 hover:bg-muted',
         className
       )}
     >
@@ -416,11 +443,8 @@ export function ArtifactRow({
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="truncate text-sm font-medium">{a.name}</span>
-            <SourceLogos sources={logosOf(a)} className="size-3.5" />
+            <SourceLogos sources={cardLogosOf(a)} className="size-3.5" />
           </span>
-          {captionOnCard(a) && (
-            <span className="truncate text-xs text-muted-foreground">{captionOnCard(a)}</span>
-          )}
         </span>
         <ArtifactStatusLine
           status={withoutShownTool(status, a)}
@@ -454,7 +478,7 @@ export function ArtifactChip({
         className
       )}
     >
-      <SourceLogos sources={logosOf(a)} className="size-3.5" />
+      <SourceLogos sources={cardLogosOf(a)} className="size-3.5" />
       <span className="truncate">{a.name}</span>
       {note && <span className="shrink-0 text-xs text-muted-foreground">{note}</span>}
     </button>

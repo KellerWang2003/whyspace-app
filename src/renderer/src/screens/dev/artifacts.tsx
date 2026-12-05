@@ -4,10 +4,13 @@ import { Button } from '@/components/ui/button'
 import {
   ArtifactBadge,
   ArtifactChip,
+  ArtifactPreview,
   ArtifactRow,
+  ArtifactThumb,
   ArtifactTile
 } from '@/components/app/artifact-card'
 import { DocBody, DocReader } from '@/components/app/artifact-doc'
+import { CATEGORY_LABEL, categoryOf } from '@/components/app/artifact-category'
 import { ArtifactDrawer, NewerBanner } from '@/components/app/artifact-drawer'
 import { BuiltFromLine } from '@/components/app/built-from'
 import { PersonAvatar } from '@/components/app/person'
@@ -137,6 +140,49 @@ export function ArtifactsSection() {
     ...over
   })
   const figma = all.find((a) => a.source === 'Figma' && a.part) ?? make('Figma')
+  // One made-up artifact per category, each with its slot filled in.
+  const pictures: Item[] = [
+    make('Whyspace', {
+      id: 'sample-doc-picture',
+      name: 'Launch brief',
+      text: '# Why cats ignore the bowl\n\nWhat we heard in research.'
+    }),
+    make('Figma', { id: 'sample-design', name: 'App screens' }),
+    make('Vercel', {
+      id: 'sample-site',
+      name: 'Onboarding prototype',
+      url: 'https://whiskr-onboarding.vercel.app'
+    }),
+    make('GitHub', {
+      id: 'sample-code',
+      name: 'Feeder firmware',
+      where: 'litterbox/feeder',
+      url: 'https://github.com'
+    }),
+    make('Loom', { id: 'sample-video', name: 'Walkthrough', url: 'https://loom.com' }),
+    make('Google Sheets', {
+      id: 'sample-sheet',
+      name: 'Survey results',
+      url: 'https://docs.google.com'
+    }),
+    make('Link', {
+      id: 'sample-link',
+      name: 'Competitor teardown',
+      url: 'https://www.petcube.com/blog'
+    })
+  ]
+  const docPicture = { ...pictures[0], part: figma.part }
+  const sameName = make('Whyspace', {
+    id: 'sample-doc-same',
+    name: 'Launch brief.md',
+    text: '# Launch brief\n\nWhat we heard in research.'
+  })
+  // A doc's page past its heading: without one, with the heading repeating its name, and locked.
+  const docStates: [string, Item, boolean][] = [
+    ['No heading', make('Google Docs', { id: 'sample-doc-linked', name: 'Launch brief' }), false],
+    ['Slot repeats the name', sameName, false],
+    ['Locked', docPicture, true]
+  ]
   // Two of the pilot project's artifacts, for Built from.
   const sources = all
     .filter((a) => a.project === project?.id)
@@ -311,8 +357,40 @@ export function ArtifactsSection() {
         </Row>
       </Group>
       <Group
+        title="Picture"
+        note="One paper page per category, at two sizes: a tile and a row. Only the slot follows the artifact, and it's left out when it would repeat the name. Locked looks the same for every category."
+      >
+        <div className="flex flex-col gap-6">
+          <div className="flex items-end gap-6 font-mono type-caption text-muted-foreground">
+            <span className="w-24 shrink-0" />
+            <span className="w-53">Tile</span>
+            <span className="w-14">Row</span>
+          </div>
+          {[
+            ...pictures.map((a): [string, Item, boolean] => [
+              CATEGORY_LABEL[categoryOf(a)],
+              a,
+              false
+            ]),
+            ...docStates
+          ].map(([label, a, locked]) => (
+            <div key={label} className="flex items-end gap-6">
+              <span className="w-24 shrink-0 self-center font-mono type-caption text-muted-foreground">
+                {label}
+              </span>
+              <ArtifactPreview
+                artifact={a}
+                locked={locked}
+                className="h-(--artifact-preview-h) w-53"
+              />
+              <ArtifactThumb artifact={a} locked={locked} />
+            </div>
+          ))}
+        </div>
+      </Group>
+      <Group
         title="Tile"
-        note="Home, a thread and the Decisions and artifacts panel. One status line, in this order: on it now, changed since you looked, needs an update, last edited. Hover shows Copy link and Open in its tool."
+        note="Artifacts pages, Latest updates, Decisions and artifacts expanded and Done for you. Latest updates uses the small one. One change line, in this order: on it now, changed since you looked, needs an update, last edited. The logo shows only for one that lives in another tool. Hover shows ⋯: open it in its tool, copy its link, and where it lives."
       >
         <div className="flex flex-col gap-8">
           <Row className="gap-x-4">
@@ -329,11 +407,18 @@ export function ArtifactsSection() {
               </Specimen>
             ))}
           </Row>
+          <Row className="gap-x-4">
+            {kinds.map(([label, a, status]) => (
+              <Specimen key={label} name={`${label}, small`}>
+                <ArtifactTile artifact={a} status={status} small onOpen={opened(a)} />
+              </Specimen>
+            ))}
+          </Row>
         </div>
       </Group>
       <Group
         title="Row"
-        note="Lists and side panels. Wide, it's one line; in a narrow column the status goes under the name. A list can add what it needs updating for."
+        note="The Decisions and artifacts panel, Chats › Context and the decision window. Wide, it's one line; in a narrow column the change line goes under the name. A list can add what it needs updating for."
       >
         <div className="flex flex-col gap-6">
           <div className="grid max-w-3xl gap-2">
@@ -343,14 +428,13 @@ export function ArtifactsSection() {
                 artifact={figma}
                 status={status}
                 reason
-                framed
                 onOpen={opened(figma)}
               />
             ))}
           </div>
           <div className="grid max-w-3xl gap-2">
             {kinds.map(([label, a, status]) => (
-              <ArtifactRow key={label} artifact={a} status={status} framed onOpen={opened(a)} />
+              <ArtifactRow key={label} artifact={a} status={status} onOpen={opened(a)} />
             ))}
           </div>
           <Specimen name="In a side panel" className="block w-80">

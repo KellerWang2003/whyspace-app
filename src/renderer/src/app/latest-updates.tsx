@@ -18,11 +18,8 @@ import {
   type Project,
   type Task
 } from '@/lib/workspace'
-import { ArtifactBadges } from '@/components/app/artifact-card'
+import { ArtifactTile } from '@/components/app/artifact-card'
 import { ArtifactDrawer } from '@/components/app/artifact-drawer'
-import { ArtifactPicture } from '@/components/app/artifact-picture'
-import { logosOf } from './artifact-doc'
-import { accentOf } from './artifact-parts'
 import { useArtifactActions } from './artifact-views'
 import { sinceOf } from './caught-model'
 import { pigmentOf } from './hifi-model'
@@ -267,12 +264,7 @@ export function LatestUpdatesCard({
           {artifacts.length > 0 && (
             <div className="flex flex-col gap-2 sm:pl-12">
               <h3 className="px-5 type-caption text-muted-foreground">Updated artifacts</h3>
-              <ArtifactRow
-                projectId={projectId}
-                artifacts={artifacts}
-                onOpen={setArtifactId}
-                now={now}
-              />
+              <ArtifactRow artifacts={artifacts} onOpen={setArtifactId} />
             </div>
           )}
         </div>
@@ -324,17 +316,7 @@ export function LatestUpdatesCard({
 }
 
 // The artifacts that changed, scrolling sideways. Arrows show at an edge only while there's more past it.
-function ArtifactRow({
-  projectId,
-  artifacts,
-  onOpen,
-  now
-}: {
-  projectId: string
-  artifacts: Item[]
-  onOpen: (id: string) => void
-  now?: Date
-}) {
+function ArtifactRow({ artifacts, onOpen }: { artifacts: Item[]; onOpen: (id: string) => void }) {
   const ref = useRef<HTMLDivElement>(null)
   const [edges, setEdges] = useState({ left: false, right: false })
   useEffect(() => {
@@ -364,35 +346,9 @@ function ArtifactRow({
         ref={ref}
         className="flex gap-2 overflow-x-auto scroll-px-5 px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
-        {artifacts.map((a) => {
-          const thread = threadOf(projectId, a.part)
-          return (
-            <button
-              key={a.id}
-              type="button"
-              onClick={() => onOpen(a.id)}
-              className="flex w-40 shrink-0 flex-col overflow-hidden rounded-xl bg-muted text-left outline-none transition-colors hover:bg-muted/70 focus-ring"
-            >
-              <div className="pointer-events-none relative h-20 overflow-hidden p-2.5 pb-0">
-                <ArtifactPicture artifact={a} accent={accentOf(a)} />
-                <ArtifactBadges sources={logosOf(a)} className="absolute top-2.5 left-2.5" />
-              </div>
-              <div className="flex items-center gap-2 px-3 py-2 text-xs">
-                {a.part && (
-                  <ThreadIcon
-                    thread={thread}
-                    className="size-3"
-                    style={{ color: pigmentOf(thread) }}
-                  />
-                )}
-                <span className="min-w-0 flex-1 truncate font-medium">{a.name}</span>
-                <span className="shrink-0 text-muted-foreground">
-                  {a.at ? shortAgo(a.at, now) : ''}
-                </span>
-              </div>
-            </button>
-          )
-        })}
+        {artifacts.map((a) => (
+          <ArtifactTile key={a.id} artifact={a} small onOpen={() => onOpen(a.id)} />
+        ))}
       </div>
       {edges.left && <Edge side="left" onClick={() => page(-1)} />}
       {edges.right && <Edge side="right" onClick={() => page(1)} />}

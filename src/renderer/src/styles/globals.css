@@ -184,7 +184,8 @@
      just as far in, with the same corners. A row's picture sits in the row's border and the same 6px. The tray is the
      gray that Latest updates and a new project's start sit on. */
   --artifact-card-pad: 6px;
-  --artifact-preview-h: 150px;
+  --artifact-preview-h: 136px;
+  --artifact-preview-h-small: 80px;
   --artifact-preview-radius: calc(var(--card-radius) - 1px - var(--artifact-card-pad));
   --artifact-inset: calc(var(--artifact-preview-radius) - var(--picture-radius));
   --artifact-badge: 26px;
@@ -209,6 +210,25 @@
   /* A row's small picture of a doc: a page set in from the picture's top, its corners the picture's minus that gap. */
   --thumb-page-inset: 6px;
   --thumb-page-radius: calc(var(--picture-radius) - var(--thumb-page-inset));
+  /* Every artifact's picture is one paper page (components/app/artifact-page.tsx, Keller, Dec 4), like Figma's and
+     Claude's file thumbnails: set in from the tray's sides and top by the same space, with a hairline, and running off
+     the tray's bottom edge. No logo sits on it; a tile shows the logo after the name. Corners inside the page
+     are concentric with the page's. It comes in three sizes; these are a tile's (lg), and [data-artifact-page-size]
+     below sets Latest updates' (md) and a row's (sm). Anything set in from the page further than its corner is square. */
+  --artifact-page-side: 18px;
+  --artifact-page-top: var(--artifact-page-side);
+  --artifact-page-radius: var(--picture-radius);
+  --artifact-page-pad: 12px;
+  --artifact-page-gap: 5px;
+  --artifact-page-line: 4px;
+  --artifact-page-title: 7px;
+  --artifact-page-button: 12px;
+  --artifact-page-cell: 14px;
+  --artifact-page-play: 28px;
+  --artifact-page-icon: 16px;
+  --artifact-page-text: var(--text-sm);
+  --artifact-page-number: 10px;
+  /* A card's picture in Latest updates (md). */
   --drawer-bar-h: calc(2 * var(--settings-close-inset) + 2rem);
   --drawer-corner-w: calc(var(--settings-close-inset) + 4.5rem);
   /* Needs you on Today (app/needs-focus.tsx): every card in the stack is at least this tall, so nothing below it
@@ -947,6 +967,38 @@ html[data-resizing] * {
 /* An artifact's picture on its card's tray (components/app/artifact-card.tsx): the drawing's own gray canvas takes the
    tray's gray, so a Figma file's frames or a doc's page sit right on the tray. */
 :root [data-artifact-tray] { --muted: var(--tray-fill); }
+/* An artifact's page draws its lines, bars and frames in a gray that shows on paper. */
+:root [data-artifact-page] {
+  --muted: color-mix(in oklab, var(--foreground) 8%, var(--background));
+}
+/* The page in Latest updates (md) and in a row (sm): the same templates, set in less and drawn smaller. */
+:root [data-artifact-page-size='md'] {
+  --artifact-page-side: 12px;
+  --artifact-page-top: var(--artifact-page-side);
+  --artifact-page-pad: 8px;
+  --artifact-page-gap: 3px;
+  --artifact-page-line: 3px;
+  --artifact-page-title: 5px;
+  --artifact-page-button: 8px;
+  --artifact-page-cell: 9px;
+  --artifact-page-play: 18px;
+  --artifact-page-icon: 12px;
+  --artifact-page-text: var(--text-xs);
+  --artifact-page-number: 8px;
+}
+:root [data-artifact-page-size='sm'] {
+  --artifact-page-side: var(--thumb-page-inset);
+  --artifact-page-top: var(--thumb-page-inset);
+  --artifact-page-radius: var(--thumb-page-radius);
+  --artifact-page-pad: 3px;
+  --artifact-page-gap: 2px;
+  --artifact-page-line: 2px;
+  --artifact-page-title: 3px;
+  --artifact-page-button: 3px;
+  --artifact-page-cell: 5px;
+  --artifact-page-play: 8px;
+  --artifact-page-icon: 8px;
+}
 /* In an artifact's drawer its preview takes the tray's corners, like the tray under it, and the picture and the logo sit
    as far in as those corners need. */
 :root [data-artifact-drawer] { --artifact-preview-radius: var(--tray-radius); --artifact-inset: calc(var(--tray-radius) - var(--picture-radius)); }
