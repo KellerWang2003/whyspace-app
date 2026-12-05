@@ -22,7 +22,8 @@ import { useAllTasks, useArtifacts } from './work'
 // live in the Library. The full lists (Knots, Decisions, Artifacts) are still pages, reached from the Library's "See
 // all".
 // A thread is Home with its Thread filter on (Keller, Nov 29): `thread` keeps Latest updates, the knots and Who's on
-// what to it, and picking another thread in the knots' filter goes there. The page has no title: its bar says where
+// what to it, and picking another thread in the knots' filter goes there. Events stay on Home: a thread's page has
+// none (Keller, Dec 5). The page has no title: its bar says where
 // you are, "Whiskr › All threads" or "Whiskr › Marketing" (app/project-header.tsx).
 
 export type HomeTab = 'home' | 'tasks' | 'decisions' | 'artifacts'
@@ -61,7 +62,7 @@ export function ProjectHome({
         corner={<ProjectStart key={project.id} project={project} />}
         side={
           <>
-            <ComingUp project={project} limit={6} className={SIDE_CARD} />
+            {!thread && <ComingUp project={project} limit={6} className={SIDE_CARD} />}
             <WhosOnWhatSection projects={[project.id]} part={thread?.part} />
           </>
         }

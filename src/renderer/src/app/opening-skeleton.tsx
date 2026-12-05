@@ -54,7 +54,7 @@ export function OpeningSkeleton({
     first === 'p' ? (
       third === undefined || third === 'home' || third === 't' ? (
         <ProjectFrame library>
-          <HomePage />
+          <HomePage thread={third === 't'} />
         </ProjectFrame>
       ) : (
         <ProjectFrame>
@@ -223,13 +223,14 @@ function LibraryPanel() {
   )
 }
 
-// Home and a thread (app/home.tsx): Latest updates and the knots, Events and Who's on what beside them.
-function HomePage() {
+// Home and a thread (app/home.tsx): Latest updates and the knots, Events and Who's on what beside them. A thread has
+// no Events.
+function HomePage({ thread }: { thread?: boolean }) {
   return (
     <PageWithSide
       side={
         <>
-          <EventsCard />
+          {!thread && <EventsCard />}
           <WhosOnWhat />
         </>
       }

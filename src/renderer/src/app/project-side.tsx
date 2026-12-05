@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
-// The side column (Keller, Nov 21, IA refresh: Home follows Today). Today, a project's Home and a thread page all put
-// Events and Who's on what in one column at the far right of the page, each in a soft card. The page goes by its own
+// The side column (Keller, Nov 21, IA refresh: Home follows Today). Today and a project's Home put Events and Who's on
+// what in one column at the far right of the page, each in a soft card; a thread page puts only Who's on what there
+// (Keller, Dec 5). The page goes by its own
 // width, not the window's or whether a panel is open (Keller, Nov 23): the column stays at the right while the page
 // has room for it beside the main content, and moves under it only once the page is narrow. The `page` container is
 // the space a page gets: the window less the nav (components/app/app-shell.tsx), and on a project page less the
