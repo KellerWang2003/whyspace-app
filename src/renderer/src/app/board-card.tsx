@@ -7,35 +7,29 @@ import { SourceLogo } from '@/components/app/source-logo'
 import { StatusIcon } from '@/components/app/status-badge'
 import { TaskSheet } from '@/components/app/tasks'
 import { ToolLogo } from '@/components/app/tool-logo'
+import { Face } from '@/components/app/presence'
 import { Skeleton } from '@/components/ui/skeleton'
 import { platform } from '@/lib/platform'
 import { navigate } from '@/lib/router'
 import { useStore } from '@/lib/store'
+import { useScrollFade } from '@/lib/use-scroll-fade'
 import { cn } from '@/lib/utils'
-import {
-  ACTIVITY,
-  ARTIFACTS,
-  DECISIONS,
-  ME,
-  WORKED_TOOL,
-  firstName,
-  stillHere,
-  type Project
-} from '@/lib/workspace'
-import { workState } from './active-model'
+import { ARTIFACTS, DECISIONS, ME, WORKED_TOOL, firstName, type Project } from '@/lib/workspace'
+import { workState, workingNow, type Doing } from './active-model'
 import { useArtifactActions } from './artifact-views'
 import { peekSinceOf } from './caught-model'
 import { useGitHub, workOf } from './github-model'
 import { updatesOf } from './latest-updates'
 import { useNeedsRows, type Row } from './today-model'
 import { openToolsPanel, useCameIn } from './tools-model'
-import { useThreads } from './threads'
+import { threadOf, useThreads } from './threads'
+import { ThreadIcon } from './thread-ui'
 import { useUpdatesSentence } from './updates-summary'
 import { useAllTasks, useArtifacts } from './work'
 
-// One project on Active projects (Keller, Dec 6, layout C): a glance across the projects you're working in while your
-// AI tools work in them, about today only. Your Bobbin's sentence on what changed since you looked, then one box with
-// what needs you and the AI tools working there right now, then today's changes, newest first. Nothing else is named.
+// One project on Active projects (Keller, Dec 6): a glance across the projects you're working in while your AI tools
+// work in them. Your Bobbin's sentence on what changed since you looked today, the quick things that need you, who's
+// on what as a row of small cards that scrolls sideways, and at the bottom today's changes, newest first.
 
 const startOfToday = (now = new Date()) =>
   new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString()
@@ -89,9 +83,7 @@ export function BoardSince({ project }: { project: Project }) {
   )
 }
 
-// ---- What needs you, and the AI tools working now ------------------------------------------------
-
-type Live = { key: string; tool: string; who: string; text: string; last?: string }
+// ---- What needs you ------------------------------------------------------------------------------
 
 // The newest thing an AI tool made in the project today: a decision it logged or a doc it saved.
 function latestFrom(projectId: string, tool: string): string | undefined {
@@ -104,30 +96,6 @@ function latestFrom(projectId: string, tool: string): string | undefined {
     ).map((a) => ({ at: a.at ?? '', text: a.name }))
   ].sort((a, b) => b.at.localeCompare(a.at))
   return made[0]?.text
-}
-
-/** The AI tools working in a project now, yours first: what the activity says they're on, or for one of yours that only
- * the connector noted in the last 10 minutes, its name and the newest thing it made here today. */
-function liveTools(projectId: string): Live[] {
-  const out: Live[] = []
-  const active = ACTIVITY.filter(
-    (a) => a.state === 'active' && a.project === projectId && !!a.tool && stillHere(a.who)
-  ).sort((a, b) => Number(b.who === ME.id) - Number(a.who === ME.id))
-  for (const a of active) {
-    const key = `${a.who}-${a.tool}`
-    if (!out.some((l) => l.key === key))
-      out.push({ key, tool: a.tool ?? '', who: a.who, text: a.aiDoing ?? a.doing })
-  }
-  const mine = WORKED_TOOL[projectId]
-  if (mine && workState(projectId) === 'now' && !out.some((l) => l.key === `${ME.id}-${mine}`))
-    out.unshift({
-      key: `${ME.id}-${mine}`,
-      tool: mine,
-      who: ME.id,
-      text: '',
-      last: latestFrom(projectId, mine)
-    })
-  return out
 }
 
 type Need = { key: string; icon: ReactNode; text: string; act: string; open: () => void }
@@ -173,8 +141,8 @@ function needOf(
   }
 }
 
-/** What needs you in the project and the AI tools working there now, in one box; nothing when there's neither. */
-export function BoardNow({ project }: { project: Project }) {
+/** The quick things in the project waiting on you; nothing when there are none. */
+export function BoardNeeds({ project }: { project: Project }) {
   const { openDecision, patchTask } = useStore()
   const rows = useNeedsRows()
   const sessions = useCameIn()
@@ -206,62 +174,133 @@ export function BoardNow({ project }: { project: Project }) {
       open: openToolsPanel
     }))
   )
-  const live = liveTools(project.id)
-  if (!needs.length && !live.length) return null
+  if (!needs.length) return null
   const shown = needs.slice(0, SHOWN_NEEDS)
   const rest = needs.length - shown.length
 
   return (
-    <div className="mt-2 flex flex-col rounded-lg bg-background p-1">
-      {shown.map((n) => (
-        <button
-          key={n.key}
-          type="button"
-          onClick={n.open}
-          className="flex h-9 items-center gap-2.5 rounded-md px-2 text-left text-sm outline-none hover:bg-muted/60 focus-ring"
-        >
-          <span className="flex size-5 shrink-0 items-center justify-center">{n.icon}</span>
-          <span className="min-w-0 flex-1 truncate">{n.text}</span>
-          <span className="shrink-0 rounded-md bg-sidebar px-2 py-0.5 text-xs font-medium">
-            {n.act}
-          </span>
-        </button>
-      ))}
-      {rest > 0 && (
-        <button
-          type="button"
-          onClick={() => navigate('/today')}
-          className="flex h-8 items-center rounded-md pl-9.5 text-left text-xs text-muted-foreground outline-none hover:text-foreground focus-ring"
-        >
-          {rest} more
-        </button>
-      )}
-      {shown.length > 0 && live.length > 0 && <div className="mx-2 my-1 border-t border-border" />}
-      {live.map((l) => (
-        <div key={l.key} className="flex h-9 items-center gap-2.5 px-2 text-sm">
-          <span className="flex size-5 shrink-0 items-center justify-center">
-            <ToolLogo tool={l.tool} />
-          </span>
-          <span className="min-w-0 flex-1 truncate">
-            {l.who !== ME.id && (
-              <span className="text-muted-foreground">{firstName(l.who)} · </span>
-            )}
-            {l.text || l.tool}
-            {!l.text && l.last && <span className="text-muted-foreground"> · {l.last}</span>}
-          </span>
-          {/* The nav dot's look for working now (Keller, Dec 6): it breathes. */}
-          <span className="flex size-4 shrink-0 items-center justify-center">
-            <span aria-hidden className="breathe-dot size-1.5 rounded-full bg-foreground" />
-            <span className="sr-only">{`${l.tool} is working now`}</span>
-          </span>
-        </div>
-      ))}
+    <>
+      <h3 className="px-0.5 pt-4 pb-1.5 type-caption text-muted-foreground">Needs you</h3>
+      <div className="flex flex-col rounded-lg bg-background p-1">
+        {shown.map((n) => (
+          <button
+            key={n.key}
+            type="button"
+            onClick={n.open}
+            className="flex h-9 items-center gap-2.5 rounded-md px-2 text-left text-sm outline-none hover:bg-muted/60 focus-ring"
+          >
+            <span className="flex size-5 shrink-0 items-center justify-center">{n.icon}</span>
+            <span className="min-w-0 flex-1 truncate">{n.text}</span>
+            <span className="shrink-0 rounded-md bg-sidebar px-2 py-0.5 text-xs font-medium">
+              {n.act}
+            </span>
+          </button>
+        ))}
+        {rest > 0 && (
+          <button
+            type="button"
+            onClick={() => navigate('/today')}
+            className="flex h-8 items-center rounded-md pl-9.5 text-left text-xs text-muted-foreground outline-none hover:text-foreground focus-ring"
+          >
+            {rest} more
+          </button>
+        )}
+      </div>
       <TaskSheet
         task={openTask}
         onClose={() => setTaskId(null)}
         onChange={(patch) => openTask && patchTask(openTask.id, patch)}
       />
-    </div>
+    </>
+  )
+}
+
+// ---- Who's on what -------------------------------------------------------------------------------
+
+/** Everyone working in the project now, you first: live in an app or an AI tool, or with a task in progress. Your own
+ * AI tool counts when the connector noted it in the last 10 minutes, even with nothing in the activity. */
+function peopleOn(projectId: string, doing: Doing[]): Doing[] {
+  const out = [...doing]
+  const mine = WORKED_TOOL[projectId]
+  if (mine && workState(projectId) === 'now' && !out.some((d) => d.who === ME.id && d.live)) {
+    const at = out.findIndex((d) => d.who === ME.id)
+    const live = {
+      who: ME.id,
+      part: '',
+      text: latestFrom(projectId, mine) ?? '',
+      live: true,
+      tool: mine
+    }
+    if (at >= 0) out.splice(at, 1, live)
+    else out.push(live)
+  }
+  return out.sort((a, b) => Number(b.who === ME.id) - Number(a.who === ME.id))
+}
+
+/** Who's on what: a small card for each person working in the project, in a row that scrolls sideways. */
+export function BoardPeople({ project }: { project: Project }) {
+  const tasks = useAllTasks()
+  const threads = useThreads(project.id)
+  const fade = useScrollFade<HTMLDivElement>({ wheel: false })
+  const people = peopleOn(project.id, workingNow(project.id, tasks))
+  const threadName = (part: string) => threads.find((t) => t.id === part)?.name
+  return (
+    <>
+      <h3 className="px-0.5 pt-4 pb-1.5 type-caption text-muted-foreground">Who’s on what</h3>
+      {people.length ? (
+        <div
+          ref={fade}
+          className="scroll-fade -mx-3 flex shrink-0 snap-x gap-2 overflow-x-auto px-3 scroll-px-3"
+        >
+          {people.map((d) => {
+            const where = d.tool ?? threadName(d.part)
+            return (
+              <div
+                key={d.who}
+                className="flex w-(--active-person-w) shrink-0 snap-start flex-col gap-1.5 rounded-lg bg-background p-2.5"
+              >
+                <div className="flex items-center gap-2">
+                  <Face id={d.who} size="sm" />
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                    {d.who === ME.id ? 'You' : firstName(d.who)}
+                  </span>
+                  {/* The nav dot's look for working now (Keller, Dec 6): it breathes. */}
+                  {d.live && (
+                    <span className="flex size-4 shrink-0 items-center justify-center">
+                      <span
+                        aria-hidden
+                        className="breathe-dot size-1.5 rounded-full bg-foreground"
+                      />
+                      <span className="sr-only">Working now</span>
+                    </span>
+                  )}
+                </div>
+                <p
+                  className={cn(
+                    'line-clamp-2 min-h-10 text-sm',
+                    !d.text && 'text-muted-foreground'
+                  )}
+                >
+                  {d.text || 'Working now'}
+                </p>
+                {where && (
+                  <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                    {d.tool ? (
+                      <ToolLogo tool={d.tool} className="size-3" />
+                    ) : (
+                      <ThreadIcon thread={threadOf(project.id, d.part)} className="size-3" />
+                    )}
+                    <span className="truncate">{where}</span>
+                  </p>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      ) : (
+        <p className="px-0.5 text-sm text-muted-foreground">No one is working here right now.</p>
+      )}
+    </>
   )
 }
 
@@ -345,8 +384,9 @@ export function BoardToday({ project }: { project: Project }) {
 
   return (
     <>
-      <h3 className="px-0.5 pt-4 pb-1.5 type-caption text-muted-foreground">Today</h3>
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto rounded-lg bg-background p-1">
+      {/* At the bottom, at a fixed height that scrolls (Keller, Dec 6): it's what's done, so it can wait. */}
+      <h3 className="mt-auto px-0.5 pt-4 pb-1.5 type-caption text-muted-foreground">Today</h3>
+      <div className="flex h-(--active-today-h) shrink-0 flex-col overflow-y-auto rounded-lg bg-background p-1">
         {events.map((e) => (
           <button
             key={e.key}

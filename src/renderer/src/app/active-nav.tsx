@@ -52,7 +52,7 @@ import { pigmentOf } from './hifi-model'
 import { inPinOrder, orderPinned, setPinned } from './pins'
 import { moveThread, useThreads } from './threads'
 import { useAllTasks } from './work'
-import { BoardNow, BoardSince, BoardToday } from './board-card'
+import { BoardNeeds, BoardPeople, BoardSince, BoardToday } from './board-card'
 import {
   MARK_HEX,
   MARK_HUE,
@@ -2408,8 +2408,8 @@ function Board({
   )
 }
 
-// One project (Keller, Dec 6, layout C): its name and the arrow into it, then what changed since you looked, what
-// needs you with the AI tools working there now, and today's changes (app/board-card.tsx).
+// One project (Keller, Dec 6): its name and the arrow into it, then what changed since you looked, what needs you,
+// who's on what, and today's changes at the bottom (app/board-card.tsx).
 function ProjectCard({
   project,
   index,
@@ -2446,7 +2446,8 @@ function ProjectCard({
         </Button>
       </header>
       <BoardSince project={project} />
-      <BoardNow project={project} />
+      <BoardNeeds project={project} />
+      <BoardPeople project={project} />
       <BoardToday project={project} />
     </section>
   )
