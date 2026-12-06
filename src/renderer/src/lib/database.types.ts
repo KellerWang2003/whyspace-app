@@ -2822,6 +2822,7 @@ export type Database = {
           project_id: string
           repo_id: number
           state: string
+          thread_id: string | null
         }
         Insert: {
           id?: string
@@ -2834,6 +2835,7 @@ export type Database = {
           project_id: string
           repo_id: number
           state?: string
+          thread_id?: string | null
         }
         Update: {
           id?: string
@@ -2846,6 +2848,7 @@ export type Database = {
           project_id?: string
           repo_id?: number
           state?: string
+          thread_id?: string | null
         }
         Relationships: [
           {
@@ -2854,6 +2857,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "project_repos_thread_fkey"
+            columns: ["thread_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "threads"
+            referencedColumns: ["id", "project_id"]
           },
           {
             foreignKeyName: "project_repos_project_id_fkey"
@@ -3099,6 +3109,52 @@ export type Database = {
             columns: ["profile_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      stars: {
+        Row: {
+          artifact_id: string | null
+          created_at: string
+          id: string
+          profile_id: string
+          project_repo_id: string | null
+        }
+        Insert: {
+          artifact_id?: string | null
+          created_at?: string
+          id?: string
+          profile_id?: string
+          project_repo_id?: string | null
+        }
+        Update: {
+          artifact_id?: string | null
+          created_at?: string
+          id?: string
+          profile_id?: string
+          project_repo_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stars_artifact_id_fkey"
+            columns: ["artifact_id"]
+            isOneToOne: false
+            referencedRelation: "artifacts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stars_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stars_project_repo_id_fkey"
+            columns: ["project_repo_id"]
+            isOneToOne: false
+            referencedRelation: "project_repos"
             referencedColumns: ["id"]
           },
         ]
