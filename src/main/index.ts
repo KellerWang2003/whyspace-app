@@ -6,6 +6,7 @@ import icon from '../../resources/icon.png?asset'
 import macIcon from '../../resources/icon-mac.png?asset'
 import { setupOverlay } from './overlay'
 import { claimAppLinks, setupAppLinks, windowGone } from './app-links'
+import { setupUpdates } from './updates'
 
 // Whyspace's own window. The overlay over other apps has a window of its own (./overlay).
 let mainWindow: BrowserWindow | null = null
@@ -110,8 +111,8 @@ if (!firstCopy) app.quit()
 // Some APIs can only be used after this event occurs.
 app.whenReady().then(() => {
   if (!firstCopy) return
-  // Set app user model id for windows
-  electronApp.setAppUserModelId('com.electron')
+  // Set app user model id for windows: the appId in electron-builder.yml
+  electronApp.setAppUserModelId('app.whyspace.desktop')
 
   // In dev the Dock shows the Electron.app in node_modules. scripts/brand-dev-electron.mjs renames it and
   // swaps its icon; this also sets the icon while the app runs, in case that script hasn't run yet.
@@ -128,6 +129,7 @@ app.whenReady().then(() => {
   createWindow()
   setupOverlay({ showApp, mainWindow: () => mainWindow, load })
   setupAppLinks({ showApp: () => showApp(), mainWindow: () => mainWindow })
+  setupUpdates()
 
   app.on('activate', function () {
     // On macOS it's common to re-create a window in the app when the

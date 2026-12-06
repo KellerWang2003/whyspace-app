@@ -284,7 +284,7 @@ export function ClashBlock({
       <Mentions>
         <DecisionMention decision={other} onOpen={() => onOther(other)} />
       </Mentions>
-      {clash?.note && <p className="text-sm leading-relaxed">{clash.note}</p>}
+      {clash?.note && <p className="text-sm leading-relaxed select-text">{clash.note}</p>}
       {other.why && (
         <p className="text-sm leading-relaxed text-muted-foreground">
           {theirs ? 'You' : name}: {other.why}
@@ -451,7 +451,7 @@ function DecisionBody({
           </>
         ) : (
           <>
-            <SheetTitle className="type-title">{d.title}</SheetTitle>
+            <SheetTitle className="type-title select-text">{d.title}</SheetTitle>
           </>
         )}
         <PeopleLine decision={d} />
@@ -516,7 +516,7 @@ function DecisionBody({
       {mode === 'read' && (d.why || (!open && !archived)) && (
         <Block title="Why">
           {d.why ? (
-            <p className="leading-relaxed">{d.why}</p>
+            <p className="leading-relaxed select-text">{d.why}</p>
           ) : (
             <WhyField decision={d} placeholder="Add a reason" />
           )}
@@ -586,7 +586,7 @@ function DecisionBody({
                 <span className="font-medium">{PEOPLE[r.who]?.name}</span>{' '}
                 <span className="text-muted-foreground">{r.when}</span>
               </div>
-              <p className="leading-relaxed">{r.text}</p>
+              <p className="leading-relaxed select-text">{r.text}</p>
             </div>
           </div>
         ))}
@@ -910,7 +910,7 @@ function History({
               )}
               {expanded && (
                 <div className="flex flex-col items-start gap-2.5 pb-3 pl-9">
-                  {v.why && <p className="text-sm leading-relaxed">{v.why}</p>}
+                  {v.why && <p className="text-sm leading-relaxed select-text">{v.why}</p>}
                   {same ? (
                     <p className="text-xs text-muted-foreground">It says this now.</p>
                   ) : v.open && d.status !== 'open' ? (

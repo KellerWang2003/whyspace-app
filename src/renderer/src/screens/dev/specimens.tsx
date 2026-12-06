@@ -167,6 +167,7 @@ import { navigate } from '@/lib/router'
 import { useSavedViews, type SavedView } from '@/lib/saved-views'
 import { useStore } from '@/lib/store'
 import { useGoesAgainst, useTasks } from '@/lib/work'
+import { VersionRow } from '@/components/app/account-menu'
 import { ComingSoon, Notifications, PhotoField } from '@/screens/account'
 import { PlanSettings } from '@/screens/plan-settings'
 import { InviteRow, LimitDialog, RoleSelect, WorkspaceAi } from '@/screens/settings'
@@ -891,6 +892,20 @@ function Overlays({ project }: { project: Project }) {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+          </Specimen>
+          {/* The bottom of the account menu in the desktop app (components/app/account-menu.tsx). */}
+          <Specimen name="VersionRow · up to date">
+            <div className="w-72 rounded-md border bg-popover p-1 text-popover-foreground">
+              <VersionRow update={{ version: '1.0.0', status: 'none' }} onRestart={() => {}} />
+            </div>
+          </Specimen>
+          <Specimen name="VersionRow · update ready">
+            <div className="w-72 rounded-md border bg-popover p-1 text-popover-foreground">
+              <VersionRow
+                update={{ version: '1.0.0', status: 'ready', next: '1.1.0' }}
+                onRestart={() => {}}
+              />
+            </div>
           </Specimen>
           <Specimen name="Popover">
             <Popover>

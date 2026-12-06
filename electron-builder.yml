@@ -1,14 +1,19 @@
-appId: com.electron.app
+appId: app.whyspace.desktop
 productName: Whyspace
+copyright: Copyright © 2026 Whyspace
+# The built app's name inside its package.json, so it keeps its data (sign-in, overlay.json) in
+# ~/Library/Application Support/Whyspace, apart from the dev app's whyspace-app folder.
+extraMetadata:
+  productName: Whyspace
 directories:
   buildResources: build
+# Only the built app goes in: the repo's other folders (supabase/, connector/, docs/, out/web) stay out.
+# Production dependencies from node_modules are added on their own.
 files:
-  - '!**/.vscode/*'
-  - '!src/*'
-  - '!electron.vite.config.{js,ts,mjs,cjs}'
-  - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
-  - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
-  - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
+  - out/main/**
+  - out/preload/**
+  - out/renderer/**
+  - resources/**
 asarUnpack:
   - resources/**
 win:
@@ -24,15 +29,21 @@ protocols:
     schemes:
       - whyspace
 mac:
+  # One DMG for Apple silicon and Intel Macs, and a zip of the same app for updates: the built app downloads the
+  # zip (src/main/updates.ts), and latest-mac.yml, written beside them, says which version is newest.
+  target:
+    - target: dmg
+      arch: universal
+    - target: zip
+      arch: universal
+  category: public.app-category.productivity
+  entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
-  extendInfo:
-    - NSCameraUsageDescription: Application requests access to the device's camera.
-    - NSMicrophoneUsageDescription: Application requests access to the device's microphone.
-    - NSDocumentsFolderUsageDescription: Application requests access to the user's Documents folder.
-    - NSDownloadsFolderUsageDescription: Application requests access to the user's Downloads folder.
-  notarize: false
+  # Signed with the Developer ID Application certificate in the keychain, and notarized whenever Apple's
+  # login is in the environment: APPLE_KEYCHAIN_PROFILE=whyspace-notary (saved with
+  # `xcrun notarytool store-credentials whyspace-notary`).
 dmg:
-  artifactName: ${name}-${version}.${ext}
+  artifactName: ${productName}.${ext}
 linux:
   target:
     - AppImage
@@ -43,8 +54,11 @@ linux:
 appImage:
   artifactName: ${name}-${version}.${ext}
 npmRebuild: false
+# Where the built app looks for updates (src/main/updates.ts): the newest release on the public whyspace-site repo,
+# the same one whyspace.app/download links to. Building never uploads anything (`--publish never` in package.json):
+# a release is put up by hand with Whyspace.dmg, the zip and latest-mac.yml.
 publish:
-  provider: generic
-  url: https://example.com/auto-updates
-electronDownload:
-  mirror: https://npmmirror.com/mirrors/electron/
+  provider: github
+  owner: KellerWang2003
+  repo: whyspace-site
+  releaseType: release

@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 import type { OverlayApi, OverlayState } from './overlay'
+import type { UpdatesApi, UpdateState } from './updates'
 
 // Listens to one message from the main process, and gives back the way to stop.
 function hear<T>(channel: string, listener: (value: T) => void): () => void {
@@ -41,8 +42,15 @@ const links = {
   onLink: (listener: (url: string) => void) => hear<string>('app:link', listener)
 }
 
+// Updates to the app (src/main/updates.ts): the version running, and a new one once it's ready.
+const updates: UpdatesApi = {
+  state: () => ipcRenderer.invoke('updates:state'),
+  onState: (listener) => hear<UpdateState>('updates:state', listener),
+  install: () => ipcRenderer.send('updates:install')
+}
+
 // Custom APIs for renderer
-const api = { overlay, wheel, links }
+const api = { overlay, wheel, links, updates }
 
 // Use `contextBridge` APIs to expose Electron APIs to
 // renderer only if context isolation is enabled, otherwise

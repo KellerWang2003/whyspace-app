@@ -178,7 +178,7 @@ export function Markdown({
   plugins?: NonNullable<Options['remarkPlugins']>
 } & Omit<ComponentProps<'div'>, 'children'>) {
   return (
-    <div className={cn('type-body leading-6 text-foreground/85', className)} {...props}>
+    <div className={cn('type-body leading-6 text-foreground/85 select-text', className)} {...props}>
       <ReactMarkdown remarkPlugins={[remarkGfm, ...plugins]} skipHtml components={COMPONENTS}>
         {text}
       </ReactMarkdown>

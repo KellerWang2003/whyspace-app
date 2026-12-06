@@ -251,7 +251,9 @@ export function LatestUpdatesCard({
                   <Skeleton className="h-3.5 w-3/5 rounded-full" />
                 </Bloom>
               ) : (
-                <p className={cn('max-w-2xl type-prose', arrived && 'bloom-settle')}>{said.text}</p>
+                <p className={cn('max-w-2xl type-prose select-text', arrived && 'bloom-settle')}>
+                  {said.text}
+                </p>
               )}
             </div>
           </div>

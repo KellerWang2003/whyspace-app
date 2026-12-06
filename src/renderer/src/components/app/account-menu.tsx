@@ -9,6 +9,7 @@ import {
   UserPlus
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -17,9 +18,10 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { errorText, signOut, type MyInvite } from '@/lib/data'
 import { INVITE_ONLY } from '@/lib/invite-only'
-import { platform } from '@/lib/platform'
+import { platform, type UpdateState } from '@/lib/platform'
 import { navigate } from '@/lib/router'
 import { useStore } from '@/lib/store'
+import { useUpdates } from '@/lib/use-updates'
 import { cn } from '@/lib/utils'
 import {
   ACCOUNT_EMAIL,
@@ -51,7 +53,7 @@ const join = (invite: MyInvite): void =>
 // and logging out. Creating a workspace is closed for now, so "New workspace" says "Coming soon".
 // With limited access the workspace says so where its members are counted, and there is no
 // "Invite people": only members invite. The overlay has its own window over other apps, set up in
-// Settings › Overlay.
+// Settings › Overlay. In the desktop app the version sits at the bottom, with Restart once an update is ready.
 export function AccountMenuContent({
   side,
   align
@@ -130,7 +132,40 @@ export function AccountMenuContent({
         <LogOut />
         Log out
       </DropdownMenuItem>
+      <AppVersion />
     </DropdownMenuContent>
+  )
+}
+
+// The bottom of the account menu in the desktop app (Keller, Dec 6, look A): the version running, quiet. Once a new
+// version has downloaded (src/main/updates.ts) it says which, with Restart to install it. Nothing shows while it
+// checks or downloads, and nothing at all on the web.
+function AppVersion() {
+  const update = useUpdates()
+  if (!platform.hasUpdates || !update.version) return null
+  return (
+    <>
+      <DropdownMenuSeparator />
+      <VersionRow update={update} onRestart={() => platform.updates.install()} />
+    </>
+  )
+}
+
+// Also on the Components screen (#/dev), in both states.
+export function VersionRow({ update, onRestart }: { update: UpdateState; onRestart: () => void }) {
+  if (update.status === 'ready' && update.next)
+    return (
+      <div className="flex items-center gap-2 py-1 pr-1 pl-2">
+        <span className="min-w-0 flex-1 truncate text-sm text-foreground">
+          Version {update.next} is ready
+        </span>
+        <Button size="sm" onClick={onRestart}>
+          Restart
+        </Button>
+      </div>
+    )
+  return (
+    <div className="px-2 py-1.5 type-caption text-muted-foreground">Whyspace {update.version}</div>
   )
 }
 

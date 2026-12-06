@@ -348,12 +348,12 @@ function Words({
       className={cn('flex max-w-2xl flex-col', compact ? 'gap-2.5 text-sm' : 'gap-3 type-prose')}
     >
       {clamped ? (
-        <p ref={ref} className="line-clamp-4">
+        <p ref={ref} className="line-clamp-4 select-text">
           {paras.join(' ')}
         </p>
       ) : (
         paras.map((p, i) => (
-          <p key={i} className="whitespace-pre-line">
+          <p key={i} className="whitespace-pre-line select-text">
             {p}
           </p>
         ))

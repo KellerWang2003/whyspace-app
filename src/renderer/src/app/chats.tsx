@@ -1154,13 +1154,13 @@ export function Message({
         {quoted && (
           <div className="max-w-full border-l-2 pl-2 text-xs text-muted-foreground">
             <span className="font-medium">{nameOf(quoted)}</span>{' '}
-            <span className="line-clamp-1">{quoted.text}</span>
+            <span className="line-clamp-1 select-text">{quoted.text}</span>
           </div>
         )}
         {editing && onSave && onCancel ? (
           <EditMessage text={m.text} onSave={onSave} onCancel={onCancel} />
         ) : (
-          <p className="max-w-full text-sm leading-relaxed whitespace-pre-wrap">
+          <p className="max-w-full text-sm leading-relaxed whitespace-pre-wrap select-text">
             {withMentions(m.text)}
             {m.edited && <span className="ml-1.5 text-xs text-muted-foreground">Edited</span>}
           </p>

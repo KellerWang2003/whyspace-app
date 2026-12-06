@@ -1,5 +1,6 @@
 import { ElectronAPI } from '@electron-toolkit/preload'
 import type { OverlayApi } from './overlay'
+import type { UpdatesApi } from './updates'
 
 declare global {
   interface Window {
@@ -12,6 +13,7 @@ declare global {
         take: () => Promise<string[]>
         onLink: (listener: (url: string) => void) => () => void
       }
+      updates?: UpdatesApi
     }
   }
 }
