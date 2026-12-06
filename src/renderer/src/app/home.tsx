@@ -17,12 +17,14 @@ import { threadOf, type Thread } from './threads'
 import { useAllTasks, useArtifacts } from './work'
 
 // Home: the project's landing page (Keller, Nov 21, IA refresh): what changed since your last visit (Latest updates),
-// its knots, and Events and Who's on what in the side column at the far right, as on Today. Decisions and artifacts
+// and Events and Who's on what in the side column at the far right, as on Today. Its tasks are a page of their own,
+// Tasks under Home in the nav (Keller, Dec 4); a thread's page still lists the thread's tasks. Decisions and artifacts
 // live in the Library. The full lists (Knots, Decisions, Artifacts) are still pages, reached from the Library's "See
 // all".
 // A thread is Home with its Thread filter on (Keller, Nov 29): `thread` keeps Latest updates, the knots and Who's on
-// what to it, and picking another thread in the knots' filter goes there. The page has no title: its bar says where
-// you are, "Whiskr › All threads" or "Whiskr › Marketing" (app/project-header.tsx).
+// what to it, and picking another thread in the knots' filter goes there. Events stay on Home: a thread's page has
+// none (Keller, Dec 5). The page has no title: its bar says where
+// you are, "Whiskr" or "Whiskr › Marketing" (app/project-header.tsx).
 
 export type HomeTab = 'home' | 'tasks' | 'decisions' | 'artifacts'
 
@@ -46,10 +48,11 @@ export function ProjectHome({
   const query = search.trim().toLowerCase()
   const open = tasks.filter((t) => t.status !== 'done' && taskMatches(t, query)).length
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null)
-  // One Thread filter for the whole page: picking a thread in the knots' filter opens it, and All threads opens Home.
+  // One Thread filter for the whole page: picking a thread in the knots' filter opens it, and All threads opens the
+  // project's Tasks page (Keller, Dec 4).
   const goToThread = (part: string) => {
     const to = part === 'all' ? undefined : threadOf(project.id, part)
-    navigate(to ? `/p/${project.id}/t/${to.id}` : `/p/${project.id}/home`)
+    navigate(to ? `/p/${project.id}/t/${to.id}` : `/p/${project.id}/tasks`)
   }
 
   if (tab === 'home')
@@ -59,7 +62,7 @@ export function ProjectHome({
         corner={<ProjectStart key={project.id} project={project} />}
         side={
           <>
-            <ComingUp project={project} limit={6} className={SIDE_CARD} />
+            {!thread && <ComingUp project={project} limit={6} className={SIDE_CARD} />}
             <WhosOnWhatSection projects={[project.id]} part={thread?.part} />
           </>
         }
@@ -68,24 +71,26 @@ export function ProjectHome({
         {thread && <ArchivedThreadNote projectId={project.id} thread={thread} />}
         {/* What changed since you were last here, first (Keller, Nov 23). */}
         <LatestUpdates project={project} part={thread?.part} />
-        <section aria-labelledby="knots" className="flex flex-col gap-3">
-          <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2">
-            <h2 id="knots" className="type-section">
-              Knots
-            </h2>
-            {/* The knots' own controls (views, filter, New knot) land here. */}
-            <div ref={setToolbar} className="flex flex-1 items-center gap-2" />
-          </div>
-          <ThreadToolbarSlot.Provider value={toolbar}>
-            <TaskList
-              key={project.id}
-              projectId={project.id}
-              tasks={tasks}
-              part={thread?.part ?? 'all'}
-              onPart={goToThread}
-            />
-          </ThreadToolbarSlot.Provider>
-        </section>
+        {thread && (
+          <section aria-labelledby="knots" className="flex flex-col gap-3">
+            <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2">
+              <h2 id="knots" className="type-section">
+                Tasks
+              </h2>
+              {/* The knots' own controls (views, filter, New knot) land here. */}
+              <div ref={setToolbar} className="flex flex-1 items-center gap-2" />
+            </div>
+            <ThreadToolbarSlot.Provider value={toolbar}>
+              <TaskList
+                key={project.id}
+                projectId={project.id}
+                tasks={tasks}
+                part={thread?.part ?? 'all'}
+                onPart={goToThread}
+              />
+            </ThreadToolbarSlot.Provider>
+          </section>
+        )}
       </PageWithSide>
     )
 
@@ -142,7 +147,7 @@ export function ProjectHome({
 
 const PAGE_TITLE = {
   home: 'Home',
-  tasks: 'Knots',
+  tasks: 'Tasks',
   decisions: 'Decisions',
   artifacts: 'Artifacts'
 } as const

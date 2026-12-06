@@ -414,8 +414,9 @@ function DecisionBody({
   )
   const [reply, setReply] = useState('')
   // "Ask Duet" opens the Duet tab and asks why, about this decision, as long as something listens
-  // for it. Your Duet's AI answers, so with AI off for the workspace the button isn't there.
-  const canAsk = useCanAsk() && WORKSPACE.aiOn
+  // for it. Your Duet's AI answers, so with AI off for the workspace, or this month's AI credits
+  // used, the button isn't there.
+  const canAsk = useCanAsk() && WORKSPACE.answersOn
   const replies = [...(d.replies ?? []), ...(added[d.id] ?? [])]
   const versions = DECISION_VERSIONS[d.id] ?? []
   // What it builds on, and what it replaced.
@@ -575,18 +576,18 @@ function DecisionBody({
 
       {reach.length > 0 && (
         <Block title="Artifacts">
-          <div className="flex flex-col gap-2">
+          <ul className="flex flex-col gap-2">
             {[...reach]
               .sort((a, b) => Number(b.needsUpdate) - Number(a.needsUpdate))
               .map(({ artifact: a }) => (
-                <ArtifactRow
-                  key={a.id}
-                  artifact={itemOf(a)}
-                  framed
-                  onOpen={() => onLeave(`/p/${d.project}/artifacts/${a.id}`)}
-                />
+                <li key={a.id}>
+                  <ArtifactRow
+                    artifact={itemOf(a)}
+                    onOpen={() => onLeave(`/p/${d.project}/artifacts/${a.id}`)}
+                  />
+                </li>
               ))}
-          </div>
+          </ul>
         </Block>
       )}
 

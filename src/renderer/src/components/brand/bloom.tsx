@@ -55,8 +55,10 @@ function rgba(hex: string, a: number) {
 }
 
 // The app's watercolor filter (paint.tsx), tuned for small shapes: a gently rough edge, pigment pooling and lifting,
-// granulation and a fine darker rim.
-const FILTER = `<filter id="p" filterUnits="userSpaceOnUse" x="-50" y="-50" width="10000" height="10000" color-interpolation-filters="sRGB">
+// granulation and a fine darker rim. Its area is the picture's own, a little bigger for the rough edge: Safari (and
+// every browser on an iPhone) draws nothing at all when a filter's area is far bigger than what it paints.
+const filterFor = (w: number, h: number): string =>
+  `<filter id="p" filterUnits="userSpaceOnUse" x="-20" y="-20" width="${Math.ceil(w) + 40}" height="${Math.ceil(h) + 40}" color-interpolation-filters="sRGB">
 <feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves="3" seed="3" result="en"/>
 <feDisplacementMap in="SourceGraphic" in2="en" scale="2.4" xChannelSelector="R" yChannelSelector="G" result="cut"/>
 <feGaussianBlur in="cut" stdDeviation="0.4" result="shape"/>
@@ -84,7 +86,20 @@ function pathOf({ x, y, w, h, r: [a, b, c, d] }: Block) {
 
 // The painted placeholders as an SVG, at the screen's pixel density.
 function paintedSvg(blocks: Block[], w: number, h: number, fill: string, scale: number) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(w * scale)}" height="${Math.ceil(h * scale)}" viewBox="0 0 ${w} ${h}">${FILTER}<g filter="url(#p)" fill="${fill}">${blocks.map((b) => `<path d="${pathOf(b)}"/>`).join('')}</g></svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(w * scale)}" height="${Math.ceil(h * scale)}" viewBox="0 0 ${w} ${h}">${filterFor(w, h)}<g filter="url(#p)" fill="${fill}">${blocks.map((b) => `<path d="${pathOf(b)}"/>`).join('')}</g></svg>`
+}
+
+// Whether the paint landed in the middle of a placeholder. A browser that won't say (it can't read the picture back)
+// is taken at its word.
+function paintedAt(ctx: Ctx | null, b: Block, k: number): boolean {
+  if (!ctx) return false
+  try {
+    const x = Math.floor((b.x + b.w / 2) * k),
+      y = Math.floor((b.y + b.h / 2) * k)
+    return ctx.getImageData(x, y, 1, 1).data[3] > 0
+  } catch {
+    return true
+  }
 }
 
 function loadImage(svg: string) {
@@ -394,12 +409,20 @@ export function Bloom({
       cv.style.height = `${h}px`
       try {
         const img = await loadImage(paintedSvg(blocks, w, h, colors(el).fill, k))
+        await img.decode().catch(() => undefined)
         if (dead || mine !== version) return
         // The filtered picture becomes plain pixels once, so drawing from it each frame is a copy, not a repaint.
         const bm = document.createElement('canvas')
         bm.width = cv.width
         bm.height = cv.height
-        bm.getContext('2d')?.drawImage(img, 0, 0, bm.width, bm.height)
+        const bctx = bm.getContext('2d')
+        bctx?.drawImage(img, 0, 0, bm.width, bm.height)
+        // A browser that couldn't paint it leaves the picture empty: the placeholders keep their flat wash instead
+        // of showing nothing.
+        if (blocks.length && !paintedAt(bctx, blocks[0], k)) {
+          setOn(false)
+          return
+        }
         const dry = document.createElement('canvas')
         dry.width = cv.width
         dry.height = cv.height
@@ -466,7 +489,7 @@ let washCache: { fill: string; url: string } | null = null
 function washBackground(el: Element) {
   const { fill } = colors(el)
   if (washCache?.fill !== fill) {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 180" preserveAspectRatio="none">${FILTER}<rect x="-8" y="-8" width="496" height="196" fill="${fill}" filter="url(#p)"/></svg>`
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 180" preserveAspectRatio="none">${filterFor(480, 180)}<rect x="-8" y="-8" width="496" height="196" fill="${fill}" filter="url(#p)"/></svg>`
     washCache = { fill, url: `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}")` }
   }
   return washCache.url

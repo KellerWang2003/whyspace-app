@@ -799,7 +799,6 @@ function ArtifactPeek({
   return (
     <ArtifactTile
       artifact={a}
-      className="w-full max-w-64"
       onOpen={() => {
         onOpen()
         navigate(`/p/${a.project}/artifacts/${a.id}`)

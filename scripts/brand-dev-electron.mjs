@@ -1,7 +1,9 @@
 // Makes the app that `npm run dev` opens on a Mac say "Whyspace" and show the Whyspace icon, instead of
 // "Electron" and Electron's atom. In dev, macOS reads the Dock name, the menu bar name and the Dock icon
 // from the Electron.app inside node_modules, not from our code, so this patches that copy: its Info.plist
-// name and its electron.icns (replaced by build/icon.icns, the same icon the built app uses).
+// name and its electron.icns (replaced by build/icon.icns, the same icon the built app uses). It also
+// adds whyspace:// to its Info.plist, as macOS only sends an app the links its Info.plist names, so the
+// dev app gets the sign-ins the browser hands back (src/main/app-links.ts).
 //
 // It runs after `npm install` and before `npm run dev`, does nothing when the copy is already patched or
 // when this isn't a Mac, and never fails either command. Reinstalling Electron undoes it, and the next
@@ -18,6 +20,8 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const NAME = 'Whyspace'
+// The links that bring the browser's sign-ins back (APP_SCHEME in src/main/app-links.ts).
+const SCHEME = 'whyspace'
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 function brand() {
@@ -51,12 +55,20 @@ function brand() {
 
   const named = read('CFBundleName') === NAME && read('CFBundleDisplayName') === NAME
   const iconed = existsSync(icon) && readFileSync(icon).equals(readFileSync(ourIcon))
-  if (named && iconed) return
+  const linked = read('CFBundleURLTypes.0.CFBundleURLSchemes.0') === SCHEME
+  if (named && iconed && linked) return
 
   for (const key of ['CFBundleName', 'CFBundleDisplayName']) {
     execFileSync('plutil', ['-replace', key, '-string', NAME, plist])
   }
   copyFileSync(ourIcon, icon)
+  execFileSync('plutil', [
+    '-replace',
+    'CFBundleURLTypes',
+    '-json',
+    JSON.stringify([{ CFBundleURLName: NAME, CFBundleURLSchemes: [SCHEME] }]),
+    plist
+  ])
 
   // Electron's download isn't signed with a seal over its files today. If a later one is, sign it again
   // for this Mac only, so the changed files still match.
@@ -81,7 +93,9 @@ function brand() {
     // Only a cache: the Dock catches up on its own.
   }
 
-  console.log(`The dev app is now called ${NAME}, with the Whyspace icon.`)
+  console.log(
+    `The dev app is now called ${NAME}, with the Whyspace icon, and opens whyspace:// links.`
+  )
 }
 
 try {

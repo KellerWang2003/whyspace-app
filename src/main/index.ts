@@ -1,10 +1,11 @@
-import { app, shell, BrowserWindow } from 'electron'
+import { app, shell, BrowserWindow, ipcMain } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 // The Mac icon: the tile on Apple's grid, with the margin every Dock icon has.
 import macIcon from '../../resources/icon-mac.png?asset'
 import { setupOverlay } from './overlay'
+import { claimAppLinks, setupAppLinks, windowGone } from './app-links'
 
 // Whyspace's own window. The overlay over other apps has a window of its own (./overlay).
 let mainWindow: BrowserWindow | null = null
@@ -54,7 +55,10 @@ function createWindow(path?: string): void {
   // On a Mac, Whyspace keeps running with its window closed, and the overlay with it. Elsewhere, closing
   // the window quits, as before the overlay had a window of its own.
   win.on('closed', () => {
-    if (mainWindow === win) mainWindow = null
+    if (mainWindow === win) {
+      mainWindow = null
+      windowGone()
+    }
     if (process.platform !== 'darwin') app.quit()
   })
 
@@ -65,8 +69,25 @@ function createWindow(path?: string): void {
     return { action: 'deny' }
   })
 
+  // Your fingers lifting off the trackpad, which a page can't tell from fingers resting on it: the trackpad marks
+  // the lift with a wheel event that doesn't move, and the page never gets that one. Every wheel event passes
+  // through here, the lift's too, so while the page asks (a sideways swipe in the nav, lib/platform.ts) each one is
+  // passed on, and the page finds the lift as the one that never reached it.
+  win.webContents.on('input-event', (_, input) => {
+    if (input.type === 'mouseWheel' && wheelWatchers.has(win.webContents.id)) {
+      win.webContents.send('app:wheel')
+    }
+  })
+
   load(win, path)
 }
+
+// The pages that asked to hear every wheel event (above).
+const wheelWatchers = new Set<number>()
+ipcMain.on('app:wheel-watch', (e, on: boolean) => {
+  if (on) wheelWatchers.add(e.sender.id)
+  else wheelWatchers.delete(e.sender.id)
+})
 
 // Brings Whyspace's window forward, from the overlay or a notification, on a page when given one. With the
 // window closed, it opens on that page.
@@ -79,10 +100,16 @@ function showApp(path?: string): void {
   if (path) mainWindow.webContents.send('app:navigate', path)
 }
 
+// whyspace:// links bring the browser's sign-ins back here (./app-links). Only one copy of the app runs: a
+// second one hands its link to the first and quits.
+const firstCopy = claimAppLinks()
+if (!firstCopy) app.quit()
+
 // This method will be called when Electron has finished
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.
 app.whenReady().then(() => {
+  if (!firstCopy) return
   // Set app user model id for windows: the appId in electron-builder.yml
   electronApp.setAppUserModelId('app.whyspace.desktop')
 
@@ -100,6 +127,7 @@ app.whenReady().then(() => {
 
   createWindow()
   setupOverlay({ showApp, mainWindow: () => mainWindow, load })
+  setupAppLinks({ showApp: () => showApp(), mainWindow: () => mainWindow })
 
   app.on('activate', function () {
     // On macOS it's common to re-create a window in the app when the

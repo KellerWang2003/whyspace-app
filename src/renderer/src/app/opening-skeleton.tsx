@@ -54,7 +54,7 @@ export function OpeningSkeleton({
     first === 'p' ? (
       third === undefined || third === 'home' || third === 't' ? (
         <ProjectFrame library>
-          <HomePage />
+          <HomePage thread={third === 't'} />
         </ProjectFrame>
       ) : (
         <ProjectFrame>
@@ -223,13 +223,14 @@ function LibraryPanel() {
   )
 }
 
-// Home and a thread (app/home.tsx): Latest updates and the knots, Events and Who's on what beside them.
-function HomePage() {
+// Home and a thread (app/home.tsx): Latest updates and the knots, Events and Who's on what beside them. A thread has
+// no Events.
+function HomePage({ thread }: { thread?: boolean }) {
   return (
     <PageWithSide
       side={
         <>
-          <EventsCard />
+          {!thread && <EventsCard />}
           <WhosOnWhat />
         </>
       }
@@ -335,30 +336,30 @@ function EventsCard() {
   )
 }
 
-// Who's on what (app/people-cards.tsx): three artifacts in work, then who's on knots.
+// Who's on what (app/people-cards.tsx): a side card like Events, a paper card per person, their rows.
 function WhosOnWhat() {
   return (
-    <section className="flex flex-col gap-2">
-      <div className="flex h-8 items-center px-1">
+    <section className={cn('flex flex-col', SIDE_CARD, 'p-(--side-inner-pad)')}>
+      <div className="mx-3.5 mt-3.5 mb-3 flex h-8 items-center">
         <Line className="h-3 w-24" />
       </div>
-      <div className="flex flex-col gap-1 rounded-tray bg-tray p-(--tray-pad)">
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="flex flex-col gap-2.5 rounded-tray-inner bg-paper p-3">
-            <span className="flex items-center gap-3">
-              <Skeleton className="h-10 w-14 shrink-0 rounded-picture" />
-              <Line className="w-28" />
+      <div className="flex flex-col gap-(--side-inner-pad)">
+        {[0, 1].map((i) => (
+          <div
+            key={i}
+            className="flex flex-col rounded-side-inner border bg-paper p-(--side-inner-pad)"
+          >
+            <span className="flex h-10 items-center gap-2.5 px-2.5">
+              <Skeleton className="size-7 shrink-0 rounded-full" />
+              <Line className="w-20" />
             </span>
-            <span className="h-5" />
+            {[0, 1].map((j) => (
+              <span key={j} className="flex flex-col gap-2 py-2.5 pr-2.5 pl-12">
+                <Line className="w-3/5" />
+              </span>
+            ))}
           </div>
         ))}
-        <div className="flex flex-col gap-1 rounded-tray-inner bg-paper p-3">
-          <div className="mb-1 h-2" />
-          <div className="flex items-center gap-2.5 py-1">
-            <Dot />
-            <Line className="w-14" />
-          </div>
-        </div>
       </div>
     </section>
   )

@@ -17,7 +17,7 @@ Whyspace keeps a team's decisions, and why they were made, beside the tools they
 2. Copy `.env.example` to `.env.local` and fill in the project URL and publishable key from Supabase (Project Settings, API Keys).
 3. `npm run dev`
 
-Whyspace is invite only for now. Open the link in the invite email a teammate sent you, or sign in if you already have an account.
+Create an account and a workspace, open the link in the invite email a teammate sent you, or sign in if you already have an account.
 
 In `npm run dev` there are two more pages: `#/dev` shows every component in every state, and `#/test` shows the decisions AI tools logged through the connector. A build leaves both out.
 
@@ -41,7 +41,7 @@ Everything lives in a workspace. The pilot's is Litterbox Labs.
 - People join by an emailed invite, from the owner or any member: Invite people, then "Whole workspace" or one project. The email's link lets them straight in, with a name and a password, or with their own password if they already have an account. An invite works for 14 days, and its sender or the owner can send it again or cancel it. There is no link to share.
 - The emails go out through Resend, from the `workspace` Edge Function. Its key is the `RESEND_API_KEY` secret on Supabase (Edge Functions › Secrets).
 
-Creating an account without an invite and creating a workspace are built and closed: both pages are there, disabled, and say "Coming soon". Opening them takes three switches, listed in `src/renderer/src/lib/invite-only.ts`: `RENDERER_VITE_INVITE_ONLY=false` in `.env.local` and in the Vercel project, "Allow new users to sign up" turned on in Supabase (Authentication), and a one-line migration that lets people create a workspace.
+Anyone can create an account and a workspace. Making Whyspace invite only again takes three switches, listed in `src/renderer/src/lib/invite-only.ts`: `RENDERER_VITE_INVITE_ONLY=true` in `.env.local` and in the Vercel project, "Allow new users to sign up" turned off in Supabase (Authentication), and a one-line migration that stops people creating a workspace. Create your account and New workspace then say "Coming soon".
 
 ## AI tools
 
@@ -81,6 +81,7 @@ Everything for Supabase lives in `supabase/`:
 - `tests/access_rules_check_connector.sql`: checks what an AI tool's token can and can't reach, the same way.
 - `tests/workspaces_check.sql`: checks workspaces the same way: who gets in with an invite, what a member and someone with limited access each see, and what only the owner can do.
 - `tests/duet_ai_check.sql`: checks Whyspace's AI the same way: who flips the AI switch and reads the usage log, what a Bobbin reads for the owner, someone with limited access and an outsider, what an answer saves, and that an AI tool's token reaches none of it.
+- `tests/ai_credits_check.sql`: checks AI credits the same way: each plan's credits and extra credits for a month, the room left at 90%, 100% and a quarter over, that only this month counts, that nobody changes the plan or gives credits from the app, and who reads the credits and who used them.
 - `tests/logged_means_decided_check.sql`: checks decisions the same way: that nothing is a guess, who can edit, archive and restore a decision, the versions each change makes, that two people editing at once can't save over each other, and what an AI tool can still change.
 - `tests/whyspace_judges_clashes_check.sql`: checks clashes the same way: what a check reads and in what order, what it records, who sees a held clash, each of the four answers, that "Not a clash" sticks until a decision changes, that an AI tool's token only checks a decision it logged, and that no function the API serves runs with its owner's rights.
 

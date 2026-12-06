@@ -113,7 +113,7 @@ async function run(): Promise<void> {
   try {
     for (;;) {
       again = false
-      if (!isLoaded() || !WORKSPACE.id || !WORKSPACE.aiOn) return
+      if (!isLoaded() || !WORKSPACE.id || !WORKSPACE.recordOn) return
       const { due, next } = dueNow(Date.now())
       const d = due[0]
       if (!d) {
@@ -181,7 +181,7 @@ export function contextStateOf(key: string, now = Date.now()): ContextState {
   if (doc?.body) return writing ? 'updating' : 'ready'
   if (failed.has(key)) return 'failed'
   const behind = timeOf(CONTEXT_NEWEST[key]) > timeOf(doc?.coversAt)
-  return writing || (behind && WORKSPACE.aiOn) ? 'writing' : 'empty'
+  return writing || (behind && WORKSPACE.recordOn) ? 'writing' : 'empty'
 }
 
 // A thread's context doc, or a project's (no thread), with what its card shows. While a card shows it, it's the first

@@ -13,7 +13,9 @@ import { toast } from 'sonner'
 import {
   acceptMyInvite,
   errorText,
+  loadAiCredits,
   loadContextDocs,
+  loadWork,
   loadWorkspaceRows,
   signedLinks,
   updateProject,
@@ -67,7 +69,36 @@ export type Workspace = {
   limited: boolean
   // Whyspace's AI answers in this workspace. The owner turns it off in Settings › General.
   aiOn: boolean
+  // This month's AI credits, shared by everyone in the workspace, or null when they couldn't be read.
+  credits: Credits | null
+  // Whyspace's AI answers people: AI is on, and this month's credits aren't used up. Asking your
+  // Bobbin, its replies in chats and Latest updates' sentences wait for next month without it.
+  answersOn: boolean
+  // Whyspace's AI keeps the team's record: AI is on, and the credits aren't a quarter over. Clash
+  // checks, logging from chats and context docs go on past the credits until then.
+  recordOn: boolean
 }
+// How much of this month's AI credits a workspace has used (the migration ai_credits). One credit is
+// one cent of what Whyspace's AI cost. Settings › Plan shows it.
+export type Credits = {
+  plan: 'free' | 'pro' | 'pilot'
+  // A month's credits, or null on a plan with no limit.
+  allowance: number | null
+  used: number
+  // The day they start again, as YYYY-MM-DD.
+  resetsOn: string
+  // fine: under 90% used. low: 90% or more. out: all of them. stopped: a quarter over.
+  state: 'fine' | 'low' | 'out' | 'stopped'
+}
+
+// The day the credits start again, like "Jan 1".
+export const creditsResetDay = (credits: Credits): string => {
+  const [y, m, d] = credits.resetsOn.split('-').map(Number)
+  return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+}
+// How much of the month's credits are used, as a whole percent that never rounds up to 100.
+export const creditsUsedPercent = (credits: Credits): number =>
+  credits.allowance ? Math.floor((credits.used / credits.allowance) * 100) : 0
 // An invite that was emailed and hasn't been used yet.
 export type Invite = {
   id: string
@@ -222,7 +253,7 @@ export type Task = {
 export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
   todo: 'Open',
   prog: 'In progress',
-  done: 'Tied'
+  done: 'Done'
 }
 // A board's columns: one for each state a knot can be in, in the order it moves through them.
 export const STATUS_BOARD: TaskStatus[] = ['todo', 'prog', 'done']
@@ -306,6 +337,9 @@ export type ArtifactSource =
   | 'Claude'
   | 'ChatGPT'
   | 'Gemini'
+  | 'Grok Build'
+  | 'Grok'
+  | 'Perplexity'
   | 'Markdown'
   | 'Word'
   | 'PDF'
@@ -493,7 +527,16 @@ export const SETTINGS_TABS = [
 
 // ---- The data -------------------------------------------------------------------
 
-const NO_WORKSPACE: Workspace = { id: '', name: '', ownerId: '', limited: false, aiOn: true }
+const NO_WORKSPACE: Workspace = {
+  id: '',
+  name: '',
+  ownerId: '',
+  limited: false,
+  aiOn: true,
+  credits: null,
+  answersOn: true,
+  recordOn: true
+}
 // Every workspace you're in, in the order you joined them, and the one the app is showing.
 // With no workspace yet (a new account, or after leaving your only one) WORKSPACE.id is empty.
 export let WORKSPACES: Workspace[] = []
@@ -535,6 +578,12 @@ export let ARTIFACT_SOURCE: Record<
   { source: ArtifactSource; where: string; url?: string; file?: string }
 > = {}
 export let ACTIVITY: Activity[] = []
+// When you last worked in each of your projects, in the app or through an AI tool, as a time in ms, by project
+// (Keller, Dec 5). Active projects reads it (app/active-model.ts).
+export let WORKED_AT: Record<string, number> = {}
+// The AI tool that last worked there, by project, or nothing when it was you in the app (project_work.tool). Active
+// projects shows it working now (app/board-card.tsx).
+export let WORKED_TOOL: Record<string, string | undefined> = {}
 export let TIMELINE: Record<
   string,
   { name: string; date: string; dueOn: string; done: boolean }[]
@@ -585,6 +634,33 @@ const bump = (): void => {
   listeners.forEach((l) => l())
 }
 
+/** Draws again what reads the lists, with nothing new loaded: for what changes with time or on this computer. */
+export const redrawData = bump
+
+/** You're working in a project now: shows it at once, before the database has it (app/work-here.ts). */
+export function workedHere(projectId: string, at = Date.now()): void {
+  if ((WORKED_AT[projectId] ?? 0) >= at) return
+  WORKED_AT[projectId] = at
+  WORKED_TOOL[projectId] = undefined
+  bump()
+}
+
+/** Reads when you last worked in each project again, without loading the rest: your AI tools work while the app
+ * sits open, and the nav shows it (app/work-here.ts). */
+export async function refreshWork(): Promise<void> {
+  const rows = await loadWork()
+  let moved = false
+  for (const w of rows) {
+    const at = new Date(w.last_at).getTime()
+    if (at > (WORKED_AT[w.project_id] ?? 0)) {
+      WORKED_AT[w.project_id] = at
+      WORKED_TOOL[w.project_id] = w.tool ?? undefined
+      moved = true
+    }
+  }
+  if (moved) bump()
+}
+
 // The names a row's source can say. Anything else reads as a link, and either way its address has the last word
 // (sourceOfRow), so older rows show their tool with nothing to migrate.
 const SOURCE_NAMES: ArtifactSource[] = [
@@ -603,6 +679,9 @@ const SOURCE_NAMES: ArtifactSource[] = [
   'Claude',
   'ChatGPT',
   'Gemini',
+  'Grok Build',
+  'Grok',
+  'Perplexity',
   'Markdown',
   'Word',
   'PDF',
@@ -726,6 +805,7 @@ function rowsIn(all: WorkspaceRows, workspaceId: string, meId: string | undefine
   const wasHere = among(workspaceMembers.map((m) => m.profile_id))
   const hasDecision = among(decisions.map((d) => d.tool_chat_id))
   return {
+    aiCredits: all.aiCredits,
     workspaces: all.workspaces,
     workspaceMembers,
     // Invites to you are for other workspaces, so they're the same in every one.
@@ -766,6 +846,7 @@ function rowsIn(all: WorkspaceRows, workspaceId: string, meId: string | undefine
         isDuetAction(x.duet_action_id)
     ),
     activity: all.activity.filter((a) => inProject(a.project_id)),
+    work: all.work.filter((w) => inProject(w.project_id)),
     summaries: all.summaries.filter((x) => inProject(x.project_id)),
     contextDocs: all.contextDocs.filter((x) => inProject(x.project_id)),
     // Your knots across projects (no project) are one set of views, the same in every workspace.
@@ -864,6 +945,26 @@ export const previewRows =
   ): Preview =>
   (rows) => ({ ...rows, [key]: edit(rows[key]) })
 
+type CreditRow = NonNullable<WorkspaceRows['aiCredits']>[number]
+const PLANS: Credits['plan'][] = ['free', 'pro', 'pilot']
+const ROOMS: Credits['state'][] = ['fine', 'low', 'out', 'stopped']
+const creditsOf = (c: CreditRow): Credits => ({
+  plan: PLANS.find((p) => p === c.plan) ?? 'free',
+  allowance: c.allowance === null ? null : Number(c.allowance),
+  used: Number(c.used),
+  resetsOn: c.resets_on,
+  state: ROOMS.find((r) => r === c.state) ?? 'fine'
+})
+
+// Reads this month's AI credits again without loading everything, after your Bobbin answers, so the
+// line under its box and Settings › Plan keep up.
+export async function refreshCredits(): Promise<void> {
+  const fresh = await loadAiCredits()
+  if (!fresh || !last) return
+  last = { ...last, rows: { ...last.rows, aiCredits: fresh } }
+  reshape()
+}
+
 // Fills the lists for the workspace you're in.
 function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): void {
   const now = new Date()
@@ -875,14 +976,21 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
   const joined = new Map(
     all.workspaceMembers.filter((m) => m.profile_id === me?.id).map((m) => [m.workspace_id, m])
   )
+  const credits = new Map((all.aiCredits ?? []).map((c) => [c.workspace_id, creditsOf(c)]))
   WORKSPACES = all.workspaces
-    .map((w) => ({
-      id: w.id,
-      name: w.name,
-      ownerId: w.owner_id ?? '',
-      limited: joined.get(w.id)?.limited ?? false,
-      aiOn: w.ai_on
-    }))
+    .map((w) => {
+      const c = credits.get(w.id) ?? null
+      return {
+        id: w.id,
+        name: w.name,
+        ownerId: w.owner_id ?? '',
+        limited: joined.get(w.id)?.limited ?? false,
+        aiOn: w.ai_on,
+        credits: c,
+        answersOn: w.ai_on && c?.state !== 'out' && c?.state !== 'stopped',
+        recordOn: w.ai_on && c?.state !== 'stopped'
+      }
+    })
     .sort((a, b) =>
       (joined.get(a.id)?.joined_at ?? '').localeCompare(joined.get(b.id)?.joined_at ?? '')
     )
@@ -1284,6 +1392,13 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
     state: a.state,
     artifact: a.artifact_id ?? undefined
   }))
+
+  WORKED_AT = {}
+  WORKED_TOOL = {}
+  for (const w of rows.work) {
+    WORKED_AT[w.project_id] = new Date(w.last_at).getTime()
+    WORKED_TOOL[w.project_id] = w.tool ?? undefined
+  }
 
   // Summaries: the newest of each kind wins (rows come oldest first).
   PART_SUMMARY = {}

@@ -108,6 +108,16 @@
   --content-bar-h: calc(var(--titlebar-h) - 2 * var(--sheet-gap));
   /* The column beside a project's knots (app/project-side.tsx), and the room an event's day and time take there. */
   --side-column-w: 300px;
+  /* The active-projects nav's expanded cards (app/active-nav.tsx, a demo): a card's least width, and the fixed
+     heights of its Since you looked and Working now rows, so every card's rows line up. */
+  --active-card-w: 21rem;
+  --active-since-h: 8.5rem;
+  --active-now-h: 10.25rem;
+  /* Its Today list at the bottom, which scrolls past this (Keller, Dec 6), and each card in its Who's on what row. */
+  --active-today-h: 11rem;
+  --active-person-w: 10.5rem;
+  /* How far down an Overview card its painted project color reaches before it has faded out (Keller, Dec 4). */
+  --active-tint-reach: 24%;
   --event-when-w: 4.5rem;
   /* Library, docked at the page's right (app/library.tsx). It takes room from the page and never covers it. */
   --library-w: 380px;
@@ -147,6 +157,17 @@
   --rail-peek-gap: 4px;
   --rail-peek-radius: calc(var(--sheet-radius) - var(--rail-peek-gap));
   /* Trays hold paper rows in the gray layer, 5px in from their edges (the Rows and Table trays, the decision map). */
+  /* The pinned tray atop the active-projects nav (a demo) has the sheet's corners and holds Search and its rows
+     4px in, so they take the sheet's corner minus that (Keller, Dec 4). */
+  --nav-tray-pad: 4px;
+  --nav-tray-inner-radius: calc(var(--sheet-radius) - var(--nav-tray-pad));
+  /* The Active projects nav on its project's color (Keller, Dec 5): the window's backdrop takes the project's hue at
+     the gray layer's own lightness and chroma, so it reads as tinted, not colored. The tray is see-through paper with
+     a hairline inside its edge, and a selected row is near-white paper with the tray's inner corners, in the tray and
+     on the project's page alike. */
+  --nav-tint-chroma: 0.007;
+  --nav-tray-fill: color-mix(in oklab, var(--color-paper) 50%, transparent);
+  --nav-selected: color-mix(in oklab, var(--color-paper) 90%, transparent);
   --tray-radius: 22px;
   --tray-pad: 5px;
   --tray-inner-radius: calc(var(--tray-radius) - var(--tray-pad));
@@ -160,7 +181,9 @@
   --card-inner-radius: calc(var(--card-radius) - 1px - var(--spacing) * 3.5);
   /* The edit button on a project card's cover in All projects: in from the card's corner, its corner concentric. */
   --cover-edit-gap: 0.5rem;
-  --cover-edit-radius: calc(var(--radius-xl) - var(--cover-edit-gap));
+  --cover-edit-radius: calc(var(--artifact-preview-radius) - var(--cover-edit-gap));
+  /* A project's card on All projects keeps this width instead of stretching across the page (Keller, Dec 6). */
+  --project-card-w: 300px;
   --picture-radius: calc(var(--radius) + 4px - var(--spacing) * 3);
   /* Every decision is a slip of paper with its top right corner folded down (components/decisions/decision-card.tsx,
      picked Nov 19), so it reads as a decision at a glance. Nothing else in the app has the fold. The flap's side on a
@@ -173,11 +196,26 @@
      just as far in, with the same corners. A row's picture sits in the row's border and the same 6px. The tray is the
      gray that Latest updates and a new project's start sit on. */
   --artifact-card-pad: 6px;
-  --artifact-preview-h: 150px;
+  --artifact-preview-h: 136px;
+  /* The one tile (Keller, Dec 5, card system round 4): 216 wide with a 96 tall picture, and one line of text under it. */
+  --artifact-preview-h-small: 96px;
+  /* How much of its thread's pale wash a picture's background takes, the rest paper (Keller, Dec 5: half). */
+  --artifact-tray-tint: 50%;
   --artifact-preview-radius: calc(var(--card-radius) - 1px - var(--artifact-card-pad));
   --artifact-inset: calc(var(--artifact-preview-radius) - var(--picture-radius));
   --artifact-badge: 26px;
   --artifact-row-radius: calc(var(--picture-radius) + 1px + var(--artifact-card-pad));
+  /* Who's on what (Keller, Dec 5): a side card like Events, with each person on a paper card 6px in. Its corner is the
+     side card's less those 6px, and a row inside it takes that less its 1px border and 6px padding. */
+  --side-inner-pad: 6px;
+  --side-inner-radius: calc(var(--card-radius) - var(--side-inner-pad));
+  --side-row-radius: calc(var(--side-inner-radius) - 1px - var(--side-inner-pad));
+  /* GitHub's own colors on a pull request's mark (Keller, Dec 5): open green, merged purple, closed red, draft gray.
+     A branch keeps the ink. */
+  --gh-open: #1a7f37;
+  --gh-merged: #8250df;
+  --gh-closed: #cf222e;
+  --gh-draft: #59636e;
   --tray-fill: color-mix(in oklab, var(--foreground) 4%, var(--background));
   /* An artifact's drawer (components/app/artifact-drawer.tsx): its preview, and its top row, which lines up with the
      drawer's corner buttons (the overlay switch and the X, ui/sheet.tsx) and keeps their room free. */
@@ -198,6 +236,25 @@
   /* A row's small picture of a doc: a page set in from the picture's top, its corners the picture's minus that gap. */
   --thumb-page-inset: 6px;
   --thumb-page-radius: calc(var(--picture-radius) - var(--thumb-page-inset));
+  /* Every artifact's picture is one paper page (components/app/artifact-page.tsx, Keller, Dec 4), like Figma's and
+     Claude's file thumbnails: set in from the tray's sides and top by the same space, with a hairline, and running off
+     the tray's bottom edge. No logo sits on it; a tile shows the logo after the name. Corners inside the page
+     are concentric with the page's. It comes in three sizes; these are a tile's (lg), and [data-artifact-page-size]
+     below sets Latest updates' (md) and a row's (sm). Anything set in from the page further than its corner is square. */
+  --artifact-page-side: 18px;
+  --artifact-page-top: var(--artifact-page-side);
+  --artifact-page-radius: var(--picture-radius);
+  --artifact-page-pad: 12px;
+  --artifact-page-gap: 5px;
+  --artifact-page-line: 4px;
+  --artifact-page-title: 7px;
+  --artifact-page-button: 12px;
+  --artifact-page-cell: 14px;
+  --artifact-page-play: 28px;
+  --artifact-page-icon: 16px;
+  --artifact-page-text: var(--text-sm);
+  --artifact-page-number: 10px;
+  /* A card's picture in Latest updates (md). */
   --drawer-bar-h: calc(2 * var(--settings-close-inset) + 2rem);
   --drawer-corner-w: calc(var(--settings-close-inset) + 4.5rem);
   /* Needs you on Today (app/needs-focus.tsx): every card in the stack is at least this tall, so nothing below it
@@ -275,11 +332,20 @@
   --radius-sheet: var(--sheet-radius);
   --radius-tray: var(--tray-radius);
   --radius-tray-inner: var(--tray-inner-radius);
+  --radius-nav-tray-inner: var(--nav-tray-inner-radius);
+  --color-nav-tray: var(--nav-tray-fill);
+  --color-nav-selected: var(--nav-selected);
   --radius-card: var(--card-radius);
   --radius-card-inner: var(--card-inner-radius);
   --radius-picture: var(--picture-radius);
   --radius-artifact-preview: var(--artifact-preview-radius);
   --radius-artifact-row: var(--artifact-row-radius);
+  --radius-side-inner: var(--side-inner-radius);
+  --radius-side-row: var(--side-row-radius);
+  --color-gh-open: var(--gh-open);
+  --color-gh-merged: var(--gh-merged);
+  --color-gh-closed: var(--gh-closed);
+  --color-gh-draft: var(--gh-draft);
   --color-tray: var(--tray-fill);
   --radius-overlay: var(--overlay-radius);
   --radius-overlay-card: var(--overlay-card-radius);
@@ -372,6 +438,12 @@
 }
 /* A decision's folded corner: cuts the top right corner off its slip, as far in as the flap that covers it
    (the flap's side over the square root of 2). */
+/* A tile's or a row's picture background in its thread's color: half its pale wash, half paper (`--thread-wash` and
+   `--thread-wash-share`, set on it), or the plain tray when it's in no thread. */
+@utility bg-thread-tray {
+  background-color: color-mix(in oklch, var(--thread-wash, var(--tray-fill)) var(--thread-wash-share, 100%), var(--color-paper));
+}
+
 @utility decision-fold {
   mask-image: linear-gradient(
     225deg,
@@ -502,6 +574,30 @@ html[data-resizing] * {
 }
 @media (prefers-reduced-motion: reduce) {
   .shimmer-text { animation: none; background: none; color: var(--foreground); }
+}
+
+/* Someone working right now (Keller, Dec 5, Who's on what): three dots after the tool they're in, rising in turn like
+   someone typing. Still when motion is reduced. */
+.typing-dot { animation: typing-dot 1.2s ease-in-out infinite; }
+.typing-dot:nth-child(2) { animation-delay: 0.15s; }
+.typing-dot:nth-child(3) { animation-delay: 0.3s; }
+@keyframes typing-dot {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.3; }
+  30% { transform: translateY(-2px); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .typing-dot { animation: none; opacity: 0.6; }
+}
+
+/* A project you or your AI tools are working in now (Keller, Dec 6, app/active-nav.tsx): its dot in the nav breathes,
+   fading and shrinking a little and back. The gray of the 2 hours after tells them apart when motion is reduced. */
+.breathe-dot { animation: breathe-dot 1.8s ease-in-out infinite; }
+@keyframes breathe-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.2; transform: scale(0.7); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .breathe-dot { animation: none; }
 }
 
 /* Loading (Keller, Dec 2, components/brand/bloom.tsx): what was waiting settles in as the wash lifts, from a touch
@@ -664,6 +760,12 @@ html[data-resizing] * {
   height: auto;
   overflow: hidden;
 }
+/* The Active projects nav lets its pages slide past its edge, under the page (app/active-nav.tsx); a peek still
+   clips to its card. */
+:root [data-slot="sidebar-container"][data-bleed]:not([data-peek]) { overflow: visible; }
+/* Its backdrop (NavBackdrop) sits behind the nav and the page, in the window's own layer, so the nav is see-through. */
+:root [data-slot="sidebar-wrapper"]:has([data-bleed]) { isolation: isolate; }
+:root [data-slot="sidebar-container"][data-bleed]:not([data-peek]) [data-slot="sidebar-inner"] { background: transparent; }
 :root [data-slot="sidebar"][data-state="collapsed"] [data-slot="sidebar-container"][data-peek] {
   left: var(--sheet-gap);
   top: var(--sheet-gap);
@@ -932,6 +1034,38 @@ html[data-resizing] * {
 /* An artifact's picture on its card's tray (components/app/artifact-card.tsx): the drawing's own gray canvas takes the
    tray's gray, so a Figma file's frames or a doc's page sit right on the tray. */
 :root [data-artifact-tray] { --muted: var(--tray-fill); }
+/* An artifact's page draws its lines, bars and frames in a gray that shows on paper. */
+:root [data-artifact-page] {
+  --muted: color-mix(in oklab, var(--foreground) 8%, var(--background));
+}
+/* The page in Latest updates (md) and in a row (sm): the same templates, set in less and drawn smaller. */
+:root [data-artifact-page-size='md'] {
+  --artifact-page-side: 12px;
+  --artifact-page-top: var(--artifact-page-side);
+  --artifact-page-pad: 8px;
+  --artifact-page-gap: 3px;
+  --artifact-page-line: 3px;
+  --artifact-page-title: 5px;
+  --artifact-page-button: 8px;
+  --artifact-page-cell: 9px;
+  --artifact-page-play: 18px;
+  --artifact-page-icon: 12px;
+  --artifact-page-text: var(--text-xs);
+  --artifact-page-number: 8px;
+}
+:root [data-artifact-page-size='sm'] {
+  --artifact-page-side: var(--thumb-page-inset);
+  --artifact-page-top: var(--thumb-page-inset);
+  --artifact-page-radius: var(--thumb-page-radius);
+  --artifact-page-pad: 3px;
+  --artifact-page-gap: 2px;
+  --artifact-page-line: 2px;
+  --artifact-page-title: 3px;
+  --artifact-page-button: 3px;
+  --artifact-page-cell: 5px;
+  --artifact-page-play: 8px;
+  --artifact-page-icon: 8px;
+}
 /* In an artifact's drawer its preview takes the tray's corners, like the tray under it, and the picture and the logo sit
    as far in as those corners need. */
 :root [data-artifact-drawer] { --artifact-preview-radius: var(--tray-radius); --artifact-inset: calc(var(--tray-radius) - var(--picture-radius)); }
@@ -1006,6 +1140,10 @@ html[data-resizing] * {
 /* Anything that can sit over the bar stays clickable: the debug tab when it's dragged to the top edge, and
    menus, popovers and dialogs that open up there. */
 :root :is([data-no-drag], [role="dialog"], [role="menu"], [role="listbox"], [data-slot$="-content"]) { -webkit-app-region: no-drag; app-region: no-drag; }
+/* Active projects sits over the page, unseen and inert, until you swipe into it (app/active-nav.tsx). The window
+   drags from a hidden strip as if it showed, so its strips stop dragging while it's inert: otherwise they'd swallow
+   clicks on the page's top bar under them, like the project's name in the breadcrumb (Keller, Dec 6). */
+:root [inert] [data-board-top] { -webkit-app-region: none; app-region: none; }
 /* In the app the nav and the page both run the window's full height (Keller, Nov 21): the window buttons sit in the
    nav's top strip, which moves the window, and so does a page's own top bar. The strip across the window is only
    for the screens without the nav (signing in). */

@@ -8,7 +8,9 @@ import { useScrollFade } from '@/lib/use-scroll-fade'
 // buttons (search) and the X at the right of the same row, a hairline under it. No title row above. Chat's Context
 // panel set the look; the Library uses it too, so they stay alike. It moves the desktop window, like a page's top bar.
 // The tabs keep room between them; when they don't all fit, the row scrolls sideways and fades at the edge where more
-// are hidden (Keller, Nov 23), and the open one scrolls into view.
+// are hidden (Keller, Nov 23), and the open one scrolls into view. The row of tabs doesn't move the window: in the
+// desktop app a part that moves the window swallows the wheel and the trackpad, so the row only scrolled with the
+// pointer right on a tab, not in the room between them (Keller, Dec 2). The header beside the tabs still moves it.
 export function PanelTabsHeader<T extends string>({
   tabs,
   value,
@@ -40,6 +42,7 @@ export function PanelTabsHeader<T extends string>({
         <TabsList
           variant="line"
           data-scroll
+          data-no-drag
           className="scroll-fade max-w-full justify-start overflow-x-auto overflow-y-hidden"
           ref={(el: HTMLDivElement | null) => {
             row.current = el

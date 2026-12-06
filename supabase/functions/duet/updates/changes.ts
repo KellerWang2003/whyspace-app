@@ -384,7 +384,7 @@ export function linesOf(c: Changes, myId: string): string[] {
     lines.push({
       at: k.tied_at,
       text: sentence(
-        `${cap(name(k.assignee_id ?? k.created_by))} tied the knot ${quoted(k.title)}${inThread(k.thread_id)}`
+        `${cap(name(k.assignee_id ?? k.created_by))} finished the task ${quoted(k.title)}${inThread(k.thread_id)}`
       )
     })
 

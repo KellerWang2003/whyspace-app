@@ -50,13 +50,13 @@ type Hit = {
 const TAGS: { tag: Tag; label: string }[] = [
   { tag: 'all', label: 'All' },
   { tag: 'decision', label: 'Decisions' },
-  { tag: 'task', label: 'Knots' },
+  { tag: 'task', label: 'Tasks' },
   { tag: 'artifact', label: 'Artifacts' },
   { tag: 'thread', label: 'Threads' }
 ]
 const GROUP: Record<Kind, string> = {
   decision: 'Decisions',
-  task: 'Knots',
+  task: 'Tasks',
   artifact: 'Artifacts',
   thread: 'Threads',
   project: 'Projects'

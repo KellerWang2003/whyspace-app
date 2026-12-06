@@ -7,6 +7,8 @@ import {
   layoutStrands,
   type StrandSpec
 } from '@/components/brand/hand'
+import { PaintedFill } from '@/components/brand/painted-fill'
+import { LEVELS, type PaintLevel } from '@/components/brand/paint-filter'
 
 /* Whyspace hand-made shape kit.
    Everything decorative is cut and painted by hand, never ruled:
@@ -16,17 +18,7 @@ import {
    4. Overlaps multiply.
    Text and product UI on top stay crisp; only the surfaces underneath are painted. */
 
-export type PaintLevel = 'soft' | 'ribbon' | 'painted' | 'torn'
-const LEVELS: Record<
-  PaintLevel,
-  { rough: number; edgeFreq: number; bloom: number; rim: number; grain: number }
-> = {
-  soft: { rough: 2, edgeFreq: 0.05, bloom: 0.7, rim: 0.16, grain: 0.05 },
-  // ribbon: the illustrations drawn in code (ribbons.tsx). Painted pigment, edges only gently uneven.
-  ribbon: { rough: 2.6, edgeFreq: 0.03, bloom: 1, rim: 0.26, grain: 0.07 },
-  painted: { rough: 4.5, edgeFreq: 0.045, bloom: 1, rim: 0.25, grain: 0.07 },
-  torn: { rough: 10, edgeFreq: 0.06, bloom: 1, rim: 0.28, grain: 0.08 }
-}
+export type { PaintLevel } from '@/components/brand/paint-filter'
 
 /** The watercolor filter. Put it once inside an <svg>, then use filter="url(#id)". */
 export function Paint({
@@ -151,35 +143,27 @@ export function PaintSurface({
   opacity?: number
 }) {
   const [ref, [w, h]] = useSize()
-  const id = useId().replace(/:/g, '')
   const pad = 12
   const wob = wobble ?? Math.max(1.5, Math.min(w, h) * 0.012)
   return (
     <div ref={ref} className={cn('relative', className)} style={style}>
       {w > 0 && (
-        <svg
-          className="pointer-events-none absolute"
-          style={{ left: -pad, top: -pad, width: w + pad * 2, height: h + pad * 2, opacity }}
-          viewBox={`${-pad} ${-pad} ${w + pad * 2} ${h + pad * 2}`}
-          aria-hidden
-        >
-          <defs>
-            <Paint id={`p${id}`} level={level} seed={seed} />
-          </defs>
-          <path
-            d={handPath(
-              [
-                [0, 0],
-                [w, 0],
-                [w, h],
-                [0, h]
-              ],
-              { seed, radius, wobble: wob }
-            )}
-            fill={color}
-            filter={`url(#p${id})`}
-          />
-        </svg>
+        <PaintedFill
+          color={color}
+          seed={seed}
+          level={level}
+          radius={radius}
+          wobble={wob}
+          bleed={-pad}
+          style={{
+            inset: 'auto',
+            left: -pad,
+            top: -pad,
+            width: w + pad * 2,
+            height: h + pad * 2,
+            opacity
+          }}
+        />
       )}
       <div className="relative">{children}</div>
     </div>

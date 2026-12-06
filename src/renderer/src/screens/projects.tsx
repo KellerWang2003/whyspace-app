@@ -1,18 +1,12 @@
-import { ChevronRight, ImageUp, Pin, Plus, Sparkles } from 'lucide-react'
+import { ImageUp, LayoutGrid, List, Pin, Plus } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Toggle } from '@/components/ui/toggle'
 import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { AppShell, PageHeader } from '@/components/app/app-shell'
-import {
-  MY_PROJECTS,
-  PROJECTS,
-  WEEK_SUMMARY,
-  nextMilestone,
-  useDataVersion,
-  type Project
-} from '@/lib/workspace'
-import { useNeedsYou } from '@/lib/work'
+import { MY_PROJECTS, PROJECTS, useDataVersion, type Project } from '@/lib/workspace'
 import { useStore } from '@/lib/store'
 import { setPinned, usePinned } from '@/app/pins'
 import { cn } from '@/lib/utils'
@@ -22,59 +16,36 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useCoverPicker } from '@/app/cover-picker'
 import { archivedLine, bringBackProject } from '@/app/project-archive'
 
+// A project on All projects (Keller, Dec 6, picked B): its cover 6px inside a bordered card, as artifacts are, then
+// its name, when it last changed, and Pin. Nothing else.
 export function ProjectCard({ project }: { project: Project }) {
   const ask = `#/p/${project.id}/home`
-  const summary =
-    WEEK_SUMMARY[project.id]?.match(/^.*?[.!?](\s|$)/)?.[0].trim() ?? 'No updates yet.'
-  const waiting = useNeedsYou(project.id).length
-  const next = nextMilestone(project.id)
-
   return (
-    <Card className="group/card min-w-0 gap-0 overflow-hidden py-0 shadow-none">
+    <div className="group/card min-w-0 rounded-card border p-(--artifact-card-pad)">
       <div className="relative">
         <a
           href={ask}
           aria-label={`Open ${project.name}`}
-          className="block overflow-hidden bg-muted focus-ring"
+          className="block overflow-hidden rounded-artifact-preview bg-muted focus-ring"
         >
           <ProjectCover id={project.id} name={project.name} />
         </a>
         <CoverButton project={project} />
       </div>
-      <div className="space-y-3 p-5">
-        {/* Name and pin on one row; when it last changed under the name (Keller, Nov 21). */}
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="type-heading">
-              <a href={ask} className="block truncate hover:underline">
-                {project.name}
-              </a>
-            </h2>
-            {project.updated && (
-              <p className="mt-0.5 text-xs text-muted-foreground">Updated {project.updated}</p>
-            )}
-          </div>
-          <PinButton id={project.id} name={project.name} />
-        </div>
-        <p className="flex gap-1.5 text-sm leading-relaxed text-muted-foreground">
-          <Sparkles className="mt-1 size-3 shrink-0" />
-          {summary}
-        </p>
-        <div className="flex items-center justify-between gap-3 border-t pt-3 text-xs">
-          <a
-            href={ask}
-            className={waiting ? 'font-medium hover:underline' : 'text-muted-foreground'}
-          >
-            {waiting ? `${waiting} need you` : 'All clear'}
-          </a>
-          {next && (
-            <span className="text-muted-foreground">
-              Next: {next.name} · {next.date}
-            </span>
+      <div className="flex items-center justify-between gap-3 py-2 pr-2 pl-2.5">
+        <div className="min-w-0">
+          <h2 className="type-heading">
+            <a href={ask} className="block truncate hover:underline">
+              {project.name}
+            </a>
+          </h2>
+          {project.updated && (
+            <p className="mt-0.5 text-xs text-muted-foreground">Updated {project.updated}</p>
           )}
         </div>
+        <PinButton id={project.id} name={project.name} />
       </div>
-    </Card>
+    </div>
   )
 }
 
@@ -109,27 +80,29 @@ function CoverButton({ project }: { project: Project }) {
   )
 }
 
-// Pinned projects sit in the nav. Filled pin = pinned.
+// Pinned projects sit in the nav. A labeled toggle, so it's easy to find (Keller, Dec 6): Pin, or Pinned when it's on.
 function PinButton({ id, name }: { id: string; name: string }) {
   const pinned = usePinned(id)
   return (
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      aria-pressed={pinned}
+    <Toggle
+      variant="outline"
+      size="sm"
+      pressed={pinned}
+      onPressedChange={(on) => setPinned(id, on)}
       aria-label={pinned ? `Unpin ${name} from the sidebar` : `Pin ${name} to the sidebar`}
-      title={pinned ? 'Unpin from the sidebar' : 'Pin to the sidebar'}
-      onClick={() => setPinned(id, !pinned)}
-      className="-my-1 -mr-2 shrink-0"
+      className="shrink-0 gap-1.5 px-2.5 data-pressed:border-transparent"
     >
-      <Pin className={cn(pinned ? 'fill-current text-foreground' : 'text-muted-foreground')} />
-    </Button>
+      <Pin className={cn(pinned && 'fill-current')} />
+      {pinned ? 'Pinned' : 'Pin'}
+    </Toggle>
   )
 }
 
 // Every project you're in. For a member of the workspace that's every project there is. With
 // limited access it's the ones you were added to, and there's no "New project": starting one is
 // for members.
+const VIEW_KEY = 'whyspace.projects-view'
+
 export function Projects() {
   useDataVersion()
   const { current, setNewProjectOpen } = useStore()
@@ -139,6 +112,24 @@ export function Projects() {
     (b.archivedAt ?? '').localeCompare(a.archivedAt ?? '')
   )
   const canStart = !current?.limited
+  // Grid or list, remembered on this computer.
+  const [view, setView] = useState(() => {
+    try {
+      return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'grid'
+    } catch {
+      return 'grid'
+    }
+  })
+  const pickView = (v: string) => {
+    setView(v)
+    try {
+      localStorage.setItem(VIEW_KEY, v)
+    } catch {
+      // Without storage it still switches, just for now.
+    }
+  }
+
+  const [tab, setTab] = useState<'yours' | 'archived'>('yours')
 
   return (
     <AppShell crumbs={[{ label: current?.name ?? '' }, { label: 'All projects' }]}>
@@ -155,72 +146,154 @@ export function Projects() {
             )
           }
         />
-        {projects.length === 0 ? (
-          <Empty className="flex-1 border border-dashed">
-            <EmptyHeader>
-              <Illo name="no-projects" className="mb-3 h-20" />
-              <EmptyTitle>No projects yet</EmptyTitle>
-            </EmptyHeader>
-            {canStart && (
-              <EmptyContent>
-                <Button onClick={() => setNewProjectOpen(true)}>
-                  <Plus />
-                  New project
-                </Button>
-              </EmptyContent>
+        {/* Your projects and the archived ones are tabs (Keller, Dec 6). Grid or list sits beside them. */}
+        <Tabs
+          value={tab}
+          onValueChange={(v) => setTab(v === 'archived' ? 'archived' : 'yours')}
+          className="flex-1 gap-6"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <TabsList variant="line" className="-ml-2">
+              <TabsTrigger value="yours">Your projects</TabsTrigger>
+              <TabsTrigger value="archived">Archived</TabsTrigger>
+            </TabsList>
+            {tab === 'yours' && projects.length > 0 && (
+              <ToggleGroup
+                variant="outline"
+                size="sm"
+                value={[view]}
+                onValueChange={([v]) => v && pickView(v)}
+                aria-label="View"
+              >
+                <ToggleGroupItem value="grid" aria-label="Grid" className="px-2.5">
+                  <LayoutGrid />
+                </ToggleGroupItem>
+                <ToggleGroupItem value="list" aria-label="List" className="px-2.5">
+                  <List />
+                </ToggleGroupItem>
+              </ToggleGroup>
             )}
-          </Empty>
-        ) : (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,380px),1fr))] items-start gap-6">
-            {projects.map((project) => (
-              <ProjectCard key={project.id} project={project} />
-            ))}
           </div>
-        )}
-        {archived.length > 0 && (
-          <ArchivedProjects projects={archived} canBringBack={!current?.limited} />
-        )}
+          <TabsContent value="yours" className="flex flex-col">
+            {projects.length === 0 ? (
+              <Empty className="flex-1 border border-dashed">
+                <EmptyHeader>
+                  <Illo name="no-projects" className="mb-3 h-20" />
+                  <EmptyTitle>No projects yet</EmptyTitle>
+                </EmptyHeader>
+                {canStart && (
+                  <EmptyContent>
+                    <Button onClick={() => setNewProjectOpen(true)}>
+                      <Plus />
+                      New project
+                    </Button>
+                  </EmptyContent>
+                )}
+              </Empty>
+            ) : view === 'list' ? (
+              <ProjectList projects={projects} />
+            ) : (
+              // Cards keep their own width instead of stretching across the page (Keller, Dec 6).
+              <div className="grid items-start gap-6 sm:grid-cols-[repeat(auto-fill,var(--project-card-w))]">
+                {projects.map((project) => (
+                  <ProjectCard key={project.id} project={project} />
+                ))}
+              </div>
+            )}
+          </TabsContent>
+          <TabsContent value="archived" className="flex flex-col">
+            <ArchivedProjects projects={archived} canBringBack={!current?.limited} />
+          </TabsContent>
+        </Tabs>
       </div>
     </AppShell>
   )
 }
 
-// Archived projects fold away under the rest, each with who archived it (Keller, Nov 24). Its name opens it, and
-// members of the workspace can bring it back.
+// The Archived tab: the latest first, each with who archived it (Keller, Nov 24), on the same rows as the list view
+// with its cover in gray. Its name opens it, and members of the workspace can bring it back.
 export function ArchivedProjects({
   projects,
-  canBringBack,
-  defaultOpen
+  canBringBack
 }: {
   projects: Project[]
   canBringBack: boolean
-  defaultOpen?: boolean
 }) {
+  if (projects.length === 0)
+    return (
+      <Empty className="flex-1 border border-dashed">
+        <EmptyHeader>
+          <EmptyTitle>No archived projects</EmptyTitle>
+        </EmptyHeader>
+      </Empty>
+    )
   return (
-    <Collapsible defaultOpen={defaultOpen}>
-      <CollapsibleTrigger className="group flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ChevronRight className="size-4 transition-transform group-data-panel-open:rotate-90" />
-        Archived<span className="tabular-nums">{projects.length}</span>
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        <ul className="mt-2 flex flex-col divide-y rounded-lg border">
-          {projects.map((p) => (
-            <li key={p.id} className="flex items-center gap-3 px-4 py-2.5">
-              <div className="min-w-0 flex-1">
-                <a href={`#/p/${p.id}/home`} className="block truncate text-sm hover:underline">
-                  {p.name}
-                </a>
-                <p className="mt-0.5 truncate text-xs text-muted-foreground">{archivedLine(p)}</p>
-              </div>
-              {canBringBack && (
-                <Button size="sm" variant="outline" onClick={() => bringBackProject(p.id, p.name)}>
-                  Bring back
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-      </CollapsibleContent>
-    </Collapsible>
+    <div className="flex flex-col gap-2">
+      {projects.map((p) => (
+        <RowShell key={p.id} project={p} line={archivedLine(p)} gray>
+          {canBringBack && (
+            <Button size="sm" variant="outline" onClick={() => bringBackProject(p.id, p.name)}>
+              Bring back
+            </Button>
+          )}
+        </RowShell>
+      ))}
+    </div>
+  )
+}
+
+// All projects as a list (Keller, Dec 4): a row per project with its cover, its name and when it changed, and Pin.
+function ProjectList({ projects }: { projects: Project[] }) {
+  return (
+    <div className="flex flex-col gap-2">
+      {projects.map((p) => (
+        <ProjectRow key={p.id} project={p} />
+      ))}
+    </div>
+  )
+}
+
+export function ProjectRow({ project }: { project: Project }) {
+  return (
+    <RowShell project={project} line={project.updated && `Updated ${project.updated}`}>
+      <PinButton id={project.id} name={project.name} />
+    </RowShell>
+  )
+}
+
+// A bordered row with the cover 6px in, as artifact rows are: the cover, the name with one line under it, and what
+// goes at its end.
+function RowShell({
+  project,
+  line,
+  gray,
+  children
+}: {
+  project: Project
+  line?: string | false
+  gray?: boolean
+  children?: ReactNode
+}) {
+  const ask = `#/p/${project.id}/home`
+  return (
+    <div className="flex items-center gap-4 rounded-artifact-row border p-(--artifact-card-pad) pr-3 text-sm">
+      <a
+        href={ask}
+        aria-label={`Open ${project.name}`}
+        className={cn(
+          'block w-28 shrink-0 overflow-hidden rounded-picture focus-ring',
+          gray && 'grayscale'
+        )}
+      >
+        <ProjectCover id={project.id} name={project.name} className="h-16" />
+      </a>
+      <div className="min-w-0 flex-1">
+        <a href={ask} className="block truncate type-heading hover:underline">
+          {project.name}
+        </a>
+        {line && <p className="truncate text-xs text-muted-foreground">{line}</p>}
+      </div>
+      {children}
+    </div>
   )
 }

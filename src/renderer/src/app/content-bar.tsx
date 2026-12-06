@@ -1,4 +1,6 @@
 import { Fragment, type ReactNode } from 'react'
+import { PageWash } from './page-wash'
+import { useNavVersion } from './nav-version'
 import { ChevronRight, PanelRight } from 'lucide-react'
 import { PanelToggle } from '@/components/app/panel-toggle'
 import { ProjectMark } from '@/components/app/project-mark'
@@ -34,8 +36,10 @@ export function ContentBar({
     <div
       data-title-bar
       data-page-bar
+      // The hairline under the bar multiplies into what's behind it (Keller, Dec 4), so over the project's bloom it
+      // deepens the bloom's own color instead of laying a gray line on it. On paper it looks the same as a border.
       className={cn(
-        'flex h-(--content-bar-h) shrink-0 items-center gap-2 border-b border-border pr-1 pl-5 text-sm',
+        'relative flex h-(--content-bar-h) shrink-0 items-center gap-2 pr-1 pl-5 text-sm after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-border after:mix-blend-multiply',
         GLIDE,
         roomForButtons && 'pl-(--titlebar-controls-w)',
         roomForTrigger && 'pl-13'
@@ -119,6 +123,7 @@ export function ProjectFrame({
   children: ReactNode
 }) {
   const { open, full } = useLibrary()
+  const classic = useNavVersion() === 'classic'
   const crumbs: BarCrumb[] = [
     {
       label: project.name,
@@ -143,7 +148,9 @@ export function ProjectFrame({
     )
   return (
     <div className="flex min-h-0 flex-1">
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="relative isolate flex min-w-0 flex-1 flex-col">
+        {/* With Active projects, the project's color is in the window's backdrop instead (Keller, Dec 5). */}
+        {classic && <PageWash project={project.id} />}
         {crumb ? (
           <ContentBar crumbs={crumbs} actions={library ? <LibraryButton /> : undefined} />
         ) : (

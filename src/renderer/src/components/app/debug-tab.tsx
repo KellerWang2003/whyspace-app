@@ -3,11 +3,15 @@ import { ArrowRight, Bug } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { Popover, PopoverContent } from '@/components/ui/popover'
+import { Switch } from '@/components/ui/switch'
+import { ProjectMark } from '@/components/app/project-mark'
+import { agentWorking, markActive } from '@/app/active-model'
 import { navigate, useRoute } from '@/lib/router'
+import { MY_PROJECTS, useDataVersion } from '@/lib/workspace'
 import { cn } from '@/lib/utils'
 
 // The wireframe's debug tab, cut down to the two dev pages and the overlay's screens (which the
-// account menu opens too). Only `npm run dev` has it: App.tsx loads it
+// account menu opens too), and a switch per project to mark it active or inactive for demos (Keller, Dec 5). Only `npm run dev` has it: App.tsx loads it
 // behind import.meta.env.DEV, so the web and desktop builds leave it out. It rests on a screen edge,
 // opens with a click or the ` key, and drags to any edge, which this browser remembers.
 
@@ -224,10 +228,38 @@ export default function DebugTab() {
             </Button>
           ))}
         </div>
+        <ActiveSwitches />
         <footer className="flex items-center gap-1.5 border-t px-3 py-1.5 type-caption text-muted-foreground">
           <Kbd>`</Kbd> opens it. Drag the tab to move it.
         </footer>
       </PopoverContent>
     </Popover>
+  )
+}
+
+// Your projects, each with a switch for whether it's active (app/active-model.ts). It shows what Active projects
+// shows, work included, and flipping it marks the project by hand on this computer: on counts as working in it now,
+// for 2 hours; off ends that until you work in it again.
+function ActiveSwitches() {
+  useDataVersion()
+  if (!MY_PROJECTS.length) return null
+  return (
+    <section className="flex flex-col gap-1 border-t p-3">
+      <h3 className="type-caption font-medium text-muted-foreground">Active projects</h3>
+      <ul className="flex max-h-60 flex-col overflow-y-auto">
+        {MY_PROJECTS.map((p) => {
+          const on = agentWorking(p.id)
+          return (
+            <li key={p.id}>
+              <label className="flex cursor-pointer items-center gap-2 py-1">
+                <ProjectMark project={p.id} look="tile" className="size-4 shrink-0" />
+                <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                <Switch size="sm" checked={on} onCheckedChange={(next) => markActive(p.id, next)} />
+              </label>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }

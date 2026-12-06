@@ -17,6 +17,7 @@ import { ProjectPage } from '@/app/project'
 import { coverUp, dropCover, liftCover, useCover } from '@/app/opening'
 import { CouldNotLoad, NoAccess, NotSetUp, Opening, WentWrong } from '@/app/rare-states'
 import { Today } from '@/app/today'
+import { useWorkHere } from '@/app/work-here'
 import { checkSavedDecisions } from '@/lib/clash-check'
 import { followContextDocs } from '@/app/context-docs'
 import { errorText } from '@/lib/data'
@@ -26,6 +27,8 @@ import { navigate, useRoute } from '@/lib/router'
 import { StoreProvider } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { configProblem, supabase } from '@/lib/supabase'
+import { githubAppLink, githubReturn } from '@/lib/github-return'
+import { followAppLinks } from '@/app/app-links'
 import { allowRequest } from '@/lib/tools'
 import { useWorkspaceNews } from '@/lib/use-workspace-news'
 import {
@@ -41,6 +44,8 @@ import {
   workspaceOfProject
 } from '@/lib/workspace'
 import { AllowTool, SignInToConnect } from '@/screens/allow-tool'
+import { GitHubReturn } from '@/screens/github-return'
+import { OpenInApp } from '@/screens/open-in-app'
 import { Join, NewPassword, ResetPassword, SignIn, SignUp } from '@/screens/auth'
 import { OverlayPage } from '@/screens/desktop-overlay'
 import { resetOverlay } from '@/screens/overlay-model'
@@ -58,6 +63,14 @@ const DebugTab = import.meta.env.DEV ? lazy(() => import('@/components/app/debug
 // An AI tool sent this browser to the allow page (screens/allow-tool.tsx). Read once: the address
 // doesn't change while the page is open.
 const allowing = allowRequest()
+
+// GitHub sent this browser back after signing in there or adding Whyspace's GitHub App
+// (screens/github-return.tsx). Signed out, they sign in first, then it finishes.
+const returning = githubReturn()
+
+// Started in the desktop app, GitHub's answer or an account email's link goes back there instead,
+// with nobody signing in here (screens/open-in-app.tsx). Read once, as the page opens.
+const handingOver = returning ? githubAppLink(returning) : (OPENED.handoff?.appLink ?? null)
 
 // Every page has a link you can paste (lib/router.ts). Today is the page after signing in.
 // Settings has a link too, but opens over the page instead (SettingsDialog, below).
@@ -92,6 +105,11 @@ const overlayWindow = platform.isOverlayWindow
 export default function App(): React.JSX.Element {
   // A notification or the overlay opens a page in this window. What made it open (a teammate's new decision)
   // can be newer than what this window loaded, so it loads again first and the page finds it.
+  // The desktop app finishes what came back from the browser (app/app-links.ts).
+  useEffect(() => {
+    if (overlayWindow) return
+    return followAppLinks()
+  }, [])
   useEffect(() => {
     if (overlayWindow) return
     return platform.overlay.onNavigate((path) => {
@@ -177,6 +195,8 @@ function SessionGate(): React.JSX.Element {
   // A reset link that works signs you in on the web app, to choose a new password before the app
   // opens. Supabase also says so with PASSWORD_RECOVERY, and it tells the app's other tabs too.
   const [choosing, setChoosing] = useState(mail?.kind === 'recovery' && mail.state === 'open')
+  // Handing over to the desktop app, until they choose the web app instead.
+  const [handing, setHanding] = useState(handingOver)
 
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event, next) => {
@@ -203,11 +223,13 @@ function SessionGate(): React.JSX.Element {
   }
 
   // Anything but the workspace, like signing in, takes the opening cover down (app/opening.tsx).
-  const workspace = !!session && !choosing && !allowing && !askedReset
+  const workspace = !!session && !choosing && !allowing && !returning && !askedReset && !handing
   useLayoutEffect(() => {
-    if (session !== undefined && !workspace) dropCover()
-  }, [session, workspace])
+    if (handing || (session !== undefined && !workspace)) dropCover()
+  }, [session, workspace, handing])
 
+  if (handing)
+    return <OpenInApp appLink={handing} github={!!returning} onWeb={() => setHanding(null)} />
   if (session === undefined) return <div className="h-svh bg-sidebar" aria-busy="true" />
   if (session && choosing)
     return <NewPassword email={session.user.email} onDone={() => setChoosing(false)} />
@@ -223,6 +245,7 @@ function SessionGate(): React.JSX.Element {
         tool={allowing.tool}
       />
     )
+  if (session && returning) return <GitHubReturn key={session.user.id} returned={returning} />
   if (session && askedReset)
     return (
       <ResetPassword
@@ -371,6 +394,8 @@ function Ready({
   route: string[]
   settling: boolean
 }): React.JSX.Element {
+  // Working in a project here makes it active for you for 2 hours (Keller, Dec 5).
+  useWorkHere(route)
   if (link) return <AcceptInvite key={link} code={link} />
   if (!WORKSPACE.id) return <CreateWorkspaceStep />
   // A link to a project in another of your workspaces opens that workspace.

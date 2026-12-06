@@ -432,9 +432,9 @@ function shape(s: ChatsState): Chat[] {
   const threadsOf = byKey(rows.threads, 'chat_id')
   const messagesOf = byKey(rows.messages, 'chat_id')
   const cardsOf = byKey(rows.cards, 'message_id')
-  // What your Bobbin asks you, by message, while AI is on for the workspace.
+  // What your Bobbin asks you, by message, while AI keeps the record for the workspace.
   const asksOf = new Map(
-    WORKSPACE.aiOn
+    WORKSPACE.recordOn
       ? rows.asks.filter((a) => !s.gone.includes(a.id)).map((a) => [a.message_id, a])
       : []
   )
@@ -665,8 +665,13 @@ export async function sendChat(
   // To one person (a DM, or a group message that names someone with @): if they haven't seen it in a
   // few seconds and it asks them about the work, their Duet may answer from their decisions. The
   // server decides, and what it says arrives like any message. An answer to a question asks nothing.
-  // @Bobbin names your own Bobbin, not a teammate.
-  if (ok && !ask && (chat.kind === 'dm' || /@\w/.test(words.replace(BOBBIN_G, ''))))
+  // @Bobbin names your own Bobbin, not a teammate. Nothing asks once this month's AI credits are used.
+  if (
+    ok &&
+    !ask &&
+    WORKSPACE.answersOn &&
+    (chat.kind === 'dm' || /@\w/.test(words.replace(BOBBIN_G, '')))
+  )
     void askForReply(mine.id)
   if (ok) lookToLog(mine.id, words, !!ask)
   const sent = () => ({ sending: sendingWithout(chat.id, mine.id) })
@@ -681,13 +686,14 @@ export async function sendChat(
 // With @Bobbin in it, you asked: what it does shows under your message until its card or its question
 // does. Without, it asks under your message only when you decided something, and only while your
 // setting says so (Settings › Bobbin). An answer to a teammate's question has its own way to be saved
-// as a decision, so it only logs when you ask. Nothing happens while AI is off.
+// as a decision, so it only logs when you ask. Nothing happens while AI is off, or once the workspace
+// is a quarter past this month's AI credits.
 const BOBBIN = /(^|[^\p{L}\p{N}_])@bobbin(?![\p{L}\p{N}_])/iu
 const BOBBIN_G = /(^|[^\p{L}\p{N}_])@bobbin(?![\p{L}\p{N}_])/giu
 export const asksBobbin = (text: string) => BOBBIN.test(text)
 
 function lookToLog(id: string, words: string, answering: boolean) {
-  if (!WORKSPACE.aiOn) return
+  if (!WORKSPACE.recordOn) return
   if (asksBobbin(words)) void logMessage(id)
   else if (!answering && asksToLog()) void noticeIn(id)
 }

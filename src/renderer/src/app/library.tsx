@@ -1,20 +1,29 @@
 import { useState, type ReactNode } from 'react'
-import { Search, X } from 'lucide-react'
+import { Plus, Search, Shapes, X } from 'lucide-react'
 import { navigate } from '@/lib/router'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { ArtifactRow } from '@/components/app/artifact-card'
+import { ArtifactTile } from '@/components/app/artifact-card'
 import { ArtifactDrawer } from '@/components/app/artifact-drawer'
 import { DockedPanel } from '@/components/app/docked-panel'
+import { GitHubMark, RepoBringing, RepoRow } from '@/components/app/github'
 import { PanelExpandButton } from '@/components/app/panel-expand'
 import { ProjectMark } from '@/components/app/project-mark'
 import { PanelTabsHeader } from '@/components/app/panel-tabs-header'
 import { StatusIcon } from '@/components/app/status-badge'
 import { stateLabel } from '@/lib/marks'
 import { useStore } from '@/lib/store'
+import { useScrollFade } from '@/lib/use-scroll-fade'
 import { cn } from '@/lib/utils'
 import { DECISIONS, PEOPLE, type Project } from '@/lib/workspace'
+import { AddArtifactDialog } from './artifact-parts'
 import {
   artifactMatches,
   HomeArtifacts,
@@ -24,11 +33,23 @@ import {
 import { DecisionList, DecisionsFooter, decisionMatches } from './decision-list'
 import { pigmentOf } from './hifi-model'
 import { ThreadIcon } from './thread-ui'
-import { threadOf, useThreads, type Thread } from './threads'
-import { useArtifacts } from './work'
+import { threadOf, useArchived, useThreads, type Thread } from './threads'
+import { useArtifacts, type Item } from './work'
 import { ContentBar, type BarCrumb } from './content-bar'
 import { ContextCard } from './context-card'
+import { ThreadFilter } from './thread-filter'
+import {
+  linkToProject,
+  reposOf,
+  useGitHub,
+  useLinkAfterGitHub,
+  workMatches,
+  workOf,
+  type Repo,
+  type Work
+} from './github-model'
 import { setLibrary, useLibrary, type LibraryTab } from './library-state'
+import { LinkRepoDialog } from './project-github'
 
 // The Library, which people see as "Decisions and artifacts" (Keller, Nov 20 to 21, IA refresh; named for what it
 // holds on Nov 29, since "Library" read as Figma's shared components and as Claude's project files): a page's
@@ -39,6 +60,7 @@ import { setLibrary, useLibrary, type LibraryTab } from './library-state'
 // the page with the full lists (Keller, Nov 23), the one way to see everything (Nov 24: no "See all" beside it).
 // Under its tabs, on top of its lists, sits the context doc for where you are (Keller, Dec 2): the project's on Home,
 // the thread's in a thread (app/context-card.tsx), cut to four lines at full size too. It steps aside while you search.
+// Under it, the Thread filter chip says which thread the lists show and picks another (app/thread-filter.tsx).
 
 const LIBRARY_TABS: { value: LibraryTab; label: string }[] = [
   { value: 'decisions', label: 'Decisions' },
@@ -48,6 +70,7 @@ const LIBRARY_TABS: { value: LibraryTab; label: string }[] = [
 // What the Library holds for a project, or for one thread of it: newest first, matching the search.
 function useLibraryLists(project: Project, thread: Thread | undefined, query: string) {
   const all = useArtifacts(project.id)
+  const repos = useRepoLists(project.id, thread, query)
   const inScope = (part: string) => !thread || part === thread.part
   const decisions = DECISIONS.filter(
     (d) => d.project === project.id && inScope(d.part) && decisionMatches(d, query)
@@ -55,7 +78,147 @@ function useLibraryLists(project: Project, thread: Thread | undefined, query: st
   const artifacts = all
     .filter((a) => inScope(a.part) && artifactMatches(a, query))
     .sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''))
-  return { all, decisions, artifacts }
+  return { all, decisions, artifacts, repos }
+}
+
+type RepoList = { repo: Repo; work: Work[] }[]
+
+// The project's linked GitHub repos, each with its pull requests and branches: all of them on
+// Home, and in a thread only the repos with something on it. A search keeps the repos whose name
+// or work matches it. The newest activity comes first. One that went private was unlinked, so only
+// Project settings › GitHub still says so.
+function useRepoLists(projectId: string, thread: Thread | undefined, query: string): RepoList {
+  useGitHub()
+  const work = workOf(projectId, thread ? thread.id : undefined)
+  const newest = (r: RepoList[number]) =>
+    r.work[0]?.last_at ?? r.repo.last_activity_at ?? r.repo.linked_at
+  return reposOf(projectId)
+    .filter((repo) => repo.state !== 'private')
+    .map((repo) => {
+      const mine = work.filter((w) => w.project_repo_id === repo.id)
+      const named = !query || repo.name.toLowerCase().includes(query)
+      return { repo, work: named ? mine : mine.filter((w) => workMatches(w, query)), named }
+    })
+    .filter((r) => r.work.length > 0 || (!thread && r.named))
+    .map(({ repo, work }) => ({ repo, work }))
+    .sort((a, b) => newest(b).localeCompare(newest(a)))
+}
+
+// Repos in their own cards among the artifacts (Keller, Dec 5), each opening to its pull requests
+// and branches. In the panel the first one opens by itself and a search opens every one it finds;
+// the full view opens them all, with the done ones too.
+function RepoRows({
+  repos,
+  query,
+  everything = false
+}: {
+  repos: RepoList
+  query: string
+  everything?: boolean
+}) {
+  const [toggled, setToggled] = useState<Record<string, boolean>>({})
+  return repos.map(({ repo, work }, i) => (
+    <li key={repo.id} className="col-span-full">
+      <RepoRow
+        repo={repo}
+        work={work}
+        threads
+        everything={everything}
+        open={toggled[repo.id] ?? (everything || Boolean(query) || i === 0)}
+        onOpenChange={(open) => setToggled((t) => ({ ...t, [repo.id]: open }))}
+      />
+    </li>
+  ))
+}
+
+// The panel's artifacts (Keller, Dec 5), like the full view's: a shelf per thread, its tiles in a row that scrolls
+// sideways and runs to the panel's edge, so every tile keeps its one size whatever the panel's width. Home has the
+// project's own artifacts first, then each thread, then archived threads that still hold some; a thread shows only
+// its own. A thread with nothing in it (or nothing that matches a search) has no shelf.
+function ArtifactShelves({
+  project,
+  thread,
+  artifacts,
+  onOpen
+}: {
+  project: Project
+  thread?: Thread
+  artifacts: Item[]
+  onOpen: (a: Item) => void
+}) {
+  const threads = useThreads(project.id)
+  const archived = useArchived(project.id)
+  const shelves = thread
+    ? [thread]
+    : [threadOf(project.id, ''), ...threads, ...archived].filter(
+        (t, i, all) => all.findIndex((x) => x.part === t.part) === i
+      )
+  return shelves.map((t) => {
+    const items = artifacts.filter((a) => a.part === t.part)
+    return items.length ? (
+      <Shelf
+        key={t.id}
+        project={project}
+        thread={t}
+        here={!!thread}
+        items={items}
+        onOpen={onOpen}
+      />
+    ) : null
+  })
+}
+
+function Shelf({
+  project,
+  thread,
+  here,
+  items,
+  onOpen
+}: {
+  project: Project
+  thread: Thread
+  // The thread you're on: its name doesn't need to take you there.
+  here: boolean
+  items: Item[]
+  onOpen: (a: Item) => void
+}) {
+  const fade = useScrollFade<HTMLDivElement>({ wheel: false })
+  const name = (
+    <>
+      <ThreadIcon
+        thread={thread}
+        className={cn(thread.archived && 'opacity-50')}
+        style={thread.part ? { color: pigmentOf(thread) } : undefined}
+      />
+      <span className="truncate">{thread.name}</span>
+    </>
+  )
+  return (
+    <section className="flex min-w-0 flex-col gap-2">
+      <h3 className="flex h-6 min-w-0 items-center gap-2 px-1 text-sm font-medium">
+        {thread.part && !here ? (
+          <button
+            type="button"
+            onClick={() => navigate(`/p/${project.id}/t/${thread.id}`)}
+            className={cn(
+              'flex min-w-0 items-center gap-1.5 rounded-sm outline-none hover:underline focus-ring',
+              thread.archived && 'text-muted-foreground'
+            )}
+          >
+            {name}
+          </button>
+        ) : (
+          <span className="flex min-w-0 items-center gap-1.5">{name}</span>
+        )}
+        <span className="text-xs text-muted-foreground tabular-nums">{items.length}</span>
+      </h3>
+      <div ref={fade} className="scroll-fade -mx-3 flex gap-2 overflow-x-auto px-3">
+        {items.map((a) => (
+          <ArtifactTile key={a.id} artifact={a} onOpen={() => onOpen(a)} />
+        ))}
+      </div>
+    </section>
+  )
 }
 
 // An artifact opens in its drawer, from the panel or the full view.
@@ -83,6 +246,70 @@ function LibraryArtifactSheet({
   )
 }
 
+// + on the artifacts adds one, or links a GitHub repo to the project (Keller, Dec 5, picked A). Anyone in the
+// project links a repo, limited access included; an archived project takes neither, and an archived thread
+// takes no new artifacts. GitHub sends you back to this page if you go there to add Whyspace.
+function useAddMenu(project: Project, thread: Thread | undefined) {
+  const [adding, setAdding] = useState(false)
+  const [linking, setLinking] = useState(false)
+  const [bringing, setBringing] = useState<string | null>(null)
+  const threads = useThreads(project.id)
+  const back = thread ? `/p/${project.id}/t/${thread.id}` : `/p/${project.id}/home`
+  const link = (repo: string, quiet = false): void => {
+    setLinking(false)
+    setBringing(repo)
+    void linkToProject(project.id, repo, quiet).then(() => setBringing(null))
+  }
+  useLinkAfterGitHub(project.id, (repo) => link(repo, true))
+  const menu = project.archived ? null : (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="text-muted-foreground"
+            aria-label="Add to artifacts"
+          />
+        }
+      >
+        <Plus />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-52">
+        {!thread?.archived && (
+          <DropdownMenuItem onClick={() => setAdding(true)}>
+            <Shapes />
+            Add artifact
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem onClick={() => setLinking(true)}>
+          <GitHubMark />
+          Link a GitHub repo
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+  const dialogs = (
+    <>
+      <AddArtifactDialog
+        projectId={project.id}
+        open={adding}
+        thread={thread?.part}
+        threads={threads}
+        onClose={() => setAdding(false)}
+      />
+      <LinkRepoDialog
+        project={project}
+        back={back}
+        open={linking}
+        onOpenChange={setLinking}
+        onLink={(repo) => link(repo)}
+      />
+    </>
+  )
+  return { menu, dialogs, bringing: bringing?.split('/')[1] ?? null }
+}
+
 export function LibraryPanel({ project, thread }: { project: Project; thread?: Thread }) {
   const { tab } = useLibrary()
   const { openDecision } = useStore()
@@ -90,7 +317,8 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
   const [found, setFound] = useState('')
   const [openArtifact, setOpenArtifact] = useState<string | null>(null)
   const query = found.trim().toLowerCase()
-  const { decisions, artifacts } = useLibraryLists(project, thread, query)
+  const { decisions, artifacts, repos } = useLibraryLists(project, thread, query)
+  const add = useAddMenu(project, thread)
   return (
     <DockedPanel id="library" label="Decisions and artifacts" className="w-(--panel-w)">
       {/* Its tabs are its header, like Chat's Context panel (Keller, Nov 21). The page's top bar says where you are,
@@ -116,6 +344,7 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
             >
               <Search />
             </Button>
+            {tab === 'artifacts' && add.menu}
             <PanelExpandButton
               label="decisions and artifacts"
               onClick={() => setLibrary({ full: true })}
@@ -150,6 +379,8 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
             className="mb-3"
           />
         )}
+        {/* Artifacts sit on a shelf per thread, which names it, so only Decisions needs the filter. */}
+        {tab === 'decisions' && <ThreadFilter project={project} thread={thread} className="mb-2" />}
         {tab === 'decisions' ? (
           decisions.length ? (
             <ul className="flex flex-col gap-0.5">
@@ -179,19 +410,25 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
               {query ? 'No matches.' : 'No decisions yet.'}
             </p>
           )
-        ) : artifacts.length ? (
-          <ul className="flex flex-col gap-0.5">
-            {artifacts.map((a) => (
-              <li key={a.id}>
-                <ArtifactRow
-                  artifact={a}
-                  reason
-                  onOpen={() => setOpenArtifact(a.id)}
-                  className="px-3 py-2"
-                />
-              </li>
-            ))}
-          </ul>
+        ) : artifacts.length || repos.length || add.bringing ? (
+          <div className="flex flex-col gap-4">
+            {(repos.length > 0 || add.bringing) && (
+              <ul className="flex flex-col gap-2">
+                {add.bringing && (
+                  <li>
+                    <RepoBringing name={add.bringing} />
+                  </li>
+                )}
+                <RepoRows repos={repos} query={query} />
+              </ul>
+            )}
+            <ArtifactShelves
+              project={project}
+              thread={thread}
+              artifacts={artifacts}
+              onOpen={(a) => setOpenArtifact(a.id)}
+            />
+          </div>
         ) : (
           <p className="px-3 py-2 text-sm text-muted-foreground">
             {query ? 'No matches.' : 'No artifacts yet.'}
@@ -203,6 +440,7 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
         id={openArtifact}
         onClose={() => setOpenArtifact(null)}
       />
+      {add.dialogs}
     </DockedPanel>
   )
 }
@@ -234,8 +472,9 @@ export function LibraryFull({ project, thread }: { project: Project; thread?: Th
   const { tab } = useLibrary()
   const [found, setFound] = useState('')
   const query = found.trim().toLowerCase()
-  const { decisions, artifacts } = useLibraryLists(project, thread, query)
-  const counts = { decisions: decisions.length, artifacts: artifacts.length }
+  const { decisions, artifacts, repos } = useLibraryLists(project, thread, query)
+  const counts = { decisions: decisions.length, artifacts: artifacts.length + repos.length }
+  const add = useAddMenu(project, thread)
   const crumbs: BarCrumb[] = [
     {
       label: project.name,
@@ -313,6 +552,7 @@ export function LibraryFull({ project, thread }: { project: Project; thread?: Th
                   className="pl-8"
                 />
               </div>
+              {tab === 'artifacts' && add.menu}
             </div>
             {/* The context doc sits under the tabs, cut to four lines like in the panel, so the lists stay in
                 view (Keller, Dec 2). */}
@@ -348,10 +588,27 @@ export function LibraryFull({ project, thread }: { project: Project; thread?: Th
             ) : (
               <HomeArtifacts key={project.id} projectId={project.id} search={found} inPlace />
             )}
+            {tab === 'artifacts' && (repos.length > 0 || add.bringing) && (
+              <section className="flex flex-col gap-3">
+                <h2 className="flex items-center gap-2 type-section">
+                  <GitHubMark className="size-4" />
+                  Repos
+                </h2>
+                <ul className="flex max-w-2xl flex-col gap-2">
+                  {add.bringing && (
+                    <li>
+                      <RepoBringing name={add.bringing} />
+                    </li>
+                  )}
+                  <RepoRows repos={repos} query={query} everything />
+                </ul>
+              </section>
+            )}
           </div>
         </div>
       </div>
       {tab === 'decisions' && <DecisionsFooter />}
+      {add.dialogs}
     </div>
   )
 }

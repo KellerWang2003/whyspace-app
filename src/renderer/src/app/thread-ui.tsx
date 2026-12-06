@@ -1,4 +1,11 @@
-import { useState, type CSSProperties, type ReactElement } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactElement,
+  type RefObject
+} from 'react'
 import { toast } from 'sonner'
 import {
   Archive,
@@ -49,9 +56,6 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -66,6 +70,7 @@ import {
   moveThread,
   nextColor,
   setShown,
+  THREAD_COLORS,
   threadOf,
   updateThread,
   useHidden,
@@ -172,35 +177,59 @@ export function ThreadTag({
   )
 }
 
-// The icon grid. Inside a menu each icon is a menu item so the keyboard reaches it; elsewhere it's a radio button.
-function IconPicker({
+// The colors a thread can wear: the brand's four pigments. The eight strand colors share them (hifi-model), so the
+// first four stand for all eight, and the one showing is picked.
+const LOOK_COLORS = [
+  { label: 'Apricot', value: THREAD_COLORS[0].value },
+  { label: 'Sky', value: THREAD_COLORS[1].value },
+  { label: 'Rose', value: THREAD_COLORS[2].value },
+  { label: 'Leaf', value: THREAD_COLORS[3].value }
+]
+const pigment = (color: string) => pigmentOf({ color })
+
+// A thread's look: its colors, a hairline, then the icon grid. The picked icon wears the picked color.
+export function ThreadLookPicker({
   icon,
+  color,
   onIcon,
-  menu = false
+  onColor
 }: {
   icon: string
+  color: string
   onIcon: (icon: string) => void
-  menu?: boolean
+  onColor: (color: string) => void
 }) {
+  const cell =
+    'flex size-8 items-center justify-center rounded-md p-0 outline-none transition-colors focus-ring'
   return (
-    <div role={menu ? 'group' : 'radiogroup'} aria-label="Icon" className="grid grid-cols-8 gap-1">
-      {ICONS.map(({ name, label, Icon }) => {
-        const look = cn(
-          'flex size-8 items-center justify-center rounded-md p-0 transition-colors',
-          icon === name ? 'bg-muted ring-1 ring-foreground/25' : 'hover:bg-muted'
-        )
-        const glyph = <Icon className="size-4 text-foreground" />
-        return menu ? (
-          <DropdownMenuItem
-            key={name}
-            aria-label={label}
-            title={label}
-            onClick={() => onIcon(name)}
-            className={look}
-          >
-            {glyph}
-          </DropdownMenuItem>
-        ) : (
+    <div className="flex flex-col gap-2">
+      <div role="radiogroup" aria-label="Color" className="flex gap-1">
+        {LOOK_COLORS.map((c) => {
+          const on = pigment(color) === pigment(c.value)
+          return (
+            <button
+              key={c.value}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              aria-label={c.label}
+              onClick={() => onColor(c.value)}
+              className={cn(cell, 'hover:bg-muted')}
+            >
+              <span
+                className={cn(
+                  'size-5 rounded-full ring-offset-2 ring-offset-popover',
+                  on && 'ring-2 ring-foreground/70'
+                )}
+                style={{ background: pigment(c.value) }}
+              />
+            </button>
+          )
+        })}
+      </div>
+      <span aria-hidden className="h-px bg-border" />
+      <div role="radiogroup" aria-label="Icon" className="grid grid-cols-8 gap-1">
+        {ICONS.map(({ name, label, Icon }) => (
           <button
             key={name}
             type="button"
@@ -209,36 +238,62 @@ function IconPicker({
             aria-label={label}
             title={label}
             onClick={() => onIcon(name)}
-            className={look}
+            className={cn(
+              cell,
+              icon === name ? 'bg-muted ring-1 ring-foreground/25' : 'hover:bg-muted'
+            )}
           >
-            {glyph}
+            <Icon
+              className="size-4 text-foreground"
+              style={icon === name ? { color: pigment(color) } : undefined}
+            />
           </button>
-        )
-      })}
+        ))}
+      </div>
     </div>
   )
 }
 
-// The icon grid in a popover; picking an icon closes it.
-function IconPopover({
+// The look in a popover off the thread's icon. Picking an icon closes it; picking a color keeps it open so the icon
+// can follow. `finalFocus` is where focus goes back to (the name field, where there is one).
+function ThreadLookPopover({
   icon,
+  color,
   onIcon,
+  onColor,
+  onOpenChange,
+  finalFocus,
   children
 }: {
   icon: string
+  color: string
   onIcon: (icon: string) => void
+  onColor: (color: string) => void
+  onOpenChange?: (open: boolean) => void
+  finalFocus?: RefObject<HTMLElement | null>
   children: ReactElement
 }) {
   const [open, setOpen] = useState(false)
+  const show = (o: boolean) => {
+    setOpen(o)
+    onOpenChange?.(o)
+  }
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={show}>
       <PopoverTrigger render={children} />
-      <PopoverContent align="start" className="w-auto p-2">
-        <IconPicker
+      <PopoverContent
+        data-thread-look=""
+        align="start"
+        className="w-auto p-2"
+        finalFocus={finalFocus}
+      >
+        <ThreadLookPicker
           icon={icon}
+          color={color}
+          onColor={onColor}
           onIcon={(i) => {
             onIcon(i)
-            setOpen(false)
+            show(false)
           }}
         />
       </PopoverContent>
@@ -256,33 +311,29 @@ export function ThreadIconButton({
   thread: Thread
   className?: string
 }) {
-  const hifi = true
   return (
-    <IconPopover
+    <ThreadLookPopover
       icon={iconOf(thread)}
+      color={thread.color}
       onIcon={(icon) => updateThread(projectId, thread.id, { icon })}
+      onColor={(color) => updateThread(projectId, thread.id, { color })}
     >
       <button
         type="button"
-        aria-label="Change icon"
-        title="Change icon"
+        aria-label="Icon and color"
         className={cn(
           'flex size-8 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-muted data-popup-open:bg-muted',
           className
         )}
       >
-        <ThreadIcon
-          thread={thread}
-          className="size-5"
-          style={hifi ? { color: pigmentOf(thread) } : undefined}
-        />
+        <ThreadIcon thread={thread} className="size-5" style={{ color: pigmentOf(thread) }} />
       </button>
-    </IconPopover>
+    </ThreadLookPopover>
   )
 }
 
-// New thread: an icon and a name. Creating it opens the thread. Its strand color comes free
-// (the next one unused).
+// New thread: its look and a name. Creating it opens the thread. Its color comes free (the next one unused) until
+// you pick one.
 export function NewThreadDialog({
   projectId,
   open,
@@ -294,19 +345,17 @@ export function NewThreadDialog({
 }) {
   const [name, setName] = useState('')
   const [icon, setIcon] = useState('hash')
+  const [picked, setPicked] = useState<string | null>(null)
+  const color = picked ?? nextColor(projectId)
   const close = () => {
     setName('')
     setIcon('hash')
+    setPicked(null)
     onOpenChange(false)
   }
   const create = async () => {
     close()
-    const t = await addThread(
-      projectId,
-      name.trim() || 'Untitled thread',
-      nextColor(projectId),
-      icon
-    )
+    const t = await addThread(projectId, name.trim() || 'Untitled thread', color, icon)
     if (t) navigate(`/p/${projectId}/t/${t.id}`)
   }
   return (
@@ -315,7 +364,7 @@ export function NewThreadDialog({
         <DialogHeader>
           <DialogTitle>New thread</DialogTitle>
           <DialogDescription className="sr-only">
-            Pick an icon and name the thread.
+            Pick an icon and a color, and name the thread.
           </DialogDescription>
         </DialogHeader>
         <form
@@ -328,18 +377,21 @@ export function NewThreadDialog({
             <Field>
               <FieldLabel htmlFor="new-thread-name">Name</FieldLabel>
               <div className="flex gap-2">
-                <IconPopover icon={icon} onIcon={setIcon}>
+                <ThreadLookPopover icon={icon} color={color} onIcon={setIcon} onColor={setPicked}>
                   <Button
                     type="button"
                     variant="outline"
                     size="icon"
-                    aria-label="Icon"
-                    title="Icon"
+                    aria-label="Icon and color"
                     className="shrink-0"
                   >
-                    <ThreadIcon thread={{ icon, part: '' }} className="size-4 text-foreground" />
+                    <ThreadIcon
+                      thread={{ icon, part: '' }}
+                      className="size-4"
+                      style={{ color: pigment(color) }}
+                    />
                   </Button>
-                </IconPopover>
+                </ThreadLookPopover>
                 <Input
                   id="new-thread-name"
                   placeholder="Untitled thread"
@@ -362,6 +414,102 @@ export function NewThreadDialog({
   )
 }
 
+// What a rename changed: only the parts that differ, so an unchanged thread saves nothing.
+function renamePatch(thread: Thread, name: string, icon: string, color: string) {
+  return {
+    ...(name.trim() && name.trim() !== thread.name && { name: name.trim() }),
+    ...(icon !== iconOf(thread) && { icon }),
+    ...(pigment(color) !== pigmentOf(thread) && { color })
+  }
+}
+
+// Renaming a thread in its nav row (Keller, Dec 6): the row becomes the editor, its icon on the left (click it for
+// the colors and icons) and its name on the right. Enter or a click elsewhere saves; Esc leaves it as it was.
+export function ThreadRenameRow({
+  projectId,
+  thread,
+  onDone,
+  className
+}: {
+  projectId: string
+  thread: Thread
+  onDone: () => void
+  className?: string
+}) {
+  const [name, setName] = useState(thread.name)
+  const [icon, setIcon] = useState(iconOf(thread))
+  const [color, setColor] = useState(thread.color)
+  const picking = useRef(false)
+  const form = useRef<HTMLFormElement>(null)
+  const field = useRef<HTMLInputElement>(null)
+  const finished = useRef(false)
+  const finish = (keep: boolean) => {
+    if (finished.current) return
+    finished.current = true
+    const patch = renamePatch(thread, name, icon, color)
+    if (keep && Object.keys(patch).length) updateThread(projectId, thread.id, patch)
+    onDone()
+  }
+  const inside = (node: EventTarget | null) =>
+    node instanceof Node &&
+    (!!form.current?.contains(node) ||
+      (node instanceof Element && !!node.closest('[data-thread-look]')))
+  useEffect(() => {
+    field.current?.focus()
+    field.current?.select()
+  }, [])
+  // A click outside the row and its picker saves. `finish` reads this render's values, so it's listened for anew
+  // each render.
+  useEffect(() => {
+    const down = (e: PointerEvent) => !inside(e.target) && finish(true)
+    document.addEventListener('pointerdown', down, true)
+    return () => document.removeEventListener('pointerdown', down, true)
+  })
+  return (
+    <form
+      ref={form}
+      onSubmit={(e) => {
+        e.preventDefault()
+        finish(true)
+      }}
+      // Tabbing away saves too; focus going into the picker doesn't.
+      onBlur={(e) => !picking.current && !inside(e.relatedTarget) && finish(true)}
+      className={className}
+    >
+      <ThreadLookPopover
+        icon={icon}
+        color={color}
+        onIcon={setIcon}
+        onColor={setColor}
+        onOpenChange={(open) => (picking.current = open)}
+        finalFocus={field}
+      >
+        <button
+          type="button"
+          aria-label="Icon and color"
+          className="flex size-6 shrink-0 items-center justify-center rounded-md outline-none hover:bg-foreground/5 focus-ring data-popup-open:bg-foreground/5"
+        >
+          <ThreadIcon
+            thread={{ icon, part: '' }}
+            className="size-4"
+            style={{ color: pigment(color) }}
+          />
+        </button>
+      </ThreadLookPopover>
+      <input
+        ref={field}
+        aria-label="Name"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => e.key === 'Escape' && finish(false)}
+        className="min-w-0 flex-1 bg-transparent outline-none selection:bg-primary selection:text-primary-foreground"
+      />
+    </form>
+  )
+}
+
+// Rename where there's no nav row to edit in (the thread page's ⋯): the same pair, icon left and name right, in a
+// dialog.
 function RenameDialog({
   projectId,
   thread,
@@ -374,27 +522,57 @@ function RenameDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const [name, setName] = useState(thread.name)
+  const [icon, setIcon] = useState(iconOf(thread))
+  const [color, setColor] = useState(thread.color)
+  const field = useRef<HTMLInputElement>(null)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>Rename thread</DialogTitle>
-          <DialogDescription className="sr-only">Give the thread a new name.</DialogDescription>
+          <DialogDescription className="sr-only">
+            Give the thread a new name, icon or color.
+          </DialogDescription>
         </DialogHeader>
         <form
           onSubmit={(e) => {
             e.preventDefault()
-            if (name.trim()) updateThread(projectId, thread.id, { name: name.trim() })
+            const patch = renamePatch(thread, name, icon, color)
+            if (Object.keys(patch).length) updateThread(projectId, thread.id, patch)
             onOpenChange(false)
           }}
         >
-          <Input
-            aria-label="Name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            autoFocus
-            onFocus={(e) => e.currentTarget.select()}
-          />
+          <div className="flex gap-2">
+            <ThreadLookPopover
+              icon={icon}
+              color={color}
+              onIcon={setIcon}
+              onColor={setColor}
+              finalFocus={field}
+            >
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label="Icon and color"
+                className="shrink-0"
+              >
+                <ThreadIcon
+                  thread={{ icon, part: '' }}
+                  className="size-4"
+                  style={{ color: pigment(color) }}
+                />
+              </Button>
+            </ThreadLookPopover>
+            <Input
+              ref={field}
+              aria-label="Name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              autoFocus
+              onFocus={(e) => e.currentTarget.select()}
+            />
+          </div>
           <DialogFooter className="mt-6">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
@@ -407,19 +585,26 @@ function RenameDialog({
   )
 }
 
-// A thread's ⋯ menu: rename, icon, move (the keyboard way to reorder), archive or restore.
+// A thread's ⋯ menu: rename (its name, icon and color in one place, Keller, Dec 6), move (the keyboard way to
+// reorder), archive or restore. `onRename` renames in place (the nav's row); without it Rename opens a dialog.
+// `move={false}` leaves Move up and Move down out where the threads are dragged into order instead (the nav, Keller,
+// Dec 4).
 export function ThreadMenu({
   projectId,
   thread,
   trigger,
   align = 'start',
-  side
+  side,
+  move = true,
+  onRename
 }: {
   projectId: string
   thread: Thread
   trigger?: ReactElement
   align?: 'start' | 'end'
   side?: 'right' | 'bottom'
+  move?: boolean
+  onRename?: () => void
 }) {
   const [renaming, setRenaming] = useState(false)
   const threads = useThreads(projectId)
@@ -451,24 +636,11 @@ export function ThreadMenu({
           }
         />
         <DropdownMenuContent align={align} side={side} className="w-44">
-          <DropdownMenuItem onClick={() => setRenaming(true)}>
+          <DropdownMenuItem onClick={() => (onRename ? onRename() : setRenaming(true))}>
             <Pencil />
             Rename
           </DropdownMenuItem>
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger>
-              <ThreadIcon thread={thread} className="size-4" />
-              Icon
-            </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="p-2">
-              <IconPicker
-                menu
-                icon={iconOf(thread)}
-                onIcon={(icon) => updateThread(projectId, thread.id, { icon })}
-              />
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-          {at >= 0 && threads.length > 1 && (
+          {move && at >= 0 && threads.length > 1 && (
             <>
               <DropdownMenuSeparator />
               <DropdownMenuItem

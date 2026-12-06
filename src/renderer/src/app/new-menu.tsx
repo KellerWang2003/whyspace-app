@@ -48,7 +48,7 @@ export function NewMenu({
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => setDialog('task')}>
             <ListTodo />
-            New knot
+            New task
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => setDialog('thread')}>
             <Spline />

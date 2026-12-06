@@ -299,7 +299,7 @@ const GROW = { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
 // Screen readers skip them: the line already says "your AI tool".
 const PAIRS = [
   ['Claude', 'ChatGPT'],
-  ['Gemini', 'Cursor'],
+  ['Gemini', 'Grok Build'],
   ['GitHub Copilot', 'Perplexity']
 ]
 const EVERY = 3000

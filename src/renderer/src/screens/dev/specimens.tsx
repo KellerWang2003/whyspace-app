@@ -90,7 +90,7 @@ import {
 import { SUGGESTIONS } from '@/components/app/conversation'
 import { CountBadge, NeedsDot } from '@/components/app/count-badge'
 import { PersonAvatar } from '@/components/app/person'
-import { ArchivedProjects, ProjectCard } from '@/screens/projects'
+import { ArchivedProjects, ProjectCard, ProjectRow } from '@/screens/projects'
 import { ProjectCover } from '@/components/app/project-cover'
 import { MARK_COLORS } from '@/components/app/project-icon'
 import { ProjectIconButton } from '@/components/app/project-icon-picker'
@@ -125,6 +125,7 @@ import {
   type ChatMsg
 } from '@/app/chats-model'
 import { DecisionCount, ThreadCount } from '@/app/decision-count'
+import { ThreadFilter } from '@/app/thread-filter'
 import { DuetAvatar, DuetFaceMaker } from '@/app/duet-avatar'
 import { PIGMENTS, SHAPES, startFace } from '@/app/duet-face'
 import {
@@ -141,7 +142,7 @@ import { Count } from '@/app/home'
 import { NeedsFocus, Skipped } from '@/app/needs-focus'
 import { useNeedsItems, useNeedsQueue } from '@/app/needs-model'
 import { ProjectSearch } from '@/app/project-search'
-import { LatestUpdatesCard, hasUpdates, updatesOf, type Updates } from '@/app/latest-updates'
+import { LatestUpdatesCard, updatesOf, type Updates } from '@/app/latest-updates'
 import { CAUGHT_UP, NOTHING_NEW, plainSummary, type Said } from '@/app/updates-summary'
 import { accentOf } from '@/app/artifact-parts'
 import { ArtifactPicture } from '@/components/app/artifact-picture'
@@ -149,9 +150,9 @@ import { useAllTasks, useArtifacts } from '@/app/work'
 import { AddRow, LookField, MemberRow } from '@/app/project-settings'
 import { Bubble, DuetNote } from '@/app/reply-dialog'
 import { TaskList } from '@/app/task-list'
-import { ThreadIcon, ThreadTag } from '@/app/thread-ui'
+import { ThreadIcon, ThreadLookPicker, ThreadTag } from '@/app/thread-ui'
 import { ContentBar, LibraryButton } from '@/app/content-bar'
-import { AiOff, DuetBar, WRITTEN_BY } from '@/app/duet-page'
+import { AiOff, DuetBar, OutOfCredits, WRITTEN_BY } from '@/app/duet-page'
 import { DonePanel, DoneSortButton, DoubtFlag, DuetSaid } from '@/app/done-for-you'
 import { DONE_SORTS } from '@/app/done-model'
 import { RepliedCard } from '@/app/chats'
@@ -167,6 +168,7 @@ import { useSavedViews, type SavedView } from '@/lib/saved-views'
 import { useStore } from '@/lib/store'
 import { useGoesAgainst, useTasks } from '@/lib/work'
 import { ComingSoon, Notifications, PhotoField } from '@/screens/account'
+import { PlanSettings } from '@/screens/plan-settings'
 import { InviteRow, LimitDialog, RoleSelect, WorkspaceAi } from '@/screens/settings'
 import { CreateWorkspaceSoon, InviteItem } from '@/screens/welcome'
 import {
@@ -178,6 +180,7 @@ import {
   PROJECTS,
   TASKS,
   TASK_STATUS_LABEL,
+  THREAD_COLORS,
   type Decision,
   type Project,
   type Status,
@@ -362,7 +365,7 @@ export function BadgesSection() {
         <Row>
           <Specimen name="Count">
             <span className="flex items-center gap-1.5 text-sm font-medium">
-              Knots
+              Tasks
               <Count n={3} />
             </span>
           </Specimen>
@@ -559,6 +562,31 @@ export function ChoicesSection() {
           <WorkspaceAi />
         </div>
       </Group>
+      <Group
+        title="Plan"
+        note="Settings › Plan: the plan, then this month's AI credits, then who used them for the owner. Free with 186 of 300 used, then a pilot workspace with no limit."
+      >
+        <div className="flex max-w-xl flex-col gap-12">
+          <PlanSettings
+            shown={{
+              plan: 'free',
+              allowance: 300,
+              used: 186,
+              resetsOn: '2027-01-01',
+              state: 'fine'
+            }}
+          />
+          <PlanSettings
+            shown={{
+              plan: 'pilot',
+              allowance: null,
+              used: 42,
+              resetsOn: '2027-01-01',
+              state: 'fine'
+            }}
+          />
+        </div>
+      </Group>
       <Group title="Toggle group">
         <ToggleGroup variant="outline" size="sm" defaultValue={['week']} aria-label="Calendar view">
           <ToggleGroupItem value="day" className="px-3">
@@ -572,7 +600,20 @@ export function ChoicesSection() {
           </ToggleGroupItem>
         </ToggleGroup>
       </Group>
+      <Group title="Thread look" note="Rename in a thread’s row opens it from the icon.">
+        <ThreadLookSpecimen />
+      </Group>
     </>
+  )
+}
+
+function ThreadLookSpecimen() {
+  const [icon, setIcon] = useState('film')
+  const [color, setColor] = useState<string>(THREAD_COLORS[2].value)
+  return (
+    <div className="w-fit rounded-md border bg-popover p-2">
+      <ThreadLookPicker icon={icon} color={color} onIcon={setIcon} onColor={setColor} />
+    </div>
   )
 }
 
@@ -582,8 +623,8 @@ export function ChoicesSection() {
 // and never saved, so trying them here leaves your real views alone.
 type NoFilters = Record<string, never>
 const VIEW_SEED: SavedView<NoFilters>[] = [
-  { id: 'all', name: 'All knots', filters: {}, sort: null, locked: true },
-  { id: 'mine', name: 'My open knots', filters: {}, sort: null },
+  { id: 'all', name: 'All tasks', filters: {}, sort: null, locked: true },
+  { id: 'mine', name: 'My open tasks', filters: {}, sort: null },
   { id: 'week', name: 'Due this week', filters: {}, sort: null }
 ]
 
@@ -619,7 +660,7 @@ function Tabbed({ project }: { project: Project }) {
           <div className="border-b pb-1.5">
             <TabsList variant="line" className="-ml-2 [&>button]:after:!bottom-[-11px]">
               <TabsTrigger value="knots">
-                Knots
+                Tasks
                 <Count n={n.knots} />
               </TabsTrigger>
               <TabsTrigger value="decisions">
@@ -642,6 +683,12 @@ function Tabbed({ project }: { project: Project }) {
         note="A side panel's tabs are its top row, extra buttons and the X beside them: Chat's Context, Decisions and artifacts"
       >
         <PanelHeaderSpecimen />
+      </Group>
+      <Group
+        title="Thread filter"
+        note="Under the context doc in Decisions and artifacts: which thread the lists show. Picking one opens that thread"
+      >
+        <ThreadFilterSpecimen project={project} />
       </Group>
       <Group
         title="Panel toggle"
@@ -701,6 +748,24 @@ function PanelHeaderSpecimen() {
   )
 }
 
+// The Thread filter on all of the project and in a thread. Here a pick stays on the page.
+function ThreadFilterSpecimen({ project }: { project: Project }) {
+  const threads = useThreads(project.id)
+  const [picked, setPicked] = useState<Thread | undefined>(
+    () => threads.find((t) => t.name === 'Marketing') ?? threads[0]
+  )
+  return (
+    <Row>
+      <Specimen name="All threads">
+        <ThreadFilter project={project} onPick={setPicked} />
+      </Specimen>
+      <Specimen name="In a thread" note="The × shows all threads">
+        <ThreadFilter project={project} thread={picked} onPick={setPicked} />
+      </Specimen>
+    </Row>
+  )
+}
+
 // The toggle for each panel, closed and open. Each one works, so the open state is one click away too.
 function PanelToggleSpecimen() {
   const [open, setOpen] = useState<Record<string, boolean>>({ open: true })
@@ -738,31 +803,13 @@ function PanelToggleSpecimen() {
   )
 }
 
-// The project's bar in each state. Its links and menus go to the project's real pages. With the nav hidden in the
-// desktop app the bar starts after the window's buttons; the web app has none, so that only shows in the desktop app.
+// The project's bar in each state. Its links go to the project's real pages. With the nav hidden in the desktop app
+// the bar starts after the window's buttons; the web app has none, so that only shows in the desktop app.
 function ProjectBarSpecimens({ project, threads }: { project: Project; threads: Thread[] }) {
   const open = threads.find((t) => t.intent) ?? threads[0]
-  // A long menu: copies of the pilot's threads, with a real one last.
-  const many = [
-    ...Array.from({ length: 3 }, (_, i) =>
-      threads.map((t) => ({ ...t, id: `${t.id}-copy-${i}`, name: `${t.name} ${i + 2}` }))
-    ).flat(),
-    ...threads
-  ]
   const states: [string, ReactNode, string?][] = [
-    ['All threads', <ProjectBar key="all" project={project} />, 'Home'],
-    ['A thread', open && <ProjectBar key="thread" project={project} thread={open} />],
-    [
-      'Many threads',
-      <ProjectBar
-        key="many"
-        project={project}
-        threads={many}
-        thread={threads[threads.length - 1]}
-      />,
-      'Open the menu to see them all'
-    ],
-    ['No threads', <ProjectBar key="none" project={project} threads={[]} />]
+    ['Home', <ProjectBar key="home" project={project} />],
+    ['A thread', open && <ProjectBar key="thread" project={project} thread={open} />]
   ]
   return (
     <SidebarProvider className="min-h-0 flex-col gap-8">
@@ -1023,10 +1070,15 @@ function Overlays({ project }: { project: Project }) {
           </Specimen>
           <Specimen
             name="Your Bobbin in Chats"
-            note="At the top of the Chats list: how many times your Bobbin replied for you, who it answered, its latest answer, and what's new"
+            note="At the top of the Chats list, on a wash in your Bobbin's color: how many times it replied for you, who it answered, its latest answer, and what's new. Then open"
           >
-            <div className="w-64 rounded-xl border bg-background p-2">
-              <RepliedCard active={false} />
+            <div className="flex flex-col gap-3">
+              <div className="w-64 rounded-xl border bg-background p-2">
+                <RepliedCard active={false} />
+              </div>
+              <div className="w-64 rounded-xl border bg-background p-2">
+                <RepliedCard active />
+              </div>
             </div>
           </Specimen>
           <Specimen
@@ -1048,7 +1100,7 @@ function Overlays({ project }: { project: Project }) {
       </Group>
       <Group
         title="Project bar"
-        note="Home and each thread: the project, then the thread as a menu, with the ⋯ and Decisions and artifacts at the right"
+        note="Home and each thread: the project, then the thread, with the ⋯ and Decisions and artifacts at the right"
       >
         <ProjectBarSpecimens project={project} threads={threads} />
       </Group>
@@ -1330,7 +1382,7 @@ export function PeopleSection() {
       </Group>
       <Group title="Together">
         <Row>
-          <Specimen name="MiniStack" note="On a knot">
+          <Specimen name="MiniStack" note="On a task">
             <MiniStack ids={people.slice(0, 3).map((p) => p.id)} />
           </Specimen>
         </Row>
@@ -1437,16 +1489,23 @@ function Places({ project }: { project: Project }) {
           </Specimen>
           <Specimen
             name="Project card"
-            note="All projects. Name and pin on one row, when it changed under it; hover shows Change cover on the art."
+            note="All projects. Its cover 6px inside a bordered card, then its name, when it changed and Pin (Pinned when on); hover shows Change cover on the art."
             className="block w-full max-w-sm"
           >
             <ProjectCard project={project} />
+          </Specimen>
+          <Specimen
+            name="Project row"
+            note="All projects in list mode: its cover, name, when it changed and Pin."
+            className="block w-full max-w-2xl"
+          >
+            <ProjectRow project={project} />
           </Specimen>
         </div>
       </Group>
       <Group
         title="Archived projects"
-        note="Under All projects, the latest first, each with who archived it and the AI tool they did it through. An archived project's pages open with a note. Only members of the workspace get Bring back."
+        note="The Archived tab on All projects, the latest first, each with who archived it and the AI tool they did it through. An archived project's pages open with a note. Only members of the workspace get Bring back."
       >
         <div className="flex flex-col gap-8">
           <Specimen
@@ -1454,14 +1513,14 @@ function Places({ project }: { project: Project }) {
             note="All projects, as a member"
             className="block w-full max-w-2xl"
           >
-            <ArchivedProjects projects={archived} canBringBack defaultOpen />
+            <ArchivedProjects projects={archived} canBringBack />
           </Specimen>
           <Specimen
             name="Archived"
             note="All projects, with limited access"
             className="block w-full max-w-2xl"
           >
-            <ArchivedProjects projects={archived} canBringBack={false} defaultOpen />
+            <ArchivedProjects projects={archived} canBringBack={false} />
           </Specimen>
           <Specimen
             name="ArchivedProjectNote"
@@ -1509,7 +1568,7 @@ function Places({ project }: { project: Project }) {
           })}
         </ul>
       </Group>
-      <Group title="Thread tags" note="Where a knot, decision or artifact belongs, with its count">
+      <Group title="Thread tags" note="Where a task, decision or artifact belongs, with its count">
         <ul className="flex max-w-sm flex-col gap-3 text-sm">
           {threads.map((t) => (
             <li key={t.id} className="flex items-center gap-3">
@@ -1567,7 +1626,6 @@ function LatestUpdatesStates({ projectId }: { projectId: string }) {
             updates={state.updates}
             said={state.said}
             defaultOpen={state.open}
-            onDismiss={hasUpdates(state.updates) ? () => toast('Dismissed') : undefined}
           />
         </Specimen>
       ))}
@@ -2359,6 +2417,28 @@ function Messages({ project }: { project: Project }) {
               <AiOff />
             </div>
           </Specimen>
+          <Specimen
+            name="The box, 90% of the AI credits used"
+            note="The team has used 90% or more of this month's AI credits"
+            className="block w-full"
+          >
+            <Composer
+              className="w-full"
+              placeholder="How can I help?"
+              onSend={async () => true}
+              max={2000}
+              note="Your team has used 92% of this month’s AI credits."
+            />
+          </Specimen>
+          <Specimen
+            name="Out of AI credits"
+            note="All of this month's AI credits are used: the box gives way to this line, with See plan for the owner"
+            className="block w-full"
+          >
+            <div className="w-full">
+              <OutOfCredits />
+            </div>
+          </Specimen>
         </div>
       </Group>
       <Group title="Reply" note="Answering a teammate's question to your Bobbin">
@@ -2515,7 +2595,7 @@ function KnotBoard({ project }: { project: Project }) {
     <>
       <Group
         title="Board"
-        note="A column for each status. Dragging a card to another column changes its knot's status, here as in the app."
+        note="A column for each status. Dragging a card to another column changes its task's status, here as in the app."
       >
         <TaskBoard
           tasks={knots}
@@ -2546,7 +2626,7 @@ function KnotBoard({ project }: { project: Project }) {
               <BoardCard onOpen={() => {}}>{lines(under)}</BoardCard>
             </BoardColumn>
           </Specimen>
-          <Specimen name="BoardColumn" note="No knots with this status" className="block w-full">
+          <Specimen name="BoardColumn" note="No tasks with this status" className="block w-full">
             <BoardColumn status="done" count={0} />
           </Specimen>
         </div>
@@ -2561,15 +2641,15 @@ export const BoardSection = () => <WithPilot body={KnotBoard} />
 export function EmptySection() {
   return (
     <Group title="A new project">
-      <Specimen name="EmptyStart" note="Home's knots" className="block w-full max-w-xl">
+      <Specimen name="EmptyStart" note="No tasks yet" className="block w-full max-w-xl">
         <EmptyStart
           icon={ListTodo}
-          title="Create your first knot"
+          title="Create your first task"
           action={
             <div className="flex flex-wrap justify-center gap-2">
               <Button size="sm">
                 <Plus />
-                New knot
+                New task
               </Button>
               <Button size="sm" variant="secondary">
                 <Spline />

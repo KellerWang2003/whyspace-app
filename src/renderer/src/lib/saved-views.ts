@@ -26,7 +26,10 @@ export type SavedView<F> = {
   locked?: boolean
 }
 
-// Where a set of views belongs: a page of a project, or with no project, your knots across projects.
+// The built-in views' names while tasks were called knots, and their names now.
+const KNOT_NAMES: Record<string, string> = { 'My open knots': 'My open tasks', Tied: 'Done' }
+
+// Where a set of views belongs: a page of a project, or with no project, your tasks across projects.
 export type ViewsPlace = { page: ViewsPage; projectId: string | null }
 
 // What a view's filters can hold: anything the database can keep as JSON.
@@ -165,12 +168,16 @@ export function useSavedViews<F extends Filters>(
   const read = (kept: SavedView<F>[], open: string | undefined) => {
     const rows = place ? rowsAt(place) : []
     // Yours once you've saved any; the built-in ones until then.
-    // The locked view saved under its old built-in name, "All", takes the page's name for it now (the Knots views
-    // call it "All knots", Keller, Nov 21). A name you gave it yourself stays.
+    // The locked view saved under its old built-in name, "All", takes the page's name for it now (the Tasks views
+    // call it "All tasks", Keller, Nov 21). Views saved under the knot names (Nov 14 to Dec 4) take the task names
+    // back. A name you gave it yourself stays.
     const lockedName = builtIn.find((b) => b.locked)?.name
     const saved = rows.map((r) => {
       const v = toView(r, blank)
-      return v.locked && v.name === 'All' && lockedName ? { ...v, name: lockedName } : v
+      if (v.locked && (v.name === 'All' || v.name === 'All knots') && lockedName)
+        return { ...v, name: lockedName }
+      const now = KNOT_NAMES[v.name]
+      return now && builtIn.some((b) => b.name === now) ? { ...v, name: now } : v
     })
     const views = !place ? kept : rows.length ? saved : builtIn
     return { rows, views, active: views.find((v) => v.id === open) ?? views[0] }

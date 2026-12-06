@@ -19,7 +19,7 @@ import {
   type ArtifactSaid,
   type ProjectSaid
 } from './words.js'
-import { Refusal, call, checkClash, forget, type ClashFound } from './whyspace.js'
+import { Refusal, call, checkClash, forget, workedIn, type ClashFound } from './whyspace.js'
 
 // An id Whyspace handed out. The database has the last word on whether it is a real one.
 const id = z.guid(PROBLEMS.id)
@@ -188,6 +188,7 @@ export const mcp = createMcpHandler(
               p_icon: args.icon ?? null
             }
           )
+          if (made.saved !== 'archived') await workedIn(token, made.project.id)
           return {
             saved: made.saved,
             project: withProjectLink(made.project),
@@ -250,6 +251,7 @@ export const mcp = createMcpHandler(
             p_thread_id: args.thread_id ?? null,
             p_limit: args.limit ?? 8
           })
+          await workedIn(token, args.project_id)
           return { decisions: found.decisions.map(withLink) }
         })
     )
@@ -262,11 +264,13 @@ export const mcp = createMcpHandler(
         annotations: { readOnlyHint: true, openWorldHint: false }
       },
       (args, ctx) =>
-        run(ctx.http?.authInfo, async (token) =>
-          withLink(
-            await call<Decision>(token, 'connector_decision', { p_decision_id: args.decision_id })
-          )
-        )
+        run(ctx.http?.authInfo, async (token) => {
+          const got = await call<Decision>(token, 'connector_decision', {
+            p_decision_id: args.decision_id
+          })
+          await workedIn(token, got.project_id)
+          return withLink(got)
+        })
     )
 
     server.registerTool(
@@ -335,7 +339,10 @@ export const mcp = createMcpHandler(
           // Whyspace checks the decision while it's logged, and its answer goes back with what
           // to do about it. That part is the connector's job, never something the tool has to
           // remember to ask for. A question can't go against anything until it's decided.
-          const found = open ? null : await checkClash(token, logged.decision.id, startedAt)
+          const [found] = await Promise.all([
+            open ? null : checkClash(token, logged.decision.id, startedAt),
+            workedIn(token, logged.decision.project_id)
+          ])
           const clash = found ? clashFor(logged.decision.project_id, found) : undefined
           return {
             saved: logged.saved,
@@ -390,10 +397,10 @@ export const mcp = createMcpHandler(
             p_why: theirs ? (args.new_why ?? null) : null
           })
           // A reworded decision is a new one to check: it may go against something else.
-          const found =
-            answered.did === 'changed'
-              ? await checkClash(token, answered.decision.id, startedAt)
-              : null
+          const [found] = await Promise.all([
+            answered.did === 'changed' ? checkClash(token, answered.decision.id, startedAt) : null,
+            workedIn(token, answered.decision.project_id)
+          ])
           const clash = found ? clashFor(answered.decision.project_id, found) : undefined
           const teammate = answered.same_person ? undefined : answered.with.decided_by
           return {
@@ -431,6 +438,7 @@ export const mcp = createMcpHandler(
             p_thread_id: args.thread_id ?? null,
             p_limit: args.limit ?? 10
           })
+          await workedIn(token, args.project_id)
           return {
             artifacts: found.artifacts.map(withDocLink),
             next: ["Call get_artifact for a doc's newest text before you read, quote or change it."]
@@ -459,6 +467,7 @@ export const mcp = createMcpHandler(
             p_artifact_id: args.artifact_id,
             p_version: args.version ?? null
           })
+          await workedIn(token, got.project_id)
           return { ...withDocLink(got), next: docSteps('got', got) }
         })
     )
@@ -512,6 +521,7 @@ export const mcp = createMcpHandler(
               p_chat_id: args.chat_id ?? null
             }
           )
+          await workedIn(token, saved.artifact.project_id)
           return {
             saved: saved.saved,
             artifact: withDocLink(saved.artifact),
@@ -553,6 +563,7 @@ export const mcp = createMcpHandler(
             p_note: args.note ?? null,
             p_chat_id: args.chat_id ?? null
           })
+          await workedIn(token, saved.artifact.project_id)
           // Whyspace's copy wins: a stale update comes back with the newest text to start again from.
           return {
             saved: saved.saved,
