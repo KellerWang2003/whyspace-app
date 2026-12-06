@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from 'react'
 import { ArrowLeftRight, CircleCheck, CircleDashed } from 'lucide-react'
-import { ArtifactDrawer } from '@/components/app/artifact-drawer'
 import { WorkFace, WorkStateIcon } from '@/components/app/github'
 import { PersonAvatar } from '@/components/app/person'
 import { SourceLogo } from '@/components/app/source-logo'
@@ -16,7 +15,7 @@ import { useScrollFade } from '@/lib/use-scroll-fade'
 import { cn } from '@/lib/utils'
 import { ARTIFACTS, DECISIONS, ME, WORKED_TOOL, firstName, type Project } from '@/lib/workspace'
 import { workState, workingNow, type Doing } from './active-model'
-import { useArtifactActions } from './artifact-views'
+import { openArtifact } from './artifact-open'
 import { peekSinceOf } from './caught-model'
 import { useGitHub, workOf } from './github-model'
 import { updatesOf } from './latest-updates'
@@ -320,13 +319,9 @@ export function BoardToday({ project }: { project: Project }) {
   const { openDecision, patchTask } = useStore()
   const artifacts = useArtifacts(project.id)
   const tasks = useAllTasks()
-  const threads = useThreads(project.id)
-  const { move, remove } = useArtifactActions(project.id)
   useGitHub()
   const [taskId, setTaskId] = useState<string | null>(null)
   const openTask = tasks.find((t) => t.id === taskId)
-  const [artifactId, setArtifactId] = useState<string | null>(null)
-  const openArtifact = artifacts.find((a) => a.id === artifactId)
 
   const today = updatesOf(project.id, startOfToday(), artifacts, tasks)
   const face = (id: string) => <PersonAvatar id={id} className="size-4" />
@@ -367,7 +362,7 @@ export function BoardToday({ project }: { project: Project }) {
         ) : (
           face(a.versions?.[0]?.by ?? a.owner)
         ),
-        open: () => setArtifactId(a.id)
+        open: () => openArtifact(a.id)
       }
     }),
     ...workOf(project.id)
@@ -408,13 +403,6 @@ export function BoardToday({ project }: { project: Project }) {
         task={openTask}
         onClose={() => setTaskId(null)}
         onChange={(patch) => openTask && patchTask(openTask.id, patch)}
-      />
-      <ArtifactDrawer
-        artifact={openArtifact}
-        onClose={() => setArtifactId(null)}
-        threads={threads}
-        onMove={(p) => openArtifact && move(openArtifact.id, p)}
-        onRemove={() => openArtifact && remove(openArtifact, () => setArtifactId(null))}
       />
     </>
   )

@@ -80,6 +80,7 @@ import { clockLabel, dayLabel, daysAgo, listWhen, sentence, toDay } from '@/lib/
 import { archiveNow } from '@/lib/decision-actions'
 import { stateLabel } from '@/lib/marks'
 import { navigate, useRoute } from '@/lib/router'
+import { openArtifact } from './artifact-open'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { ListHeader, WithList } from './list-column'
@@ -2052,19 +2053,12 @@ function ChatSide({
           <div className="flex flex-col gap-5 p-2 pt-3">
             {threads.map((t) => {
               const list = artifacts.filter((a) => a.project === t.project && a.part === t.part)
-              const thread = threadOf(t.project, t.part)
               return (
                 list.length > 0 && (
                   <SideSection key={`${t.project}/${t.part}`} title={<ThreadTitle {...t} />} cards>
                     {list.map((a) => (
                       <li key={a.id}>
-                        <ArtifactRow
-                          artifact={a}
-                          reason
-                          onOpen={() =>
-                            navigate(`/p/${t.project}/t/${thread.id}/artifacts/${a.id}`)
-                          }
-                        />
+                        <ArtifactRow artifact={a} reason onOpen={() => openArtifact(a.id)} />
                       </li>
                     ))}
                   </SideSection>
