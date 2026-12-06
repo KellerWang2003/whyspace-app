@@ -134,7 +134,8 @@ export function Projects() {
   return (
     <AppShell crumbs={[{ label: current?.name ?? '' }, { label: 'All projects' }]}>
       {/* Its top clears the window's buttons with the nav shown or hidden, so nothing moves down when you hide it. */}
-      <div className="flex flex-1 flex-col gap-6 p-6 sm:px-8 sm:pt-12 sm:pb-8">
+      {/* The page sits in a centered column with a set widest (Keller, Dec 6). */}
+      <div className="mx-auto flex w-full max-w-(--all-projects-w) flex-1 flex-col gap-6 p-6 sm:px-8 sm:pt-12 sm:pb-8">
         <PageHeader
           title="All projects"
           actions={
@@ -193,8 +194,8 @@ export function Projects() {
             ) : view === 'list' ? (
               <ProjectList projects={projects} />
             ) : (
-              // Cards keep their own width instead of stretching across the page (Keller, Dec 6).
-              <div className="grid items-start gap-6 sm:grid-cols-[repeat(auto-fill,var(--project-card-w))]">
+              // Cards fill the row and never get narrower than their least width (Keller, Dec 6).
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,var(--project-card-min)),1fr))] items-start gap-6">
                 {projects.map((project) => (
                   <ProjectCard key={project.id} project={project} />
                 ))}

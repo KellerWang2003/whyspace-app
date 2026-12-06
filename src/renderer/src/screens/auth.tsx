@@ -189,42 +189,49 @@ export function SignInForm({
             onChange={(e) => setEmail(e.target.value)}
           />
         </Field>
-        <Field data-invalid={invalid}>
-          <div className="flex items-baseline">
-            <FieldLabel htmlFor={`${id}-pw`}>Password</FieldLabel>
-            <button
-              type="button"
-              onClick={() => onForgot(email)}
-              className="ml-auto text-sm text-muted-foreground hover:text-foreground"
-            >
-              Forgot?
-            </button>
-          </div>
-          <Input
-            id={`${id}-pw`}
-            type="password"
-            autoComplete="current-password"
-            className="h-10"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </Field>
-        {problem && (
-          <FieldError>
-            {problem.text}
-            {problem.unconfirmed && (
-              <>
-                {' '}
-                <button type="button" onClick={sendAgain} disabled={!!busy} className={LINK}>
-                  {busy === 'again' ? 'Sending…' : 'Send it again'}
-                </button>
-              </>
-            )}
-          </FieldError>
-        )}
-        <Button type="submit" className="h-10" disabled={busy === 'in'}>
-          {busy === 'in' ? 'Signing in…' : 'Sign in'}
-        </Button>
+        {/* Forgot? comes after Sign in in the page, so Tab goes email, password, Sign in, then
+            Forgot?; it's drawn in the password label's row, over a hidden copy that keeps its room. */}
+        <div className="relative flex flex-col gap-5">
+          <Field data-invalid={invalid}>
+            <div className="flex items-baseline">
+              <FieldLabel htmlFor={`${id}-pw`}>Password</FieldLabel>
+              <span aria-hidden className="invisible ml-auto text-sm">
+                Forgot?
+              </span>
+            </div>
+            <Input
+              id={`${id}-pw`}
+              type="password"
+              autoComplete="current-password"
+              className="h-10"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </Field>
+          {problem && (
+            <FieldError>
+              {problem.text}
+              {problem.unconfirmed && (
+                <>
+                  {' '}
+                  <button type="button" onClick={sendAgain} disabled={!!busy} className={LINK}>
+                    {busy === 'again' ? 'Sending…' : 'Send it again'}
+                  </button>
+                </>
+              )}
+            </FieldError>
+          )}
+          <Button type="submit" className="h-10" disabled={busy === 'in'}>
+            {busy === 'in' ? 'Signing in…' : 'Sign in'}
+          </Button>
+          <button
+            type="button"
+            onClick={() => onForgot(email)}
+            className="absolute top-0 right-0 text-sm text-muted-foreground hover:text-foreground"
+          >
+            Forgot?
+          </button>
+        </div>
       </FieldGroup>
       {onSignUp && (
         <p className="text-sm text-muted-foreground">
@@ -573,35 +580,44 @@ export function Join({
               />
             </Field>
           )}
-          <Field data-invalid={problem?.field === 'password' || undefined}>
-            <div className="flex items-baseline">
-              <FieldLabel htmlFor={`${id}-pw`}>
-                {invite.has_account ? 'Password' : 'Choose a password'}
-              </FieldLabel>
-              {invite.has_account && (
-                <button
-                  type="button"
-                  onClick={() => onForgot(invite.email)}
-                  className="ml-auto text-sm text-muted-foreground hover:text-foreground"
-                >
-                  Forgot?
-                </button>
-              )}
-            </div>
-            <Input
-              id={`${id}-pw`}
-              type="password"
-              autoComplete={invite.has_account ? 'current-password' : 'new-password'}
-              className="h-10"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-            {!invite.has_account && <FieldDescription>At least 8 characters.</FieldDescription>}
-          </Field>
-          <FieldError>{problem?.text}</FieldError>
-          <Button type="submit" className="h-10" disabled={busy}>
-            {busy ? 'Joining…' : joinLabel(invite.workspace_name)}
-          </Button>
+          {/* Forgot? comes after Join in the page, so Tab goes password, Join, then Forgot?; it's
+              drawn in the password label's row, over a hidden copy that keeps its room. */}
+          <div className="relative flex flex-col gap-5">
+            <Field data-invalid={problem?.field === 'password' || undefined}>
+              <div className="flex items-baseline">
+                <FieldLabel htmlFor={`${id}-pw`}>
+                  {invite.has_account ? 'Password' : 'Choose a password'}
+                </FieldLabel>
+                {invite.has_account && (
+                  <span aria-hidden className="invisible ml-auto text-sm">
+                    Forgot?
+                  </span>
+                )}
+              </div>
+              <Input
+                id={`${id}-pw`}
+                type="password"
+                autoComplete={invite.has_account ? 'current-password' : 'new-password'}
+                className="h-10"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+              {!invite.has_account && <FieldDescription>At least 8 characters.</FieldDescription>}
+            </Field>
+            <FieldError>{problem?.text}</FieldError>
+            <Button type="submit" className="h-10" disabled={busy}>
+              {busy ? 'Joining…' : joinLabel(invite.workspace_name)}
+            </Button>
+            {invite.has_account && (
+              <button
+                type="button"
+                onClick={() => onForgot(invite.email)}
+                className="absolute top-0 right-0 text-sm text-muted-foreground hover:text-foreground"
+              >
+                Forgot?
+              </button>
+            )}
+          </div>
         </FieldGroup>
         <p className="text-sm text-muted-foreground">
           Not {invite.email}?{' '}
