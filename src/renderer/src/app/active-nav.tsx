@@ -49,7 +49,7 @@ import { lastChat, useUnread } from './chats-model'
 import { DuetAvatar } from './duet-avatar'
 import { lastDuetChat } from './duet-state'
 import { AccountFooter, DateGlyph, NAV_ROW, NavRow, ProjectMenu } from './main-nav'
-import { NewThreadDialog, ThreadIcon, ThreadMenu } from './thread-ui'
+import { NewThreadDialog, ThreadIcon, ThreadMenu, ThreadRenameRow } from './thread-ui'
 import { pigmentOf } from './hifi-model'
 import { inPinOrder, orderPinned, setPinned } from './pins'
 import { moveThread, useThreads } from './threads'
@@ -1663,8 +1663,8 @@ function ProjectColumn({
 
 // Your threads, with who's working in each; the others behind "N more threads". The nav's project page lists
 // every thread instead (`all`, Keller, Dec 4); the Active projects cards still fold them. Each wears its color on
-// its icon, as everywhere else, and on hover a ⋯ to rename it or change its icon (Keller, Dec 4). Drag a thread to
-// move it among its group; the order saves as the project's (`moveThread`).
+// its icon, as everywhere else, and on hover a ⋯ whose Rename turns the row into the editor for its name, icon and color
+// (Keller, Dec 6). Drag a thread to move it among its group; the order saves as the project's (`moveThread`).
 function ThreadRows({
   project,
   route,
@@ -1689,58 +1689,73 @@ function ThreadRows({
     project.id,
     threads.map((t) => t.id)
   )
+  const [renaming, setRenaming] = useState<string | null>(null)
   const open = (id: string) =>
     route[0] === 'p' && route[1] === project.id && route[2] === 't' && route[3] === id
-  const row = (t: (typeof threads)[number], group: string, quiet?: boolean) => (
-    <div
-      key={t.id}
-      data-thread={t.id}
-      data-group={group}
-      className={cn('group/thread relative', reorder.dragging === t.id && 'opacity-40')}
-    >
-      <a
-        href={`#/p/${project.id}/t/${t.id}`}
-        onClick={onGo}
-        draggable
-        onDragStart={(e) => reorder.start(e, t.id, group)}
-        onDragEnd={reorder.end}
-        aria-current={open(t.id) ? 'page' : undefined}
-        // While one is held, the rows passing under it don't light up and their ⋯ stays hidden.
+  const row = (t: (typeof threads)[number], group: string, quiet?: boolean) =>
+    renaming === t.id ? (
+      <ThreadRenameRow
+        key={t.id}
+        projectId={project.id}
+        thread={t}
+        onDone={() => setRenaming(null)}
         className={cn(
           NAV_ROW,
           TRAY_ROW,
-          quiet && 'text-muted-foreground',
-          !open(t.id) && 'in-data-dragging:hover:bg-transparent'
+          'gap-2 bg-nav-selected pl-2 outline-2 -outline-offset-2 outline-ring outline-solid hover:bg-nav-selected'
         )}
+      />
+    ) : (
+      <div
+        key={t.id}
+        data-thread={t.id}
+        data-group={group}
+        className={cn('group/thread relative', reorder.dragging === t.id && 'opacity-40')}
       >
-        <span className="flex size-5 shrink-0 items-center justify-center">
-          <ThreadIcon thread={t} className="size-4" style={{ color: pigmentOf(t) }} />
-        </span>
-        <span className="min-w-0 flex-1 truncate">{t.name}</span>
-        {/* Who's working here gives way to the ⋯ on hover. */}
-        <span className="flex shrink-0 group-focus-within/thread:opacity-0 group-hover/thread:opacity-0 group-has-data-popup-open/thread:opacity-0 in-data-dragging:opacity-100!">
-          <Faces ids={peopleIn(project.id, t.id, tasks)} />
-        </span>
-      </a>
-      <div className="absolute top-1/2 right-1 flex -translate-y-1/2 items-center opacity-0 group-focus-within/thread:opacity-100 group-hover/thread:opacity-100 has-data-popup-open:opacity-100 in-data-dragging:hidden">
-        <ThreadMenu
-          projectId={project.id}
-          thread={t}
-          move={false}
-          side="right"
-          trigger={
-            <button
-              type="button"
-              aria-label={`${t.name} options`}
-              className="flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-ring"
-            >
-              <MoreHorizontal className="size-3.5" />
-            </button>
-          }
-        />
+        <a
+          href={`#/p/${project.id}/t/${t.id}`}
+          onClick={onGo}
+          draggable
+          onDragStart={(e) => reorder.start(e, t.id, group)}
+          onDragEnd={reorder.end}
+          aria-current={open(t.id) ? 'page' : undefined}
+          // While one is held, the rows passing under it don't light up and their ⋯ stays hidden.
+          className={cn(
+            NAV_ROW,
+            TRAY_ROW,
+            quiet && 'text-muted-foreground',
+            !open(t.id) && 'in-data-dragging:hover:bg-transparent'
+          )}
+        >
+          <span className="flex size-5 shrink-0 items-center justify-center">
+            <ThreadIcon thread={t} className="size-4" style={{ color: pigmentOf(t) }} />
+          </span>
+          <span className="min-w-0 flex-1 truncate">{t.name}</span>
+          {/* Who's working here gives way to the ⋯ on hover. */}
+          <span className="flex shrink-0 group-focus-within/thread:opacity-0 group-hover/thread:opacity-0 group-has-data-popup-open/thread:opacity-0 in-data-dragging:opacity-100!">
+            <Faces ids={peopleIn(project.id, t.id, tasks)} />
+          </span>
+        </a>
+        <div className="absolute top-1/2 right-1 flex -translate-y-1/2 items-center opacity-0 group-focus-within/thread:opacity-100 group-hover/thread:opacity-100 has-data-popup-open:opacity-100 in-data-dragging:hidden">
+          <ThreadMenu
+            projectId={project.id}
+            thread={t}
+            move={false}
+            side="right"
+            onRename={() => setRenaming(t.id)}
+            trigger={
+              <button
+                type="button"
+                aria-label={`${t.name} options`}
+                className="flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-ring"
+              >
+                <MoreHorizontal className="size-3.5" />
+              </button>
+            }
+          />
+        </div>
       </div>
-    </div>
-  )
+    )
   const group = (name: string, list: typeof threads, quiet?: boolean) => (
     <div
       className="flex flex-col gap-0.5"
