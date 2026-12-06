@@ -12,6 +12,8 @@ import {
   type GitHubRows
 } from '@/lib/data'
 import { PEOPLE } from '@/lib/workspace'
+import { toastUndo } from './undo'
+import { UNDO_MS } from './work'
 
 // GitHub in Whyspace: public repos linked to projects, their pull requests and branches, and who
 // people are on GitHub. Whyspace only reads GitHub; the github Edge Function writes these rows from
@@ -27,6 +29,16 @@ let loaded = false
 let version = 0
 let loading: Promise<void> | null = null
 const listeners = new Set<() => void>()
+// Repos unlinked a moment ago, while their toast can still undo it: hidden, not yet unlinked.
+const leaving = new Set<string>()
+const withoutLeaving = (r: GitHubRows): GitHubRows =>
+  leaving.size
+    ? {
+        ...r,
+        repos: r.repos.filter((x) => !leaving.has(x.id)),
+        work: r.work.filter((w) => !leaving.has(w.project_repo_id))
+      }
+    : r
 
 const bump = (): void => {
   version += 1
@@ -36,7 +48,7 @@ const bump = (): void => {
 export function reloadGitHub(): Promise<void> {
   loading ??= loadGitHubRows()
     .then((next) => {
-      rows = next
+      rows = withoutLeaving(next)
       loaded = true
       bump()
     })
@@ -260,6 +272,29 @@ export function unlink(repo: Repo): Promise<boolean> {
     },
     () => unlinkRepo(repo.id)
   )
+}
+
+// Unlinks it the way people do (Keller, Dec 6): it leaves at once, with Undo on the toast, and is unlinked only
+// once that's gone, since unlinking drops its pull requests and branches.
+export function unlinkLater(repo: Repo): void {
+  const work = rows.work.filter((w) => w.project_repo_id === repo.id)
+  leaving.add(repo.id)
+  rows = withoutLeaving(rows)
+  bump()
+  const later = window.setTimeout(() => {
+    leaving.delete(repo.id)
+    void unlink(repo)
+  }, UNDO_MS)
+  toastUndo(`${repo.name} unlinked`, () => {
+    window.clearTimeout(later)
+    leaving.delete(repo.id)
+    rows = {
+      ...rows,
+      repos: [...rows.repos.filter((r) => r.id !== repo.id), repo],
+      work: [...rows.work.filter((w) => w.project_repo_id !== repo.id), ...work]
+    }
+    bump()
+  })
 }
 
 export function disconnect(meId: string): Promise<boolean> {

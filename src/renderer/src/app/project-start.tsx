@@ -1,4 +1,12 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type RefObject
+} from 'react'
 import { Check, Copy, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -35,7 +43,8 @@ function closedList(): string[] {
   }
 }
 let closed = closedList()
-function closeStart(id: string) {
+/** Closes a project's Quick start for good, on this computer: Start here does, for the project it finished on. */
+export function closeStart(id: string) {
   closed = [...closed.filter((x) => x !== id), id]
   try {
     localStorage.setItem(KEY, JSON.stringify(closed))
@@ -60,7 +69,7 @@ export type StartLook = { kind: 'connect' } | { kind: 'copy' }
 // Whether you've connected an AI tool to Whyspace, or null until that's known. Connecting happens in the AI
 // tool, on Whyspace's allow page and in Settings › Connectors, which opens over this page, so it's read again
 // when you come back to the window or Settings closes.
-function useConnected(): boolean | null {
+export function useConnected(): boolean | null {
   const [connected, setConnected] = useState<boolean | null>(null)
   useEffect(() => {
     let live = true
@@ -107,8 +116,31 @@ function LiveStart({ project }: { project: Project }) {
     connected === null ? null : { kind: connected ? 'copy' : 'connect' }
   const showing = !!look
 
-  // Toasts show at the window's bottom right too. While the card is there, they sit above it at its width and
-  // on its edges, so the two read as one column (Keller, Nov 24).
+  useToastsAbove(place, showing)
+
+  if (!look) return null
+  // It fades out, then stays closed.
+  const close = () => {
+    setLeaving(true)
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    window.setTimeout(() => closeStart(project.id), still ? 0 : 130)
+  }
+  return (
+    <div ref={place}>
+      <StartCard
+        name={project.name}
+        look={look}
+        onClose={close}
+        onConnect={() => navigate('/settings/connectors')}
+        className={leaving ? 'hifi-fade-out' : 'hifi-rise'}
+      />
+    </div>
+  )
+}
+
+// Toasts show at the window's bottom right too. While a card is there (Quick start, or Start here), they sit above it
+// at its width and on its edges, so the two read as one column (Keller, Nov 24).
+export function useToastsAbove(place: RefObject<HTMLElement | null>, showing: boolean) {
   useLayoutEffect(() => {
     const el = place.current
     if (!el || !showing) return
@@ -129,26 +161,7 @@ function LiveStart({ project }: { project: Project }) {
       window.removeEventListener('resize', lift)
       liftToasts(null)
     }
-  }, [showing])
-
-  if (!look) return null
-  // It fades out, then stays closed.
-  const close = () => {
-    setLeaving(true)
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    window.setTimeout(() => closeStart(project.id), still ? 0 : 130)
-  }
-  return (
-    <div ref={place}>
-      <StartCard
-        name={project.name}
-        look={look}
-        onClose={close}
-        onConnect={() => navigate('/settings/connectors')}
-        className={leaving ? 'hifi-fade-out' : 'hifi-rise'}
-      />
-    </div>
-  )
+  }, [place, showing])
 }
 
 // Copies the prompt; where the browser won't copy, the toast shows it to copy by hand.

@@ -43,6 +43,14 @@ export type Supabase = {
   checks: Checked[]
   /** What the duet function answers a clash check: 'clear' until a test says otherwise. */
   check: (body: Record<string, unknown>) => { status?: number; body: unknown }
+  /** The doc pictures the connector stored, in the order it stored them. */
+  uploads: {
+    path: string
+    type: string
+    token: string | undefined
+    apikey: string | undefined
+    bytes: Buffer
+  }[]
   /** How many times the signing keys were read. */
   keysRead: number
   /** A key Supabase doesn't know, for tokens somebody made up. */
@@ -66,6 +74,15 @@ function claimsOf(token: string | undefined): Record<string, unknown> {
   } catch {
     return {}
   }
+}
+
+function bytesOf(request: IncomingMessage): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = []
+    request.on('data', (chunk: Buffer) => chunks.push(chunk))
+    request.on('end', () => resolve(Buffer.concat(chunks)))
+    request.on('error', reject)
+  })
 }
 
 function bodyOf(request: IncomingMessage): Promise<string> {
@@ -117,6 +134,25 @@ export async function startSupabase(): Promise<Supabase> {
       return send(response, said.status ?? 200, said.body)
     }
 
+    const stored = /^\/storage\/v1\/object\/doc-pictures\/(.+)$/.exec(path)?.[1]
+    if (stored && request.method === 'POST') {
+      const bytes = await bytesOf(request)
+      if (supabase.uploads.some((u) => u.path === stored))
+        return send(response, 409, {
+          statusCode: '409',
+          error: 'Duplicate',
+          message: 'The resource already exists'
+        })
+      supabase.uploads.push({
+        path: stored,
+        type: String(request.headers['content-type']),
+        token,
+        apikey,
+        bytes
+      })
+      return send(response, 200, { Key: `doc-pictures/${stored}` })
+    }
+
     const fn = /^\/rest\/v1\/rpc\/([a-z_]+)$/.exec(path)?.[1]
     if (fn && request.method === 'POST') {
       const text = await bodyOf(request)
@@ -153,6 +189,7 @@ export async function startSupabase(): Promise<Supabase> {
     calls: [],
     emails: [],
     checks: [],
+    uploads: [],
     check: () => ({ body: { check: 'clear' } }),
     keysRead: 0,
     stranger: generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey,

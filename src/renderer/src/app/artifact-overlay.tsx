@@ -1,10 +1,10 @@
 import { ArtifactDrawer } from '@/components/app/artifact-drawer'
 import { navigate, useRoute } from '@/lib/router'
-import { ARTIFACTS, useDataVersion } from '@/lib/workspace'
+import { artifactById, useDataVersion } from '@/lib/workspace'
 import { closeArtifact, useOpenedArtifact } from './artifact-open'
 import { useArtifactActions } from './artifact-views'
 import { useThreads } from './threads'
-import { useArtifacts } from './work'
+import { archiveArtifact, useArtifactById } from './work'
 
 // The one artifact overlay (Keller, Dec 6), beside the decision window in App. Whatever opens an artifact
 // (openArtifact in ./artifact-open.ts) opens it here, over the page you're on, and that page stays as it was. A
@@ -21,15 +21,15 @@ export function ArtifactOverlayHost() {
         : null
   const opened = useOpenedArtifact()
   const id = routed?.id ?? opened
-  const project = ARTIFACTS.find((a) => a.id === id)?.project ?? ''
+  const project = artifactById(id)?.project ?? ''
   return <Overlay project={project} id={id} back={routed?.back} />
 }
 
 function Overlay({ project, id, back }: { project: string; id?: string; back?: string }) {
   const threads = useThreads(project)
-  const all = useArtifacts(project)
-  const { move, remove } = useArtifactActions(project)
-  const selected = id ? all.find((a) => a.id === id) : undefined
+  // Archived ones open too, from the Archived view or a link, with Restore.
+  const selected = useArtifactById(id)
+  const { move } = useArtifactActions(project)
   const close = () => (back ? navigate(back) : closeArtifact())
   return (
     <ArtifactDrawer
@@ -37,7 +37,11 @@ function Overlay({ project, id, back }: { project: string; id?: string; back?: s
       onClose={close}
       threads={threads}
       onMove={(p) => selected && move(selected.id, p)}
-      onRemove={() => selected && remove(selected, close)}
+      onArchive={() => {
+        if (!selected) return
+        close()
+        void archiveArtifact(selected)
+      }}
     />
   )
 }

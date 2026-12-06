@@ -10,6 +10,8 @@ import {
   ArtifactTile
 } from '@/components/app/artifact-card'
 import { DocBody, DocReader } from '@/components/app/artifact-doc'
+import { OutsidePicture, StoredPicture } from '@/components/app/doc-picture'
+import { PaintedWash } from '@/components/brand/bloom'
 import { CATEGORY_LABEL, categoryOf } from '@/components/app/artifact-category'
 import { ArtifactDrawer, NewerBanner } from '@/components/app/artifact-drawer'
 import { BuiltFromLine } from '@/components/app/built-from'
@@ -30,6 +32,8 @@ import {
   type ArtifactSource,
   type DocVersion
 } from '@/lib/workspace'
+import { AddTile, ShelfAdd } from '@/app/add-menu'
+import { ArchivedFoldView } from '@/app/archived-artifacts'
 import { logosOf } from '@/app/artifact-doc'
 import { lastChangeOf, type ArtifactStatus } from '@/app/artifact-model'
 import { useArtifactsOf, type Item } from '@/app/work'
@@ -374,6 +378,26 @@ export function ArtifactsSection() {
       }
     ])
   ]
+  // Archived ones, made up here: a file one of the team archived, and a doc you did.
+  const archived: Item[] = [
+    {
+      ...figma,
+      id: 'sample-archived',
+      name: 'Old onboarding flow',
+      archivedAt: ago(2 * DAY),
+      archivedBy: teammate
+    },
+    make('Whyspace', {
+      id: 'sample-doc-archived',
+      name: 'First pricing draft',
+      kind: 'Doc',
+      where: 'From Claude',
+      url: undefined,
+      text: '# First pricing draft\n\nThree plans, with a free one for small teams.',
+      archivedAt: ago(9 * DAY),
+      archivedBy: ME.id
+    })
+  ]
   const opened = (a: Item) => () =>
     a.id.startsWith('sample-') && !a.id.startsWith('sample-doc')
       ? toast(`Opens ${a.name}`)
@@ -433,7 +457,7 @@ export function ArtifactsSection() {
       </Group>
       <Group
         title="Tile"
-        note="The Artifacts pages, Decisions and artifacts expanded and Done for you: 216 wide, a 96 tall picture. In the Decisions and artifacts panel, the same size on a shelf per thread that scrolls sideways. The picture's background is its thread's color, or the plain tray for the project's own. Its status sits on the picture's top left: New, Changed or Needs an update. One line under it: the tool's logo for one that lives in another tool, the name, and when it changed, or the faces of whoever is on it now in the time's place. Hover shows ⋯: open it in its tool, copy its link, who changed it last and where it lives. In a thread's row the star sits on the top right, ⋯ just left of it; a starred one comes first in its thread, for you alone."
+        note="The Artifacts pages, Decisions and artifacts expanded and Done for you: 216 wide, a 96 tall picture. In the Decisions and artifacts panel, the same size on a shelf per thread that scrolls sideways. The picture's background is its thread's color, or the plain tray for the project's own. Its status sits on the picture's top left: New, Changed or Needs an update. One line under it: the tool's logo for one that lives in another tool, the name, and when it changed, or the faces of whoever is on it now in the time's place. Hover shows ⋯: open it in its tool, copy its link, archive it, who changed it last and where it lives. In a thread's row the star sits on the top right, ⋯ just left of it; a starred one comes first in its thread, for you alone."
       >
         <div className="flex flex-col gap-8">
           <Row className="gap-x-4">
@@ -456,6 +480,12 @@ export function ArtifactsSection() {
             </Specimen>
             <Specimen name="Starred: first in its thread, star stays">
               <StarSpecimen artifact={figma} starred onOpen={opened(figma)} />
+            </Specimen>
+            <Specimen name="A thread with nothing yet: the + tile">
+              <AddTile onClick={() => toast('Opens Add artifact')} />
+            </Specimen>
+            <Specimen name="A shelf's + beside its name">
+              <ShelfAdd name="Marketing" onClick={() => toast('Opens Add artifact')} />
             </Specimen>
           </Row>
           <Row className="gap-x-4">
@@ -611,7 +641,7 @@ export function ArtifactsSection() {
       </Group>
       <Group
         title="Overlay"
-        note="An artifact always opens as an overlay, or full screen over the page beside the nav. The top row has its breadcrumbs, then ⋯ (Copy link, Download, Move to thread, Built from, Edit link, Remove), the versions panel, full screen and the X. A doc kept in Whyspace is typed in right there, and each sitting saves as one new version. The panel lists every version by day, with a dot on the ones since you looked, and the decisions behind it as its second tab. Anything else shows its picture, the way into its tool, who is on it and what changed, with its decisions folded at the foot."
+        note="An artifact always opens as an overlay, or full screen over the page beside the nav. The top row has its breadcrumbs, then ⋯ (Copy link, Download, Move to thread, Built from, Edit link, Archive), the versions panel, full screen and the X. A doc kept in Whyspace is typed in right there, and each sitting saves as one new version. The panel lists every version by day, with a dot on the ones since you looked, and the decisions behind it as its second tab. Anything else shows its picture, the way into its tool, who is on it and what changed, with its decisions folded at the foot."
       >
         <Row className="gap-x-3">
           {docs.map((d) => (
@@ -628,6 +658,28 @@ export function ArtifactsSection() {
             <SourceLogo source="GitHub" className="size-3.5" />
             {github.name}
           </Button>
+        </Row>
+      </Group>
+      <Group
+        title="Archived"
+        note="⋯ › Archive on a tile, a row or the overlay takes an artifact out of every list, with Undo in the toast. Archived ones sit folded at the end of the shelves, newest first, in gray with no star, time or badge. One opens read only, with who archived it and Restore."
+      >
+        <Row className="items-start gap-x-8">
+          <Specimen name="Tile">
+            <ArtifactTile artifact={archived[0]} onOpen={opened(archived[0])} />
+          </Specimen>
+          <Specimen name="Folded" className="block w-96">
+            <ArchivedFoldView items={archived} onOpenArtifact={(a) => opened(a)()} />
+          </Specimen>
+          <Specimen name="Open" className="block w-96">
+            <ArchivedFoldView items={archived} defaultOpen onOpenArtifact={(a) => opened(a)()} />
+          </Specimen>
+          <Specimen name="Overlay">
+            <Button size="sm" variant="outline" onClick={() => setOpen(archived[1])}>
+              <SourceLogos sources={logosOf(archived[1])} className="size-3.5" />
+              {archived[1].name}
+            </Button>
+          </Specimen>
         </Row>
       </Group>
       <Group
@@ -682,6 +734,37 @@ export function ArtifactsSection() {
             <Page className="h-48 w-80">
               <div className="pt-6">
                 <DocBody doc={{ state: 'ready', text: '' }} />
+              </div>
+            </Page>
+          </Specimen>
+        </Row>
+      </Group>
+      <Group
+        title="Pictures in a doc"
+        note="A doc keeps its pictures in Whyspace (pictures/<project>/<file> in its text), shown only to people in the project: a painted wash while one comes, then it blooms in. A picture from another site is never loaded: a line opens it in the browser."
+      >
+        <Row>
+          <Specimen name="Loading">
+            <Page className="h-48 w-80">
+              <div className="pt-6">
+                <PaintedWash className="my-2 h-28 w-full overflow-hidden rounded-card-inner" />
+              </div>
+            </Page>
+          </Specimen>
+          <Specimen name="Won’t load">
+            <Page className="h-48 w-80">
+              <div className="pt-6">
+                <StoredPicture
+                  path={`${'0'.repeat(8)}-0000-4000-8000-${'0'.repeat(12)}/${'0'.repeat(64)}.png`}
+                  alt="Positioning map"
+                />
+              </div>
+            </Page>
+          </Specimen>
+          <Specimen name="On another site">
+            <Page className="h-48 w-80">
+              <div className="pt-6">
+                <OutsidePicture src="https://example.com/map.png" alt="Positioning map" />
               </div>
             </Page>
           </Specimen>

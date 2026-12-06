@@ -134,6 +134,7 @@ export function ThreadShelf({
   count,
   wrap = false,
   headless = false,
+  add,
   onDrop,
   children
 }: {
@@ -141,6 +142,8 @@ export function ThreadShelf({
   thread: Thread
   here?: boolean
   count: number
+  // The + at the end of its name's line, in the panel.
+  add?: ReactNode
   // At full size the row wraps instead of scrolling sideways.
   wrap?: boolean
   // The thread page names its thread already.
@@ -207,6 +210,7 @@ export function ThreadShelf({
             <span className="flex min-w-0 items-center gap-1.5">{name}</span>
           )}
           <span className="text-xs font-normal text-muted-foreground tabular-nums">{count}</span>
+          {add && <span className="ml-auto flex shrink-0">{add}</span>}
         </h3>
       )}
       <div
@@ -234,7 +238,8 @@ export function useRepoOverlay() {
 
 // Every shelf for where you are: on Home the project's own artifacts first, then each thread, then archived threads
 // that still hold something; on a thread only its own. A thread with nothing in it (or nothing that matches a search)
-// has no shelf, unless a repo is linking into it. With nothing at all it says so.
+// has no shelf, unless a repo is linking into it. With nothing at all it says so, or on a thread shows its shelf with
+// only the + tile. In the panel each shelf has a + beside its name (`addTo`).
 export function ArtifactShelves({
   projectId,
   thread,
@@ -244,12 +249,17 @@ export function ArtifactShelves({
   bringing,
   empty,
   order,
+  addTo,
+  addTile,
   onOpenArtifact,
   onOpenRepo
 }: {
   projectId: string
   thread?: Thread
   query: string
+  // A thread's + beside its name, and the tile that's only a + for a thread with nothing yet.
+  addTo?: (t: Thread) => ReactNode
+  addTile?: (t: Thread) => ReactNode
   wrap?: boolean
   headless?: boolean
   bringing?: { name: string; part: string } | null
@@ -280,6 +290,20 @@ export function ArtifactShelves({
       }
     })
     .filter((r) => r.tiles.length || r.bringing)
+  if (!rows.length && thread && !query && addTile && !thread.archived)
+    return (
+      <ThreadShelf
+        projectId={projectId}
+        thread={thread}
+        here
+        headless={headless}
+        wrap={wrap}
+        count={0}
+        onDrop={(e) => drop(thread.part, e)}
+      >
+        {addTile(thread)}
+      </ThreadShelf>
+    )
   if (!rows.length) return <>{empty}</>
   return (
     <div className={cn('flex min-w-0 flex-col', wrap ? 'gap-8' : 'gap-5')}>
@@ -292,6 +316,7 @@ export function ArtifactShelves({
           headless={headless}
           wrap={wrap}
           count={tiles.length}
+          add={addTo && !t.archived ? addTo(t) : undefined}
           onDrop={t.archived ? undefined : (e) => drop(t.part, e)}
         >
           <ShelfTiles

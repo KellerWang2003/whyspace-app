@@ -1,19 +1,23 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
-import { ArrowRight, Bug } from 'lucide-react'
+import { ArrowRight, Bug, RotateCcw } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { Popover, PopoverContent } from '@/components/ui/popover'
 import { Switch } from '@/components/ui/switch'
 import { ProjectMark } from '@/components/app/project-mark'
 import { agentWorking, markActive } from '@/app/active-model'
+import { resetOnboarding } from '@/app/onboarding'
 import { navigate, useRoute } from '@/lib/router'
 import { MY_PROJECTS, useDataVersion } from '@/lib/workspace'
 import { cn } from '@/lib/utils'
 
 // The wireframe's debug tab, cut down to the two dev pages and the overlay's screens (which the
-// account menu opens too), and a switch per project to mark it active or inactive for demos (Keller, Dec 5). Only `npm run dev` has it: App.tsx loads it
-// behind import.meta.env.DEV, so the web and desktop builds leave it out. It rests on a screen edge,
-// opens with a click or the ` key, and drags to any edge, which this browser remembers.
+// account menu opens too), a switch per project to mark it active or inactive for demos (Keller, Dec 5), and Reset
+// onboarding, which shows every tip again (Keller, Dec 6, app/onboarding.ts). `npm run dev` has it, and so do the web
+// app's preview links (*.vercel.app), without the two dev pages, which only dev has; app.whyspace.app and the desktop
+// app's build leave it out (App.tsx). It rests on a screen edge, opens with a click or the ` key, and drags to any
+// edge, which this browser remembers.
 
 type Edge = 'left' | 'right' | 'top' | 'bottom'
 // Where the tab rests: an edge, and how far along it (0–1).
@@ -28,10 +32,10 @@ const DRAG_THRESHOLD = 4
 // The menu opens on the side facing into the screen.
 const INTO: Record<Edge, Edge> = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' }
 const PAGES = [
-  { label: 'Testing', to: '/test' },
-  { label: 'Design system', to: '/dev' },
+  { label: 'Testing', to: '/test', dev: true },
+  { label: 'Design system', to: '/dev', dev: true },
   { label: 'Overlay', to: '/overlay' }
-]
+].filter((page) => import.meta.env.DEV || !page.dev)
 
 function readSpot(): Spot {
   try {
@@ -229,6 +233,22 @@ export default function DebugTab() {
           ))}
         </div>
         <ActiveSwitches />
+        <section className="flex flex-col gap-1.5 border-t p-3">
+          <h3 className="type-caption font-medium text-muted-foreground">Onboarding</h3>
+          <Button
+            variant="outline"
+            size="sm"
+            className="w-full justify-between font-normal"
+            onClick={() => {
+              resetOnboarding()
+              setOpen(false)
+              toast('Onboarding is reset. Every tip shows again.')
+            }}
+          >
+            Reset onboarding
+            <RotateCcw className="opacity-50" />
+          </Button>
+        </section>
         <footer className="flex items-center gap-1.5 border-t px-3 py-1.5 type-caption text-muted-foreground">
           <Kbd>`</Kbd> opens it. Drag the tab to move it.
         </footer>

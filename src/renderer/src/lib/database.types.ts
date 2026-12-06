@@ -303,6 +303,8 @@ export type Database = {
       artifacts: {
         Row: {
           added_by: string | null
+          archived_at: string | null
+          archived_by: string | null
           body: string | null
           created_at: string
           file_path: string | null
@@ -322,6 +324,8 @@ export type Database = {
         }
         Insert: {
           added_by?: string | null
+          archived_at?: string | null
+          archived_by?: string | null
           body?: string | null
           created_at?: string
           file_path?: string | null
@@ -341,6 +345,8 @@ export type Database = {
         }
         Update: {
           added_by?: string | null
+          archived_at?: string | null
+          archived_by?: string | null
           body?: string | null
           created_at?: string
           file_path?: string | null
@@ -362,6 +368,13 @@ export type Database = {
           {
             foreignKeyName: "artifacts_added_by_fkey"
             columns: ["added_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "artifacts_archived_by_fkey"
+            columns: ["archived_by"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]

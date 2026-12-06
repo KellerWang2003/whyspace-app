@@ -36,6 +36,7 @@
     "@electron-toolkit/eslint-config-ts": "^4.0.0",
     "@electron-toolkit/tsconfig": "^2.0.0",
     "@tailwindcss/vite": "^4.3.3",
+    "@tiptap/extension-image": "^3.35.0",
     "@tiptap/extension-list": "^3.35.0",
     "@tiptap/extension-table": "^3.35.0",
     "@tiptap/markdown": "^3.35.0",

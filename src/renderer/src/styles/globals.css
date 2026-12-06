@@ -639,6 +639,137 @@ html[data-resizing] * {
   @keyframes bloom-settle-still { from { opacity: 0; } to { opacity: 1; } }
 }
 
+/* The art beside the ways in (Keller, Dec 6, components/brand/welcome-art.tsx). The Line: each line draws across, its
+   cards drop on and swing, then the cards sway and the lines bob. The Badge: drops in on its thread and swings, then sways,
+   while "hello" and the name write on. Every part is moved whole, so its paint never redraws. Reduced motion: as it ends. */
+.welcome-draw, .welcome-pen { stroke-dasharray: 100 300; animation: welcome-write 0.75s cubic-bezier(0.33, 1, 0.68, 1) both; }
+.welcome-pen { animation-duration: 0.22s; animation-timing-function: ease-out; }
+.welcome-hang { animation: welcome-hang 1.9s linear both; will-change: transform; }
+.welcome-breeze { animation: welcome-breeze 3.7s linear infinite; will-change: transform; }
+.welcome-bob { animation: welcome-bob 3.7s linear 2.2s infinite; will-change: transform; }
+.welcome-drop { animation: welcome-drop 2.4s linear 0.1s both; will-change: transform; }
+.welcome-sway { animation: welcome-sway 4.8s linear 2s infinite; will-change: transform; }
+.welcome-fit { transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1); }
+.welcome-fade { animation: welcome-fade 0.3s ease-out both; }
+@keyframes welcome-write {
+  from { stroke-dashoffset: 100; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes welcome-fade {
+  from { opacity: 0; }
+}
+@keyframes welcome-hang {
+  0% { opacity: 0; transform: translateY(-39.4%) rotate(0deg); }
+  4.2% { opacity: 0.4; transform: translateY(-16.8%) rotate(0deg); }
+  8.3% { opacity: 0.79; transform: translateY(-5.1%) rotate(0deg); }
+  12.5% { opacity: 1; transform: translateY(-0.7%) rotate(0deg); }
+  16.7% { opacity: 1; transform: translateY(0%) rotate(0deg); }
+  20.8% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * 5.8deg)); }
+  25% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * 8.2deg)); }
+  29.2% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * 7.3deg)); }
+  33.3% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * 4.4deg)); }
+  37.5% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * 1deg)); }
+  41.7% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * -1.6deg)); }
+  45.8% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * -2.9deg)); }
+  50% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * -2.9deg)); }
+  54.2% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * -1.9deg)); }
+  58.3% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * -0.7deg)); }
+  62.5% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * 0.4deg)); }
+  66.7% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * 1deg)); }
+  70.8% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * 1.1deg)); }
+  75% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * 0.8deg)); }
+  79.2% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * 0.4deg)); }
+  83.3% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * 0deg)); }
+  87.5% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * -0.3deg)); }
+  91.7% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * -0.4deg)); }
+  95.8% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * -0.3deg)); }
+  100% { opacity: 1; transform: translateY(0%) rotate(0deg); }
+}
+@keyframes welcome-drop {
+  0% { transform: translateY(-97.1%) rotate(0deg); }
+  3.1% { transform: translateY(-47.7%) rotate(0deg); }
+  6.2% { transform: translateY(-10.2%) rotate(0deg); }
+  9.4% { transform: translateY(8%) rotate(1.7deg); }
+  12.5% { transform: translateY(11.7%) rotate(2.68deg); }
+  15.6% { transform: translateY(8.5%) rotate(2.99deg); }
+  18.8% { transform: translateY(3.9%) rotate(2.74deg); }
+  21.9% { transform: translateY(0.6%) rotate(2.12deg); }
+  25% { transform: translateY(-0.9%) rotate(1.33deg); }
+  28.1% { transform: translateY(-1.1%) rotate(0.53deg); }
+  31.2% { transform: translateY(-0.7%) rotate(-0.15deg); }
+  34.4% { transform: translateY(-0.3%) rotate(-0.63deg); }
+  37.5% { transform: translateY(0%) rotate(-0.88deg); }
+  40.6% { transform: translateY(0.1%) rotate(-0.93deg); }
+  43.8% { transform: translateY(0.1%) rotate(-0.82deg); }
+  46.9% { transform: translateY(0.1%) rotate(-0.61deg); }
+  50% { transform: translateY(0%) rotate(-0.35deg); }
+  53.1% { transform: translateY(0%) rotate(-0.11deg); }
+  56.2% { transform: translateY(0%) rotate(0.09deg); }
+  59.4% { transform: translateY(0%) rotate(0.22deg); }
+  62.5% { transform: translateY(0%) rotate(0.28deg); }
+  65.6% { transform: translateY(0%) rotate(0.29deg); }
+  68.8% { transform: translateY(0%) rotate(0.24deg); }
+  71.9% { transform: translateY(0%) rotate(0.17deg); }
+  75% { transform: translateY(0%) rotate(0.09deg); }
+  78.1% { transform: translateY(0%) rotate(0.02deg); }
+  81.2% { transform: translateY(0%) rotate(-0.04deg); }
+  84.4% { transform: translateY(0%) rotate(-0.08deg); }
+  87.5% { transform: translateY(0%) rotate(-0.09deg); }
+  90.6% { transform: translateY(0%) rotate(-0.09deg); }
+  93.8% { transform: translateY(0%) rotate(-0.07deg); }
+  96.9% { transform: translateY(0%) rotate(-0.05deg); }
+  100% { transform: translateY(0%) rotate(0deg); }
+}
+@keyframes welcome-breeze {
+  0% { transform: rotate(0deg); }
+  8.3% { transform: rotate(1.3deg); }
+  16.7% { transform: rotate(2.25deg); }
+  25% { transform: rotate(2.6deg); }
+  33.3% { transform: rotate(2.25deg); }
+  41.7% { transform: rotate(1.3deg); }
+  50% { transform: rotate(0deg); }
+  58.3% { transform: rotate(-1.3deg); }
+  66.7% { transform: rotate(-2.25deg); }
+  75% { transform: rotate(-2.6deg); }
+  83.3% { transform: rotate(-2.25deg); }
+  91.7% { transform: rotate(-1.3deg); }
+  100% { transform: rotate(0deg); }
+}
+@keyframes welcome-bob {
+  0% { transform: translateY(0%); }
+  8.3% { transform: translateY(0.17%); }
+  16.7% { transform: translateY(0.29%); }
+  25% { transform: translateY(0.34%); }
+  33.3% { transform: translateY(0.29%); }
+  41.7% { transform: translateY(0.17%); }
+  50% { transform: translateY(0%); }
+  58.3% { transform: translateY(-0.17%); }
+  66.7% { transform: translateY(-0.29%); }
+  75% { transform: translateY(-0.34%); }
+  83.3% { transform: translateY(-0.29%); }
+  91.7% { transform: translateY(-0.17%); }
+  100% { transform: translateY(0%); }
+}
+@keyframes welcome-sway {
+  0% { transform: rotate(0deg); }
+  8.3% { transform: rotate(0.45deg); }
+  16.7% { transform: rotate(0.78deg); }
+  25% { transform: rotate(0.9deg); }
+  33.3% { transform: rotate(0.78deg); }
+  41.7% { transform: rotate(0.45deg); }
+  50% { transform: rotate(0deg); }
+  58.3% { transform: rotate(-0.45deg); }
+  66.7% { transform: rotate(-0.78deg); }
+  75% { transform: rotate(-0.9deg); }
+  83.3% { transform: rotate(-0.78deg); }
+  91.7% { transform: rotate(-0.45deg); }
+  100% { transform: rotate(0deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .welcome-draw, .welcome-pen, .welcome-hang, .welcome-breeze, .welcome-bob, .welcome-drop, .welcome-sway, .welcome-fade { animation: none; }
+  .welcome-fit { transition: none; }
+}
+
 /* The pill's one alert: when a possible misalignment arrives, a short yellow line runs once around its edge. */
 @property --trace-turn {
   syntax: "<angle>";
@@ -871,6 +1002,37 @@ html[data-resizing] * {
 .hifi-fade-out { animation: hifi-fade-out 120ms ease-in forwards; }
 .hifi-rise, .hifi-rise-out, .hifi-fade, .hifi-fade-out { will-change: transform, opacity; }
 @media (prefers-reduced-motion: reduce) { .hifi-rise, .hifi-rise-out, .hifi-fade, .hifi-fade-out { animation: none; } }
+
+/* The Projects overview's splash (Keller, Dec 6, app/overview-splash.tsx): a small copy of the page, moving the way it
+   does, over and over every 7 s. The cards come in, a decision lands at the top of Today, a teammate starts on
+   something, and the row scrolls to the projects past the edge and back. Reduced motion: it stands still. */
+.onb-card { animation: onb-enter 7s cubic-bezier(0.22, 1, 0.36, 1) infinite both; }
+.onb-fresh { animation: onb-fresh 7s ease-out infinite both; overflow: hidden; }
+.onb-join { animation: onb-join 7s cubic-bezier(0.22, 1, 0.36, 1) infinite both; }
+.onb-track { animation: onb-scroll 7s cubic-bezier(0.65, 0, 0.35, 1) infinite both; }
+.onb-mini .breathe-dot { animation-duration: 1.75s; }
+@keyframes onb-enter {
+  0% { transform: translateX(-90px); opacity: 0; }
+  9%, 86% { transform: none; opacity: 1; }
+  95%, 100% { transform: translateX(-90px); opacity: 0; }
+}
+@keyframes onb-fresh {
+  0%, 17% { max-height: 0; opacity: 0; background: transparent; }
+  23% { max-height: 2.25rem; opacity: 1; background: color-mix(in oklch, var(--foreground) 8%, transparent); }
+  42%, 100% { max-height: 2.25rem; opacity: 1; background: transparent; }
+}
+@keyframes onb-join {
+  0%, 27% { transform: scale(0.85); opacity: 0; }
+  33%, 100% { transform: none; opacity: 1; }
+}
+@keyframes onb-scroll {
+  0%, 44% { transform: none; }
+  57%, 68% { transform: translateX(-380px); }
+  80%, 100% { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .onb-card, .onb-fresh, .onb-join, .onb-track, .onb-mini .breathe-dot { animation: none; }
+}
 
 /* One primary button under High-fi: every filled button with a label has the same height, padding and type, whatever
    size the page asked for. Row actions (xs), icon-only buttons and the floating pill's small buttons keep their own size. */

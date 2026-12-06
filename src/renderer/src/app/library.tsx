@@ -12,8 +12,9 @@ import { stateLabel } from '@/lib/marks'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { DECISIONS, PEOPLE, type Project } from '@/lib/workspace'
-import { useAddMenu } from './add-menu'
+import { AddTile, ShelfAdd, useAddMenu } from './add-menu'
 import { ArtifactShelves, useRepoOverlay } from './artifact-shelf'
+import { ArchivedFold } from './archived-artifacts'
 import { openArtifact } from './artifact-open'
 import { artifactMatches } from './artifact-views'
 import { DecisionList, DecisionsFooter, decisionMatches } from './decision-list'
@@ -99,7 +100,6 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
             >
               <Search />
             </Button>
-            {tab === 'artifacts' && add.button()}
             <PanelExpandButton
               label="decisions and artifacts"
               onClick={() => setLibrary({ full: true })}
@@ -171,13 +171,27 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
             thread={thread}
             query={query}
             bringing={add.bringing}
+            addTo={(t) => add.button(<ShelfAdd name={t.name} />, t.part)}
+            addTile={(t) => add.button(<AddTile />, t.part)}
             empty={
-              <p className="px-3 py-2 text-sm text-muted-foreground">
-                {query ? 'No matches.' : 'No artifacts yet.'}
-              </p>
+              query ? (
+                <p className="px-3 py-2 text-sm text-muted-foreground">No matches.</p>
+              ) : (
+                add.button(<AddTile />)
+              )
             }
             onOpenArtifact={(a) => openArtifact(a.id)}
             onOpenRepo={repo.open}
+          />
+        )}
+        {/* Archived ones fold at the end (Keller, Dec 6). */}
+        {tab === 'artifacts' && (
+          <ArchivedFold
+            projectId={project.id}
+            thread={thread}
+            query={query}
+            className="mt-5"
+            onOpenArtifact={(a) => openArtifact(a.id)}
           />
         )}
       </div>
@@ -206,29 +220,34 @@ function Meta({ thread, who, when }: { thread?: Thread; who?: string; when?: str
 // ---- Expanded: the Library fills the page ------------------------------------------------------------------------
 
 // The Library at full size (Keller, Nov 23, like Done for you): the page's top bar says where you are and the
-// panel's name, with the shrink button and the X at its right. On the left, the project and its threads to switch
-// between; beside them its tabs with counts and a search, then the context doc and the full lists. A decision or an
-// artifact opens over it, so you stay where you are.
+// panel's name, with the shrink button and the X at its right. Its tabs with counts, and on the right a search
+// button and Add artifact; then the context doc and the full lists. A decision or an artifact opens over it, so you
+// stay where you are.
 export function LibraryFull({ project, thread }: { project: Project; thread?: Thread }) {
   const { tab } = useLibrary()
   const [found, setFound] = useState('')
+  const [searching, setSearching] = useState(false)
   const query = found.trim().toLowerCase()
   const { decisions, artifacts, repos } = useLibraryLists(project, thread, query)
   const counts = { decisions: decisions.length, artifacts: artifacts.length + repos.length }
   const add = useAddMenu(project, thread)
   const repo = useRepoOverlay()
+  // The project and the thread in the top bar close it as they go there (Keller, Dec 6), like its X.
+  const close = () => setLibrary({ open: false })
   const crumbs: BarCrumb[] = [
     {
       label: project.name,
       to: `/p/${project.id}/home`,
-      icon: <ProjectMark project={project.id} look="tile" className="size-5" />
+      icon: <ProjectMark project={project.id} look="tile" className="size-5" />,
+      onClick: close
     },
     ...(thread
       ? [
           {
             label: thread.name,
             to: `/p/${project.id}/t/${thread.id}`,
-            icon: <ThreadIcon thread={thread} style={{ color: pigmentOf(thread) }} />
+            icon: <ThreadIcon thread={thread} style={{ color: pigmentOf(thread) }} />,
+            onClick: close
           }
         ]
       : [])
@@ -249,7 +268,7 @@ export function LibraryFull({ project, thread }: { project: Project; thread?: Th
               size="icon-sm"
               className="text-muted-foreground"
               aria-label="Close decisions and artifacts"
-              onClick={() => setLibrary({ open: false })}
+              onClick={close}
             >
               <X />
             </Button>
@@ -282,18 +301,38 @@ export function LibraryFull({ project, thread }: { project: Project; thread?: Th
                   ))}
                 </TabsList>
               </Tabs>
-              {/* The one + sits beside the search, so the two stay together. */}
-              <div className="ml-auto flex w-full max-w-72 items-center gap-1">
-                <div className="relative min-w-0 flex-1">
-                  <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    value={found}
-                    onChange={(e) => setFound(e.target.value)}
-                    placeholder={tab === 'decisions' ? 'Search decisions' : 'Search artifacts'}
+              {/* On the right: search, a button that opens into the bar, then Add artifact (Keller, Dec 6). */}
+              <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-2">
+                {searching || found ? (
+                  <div className="relative w-full max-w-72 min-w-0">
+                    <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      autoFocus
+                      value={found}
+                      onChange={(e) => setFound(e.target.value)}
+                      onBlur={() => setSearching(false)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') {
+                          setFound('')
+                          setSearching(false)
+                        }
+                      }}
+                      placeholder={tab === 'decisions' ? 'Search decisions' : 'Search artifacts'}
+                      aria-label={tab === 'decisions' ? 'Search decisions' : 'Search artifacts'}
+                      className="pl-8"
+                    />
+                  </div>
+                ) : (
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="text-muted-foreground"
                     aria-label={tab === 'decisions' ? 'Search decisions' : 'Search artifacts'}
-                    className="pl-8"
-                  />
-                </div>
+                    onClick={() => setSearching(true)}
+                  >
+                    <Search />
+                  </Button>
+                )}
                 {tab === 'artifacts' && add.button()}
               </div>
             </div>
@@ -328,6 +367,7 @@ export function LibraryFull({ project, thread }: { project: Project; thread?: Th
                 wrap
                 headless={!!thread}
                 bringing={add.bringing}
+                addTile={(t) => add.button(<AddTile />, t.part)}
                 empty={
                   <p className="py-12 text-center text-sm text-muted-foreground">
                     {query ? 'No matches.' : 'No artifacts yet.'}
@@ -335,6 +375,16 @@ export function LibraryFull({ project, thread }: { project: Project; thread?: Th
                 }
                 onOpenArtifact={(a) => openArtifact(a.id)}
                 onOpenRepo={repo.open}
+              />
+            )}
+            {tab === 'artifacts' && (
+              <ArchivedFold
+                projectId={project.id}
+                thread={thread}
+                query={query}
+                wrap
+                className="mt-3"
+                onOpenArtifact={(a) => openArtifact(a.id)}
               />
             )}
           </div>

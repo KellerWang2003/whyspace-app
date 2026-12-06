@@ -3,16 +3,18 @@ import { Plus, Shapes, Spline } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { PEOPLE, PROJECTS, type Project } from '@/lib/workspace'
 import { useTasks } from '@/lib/work'
-import { useAddMenu } from './add-menu'
+import { AddTile, useAddMenu } from './add-menu'
 import { openArtifact } from './artifact-open'
 import { saveNewArtifact, stateOf } from './artifact-parts'
 import { ArtifactShelves, useRepoOverlay } from './artifact-shelf'
+import { ArchivedFold } from './archived-artifacts'
 import { EmptyStart } from './empty-start'
 import { Illo } from '@/components/brand/illo/pieces'
 import { reposOf, useGitHub } from './github-model'
 import { NewThreadDialog } from './thread-ui'
 import { threadOf, type Thread } from './threads'
-import { moveArtifact, removeArtifact, useArtifacts, type Item } from './work'
+import { useArtifacts, type Item } from './work'
+import { moveArtifactUndo } from './undo'
 import { ThreadToolbar } from './thread-toolbar'
 
 // Artifacts. Home: a shelf per thread, in sidebar order. A thread page: its own artifacts in a wrapping grid. Both
@@ -24,11 +26,7 @@ const EMPTY_PROJECT = { id: '', name: '', archived: true } as unknown as Project
 
 export function useArtifactActions(projectId: string) {
   const move = (id: string, part: string) =>
-    void moveArtifact(id, part, part ? `Moved to ${threadOf(projectId, part).name}` : 'Moved')
-  const remove = (a: Item, after: () => void) => {
-    removeArtifact(a)
-    after()
-  }
+    moveArtifactUndo(id, part, part ? `Moved to ${threadOf(projectId, part).name}` : 'Moved')
   // Drop a tile to move it, or drop a file or link straight into a thread.
   const drop = (all: Item[], part: string, e: DragEvent) => {
     e.preventDefault()
@@ -46,7 +44,7 @@ export function useArtifactActions(projectId: string) {
     if (/^https?:\/\/\S+$/.test(url.trim()))
       void saveNewArtifact(projectId, { type: 'link', url: url.trim(), threadId: part })
   }
-  return { move, remove, drop }
+  return { move, drop }
 }
 
 export const artifactMatches = (a: Item, query: string) =>
@@ -103,6 +101,11 @@ export function HomeArtifacts({ projectId, search = '' }: { projectId: string; s
           />
         </>
       )}
+      <ArchivedFold
+        projectId={projectId}
+        query={query}
+        onOpenArtifact={(a) => openArtifact(a.id)}
+      />
       {repo.overlay}
       <NewThreadDialog projectId={projectId} open={threading} onOpenChange={setThreading} />
     </div>
@@ -143,6 +146,7 @@ export function ThreadArtifacts({
         headless
         order={order}
         bringing={add.bringing}
+        addTile={(t) => add.button(<AddTile />, t.part)}
         empty={
           <p className="py-12 text-center text-sm text-muted-foreground">
             {query ? 'No matches.' : 'No artifacts yet.'}
@@ -150,6 +154,14 @@ export function ThreadArtifacts({
         }
         onOpenArtifact={(a) => openArtifact(a.id)}
         onOpenRepo={repo.open}
+      />
+      <ArchivedFold
+        projectId={projectId}
+        thread={thread}
+        query={query}
+        wrap
+        className="mt-4"
+        onOpenArtifact={(a) => openArtifact(a.id)}
       />
       {repo.overlay}
     </div>

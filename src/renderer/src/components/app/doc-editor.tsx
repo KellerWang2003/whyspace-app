@@ -1,18 +1,54 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react'
+import {
+  EditorContent,
+  NodeViewWrapper,
+  ReactNodeViewRenderer,
+  useEditor,
+  useEditorState,
+  type Editor,
+  type ReactNodeViewProps
+} from '@tiptap/react'
 import { BubbleMenu } from '@tiptap/react/menus'
 import StarterKit from '@tiptap/starter-kit'
 import { Markdown } from '@tiptap/markdown'
+import Image from '@tiptap/extension-image'
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { Bold, Heading, Italic, List, ListChecks } from 'lucide-react'
+import { OutsidePicture, StoredPicture, storedPicturePath } from '@/components/app/doc-picture'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
 // A doc kept in Whyspace, open to type in (Keller, Nov 24, "Just type"): the same Markdown it's saved as, laid out like
 // the reader (globals.css, [data-doc-editor]), and editable in place like Notion. Select words to see a small bar to
 // make them bold, italic, a heading or a list. It hands back the whole text as Markdown after each change; saving it
-// as a new version is the overlay's job.
+// as a new version is the overlay's job. Tables, links and pictures stay as they were saved.
+
+// A picture in the doc stays where it is, as the same ![words](pictures/...) line, whatever is typed around it
+// (Keller, Dec 6). It shows like it does in the reader: the copy Whyspace keeps, or a line for one on another site.
+function PictureView({ node, selected }: ReactNodeViewProps) {
+  const src = String(node.attrs.src ?? '')
+  const alt = String(node.attrs.alt ?? '')
+  const path = storedPicturePath(src)
+  return (
+    <NodeViewWrapper
+      data-drag-handle
+      className={cn('rounded-card-inner', selected && 'outline-2 outline-ring')}
+    >
+      {path ? (
+        <StoredPicture path={path} alt={alt} />
+      ) : /^https?:\/\//i.test(src) ? (
+        <OutsidePicture src={src} alt={alt} />
+      ) : null}
+    </NodeViewWrapper>
+  )
+}
+
+const Picture = Image.extend({
+  addNodeView() {
+    return ReactNodeViewRenderer(PictureView)
+  }
+}).configure({ inline: false, allowBase64: false })
 
 const EXTENSIONS = [
   StarterKit.configure({
@@ -26,6 +62,7 @@ const EXTENSIONS = [
   TableCell,
   TaskList,
   TaskItem.configure({ nested: true }),
+  Picture,
   Markdown
 ]
 

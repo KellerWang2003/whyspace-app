@@ -165,6 +165,54 @@ const archiveProject = (args: Record<string, unknown>): unknown => {
 supabase.answer('connector_create_project', startProject)
 supabase.answer('connector_archive_project', archiveProject)
 
+const NEW_THREAD = randomUUID()
+const OLD_THREAD = randomUUID()
+
+const thread = (id: string, more: Record<string, unknown> = {}): Record<string, unknown> => ({
+  id,
+  name: 'Case study',
+  project: 'Whiskr',
+  project_id: PROJECT,
+  ...more
+})
+
+// "Research" is already a thread in Whiskr, and "Old ideas" is an archived one.
+const startThread = (args: Record<string, unknown>): unknown =>
+  args.p_name === 'Research'
+    ? { saved: 'exists', thread: thread(THREAD, { name: 'Research' }) }
+    : args.p_name === 'Old ideas'
+      ? {
+          saved: 'archived',
+          thread: thread(OLD_THREAD, {
+            name: 'Old ideas',
+            archived: true,
+            archived_on: '2026-12-01'
+          })
+        }
+      : {
+          saved: 'new',
+          thread: thread(NEW_THREAD, {
+            name: args.p_name,
+            ...(args.p_about ? { about: args.p_about } : {})
+          })
+        }
+// NEW_THREAD is live, OLD_THREAD is archived.
+const archiveThread = (args: Record<string, unknown>): unknown => {
+  const archived = args.p_thread_id === OLD_THREAD
+  const back = args.p_restore === true
+  const did = archived === back ? (back ? 'restored' : 'archived') : 'unchanged'
+  const nowArchived = did === 'archived' || (did === 'unchanged' && archived)
+  return {
+    did,
+    thread: thread(String(args.p_thread_id), {
+      name: archived ? 'Old ideas' : 'Case study',
+      ...(nowArchived && { archived: true, archived_on: '2026-12-06' })
+    })
+  }
+}
+supabase.answer('connector_create_thread', startThread)
+supabase.answer('connector_archive_thread', archiveThread)
+
 after(() => supabase.close())
 
 const hello = {
@@ -334,7 +382,7 @@ describe('who gets in', () => {
 })
 
 describe('the tools', () => {
-  it('offers projects, decisions and docs: list, create and archive projects, find, get, log and answering a clash, the same for docs, and nothing that confirms or deletes', async () => {
+  it('offers projects, threads, decisions and docs: list, create and archive projects, create and archive threads, find, get, log and answering a clash, the same for docs, and nothing that confirms or deletes', async () => {
     const listed = await ask(connector, supabase.token(), 'tools/list')
     const tools: { name: string; annotations: Record<string, boolean> }[] = listed.body.result.tools
     assert.deepEqual(
@@ -343,6 +391,8 @@ describe('the tools', () => {
         'list_projects',
         'create_project',
         'archive_project',
+        'create_thread',
+        'archive_thread',
         'find_decisions',
         'get_decision',
         'log_decision',
@@ -363,7 +413,7 @@ describe('the tools', () => {
       if (/^(list|find|get)_/.test(tool.name)) assert.equal(tool.annotations.readOnlyHint, true)
       else assert.deepEqual(tool.annotations, changes, tool.name)
     }
-    for (const name of ['delete_decision', 'delete_artifact', 'delete_project']) {
+    for (const name of ['delete_decision', 'delete_artifact', 'delete_project', 'delete_thread']) {
       const missing = await ask(connector, supabase.token(), 'tools/call', {
         name,
         arguments: { decision_id: DECISION }
@@ -498,6 +548,136 @@ describe('the tools', () => {
     assert.equal(archived.text, archive)
     supabase.answer('connector_create_project', startProject)
     supabase.answer('connector_archive_project', archiveProject)
+  })
+
+  it('adds a thread like the + beside the threads, hands back its link and says what to tell the person', async () => {
+    const token = supabase.token()
+    const made = await callTool(connector, token, 'create_thread', {
+      project_id: PROJECT,
+      name: '  Case study ',
+      about: 'The deck that opens the final.',
+      icon: 'presentation'
+    })
+    assert.equal(made.failed, false)
+    assert.deepEqual(supabase.callsTo('connector_create_thread', token)[0].args, {
+      p_project_id: PROJECT,
+      p_name: 'Case study',
+      p_about: 'The deck that opens the final.',
+      p_icon: 'presentation'
+    })
+    assert.equal(made.value.saved, 'new')
+    assert.equal(made.value.thread.url, `https://app.whyspace.app/#/p/${PROJECT}/t/${NEW_THREAD}`)
+    assert.deepEqual(made.value.next, [
+      'Tell the person in one short line that you added the thread Case study in Whiskr, with its url. Everyone in the project sees it.',
+      'Log decisions and save docs to it with its id as thread_id.'
+    ])
+    // The project is marked as one the tool worked in.
+    assert.equal(
+      supabase.callsTo('connector_touch_project', token).at(-1)?.args.p_project_id,
+      PROJECT
+    )
+
+    await callTool(connector, token, 'create_thread', {
+      project_id: PROJECT,
+      name: 'Launch',
+      about: null,
+      icon: null
+    })
+    assert.deepEqual(supabase.callsTo('connector_create_thread', token)[1].args, {
+      p_project_id: PROJECT,
+      p_name: 'Launch',
+      p_about: null,
+      p_icon: null
+    })
+
+    const there = await callTool(connector, token, 'create_thread', {
+      project_id: PROJECT,
+      name: 'Research'
+    })
+    assert.equal(there.value.saved, 'exists')
+    assert.equal(there.value.thread.url, `https://app.whyspace.app/#/p/${PROJECT}/t/${THREAD}`)
+    assert.deepEqual(there.value.next, [
+      'Research is already a thread in Whiskr, so nothing new was added. Tell the person, with its url, and use that one.'
+    ])
+
+    const archived = await callTool(connector, token, 'create_thread', {
+      project_id: PROJECT,
+      name: 'Old ideas'
+    })
+    assert.equal(archived.value.saved, 'archived')
+    assert.deepEqual(archived.value.next, [
+      'Old ideas is an archived thread in Whiskr, so nothing new was added. Ask the person whether to restore it, with archive_thread and restore, or to pick another name.'
+    ])
+  })
+
+  it('archives a thread or restores one, and says what to tell the person', async () => {
+    const token = supabase.token()
+    const archived = await callTool(connector, token, 'archive_thread', { thread_id: NEW_THREAD })
+    assert.equal(archived.failed, false)
+    assert.deepEqual(supabase.callsTo('connector_archive_thread', token)[0].args, {
+      p_thread_id: NEW_THREAD,
+      p_restore: false
+    })
+    assert.equal(archived.value.did, 'archived')
+    assert.equal(archived.value.thread.archived, true)
+    assert.equal(
+      archived.value.thread.url,
+      `https://app.whyspace.app/#/p/${PROJECT}/t/${NEW_THREAD}`
+    )
+    assert.deepEqual(archived.value.next, [
+      "Tell the person in one short line that you archived the thread Case study in Whiskr. It's out of the project's sidebar, its page and everything in it are kept, and anyone in the project can restore it."
+    ])
+
+    const back = await callTool(connector, token, 'archive_thread', {
+      thread_id: OLD_THREAD,
+      restore: true
+    })
+    assert.equal(back.value.did, 'restored')
+    assert.deepEqual(supabase.callsTo('connector_archive_thread', token)[1].args, {
+      p_thread_id: OLD_THREAD,
+      p_restore: true
+    })
+    assert.deepEqual(back.value.next, [
+      'Tell the person in one short line that the thread Old ideas is back in Whiskr, with its url.'
+    ])
+
+    const again = await callTool(connector, token, 'archive_thread', {
+      thread_id: OLD_THREAD,
+      restore: null
+    })
+    assert.equal(again.value.did, 'unchanged')
+    assert.equal(supabase.callsTo('connector_archive_thread', token)[2].args.p_restore, false)
+    assert.deepEqual(again.value.next, ['Old ideas was already archived, so nothing changed.'])
+
+    const live = await callTool(connector, token, 'archive_thread', {
+      thread_id: NEW_THREAD,
+      restore: true
+    })
+    assert.deepEqual(live.value.next, ["Case study isn't archived, so nothing changed."])
+  })
+
+  it("passes on why a thread can't be added or archived", async () => {
+    const token = supabase.token()
+    const notYours = "That project isn't one of yours."
+    const archivedProject =
+      "That thread's project is archived. Bring the project back first, with archive_project and bring_back."
+    supabase.answer('connector_create_thread', () => {
+      throw new DatabaseSays(403, '42501', notYours)
+    })
+    supabase.answer('connector_archive_thread', () => {
+      throw new DatabaseSays(400, '22023', archivedProject)
+    })
+    const made = await callTool(connector, token, 'create_thread', {
+      project_id: PROJECT,
+      name: 'Sneaking in'
+    })
+    assert.equal(made.failed, true)
+    assert.equal(made.text, notYours)
+    const archived = await callTool(connector, token, 'archive_thread', { thread_id: THREAD })
+    assert.equal(archived.failed, true)
+    assert.equal(archived.text, archivedProject)
+    supabase.answer('connector_create_thread', startThread)
+    supabase.answer('connector_archive_thread', archiveThread)
   })
 
   it('finds decisions and hands each one its link in Whyspace', async () => {
@@ -1135,6 +1315,24 @@ describe('the tools', () => {
       ['archive_project', {}, PROBLEMS.id],
       ['archive_project', { project_id: 'Recall' }, PROBLEMS.id],
       ['archive_project', { project_id: PROJECT, bring_back: 'yes' }, PROBLEMS.bringBack],
+      ['create_thread', { name: 'Research' }, PROBLEMS.id],
+      ['create_thread', { project_id: PROJECT }, PROBLEMS.noThreadName],
+      ['create_thread', { project_id: PROJECT, name: '   ' }, PROBLEMS.noThreadName],
+      ['create_thread', { project_id: PROJECT, name: 'n'.repeat(61) }, PROBLEMS.threadName],
+      [
+        'create_thread',
+        { project_id: PROJECT, name: 'Research', about: 'a'.repeat(281) },
+        PROBLEMS.about
+      ],
+      [
+        'create_thread',
+        { project_id: PROJECT, name: 'Research', icon: 'i'.repeat(41) },
+        PROBLEMS.icon
+      ],
+      ['create_thread', { project_id: 'Whiskr', name: 'Research' }, PROBLEMS.id],
+      ['archive_thread', {}, PROBLEMS.id],
+      ['archive_thread', { thread_id: 'Research' }, PROBLEMS.id],
+      ['archive_thread', { thread_id: THREAD, restore: 'yes' }, PROBLEMS.restore],
       ['log_decision', { title: 'Ship weekly' }, PROBLEMS.noProject],
       ['log_decision', { project_id: PROJECT, title: '' }, PROBLEMS.noTitle],
       ['log_decision', { project_id: PROJECT, title: 'x'.repeat(201) }, PROBLEMS.title],

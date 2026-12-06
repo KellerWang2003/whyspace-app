@@ -17,7 +17,8 @@ import type { Thread } from './threads'
 // A project page's own top bar, like Claude's (Keller, Nov 21): there's no bar across the window, so the page says
 // where you are at its top left, "Whiskr" on Home and "Whiskr › Marketing" on a thread, with a hairline under it.
 // Library sits at its right. The bar moves the window in the desktop app, like the nav's top strip.
-export type BarCrumb = { label: string; to?: string; icon?: ReactNode }
+// `onClick` runs as well as the link goes there.
+export type BarCrumb = { label: string; to?: string; icon?: ReactNode; onClick?: () => void }
 
 // `children` goes after the crumbs, as the bar's last step, for a page whose name is a control (the Duet's chat
 // picker, app/duet-page.tsx).
@@ -62,6 +63,7 @@ export function ContentBar({
               {c.to && !last ? (
                 <a
                   href={`#${c.to}`}
+                  onClick={c.onClick}
                   className="flex min-w-0 items-center gap-1.5 rounded-md px-1 text-muted-foreground outline-none hover:text-foreground focus-ring"
                 >
                   {inner}

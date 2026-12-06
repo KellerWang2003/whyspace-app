@@ -8,9 +8,11 @@
 // The doc is due for a rewrite when something it's written from changed after the moment its
 // newest version covers (`covers_at`). For a thread that's the newest `updated_at` of its
 // decisions (archived ones too), artifacts and knots, and of what its artifacts were built from
-// (Built from, and when someone said so). For a project it's the newest version of any of its
-// threads' docs, and the newest change to what belongs to no thread. The app works out the same
-// moment from what it loaded (app/context-docs.ts), so both agree on when a doc is due.
+// (Built from, and when someone said so). An archived artifact counts by when it was archived:
+// archiving keeps its own time, but changes what the doc should say, and the doc is written
+// without it. For a project it's the newest version of any of its threads' docs, and the newest
+// change to what belongs to no thread. The app works out the same moment from what it loaded
+// (CONTEXT_NEWEST in lib/workspace.ts), so both agree on when a doc is due.
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0'
 
@@ -192,20 +194,35 @@ export async function readMaterial(
   doc: DocNow | null
 ): Promise<Material> {
   // The thread's own rows, or for a project the ones in no thread, the newest change first.
-  const scoped = (table: string, columns: string, most: number): PromiseLike<unknown> => {
-    const q = db.from(table).select(columns).eq('project_id', project.id)
+  // Archived artifacts are out of the work until someone restores them (Dec 6): the doc leaves them out, and
+  // `archived` reads only them, newest archived first, for when one was last archived.
+  const scoped = (
+    table: string,
+    columns: string,
+    most: number,
+    archived = false
+  ): PromiseLike<unknown> => {
+    const all = db.from(table).select(columns).eq('project_id', project.id)
+    const q =
+      table !== 'artifacts'
+        ? all
+        : archived
+          ? all.not('archived_at', 'is', null)
+          : all.is('archived_at', null)
     return (thread ? q.eq('thread_id', thread.id) : q.is('thread_id', null))
-      .order('updated_at', { ascending: false })
+      .order(archived ? 'archived_at' : 'updated_at', { ascending: false })
       .limit(most)
   }
-  const [decisions, artifacts, knots] = await Promise.all([
+  const [decisions, artifacts, knots, shelved] = await Promise.all([
     scoped('decisions', DECISION_COLUMNS, MOST.decisions * 2),
     scoped('artifacts', ARTIFACT_COLUMNS, MOST.artifacts),
-    scoped('knots', KNOT_COLUMNS, MOST.knots)
+    scoped('knots', KNOT_COLUMNS, MOST.knots),
+    scoped('artifacts', 'archived_at', 1, true)
   ])
   const all = rows(decisions as unknown as Read<DecisionRow>, 'decisions')
   const artifactRows = rows(artifacts as unknown as Read<ArtifactRow>, 'artifacts')
   const knotRows = rows(knots as unknown as Read<KnotRow>, 'knots')
+  const lastArchived = rows(shelved as unknown as Read<{ archived_at: string }>, 'archived')
   const covers = coversOf(doc)
   const since = (at: string | null): boolean => !!at && timeOf(at) > timeOf(covers)
 
@@ -233,16 +250,20 @@ export async function readMaterial(
       : []
   ])
   const sourceIds = [...new Set(builtFrom.map((l) => l.source_id))]
-  const sources = sourceIds.length
-    ? rows<SourceRow>(
+  // An archived source is left out of the words, though when it was archived still makes the doc due.
+  const everySource = sourceIds.length
+    ? rows<SourceRow & { archived_at: string | null }>(
         await db
           .from('artifacts')
-          .select('id, name, version, updated_at')
+          .select('id, name, version, updated_at, archived_at')
           .eq('project_id', project.id)
           .in('id', sourceIds),
         'sources'
       )
     : []
+  const sources: SourceRow[] = everySource
+    .filter((x) => !x.archived_at)
+    .map(({ id, name, version, updated_at }) => ({ id, name, version, updated_at }))
 
   // A project's doc reads its threads' docs. A thread with no doc yet adds its newest decisions.
   let threads: ThreadAbout[] = []
@@ -349,8 +370,9 @@ export async function readMaterial(
     newest: latest([
       ...all.map((d) => d.updated_at),
       ...artifactRows.map((a) => a.updated_at),
+      ...lastArchived.map((a) => a.archived_at),
       ...builtFrom.map((l) => l.created_at),
-      ...sources.map((x) => x.updated_at),
+      ...everySource.map((x) => x.archived_at ?? x.updated_at),
       ...knotRows.map((k) => k.updated_at),
       ...threadDocTimes
     ])

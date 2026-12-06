@@ -9,11 +9,11 @@ import { ComingUp } from './coming-up'
 import { LatestUpdates } from './latest-updates'
 import { WhosOnWhatSection } from './people-cards'
 import { ProjectSearch } from './project-search'
-import { ProjectStart } from './project-start'
+import { FirstThread, ProjectCorner } from './start-here'
 import { TaskList, taskMatches } from './task-list'
 import { ArchivedThreadNote } from './thread-ui'
 import { ThreadToolbarSlot } from './thread-toolbar'
-import { threadOf, type Thread } from './threads'
+import { threadOf, useThreads, type Thread } from './threads'
 import { useAllTasks, useArtifacts } from './work'
 
 // Home: the project's landing page (Keller, Nov 21, IA refresh): what changed since your last visit (Latest updates),
@@ -40,6 +40,11 @@ export function ProjectHome({
   const tasks = useAllTasks().filter((t) => t.project === project.id)
   const decisions = DECISIONS.filter((d) => d.project === project.id)
   const artifacts = useArtifacts(project.id)
+  // A project with no threads yet starts its Home with the first one (Keller, Dec 6). Until something has happened
+  // in it, Latest updates has nothing to say, so it waits.
+  const threads = useThreads(project.id)
+  const firstThread = !thread && !threads.length && !project.archived
+  const quiet = firstThread && !decisions.length && !artifacts.length
   // One search for the full lists; it follows you between them and clears when you change project.
   const [found, setFound] = useState({ id: project.id, q: '' })
   const search = found.id === project.id ? found.q : ''
@@ -56,8 +61,9 @@ export function ProjectHome({
   if (tab === 'home')
     return (
       <PageWithSide
-        // A new project's start floats at the bottom right until its first decision (Keller, Nov 24).
-        corner={<ProjectStart key={project.id} project={project} />}
+        // Start here floats at the bottom right until it's done (Keller, Dec 6), then a new project's Quick start does
+        // until its first decision (Keller, Nov 24).
+        corner={<ProjectCorner key={project.id} project={project} />}
         side={
           <>
             {!thread && <ComingUp project={project} limit={6} className={SIDE_CARD} />}
@@ -67,8 +73,9 @@ export function ProjectHome({
       >
         <ArchivedProjectNote project={project} />
         {thread && <ArchivedThreadNote projectId={project.id} thread={thread} />}
+        {firstThread && <FirstThread project={project} />}
         {/* What changed since you were last here, first (Keller, Nov 23). */}
-        <LatestUpdates project={project} part={thread?.part} />
+        {!quiet && <LatestUpdates project={project} part={thread?.part} />}
         {thread && (
           <section aria-labelledby="knots" className="flex flex-col gap-3">
             <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2">

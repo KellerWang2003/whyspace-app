@@ -132,7 +132,7 @@ export async function loadWorkspaceRows() {
     supabase
       .from('artifacts')
       .select(
-        'id, project_id, thread_id, name, kind, source, location, url, file_path, body, summary, version, owner_id, added_by, created_at, updated_at'
+        'id, project_id, thread_id, name, kind, source, location, url, file_path, body, summary, version, owner_id, added_by, archived_at, archived_by, created_at, updated_at'
       )
       .order('created_at'),
     // Who saved each version of a doc, from which AI tool and why. Not the text: an older version's loads when
@@ -1269,13 +1269,26 @@ export async function addArtifactFile(input: {
 }
 
 // Removes the artifact, and its stored file if it has one.
-export async function deleteArtifact(id: string, filePath?: string): Promise<void> {
-  if (filePath) {
-    const { error: fileError } = await supabase.storage.from('artifact-files').remove([filePath])
-    fail(fileError)
-  }
-  const { error } = await supabase.from('artifacts').delete().eq('id', id)
+// Archiving takes an artifact out of every list, your Bobbin's answers and AI tools' searches, and Restore brings it
+// back. Anyone in its project does either; the database writes who and when, and keeps it as it was while archived.
+export async function archiveArtifact(id: string): Promise<void> {
+  const { data, error } = await supabase
+    .from('artifacts')
+    .update({ archived_at: new Date().toISOString() })
+    .eq('id', id)
+    .select('id')
   fail(error)
+  if (!data?.length) throw new Error(NOT_IN_YOUR_PROJECTS)
+}
+
+export async function restoreArtifact(id: string): Promise<void> {
+  const { data, error } = await supabase
+    .from('artifacts')
+    .update({ archived_at: null })
+    .eq('id', id)
+    .select('id')
+  fail(error)
+  if (!data?.length) throw new Error(NOT_IN_YOUR_PROJECTS)
 }
 
 // A stored file opens through a link that works for an hour.
@@ -1577,14 +1590,15 @@ export async function cancelMeeting(id: string): Promise<void> {
   fail(error)
 }
 
+// 'invited' takes an answer back, so the invite waits for one again.
 export async function answerMeeting(
   meetingId: string,
   meId: string,
-  response: 'accepted' | 'declined'
+  response: 'accepted' | 'declined' | 'invited'
 ): Promise<void> {
   const { error } = await supabase
     .from('meeting_attendees')
-    .update({ response, responded_at: new Date().toISOString() })
+    .update({ response, responded_at: response === 'invited' ? null : new Date().toISOString() })
     .eq('meeting_id', meetingId)
     .eq('profile_id', meId)
   fail(error)

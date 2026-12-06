@@ -4,6 +4,9 @@ import { WhyspaceIcon, WhyspaceLockup, WhyspaceMark, WhyspaceRunOn } from '@/com
 import { LoadingRibbon, ThinkingLoop } from '@/components/brand/ribbons'
 import { SpotArt } from '@/components/brand/spot-art'
 import { ILLO, ILLO_COLORS, ILLO_RULES, Illo, type IlloName } from '@/components/brand/illo/pieces'
+import { INK } from '@/components/brand/illo/kit'
+import { WelcomeBadge, WelcomeLine } from '@/components/brand/welcome-art'
+import { Input } from '@/components/ui/input'
 import { Group, Row, Specimen } from './kit'
 
 /* ---------- Logo ---------- */
@@ -136,11 +139,66 @@ function Piece({ name }: { name: IlloName }) {
   )
 }
 
+// The art panel beside the ways in (components/brand/welcome-art.tsx), at the panel's shape.
+function Panel({ label, where, children }: { label: string; where: string; children: ReactNode }) {
+  return (
+    <figure className="flex min-w-0 flex-col gap-2.5">
+      <div
+        className="relative aspect-4/5 overflow-hidden rounded-2xl"
+        style={{ background: INK.wash.leaf }}
+      >
+        {children}
+      </div>
+      <figcaption className="flex flex-col gap-0.5">
+        <span className="type-label">{label}</span>
+        <span className="type-caption text-muted-foreground">{where}</span>
+      </figcaption>
+    </figure>
+  )
+}
+
+function WelcomePanels() {
+  // Replay remounts both so they start over together.
+  const [run, setRun] = useState(0)
+  const [name, setName] = useState('')
+  return (
+    <Group title="Beside the ways in">
+      <div className="flex max-w-2xl flex-col gap-4">
+        <div className="grid grid-cols-2 gap-4">
+          <Panel label="Welcome back" where="Sign in, reset password">
+            <WelcomeLine key={`l${run}`} />
+          </Panel>
+          <Panel label="Welcome" where="Create your account, join">
+            <WelcomeBadge key={`b${run}`} name={name} />
+          </Panel>
+        </div>
+        <div className="flex items-center gap-4">
+          <Input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="A name for the badge"
+            aria-label="A name for the badge"
+            className="h-10 max-w-64"
+          />
+          <button
+            type="button"
+            onClick={() => setRun((r) => r + 1)}
+            className="flex items-center gap-1.5 type-caption text-muted-foreground hover:text-foreground"
+          >
+            <RotateCcw className="size-3.5" />
+            Replay
+          </button>
+        </div>
+      </div>
+    </Group>
+  )
+}
+
 // The moments, in the order someone meets them.
 const MOMENTS: { title: string; pieces: (IlloName | 'invite')[] }[] = [
   {
     title: 'First steps',
-    pieces: ['welcome', 'create-workspace', 'join', 'meet-duet', 'connect-tools', 'invite']
+    pieces: ['create-workspace', 'join', 'meet-duet', 'connect-tools', 'invite']
   },
   {
     title: 'Empty pages',
@@ -171,6 +229,7 @@ export function IllustrationsSection() {
           ))}
         </Row>
       </Group>
+      <WelcomePanels />
       {MOMENTS.map((m) => (
         <Group key={m.title} title={m.title}>
           <Grid>

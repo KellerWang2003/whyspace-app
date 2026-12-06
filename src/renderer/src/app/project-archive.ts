@@ -1,6 +1,8 @@
+import { toast } from 'sonner'
 import { navigate } from '@/lib/router'
 import { saveProject, type Project } from '@/lib/workspace'
 import { onDay, savedByOf } from './artifact-model'
+import { toastUndo } from './undo'
 
 // Archiving a project takes it out of everyone's sidebar and lists, and keeps everything in it. Only members of the
 // workspace archive a project or bring it back: with limited access you see that it's archived, without the buttons.
@@ -18,22 +20,30 @@ export function archivedLine(
   return `${savedByOf({ by: project.archivedBy, tool: project.archivedTool })} archived ${it}${when}`
 }
 
-// Archives it and goes to All projects, where it's under Archived.
+// Archives it and goes to All projects, where it's under Archived. Undo brings it back and opens it again.
 export function archiveProject(id: string, name: string) {
+  const from = window.location.hash.replace(/^#/, '') || `/p/${id}`
   navigate('/projects')
+  const shown = toastUndo(`${name} archived`, () => {
+    bringBackProject(id, name, true)
+    navigate(from)
+  })
   void saveProject(
     id,
     { archived_at: new Date().toISOString() },
-    `${name} archived`,
+    undefined,
     `Couldn’t archive ${name}. Try again.`
-  )
+  ).then((saved) => {
+    if (!saved) toast.dismiss(shown)
+  })
 }
 
-export function bringBackProject(id: string, name: string) {
+// `quiet` when an Undo brings it back: the archive's toast already said what happened.
+export function bringBackProject(id: string, name: string, quiet = false) {
   void saveProject(
     id,
     { archived_at: null },
-    `${name} is back`,
+    quiet ? undefined : `${name} is back`,
     `Couldn’t bring ${name} back. Try again.`
   )
 }

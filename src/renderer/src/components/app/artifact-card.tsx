@@ -1,5 +1,13 @@
 import type { CSSProperties, DragEvent, ReactNode } from 'react'
-import { ArrowUpRight, Link2, MoreHorizontal, RefreshCcw, Star } from 'lucide-react'
+import {
+  Archive,
+  ArchiveRestore,
+  ArrowUpRight,
+  Link2,
+  MoreHorizontal,
+  RefreshCcw,
+  Star
+} from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -34,7 +42,8 @@ import {
 } from '@/app/artifact-model'
 import { hasText, isDoc, logosOf } from '@/app/artifact-doc'
 import { peekSinceOf } from '@/app/caught-model'
-import type { Item } from '@/app/work'
+import { archiveArtifact, restoreArtifact, type Item } from '@/app/work'
+import { archivedLine } from '@/app/card-model'
 import { washOf } from '@/app/hifi-model'
 import { threadOf } from '@/app/threads'
 
@@ -314,7 +323,23 @@ function ArtifactMenu({
           <Link2 />
           Copy link
         </DropdownMenuItem>
-        {(change || where) && <DropdownMenuSeparator />}
+        {a.archivedAt ? (
+          <DropdownMenuItem onClick={() => void restoreArtifact(a)}>
+            <ArchiveRestore />
+            Restore
+          </DropdownMenuItem>
+        ) : (
+          <DropdownMenuItem onClick={() => void archiveArtifact(a)}>
+            <Archive />
+            Archive
+          </DropdownMenuItem>
+        )}
+        {(change || where || a.archivedAt) && <DropdownMenuSeparator />}
+        {a.archivedAt && (
+          <DropdownMenuLabel className="truncate font-normal text-muted-foreground">
+            {archivedLine(a)}
+          </DropdownMenuLabel>
+        )}
         {change && (
           <DropdownMenuLabel className="truncate font-normal text-muted-foreground">
             {change}
@@ -353,14 +378,19 @@ export function ArtifactTile({
   className?: string
 }) {
   const { on, status } = useCardState(a, given)
-  const badge = badgeOf(a, status)
+  // An archived one, in the Archived view: its picture in gray, no star, no badge, and it stays put.
+  const archived = !!a.archivedAt
+  const badge = archived ? undefined : badgeOf(a, status)
   const logo = cardLogosOf(a)[0]
   const at = changedAtOf(a)
+  const star = !!onStar && !archived
   return (
     <div
-      draggable={draggable}
+      draggable={draggable && !archived}
       onDragStart={
-        draggable ? (e: DragEvent) => e.dataTransfer.setData('whyspace/artifact', a.id) : undefined
+        draggable && !archived
+          ? (e: DragEvent) => e.dataTransfer.setData('whyspace/artifact', a.id)
+          : undefined
       }
       className={cn(
         'group/tile relative flex w-54 shrink-0 flex-col rounded-card border bg-paper p-(--artifact-card-pad) transition-colors hover:border-foreground/15 has-data-popup-open:border-foreground/15',
@@ -378,7 +408,10 @@ export function ArtifactTile({
       <ArtifactPreview
         artifact={a}
         size="md"
-        className="pointer-events-none h-(--artifact-preview-h-small)"
+        className={cn(
+          'pointer-events-none h-(--artifact-preview-h-small)',
+          archived && 'grayscale'
+        )}
       >
         {badge && (
           <ArtifactStatusBadge
@@ -386,8 +419,8 @@ export function ArtifactTile({
             reason={status.kind === 'update' ? status.reason : undefined}
           />
         )}
-        <ArtifactMenu artifact={a} onOpen={onOpen} place={onStar ? 'starred tile' : 'tile'} />
-        {onStar && <TileStar name={a.name} starred={starred} onStar={onStar} />}
+        <ArtifactMenu artifact={a} onOpen={onOpen} place={star ? 'starred tile' : 'tile'} />
+        {onStar && !archived && <TileStar name={a.name} starred={starred} onStar={onStar} />}
       </ArtifactPreview>
       <div className="pointer-events-none flex h-8 min-w-0 items-center gap-1.5 px-1.5">
         {mark ?? (logo && <SourceLogo source={logo} className="size-3 shrink-0" />)}
@@ -395,7 +428,8 @@ export function ArtifactTile({
         {on.length ? (
           <Faces people={on} />
         ) : (
-          at && (
+          at &&
+          !archived && (
             <span className="shrink-0 pl-1 text-xs text-muted-foreground tabular-nums">
               {savedWhen(at)}
             </span>
