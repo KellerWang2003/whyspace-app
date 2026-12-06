@@ -2580,6 +2580,48 @@ export async function putWorkOnThread(id: string, threadId: string | null): Prom
   fail(error)
 }
 
+// Puts a linked repo on a thread, among its artifacts, or onto the project itself (null). Anyone in
+// the project moves it.
+export async function putRepoOnThread(id: string, threadId: string | null): Promise<void> {
+  const { error } = await supabase
+    .from('project_repos')
+    .update({ thread_id: threadId })
+    .eq('id', id)
+  fail(error)
+}
+
+// ---- Stars ----------------------------------------------------------------------
+
+// Your stars: the artifacts and repos you put first in their thread's row. Only you see them. Until
+// the database has them, or when they can't be read, nothing is starred.
+export type StarRow = Pick<Tables<'stars'>, 'id' | 'artifact_id' | 'project_repo_id'>
+
+export async function loadStars(): Promise<StarRow[]> {
+  const { data, error } = await supabase.from('stars').select('id, artifact_id, project_repo_id')
+  if (error) {
+    console.warn('Stars did not load', error.message)
+    return []
+  }
+  return data ?? []
+}
+
+export async function addStar(on: { artifactId?: string; repoId?: string }): Promise<void> {
+  const { error } = await supabase
+    .from('stars')
+    .insert({ artifact_id: on.artifactId ?? null, project_repo_id: on.repoId ?? null })
+  // Starred already, in another window.
+  if (error?.code === '23505') return
+  fail(error)
+}
+
+export async function removeStar(on: { artifactId?: string; repoId?: string }): Promise<void> {
+  const q = supabase.from('stars').delete()
+  const { error } = on.artifactId
+    ? await q.eq('artifact_id', on.artifactId)
+    : await q.eq('project_repo_id', on.repoId ?? '')
+  fail(error)
+}
+
 // ---- Workspaces ---------------------------------------------------------------
 
 // A new workspace, with you as its owner. Right after creating your account it makes your profile

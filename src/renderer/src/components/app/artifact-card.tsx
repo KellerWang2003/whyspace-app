@@ -1,5 +1,5 @@
 import type { CSSProperties, DragEvent, ReactNode } from 'react'
-import { ArrowUpRight, Link2, MoreHorizontal, RefreshCcw } from 'lucide-react'
+import { ArrowUpRight, Link2, MoreHorizontal, RefreshCcw, Star } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -129,13 +129,14 @@ export function ArtifactBadges({
 // A picture's background takes its thread's color (Keller, Dec 5), so you can tell at a glance which thread an
 // artifact is from. One on the project itself, in no thread, keeps the plain tray. The overlay's big picture stays
 // plain: it names its thread.
-function threadTint(a: Item): CSSProperties | undefined {
-  if (!a.part) return undefined
+export function threadTintOf(projectId: string, part: string): CSSProperties | undefined {
+  if (!part) return undefined
   return {
-    '--thread-wash': washOf(threadOf(a.project, a.part)),
+    '--thread-wash': washOf(threadOf(projectId, part)),
     '--thread-wash-share': 'var(--artifact-tray-tint)'
   } as CSSProperties
 }
+const threadTint = (a: Item): CSSProperties | undefined => threadTintOf(a.project, a.part)
 
 // The picture on the tray with the logo in its top left corner. Pasted text starts under the badge.
 export function ArtifactPreview({
@@ -228,6 +229,43 @@ export function ArtifactStatusBadge({
 export const ROW_MENU_BUTTON =
   'right-2 bottom-1.5 size-6 rounded-md group-hover/row:opacity-100 group-has-focus-visible/row:opacity-100 [&_svg]:size-4'
 
+// A tile's corner buttons, on its picture's top right: ⋯, and the star beside it (Keller, Dec 6). They show on hover,
+// and a starred tile keeps its star showing.
+export const TILE_CORNER_BUTTON =
+  'top-(--artifact-inset) size-(--artifact-badge) rounded-picture border bg-paper group-hover/tile:opacity-100 group-has-focus-visible/tile:opacity-100'
+export const TILE_BESIDE_STAR =
+  'right-[calc(var(--artifact-inset)+var(--artifact-badge)+--spacing(1))]'
+
+// The star on a tile's top right corner (Keller, Dec 6): starring puts it first in its thread's row, for you alone.
+export function TileStar({
+  name,
+  starred,
+  onStar
+}: {
+  name: string
+  starred: boolean
+  onStar: () => void
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={starred ? `Take the star off ${name}` : `Star ${name}`}
+      aria-pressed={starred}
+      onClick={(e) => {
+        e.stopPropagation()
+        onStar()
+      }}
+      className={cn(
+        'pointer-events-auto absolute right-(--artifact-inset) flex items-center justify-center text-muted-foreground outline-none transition-[opacity,color] hover:text-foreground focus-ring [&_svg]:size-3.5',
+        TILE_CORNER_BUTTON,
+        starred ? 'text-foreground opacity-100' : 'opacity-0'
+      )}
+    >
+      <Star className={cn(starred && 'fill-current')} />
+    </button>
+  )
+}
+
 // ⋯ on a card (Keller, Dec 4 and 5): open it in its tool, copy its link, then who changed it last and where it lives,
 // which the card itself leaves out. A tile shows it on its picture's top right corner, a row where its time was.
 function ArtifactMenu({
@@ -237,7 +275,8 @@ function ArtifactMenu({
 }: {
   artifact: Item
   onOpen: () => void
-  place: 'tile' | 'row'
+  // A tile with a star puts ⋯ just left of it.
+  place: 'tile' | 'starred tile' | 'row'
 }) {
   const open = openLabel(a)
   const where = whereOf(a)
@@ -252,9 +291,12 @@ function ArtifactMenu({
             onClick={(e) => e.stopPropagation()}
             className={cn(
               'pointer-events-auto absolute flex items-center justify-center text-muted-foreground opacity-0 outline-none transition-[opacity,color] hover:text-foreground focus-ring data-popup-open:text-foreground data-popup-open:opacity-100 [&_svg]:size-3.5',
-              place === 'tile'
-                ? 'top-(--artifact-inset) right-(--artifact-inset) size-(--artifact-badge) rounded-picture border bg-paper group-hover/tile:opacity-100 group-has-focus-visible/tile:opacity-100'
-                : ROW_MENU_BUTTON
+              place === 'row'
+                ? ROW_MENU_BUTTON
+                : cn(
+                    TILE_CORNER_BUTTON,
+                    place === 'starred tile' ? TILE_BESIDE_STAR : 'right-(--artifact-inset)'
+                  )
             )}
           />
         }
@@ -294,6 +336,8 @@ export function ArtifactTile({
   status: given,
   draggable = false,
   mark,
+  starred = false,
+  onStar,
   className
 }: {
   artifact: Item
@@ -301,6 +345,9 @@ export function ArtifactTile({
   status?: ArtifactStatus
   // Drag it onto another thread's shelf to move it there.
   draggable?: boolean
+  // Your star on its top right, when the tile sits in a thread's row.
+  starred?: boolean
+  onStar?: () => void
   // What goes in front of the name instead of the tool's logo, like a pull request's state.
   mark?: ReactNode
   className?: string
@@ -339,7 +386,8 @@ export function ArtifactTile({
             reason={status.kind === 'update' ? status.reason : undefined}
           />
         )}
-        <ArtifactMenu artifact={a} onOpen={onOpen} place="tile" />
+        <ArtifactMenu artifact={a} onOpen={onOpen} place={onStar ? 'starred tile' : 'tile'} />
+        {onStar && <TileStar name={a.name} starred={starred} onStar={onStar} />}
       </ArtifactPreview>
       <div className="pointer-events-none flex h-8 min-w-0 items-center gap-1.5 px-1.5">
         {mark ?? (logo && <SourceLogo source={logo} className="size-3 shrink-0" />)}
