@@ -1112,7 +1112,7 @@ html[data-resizing] * {
    The rail's gray layer with paper rows on it, like the Rows tray; a faint ring instead of a shadow, no blur. */
 :root [data-overlay] { background: var(--hifi-layer); border: 0; box-shadow: 0 0 0 1px var(--hifi-hairline); backdrop-filter: none; }
 :root [data-overlay="pill"] [data-pill-cut] { background: var(--hifi-layer); }
-:root [data-overlay="pill"]:hover, :root [data-overlay="pill"]:hover [data-pill-cut] { background: color-mix(in oklab, var(--hifi-layer), var(--foreground) 4%); }
+:root [data-overlay="pill"]:is(:hover, [data-open]), :root [data-overlay="pill"]:is(:hover, [data-open]) [data-pill-cut] { background: color-mix(in oklab, var(--hifi-layer), var(--foreground) 4%); }
 :root :is([data-overlay="open"], [data-overlay="peek"]) { border-radius: var(--overlay-radius); }
 :root [data-overlay-head] { border-bottom: 0; }
 :root [data-overlay] [data-rows] { background: transparent; padding: 0; gap: 3px; }
@@ -1121,17 +1121,15 @@ html[data-resizing] * {
 :root [data-overlay] [data-rows] > li:last-child { border-bottom-left-radius: 16px; border-bottom-right-radius: 16px; }
 :root [data-overlay] [data-overlay-side] { background: var(--background); border: 0; border-radius: 16px; padding: 0.75rem 0.875rem; }
 /* The overlay's own window over other apps (screens/overlay-window.tsx, src/main/overlay/): a see-through page
-   the size of the pill or the panel, so only they draw, with no window shadow. Their ring goes inside the edge,
+   the size of the pill or the card, so only they draw, with no window shadow. Their ring goes inside the edge,
    where the window doesn't cut it off. The page never scrolls: while the window catches up with a new size,
    scrollbars would squeeze what's in it (the panel scrolls inside). Toasts fit the panel. */
 :root[data-overlay-window], :root[data-overlay-window] body { background: transparent; overflow: hidden; }
 :root[data-overlay-window] [data-overlay] { box-shadow: inset 0 0 0 1px var(--hifi-hairline); }
 :root[data-overlay-window] [data-sonner-toaster] { --width: calc(100vw - var(--overlay-pad) * 2) !important; }
 
-/* Its motion: the panel unfolds out of the pill, from the edge the pill sits on, and folds back into it; under the
-   menu bar it drops from the mark and folds back up. The window moves only while nothing shows, so the pill fades
-   before the panel unfolds from its place, and the panel fades as it lands in the pill's place before the pill
-   fades back in. The page sets --fold, the pill's place as clip insets. */
+/* Its motion, under the menu bar: the panel drops from the mark and folds back up into it. The page sets --fold,
+   a slit under the mark as clip insets. The pill fades in as it first shows. */
 @keyframes overlay-unfold {
   from { clip-path: inset(var(--fold) round var(--overlay-radius)); opacity: 0; }
   25% { opacity: 1; }
@@ -1146,9 +1144,19 @@ html[data-resizing] * {
 :root[data-overlay-window] [data-motion="unfold"] > [data-overlay] > * { animation: hifi-fade 200ms ease-out 100ms backwards; }
 :root[data-overlay-window] [data-motion="fold"] { animation: overlay-fold 240ms cubic-bezier(0.4, 0, 0.2, 1) forwards; }
 :root[data-overlay-window] [data-motion="fold"] > [data-overlay] > * { animation: hifi-fade-out 100ms ease-in forwards; }
+/* Floating, the card opens beside the pill (Dec 6): it fades in as it slides a little away from the pill, and back
+   toward it as it fades out. The pill on the left edge puts the card on its right. */
+@keyframes overlay-beside-in {
+  from { opacity: 0; transform: translateX(var(--beside-from)); }
+}
+@keyframes overlay-beside-out {
+  to { opacity: 0; transform: translateX(var(--beside-from)); }
+}
+:root[data-overlay-window] :is([data-motion="beside-in"], [data-motion="beside-out"]) { --beside-from: calc(var(--spacing) * 2); }
+:root[data-overlay-window] [data-side="left"]:is([data-motion="beside-in"], [data-motion="beside-out"]) { --beside-from: calc(var(--spacing) * -2); }
+:root[data-overlay-window] [data-motion="beside-in"] { animation: overlay-beside-in 180ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+:root[data-overlay-window] [data-motion="beside-out"] { animation: overlay-beside-out 120ms ease-in forwards; }
 :root[data-overlay-window] [data-motion="pill-in"] { animation: hifi-fade 160ms ease-out backwards; }
-:root[data-overlay-window] [data-motion="pill-out"] { animation: hifi-fade-out 80ms ease-in forwards; }
-:root[data-overlay-window] [data-motion="pill-arrive"] { animation: hifi-fade 140ms ease-out 100ms backwards; }
 @media (prefers-reduced-motion: reduce) {
   :root[data-overlay-window] :is([data-motion], [data-motion] > [data-overlay] > *) { animation-duration: 1ms; animation-delay: 0s; }
 }

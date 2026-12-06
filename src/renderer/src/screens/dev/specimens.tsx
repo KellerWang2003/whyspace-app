@@ -92,7 +92,7 @@ import { CountBadge, NeedsDot } from '@/components/app/count-badge'
 import { PersonAvatar } from '@/components/app/person'
 import { ArchivedProjects, ProjectCard, ProjectRow } from '@/screens/projects'
 import { ProjectCover } from '@/components/app/project-cover'
-import { MARK_COLORS } from '@/components/app/project-icon'
+import { MARK_COLORS, pillMarks } from '@/components/app/project-icon'
 import { ProjectIconButton } from '@/components/app/project-icon-picker'
 import { MarkTile, ProjectLabel, ProjectMark } from '@/components/app/project-mark'
 import { StandingInstructions, StandingLine } from '@/components/app/standing-instructions'
@@ -2488,10 +2488,11 @@ export function OverlaySection() {
   const [a, b, c] = PROJECTS.map((p) => p.id)
   if (!where) return <NoData />
   // The folded pill, as the overlay window draws it.
-  const pill = (projects: string[], count: number) => (
+  const pill = (projects: string[], count: number, open?: boolean) => (
     <OverlayPill
-      projects={projects}
+      marks={pillMarks(projects)}
       count={count}
+      data-open={open || undefined}
       aria-label={`Open Whyspace. ${foldLabel(count)}`}
       title={foldLabel(count)}
     />
@@ -2508,7 +2509,7 @@ export function OverlaySection() {
       )}
       <Group
         title="Over other apps"
-        note="The desktop app's overlay floats over other apps in a window of its own (screens/overlay-window.tsx). The X, Esc or a click elsewhere folds it, and the mark opens Whyspace. A clash nobody has shown you opens it by itself."
+        note="The desktop app's overlay floats over other apps in a window of its own (screens/overlay-window.tsx). Resting the pointer on the pill opens this card beside it, centered on it, and it goes once the pointer leaves both. A click on the pill or into the card keeps it until the X, Esc or a click elsewhere. The mark opens Whyspace. A clash nobody has shown you opens it by itself."
       >
         <OverlayPanel where={where} onOpenApp={() => {}} onClose={() => {}} />
       </Group>
@@ -2550,6 +2551,11 @@ export function OverlaySection() {
           <Specimen name="OverlayPill" note="No projects yet">
             {pill([], 0)}
           </Specimen>
+          {a && (
+            <Specimen name="OverlayPill" note="Its card is open">
+              {pill([a], 3, true)}
+            </Specimen>
+          )}
         </div>
       </Group>
       <Group

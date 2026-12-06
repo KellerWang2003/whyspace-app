@@ -23,6 +23,7 @@ const overlay: OverlayApi = {
   size: (view, width, height) => ipcRenderer.send('overlay:size', view, width, height),
   drag: (phase) => ipcRenderer.send('overlay:drag', phase),
   status: (status) => ipcRenderer.send('overlay:status', status),
+  pill: (shows) => ipcRenderer.send('overlay:pill', shows),
   alert: (clash) => ipcRenderer.invoke('overlay:alert', clash),
   openApp: (path) => ipcRenderer.send('overlay:open-app', path),
   onReload: (listener) => hear<void>('overlay:reload', listener),

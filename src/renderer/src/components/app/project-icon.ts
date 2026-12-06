@@ -131,16 +131,32 @@ export const defaultIcon = (id: string): ProjectIcon => ({
 export const iconOf = (icon: ProjectIcon, id: string): LucideIcon =>
   ICON_OF[icon.icon ?? ''] ?? ICON_OF[pickIcon(id)]
 
-const isMarkColor = (c: string): c is MarkColor => (MARK_COLORS as readonly string[]).includes(c)
+export const isMarkColor = (c: string): c is MarkColor =>
+  (MARK_COLORS as readonly string[]).includes(c)
 
 // A project's icon and color, as the team picked them. Anyone in the project can change them.
 export function useProjectIcon(id: string): ProjectIcon {
   useDataVersion()
+  return projectIcon(id)
+}
+
+// The same, outside a component: what's loaded now.
+export function projectIcon(id: string): ProjectIcon {
   const p = PROJECTS.find((x) => x.id === id)
   if (!p) return defaultIcon(id)
   const color = p.color === 'forest' ? 'lavender' : p.color
   return { icon: p.icon, color: isMarkColor(color) ? color : 'gray' }
 }
+
+// A project's mark as the folded pill draws it. The pill has a window of its own that loads nothing, so the
+// overlay's other window sends it the marks to draw (pillMarks).
+export type PillMark = { id: string; name: string; icon: ProjectIcon }
+export const pillMarks = (ids: string[]): PillMark[] =>
+  ids.map((id) => ({
+    id,
+    name: PROJECTS.find((p) => p.id === id)?.name ?? id,
+    icon: projectIcon(id)
+  }))
 
 export const setProjectIcon = (id: string, next: ProjectIcon) =>
   saveProject(
