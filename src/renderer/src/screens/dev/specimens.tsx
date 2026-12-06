@@ -2495,16 +2495,16 @@ export function OverlaySection() {
       </Group>
       <Group
         title="Folded"
-        note="Floating, it folds to a pill on the screen's edge, which you can drag along either side: the projects where something waits and how many things wait. In the menu bar, the Whyspace mark shows the same number."
+        note="Floating, it folds to a pill on the screen's edge, which you can drag along either side: the projects you're working in, freshest first, and how many things wait. Working in none, the projects where something waits. In the menu bar, the Whyspace mark shows the same number."
       >
         <div className="flex flex-wrap items-start gap-8">
           {a && (
-            <Specimen name="OverlayPill" note="Things wait">
+            <Specimen name="OverlayPill" note="Working in one project">
               {pill([a], 3)}
             </Specimen>
           )}
           {a && b && (
-            <Specimen name="OverlayPill" note="In two projects">
+            <Specimen name="OverlayPill" note="In two">
               {pill([a, b], 5)}
             </Specimen>
           )}
@@ -2514,7 +2514,7 @@ export function OverlaySection() {
             </Specimen>
           )}
           {a && (
-            <Specimen name="OverlayPill" note="Nothing waits: the thread it showed last">
+            <Specimen name="OverlayPill" note="Nothing waits">
               {pill([a], 0)}
             </Specimen>
           )}
