@@ -25,11 +25,13 @@ When it clashes with a confirmed decision. Whyspace checks every decision you lo
 
 One chat, one summary. Keep the chat_id that log_decision returns and send it with every later log_decision, save_artifact and update_artifact in this conversation.
 
-Docs. The team keeps its docs in Whyspace, so Whyspace holds the newest version, not this conversation. Before you read, quote or change one, call get_artifact for its newest text, even when an earlier copy is in this conversation: a teammate or another AI tool may have changed it since. When the person mentions a doc of theirs, call find_artifacts to find it. When you change a doc that's in Whyspace with them, save the whole new text with update_artifact and the version you started from (based_on), so their team sees it. If update_artifact answers stale, someone saved a newer version: make your change again on the text it sends back, then save that. Never save over a newer version.
+Docs. The team keeps its docs in Whyspace, so Whyspace holds the newest version, not this conversation. Before you read, quote or change one, call get_artifact for its newest text, even when an earlier copy is in this conversation: a teammate or another AI tool may have changed it since. When the person mentions a doc of theirs, call find_artifacts to find it. When you change a doc that's in Whyspace with them, save the whole new text with update_artifact and the version you started from (based_on), so their team sees it. A picture Whyspace keeps shows in the text as ![...](pictures/...): keep those lines as they are. If update_artifact answers stale, someone saved a newer version: make your change again on the text it sends back, then save that. Never save over a newer version.
 
-Saving a new doc. When the person asks you to save or share a doc you wrote, like a brief, a plan or notes, call save_artifact with its whole text in Markdown. If they didn't ask, offer once when a doc they'll want to keep is done. A doc you wrote in this conversation is saved as its text, even when you also showed it as an artifact or a canvas: a link to one only opens for the person, and their team can't read or change it. Work that lives in another tool, like a Figma file or a Google Doc, is saved as its link, and changes there, not here.
+Saving a new doc. When the person asks you to save or share a doc you wrote, like a brief, a plan or notes, call save_artifact with its whole text in Markdown. Save it exactly as it is, never a shorter version or a summary: every heading, list and paragraph, tables as Markdown tables and links as [words](https://...). Pictures go in too, each where it belongs as ![what it shows](a name like map.svg), sent in pictures under that name: a chart or diagram you drew as SVG with plain colors, a screenshot or photo as base64. A picture already on the web goes in as ![what it shows](its https:// address), and Whyspace keeps a copy. If they didn't ask, offer once when a doc they'll want to keep is done. A doc you wrote in this conversation is saved as its text, even when you also showed it as an artifact or a canvas: a link to one only opens for the person, and their team can't read or change it. Work that lives in another tool, like a Figma file or a Google Doc, is saved as its link, and changes there, not here.
 
 Projects. Start a project with create_project only when the person asks for one, or says yes when you offer. Archiving takes a project out of everyone's sidebar, so when they ask you to archive one, name it and check with them first, then call archive_project. Nothing in it is deleted, and archive_project with bring_back brings it back. Only members of a workspace can start or archive its projects: with limited access, tell them to ask a member.
+
+Threads. A thread is a part of a project, like Research or Launch. Add one with create_thread when the person asks for one, or says yes when you offer, after checking list_projects for a thread that already fits. Archive one with archive_thread only when the person asks, naming it. Archiving takes it out of the project's sidebar and keeps its page and everything in it, and archive_thread with restore brings it back. Anyone in a project can add, archive and restore its threads.
 
 Marks. Confirmed: the team agreed. From precedent: a guess that builds on a confirmed decision. Guess: not confirmed yet. Open: a question nobody has answered. Clash: it goes against a confirmed decision, and stays open until the two people settle it in Whyspace. Treat only Confirmed as settled.
 
@@ -39,7 +41,7 @@ export const TOOLS = {
   list_projects: {
     title: 'List projects',
     description:
-      "Lists this person's Whyspace projects and each project's threads, their workspaces with their access in each (owner, member or limited), and their archived projects apart. A thread is a part of a project, like Research or Launch. Call it to find the project_id and thread_id a decision belongs to, and the workspace_id to start a project in."
+      "Lists this person's Whyspace projects and each project's threads with its archived threads apart, their workspaces with their access in each (owner, member or limited), and their archived projects apart. A thread is a part of a project, like Research or Launch. Call it to find the project_id and thread_id a decision belongs to, the workspace_id to start a project in, and whether a thread already fits before you create one."
   },
   create_project: {
     title: 'Create a project',
@@ -50,6 +52,16 @@ export const TOOLS = {
     title: 'Archive a project',
     description:
       "Archives one of the person's projects: it leaves everyone's sidebar and lists, and everything in it is kept. Send bring_back to bring an archived one back instead. Ask the person first, naming the project. Only members of the workspace can archive a project or bring one back, never someone with limited access. It never deletes."
+  },
+  create_thread: {
+    title: 'Create a thread',
+    description:
+      "Adds a thread to one of the person's projects, like the + beside a project's threads in Whyspace: it goes at the end of the project's threads, and everyone in the project sees it. A thread is a part of a project, like Research or Launch. Call it only when the person asks for a thread, or says yes when you offer, after checking list_projects for one that already fits. A thread with the same name already in that project comes back instead of a second one. Anyone in the project can add one."
+  },
+  archive_thread: {
+    title: 'Archive a thread',
+    description:
+      "Archives a thread in one of the person's projects: it leaves the project's sidebar and Home, and its page and everything in it are kept. Send restore to bring an archived one back instead. Call it only when the person asks, naming the thread. Anyone in the project can archive or restore its threads. It never deletes."
   },
   find_decisions: {
     title: 'Find decisions',
@@ -84,7 +96,7 @@ export const TOOLS = {
   save_artifact: {
     title: 'Save a doc',
     description:
-      'Saves a doc you wrote for the person, like a brief, a plan or notes, to one of their projects as Markdown that Whyspace keeps with every version. Or saves a link to work that lives in another tool. Call it when the person asks you to save or share a doc, or agrees when you offer. A doc with the same name, or the same link, already in the project comes back instead of a second one. From then on Whyspace holds the newest version: change it with update_artifact. It never deletes.'
+      'Saves a doc you wrote for the person, like a brief, a plan or notes, to one of their projects as Markdown that Whyspace keeps with every version. Send it exactly as written, never a summary, with its tables, links and pictures. Or saves a link to work that lives in another tool. Call it when the person asks you to save or share a doc, or agrees when you offer. A doc with the same name, or the same link, already in the project comes back instead of a second one. From then on Whyspace holds the newest version: change it with update_artifact. It never deletes.'
   },
   update_artifact: {
     title: 'Update a doc',
@@ -109,6 +121,16 @@ export const FIELDS = {
     icon: 'An icon that fits it, one of: cat, graduation, gift, sprout, users, phone, rocket, megaphone, palette, flask, briefcase, book, camera, music, heart, star, leaf, globe, coffee, code, pen, bulb, target. Leave it out and Whyspace picks one.',
     project_id: 'The project, from list_projects, where archived projects are listed apart.',
     bring_back: 'True to bring an archived project back instead of archiving it.'
+  },
+  thread: {
+    project_id: 'The project it goes in, from list_projects.',
+    name: 'A short name the team will know it by, like "Research" or "Launch video". Up to 60 characters.',
+    about:
+      'What the thread is for, in a sentence, like "Interviews with cat owners." Up to 280 characters. The team\'s AI tools read it.',
+    icon: 'An icon that fits it, one of: hash, flask, messages, bulb, palette, pen, phone, code, wrench, megaphone, film, camera, music, mic, presentation, book, users, chart, target, rocket, calendar, globe, sparkles, heart. Leave it out for a hash.',
+    thread_id:
+      "The thread, from that project's threads in list_projects, or its archived_threads to restore one.",
+    restore: 'True to restore an archived thread instead of archiving it.'
   },
   log: {
     project_id:
@@ -146,6 +168,13 @@ export const FIELDS = {
     summary: 'One line on what it holds, like "What we promise and who ships what".',
     note: 'One line on what changed in this version, like "Added the launch date".',
     new_text: "The doc's whole new text, in Markdown, not only the part that changed.",
+    pictures:
+      'The pictures the text shows as ![what it shows](name), each under that name, 12 at most and 3 MB together. Leave it out when there are none, or when they are all on the web or already in Whyspace.',
+    picture_name: 'The name the text uses for it, like map.svg or screenshot.png.',
+    picture_svg:
+      'A chart or diagram as one SVG, with plain colors and a viewBox. Nothing that runs or loads from elsewhere.',
+    picture_base64:
+      'A PNG, JPEG, WebP or GIF, base64 encoded, 5 MB at most. Send svg or base64, not both.',
     based_on:
       'The version you started from: the version get_artifact, save_artifact or your last update_artifact gave you.',
     chat_id: 'The chat_id log_decision returned in this conversation, if it returned one.'
@@ -154,12 +183,16 @@ export const FIELDS = {
 
 /** What a tool reads when it sends something Whyspace can't take, so it can put it right itself. */
 export const PROBLEMS = {
-  id: "That isn't an id from Whyspace. Use the ids list_projects, create_project, find_decisions, log_decision, find_artifacts and save_artifact gave you.",
+  id: "That isn't an id from Whyspace. Use the ids list_projects, create_project, create_thread, find_decisions, log_decision, find_artifacts and save_artifact gave you.",
   noProjectName: 'A project needs a name.',
   projectName: 'Keep the name under 80 characters.',
   brief: 'Keep the brief under 280 characters.',
   icon: 'Pick one of the icons listed, or leave it out.',
   bringBack: 'Send bring_back as true or false.',
+  noThreadName: 'A thread needs a name.',
+  threadName: 'Keep the name under 60 characters.',
+  about: "Keep what it's about under 280 characters.",
+  restore: 'Send restore as true or false.',
   query: 'Keep the search under 500 characters.',
   noTitle: 'A decision needs a title.',
   title: 'Keep the title under 200 characters, and put the reasons in the why.',
@@ -184,7 +217,24 @@ export const PROBLEMS = {
   note: 'Keep the note under 200 characters.',
   basedOn:
     'Say which version you started from. Call get_artifact for the newest text, change that, then send its version as based_on.',
-  version: 'A version is a whole number, like 2.'
+  version: 'A version is a whole number, like 2.',
+  pictures:
+    'A doc stores 12 pictures at most at once. Leave the rest out, or save them in the next version.',
+  picturesSize:
+    'The pictures you sent are more than 3 MB together. Send big ones as a link to where they are on the web, or make them smaller.',
+  pictureName:
+    'Give each picture the name the text uses for it, like map.svg, under 100 characters.',
+  pictureTwice: (name: string) => `Two pictures are named ${name}. Give each its own name.`,
+  pictureSvgOrBase64: (name: string) => `Send ${name} as svg or as base64, not both.`,
+  pictureNotInText: (name: string) =>
+    `${name} isn't in the text. Put it where it belongs as ![what it shows](${name}), then save again.`,
+  pictureMissing: (name: string) =>
+    `The text shows ${name}, but it wasn't sent. Send it in pictures under that name, or use its https:// address.`,
+  pictureKind: (name: string) =>
+    `${name} isn't a picture Whyspace can keep: send a PNG, JPEG, WebP, GIF or SVG.`,
+  pictureSize: (name: string) => `${name} is over 5 MB. Make it smaller first.`,
+  pictureSvg: (name: string) =>
+    `Whyspace can't keep ${name} as it is: an SVG can't have scripts, event handlers, or links to files elsewhere. Draw it with shapes and plain colors.`
 } as const
 
 /** A clash as the tool reads it: how the two clash, and whether the person still has to answer. */
@@ -353,6 +403,14 @@ export function docSteps(
   }
 }
 
+/** What to say about pictures on the web Whyspace couldn't copy: they stay as links in the doc. */
+export function pictureSteps(leftOut: string[]): string[] {
+  if (!leftOut.length) return []
+  return [
+    `Whyspace couldn't copy ${leftOut.length === 1 ? 'this picture' : 'these pictures'} from the web, so the doc links to ${leftOut.length === 1 ? 'it' : 'them'} instead: ${leftOut.join(', ')}. If you have ${leftOut.length === 1 ? 'it' : 'them'}, send ${leftOut.length === 1 ? 'it' : 'them'} in pictures with your next update_artifact.`
+  ]
+}
+
 /** A project as the database sends it (private.project_for_tools). */
 export type ProjectSaid = {
   name: string
@@ -399,6 +457,57 @@ export function archiveSteps(
         bringBack
           ? `${project.name} isn't archived, so nothing changed.`
           : `${project.name} was already archived, so nothing changed.`
+      ]
+  }
+}
+
+/** A thread as the database sends it (private.thread_for_tools). */
+export type ThreadSaid = {
+  name: string
+  project?: string
+}
+
+/** What to do next, sent back with every thread create_thread adds or finds. */
+export function threadSteps(saved: 'new' | 'exists' | 'archived', thread: ThreadSaid): string[] {
+  const where = thread.project ? ` in ${thread.project}` : ''
+  switch (saved) {
+    case 'new':
+      return [
+        `Tell the person in one short line that you added the thread ${thread.name}${where}, with its url. Everyone in the project sees it.`,
+        'Log decisions and save docs to it with its id as thread_id.'
+      ]
+    case 'exists':
+      return [
+        `${thread.name} is already a thread${where}, so nothing new was added. Tell the person, with its url, and use that one.`
+      ]
+    case 'archived':
+      return [
+        `${thread.name} is an archived thread${where}, so nothing new was added. Ask the person whether to restore it, with archive_thread and restore, or to pick another name.`
+      ]
+  }
+}
+
+/** What to do next, sent back with every thread archive_thread archives or restores. */
+export function threadArchiveSteps(
+  did: 'archived' | 'restored' | 'unchanged',
+  thread: ThreadSaid,
+  restore: boolean
+): string[] {
+  const where = thread.project ? ` in ${thread.project}` : ''
+  switch (did) {
+    case 'archived':
+      return [
+        `Tell the person in one short line that you archived the thread ${thread.name}${where}. It's out of the project's sidebar, its page and everything in it are kept, and anyone in the project can restore it.`
+      ]
+    case 'restored':
+      return [
+        `Tell the person in one short line that the thread ${thread.name} is back${where}, with its url.`
+      ]
+    case 'unchanged':
+      return [
+        restore
+          ? `${thread.name} isn't archived, so nothing changed.`
+          : `${thread.name} was already archived, so nothing changed.`
       ]
   }
 }

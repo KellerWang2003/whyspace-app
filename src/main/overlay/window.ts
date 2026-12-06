@@ -2,9 +2,11 @@ import { BrowserWindow, screen, shell, type Display, type Rectangle } from 'elec
 import { join } from 'path'
 import { overlaySettings, saveOverlaySettings } from './settings'
 
-// The overlay's own window: frameless and see-through, above other apps, on every desktop and over full-screen
-// apps, out of the Dock, the app switcher and Mission Control. It loads the app's page at #/overlay-window
-// (screens/overlay-window.tsx), which draws the pill or the panel, and is resized to fit whichever shows.
+// The overlay's two windows: frameless and see-through, above other apps, on every desktop and over full-screen
+// apps, out of the Dock, the app switcher and Mission Control. Both load the app's page (screens/overlay-window.tsx):
+// the card's window at #/overlay-window draws the open card (the panel), and the pill's at #/overlay-window/pill
+// draws the folded pill (Dec 6). Two windows, so the card opens beside the pill without any window that shows
+// changing its size or place: a Mac draws a see-through window's new size before its new place (Nov 24).
 
 export type Size = { width: number; height: number }
 
@@ -12,6 +14,8 @@ export type Size = { width: number; height: number }
 // can't read the theme, so these are pixels. The page sends its own sizes (overlay-window.tsx); these are only
 // the first guesses, close to the pill's size and the panel's width (--overlay-w).
 const EDGE = 8
+// The gap between the pill and the card beside it.
+const BESIDE = 8
 const UNDER_MENU_BAR = 4
 export const FIRST_SIZE: Record<'pill' | 'panel', Size> = {
   pill: { width: 48, height: 72 },
@@ -21,10 +25,11 @@ export const FIRST_SIZE: Record<'pill' | 'panel', Size> = {
 const isMac = process.platform === 'darwin'
 
 export function createOverlayWindow(
-  load: (win: BrowserWindow, path: string) => void
+  load: (win: BrowserWindow, path: string) => void,
+  which: 'pill' | 'panel'
 ): BrowserWindow {
   const win = new BrowserWindow({
-    ...FIRST_SIZE.pill,
+    ...FIRST_SIZE[which],
     show: false,
     frame: false,
     transparent: true,
@@ -39,10 +44,12 @@ export function createOverlayWindow(
     // No shadow, as everywhere in Whyspace: the pill and the panel draw their own faint ring. On a see-through
     // window, macOS's shadow also traces a dark rim around them.
     hasShadow: false,
-    // A click on the folded pill opens it, even while another app is in front.
+    // A click on the folded pill opens the card, even while another app is in front.
     acceptFirstMouse: true,
+    // The pill never takes the keyboard: clicking or dragging it leaves typing with the app in front.
+    ...(which === 'pill' ? { focusable: false } : {}),
     hiddenInMissionControl: true,
-    title: 'Whyspace overlay',
+    title: which === 'pill' ? 'Whyspace overlay pill' : 'Whyspace overlay',
     // A panel on a Mac floats over full-screen apps, shows on every desktop, and takes clicks and typing
     // without bringing Whyspace's own window forward.
     ...(isMac ? { type: 'panel' } : {}),
@@ -61,7 +68,7 @@ export function createOverlayWindow(
     if (details.url.startsWith('https://')) shell.openExternal(details.url)
     return { action: 'deny' }
   })
-  load(win, '/overlay-window')
+  load(win, which === 'pill' ? '/overlay-window/pill' : '/overlay-window')
   return win
 }
 
@@ -90,29 +97,23 @@ export function pillBounds(size: Size): Rectangle {
   }
 }
 
-// The open panel, Floating: in the pill's place on the same edge. `top` keeps it where it opened while
-// what's in it changes height, until it would run off the screen.
-export function panelBesidePill(size: Size, top: number | null): Rectangle {
-  const { side, y } = overlaySettings()
-  const area = pillDisplay().workArea
+// The open card, Floating: beside the pill, on its inner side with a small gap, its middle level with the
+// pill's (Keller, Dec 6: "center aligned"). `top` keeps it where it opened while what's in it changes height,
+// until it would run off the screen.
+export function panelBesidePill(size: Size, top: number | null, pill: Rectangle): Rectangle {
+  const { side } = overlaySettings()
+  const area = screen.getDisplayMatching(pill).workArea
   const height = Math.min(size.height, area.height - 2 * EDGE)
   return {
-    x: side === 'right' ? area.x + area.width - size.width - EDGE : area.x + EDGE,
+    x: side === 'right' ? pill.x - BESIDE - size.width : pill.x + pill.width + BESIDE,
     y: clamp(
-      top ?? area.y + y * area.height - height / 2,
+      top ?? pill.y + pill.height / 2 - height / 2,
       area.y + EDGE,
       area.y + area.height - height - EDGE
     ),
     width: size.width,
     height
   }
-}
-
-// Where the open panel unfolds from and folds back into, in its own window. Floating: the pill's place, which the
-// panel opens beside on the same edge, so the panel grows out of the pill and folds back into it.
-export function foldIntoPill(panel: Rectangle, pill: Size): Rectangle {
-  const p = pillBounds(pill)
-  return { x: p.x - panel.x, y: p.y - panel.y, width: p.width, height: p.height }
 }
 
 // Menu bar: a slit on the panel's edge nearest the mark, under it, so the panel drops from the mark and folds

@@ -368,6 +368,9 @@ export type Artifact = {
   added?: string
   // The artifacts in its project it was built from, in the order someone said so (Built from, Nov 25).
   builtFrom?: string[]
+  // Archived (Keller, Dec 6): when and by whom. An archived artifact leaves every list until someone restores it.
+  archivedAt?: string
+  archivedBy?: string
 }
 
 // One saved version of a doc (artifact_versions). Its text loads when someone opens it, unless it's here already.
@@ -571,7 +574,9 @@ export let LINKS: [string, string][] = []
 export let TASKS: Task[] = []
 export let INBOX: InboxItem[] = []
 export let SESSIONS: Session[] = []
+// The artifacts every list shows. ALL_ARTIFACTS has the archived ones too, for the Archived view and their overlay.
 export let ARTIFACTS: Artifact[] = []
+let ALL_ARTIFACTS: Artifact[] = []
 // Where each artifact lives: a link, or `file`, the path of an upload in the artifact-files store.
 export let ARTIFACT_SOURCE: Record<
   string,
@@ -1245,7 +1250,7 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
   const reachOfArtifact = group(rows.reach, (r) => r.artifact_id)
   const versionsOf = group(rows.artifactVersions, (v) => v.artifact_id)
   const builtFromOf = group(rows.artifactSources, (l) => l.artifact_id)
-  ARTIFACTS = rows.artifacts.map((a) => {
+  ALL_ARTIFACTS = rows.artifacts.map((a) => {
     // Newest first, as they load.
     const versions = (versionsOf[a.id] ?? []).map((v): DocVersion => ({
       id: v.id,
@@ -1271,9 +1276,12 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
       version: versions.length ? `v${versions[0].number}` : (a.version ?? undefined),
       at: a.updated_at,
       added: a.created_at,
-      builtFrom: builtFromOf[a.id]?.map((l) => l.source_id)
+      builtFrom: builtFromOf[a.id]?.map((l) => l.source_id),
+      archivedAt: a.archived_at ?? undefined,
+      archivedBy: a.archived_by ?? undefined
     }
   })
+  ARTIFACTS = ALL_ARTIFACTS.filter((a) => !a.archivedAt)
   ARTIFACT_SOURCE = Object.fromEntries(
     rows.artifacts.map((a) => [
       a.id,
@@ -1435,15 +1443,20 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
     if (at && (!CONTEXT_NEWEST[key] || timeOf(at) > timeOf(CONTEXT_NEWEST[key])))
       CONTEXT_NEWEST[key] = at
   }
-  for (const list of [rows.decisions, rows.artifacts, rows.knots])
+  for (const list of [rows.decisions, rows.knots])
     for (const x of list) newer(contextKey(x.project_id, x.thread_id), x.updated_at)
-  // An artifact's doc also mentions what it was built from, and when that changed since.
+  // An archived artifact counts by when it was archived (Dec 6): archiving keeps its own time, but changes what the
+  // doc should say. duet/context/material.ts reads the same.
+  const changedAt = (a: (typeof rows.artifacts)[number]): string => a.archived_at ?? a.updated_at
+  for (const a of rows.artifacts) newer(contextKey(a.project_id, a.thread_id), changedAt(a))
+  // An artifact's doc also mentions what it was built from, and when that changed since. An archived one's doesn't.
   const artifactRow = new Map(rows.artifacts.map((a) => [a.id, a]))
   for (const l of rows.artifactSources) {
     const a = artifactRow.get(l.artifact_id)
-    if (!a) continue
+    if (!a || a.archived_at) continue
+    const source = artifactRow.get(l.source_id)
     newer(contextKey(a.project_id, a.thread_id), l.created_at)
-    newer(contextKey(a.project_id, a.thread_id), artifactRow.get(l.source_id)?.updated_at ?? null)
+    newer(contextKey(a.project_id, a.thread_id), source ? changedAt(source) : null)
   }
   for (const c of rows.contextDocs) if (c.thread_id) newer(contextKey(c.project_id), c.written_at)
 
@@ -1653,6 +1666,16 @@ export const archivedDecisions = (projectId: string): Decision[] =>
   ALL_DECISIONS.filter((d) => d.project === projectId && d.archivedAt).sort((a, b) =>
     (b.archivedAt ?? '').localeCompare(a.archivedAt ?? '')
   )
+
+// A project's archived artifacts, newest archived first, for the Archived view.
+export const archivedArtifacts = (projectId: string): Artifact[] =>
+  ALL_ARTIFACTS.filter((a) => a.project === projectId && a.archivedAt).sort((a, b) =>
+    (b.archivedAt ?? '').localeCompare(a.archivedAt ?? '')
+  )
+
+// An artifact, archived or not, for its overlay.
+export const artifactById = (id?: string): Artifact | undefined =>
+  id ? ALL_ARTIFACTS.find((a) => a.id === id) : undefined
 
 // A decision, or one a current decision replaced (for "What it replaced").
 export const decisionById = (id?: string): Decision | undefined =>

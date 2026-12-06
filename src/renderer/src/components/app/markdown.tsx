@@ -2,13 +2,14 @@ import type { ComponentProps } from 'react'
 import ReactMarkdown, { type Components, type Options } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Checkbox } from '@/components/ui/checkbox'
-import { BloomImage } from '@/components/brand/bloom'
+import { OutsidePicture, StoredPicture, storedPicturePath } from '@/components/app/doc-picture'
 import { platform } from '@/lib/platform'
 import { cn } from '@/lib/utils'
 
 // A Markdown doc laid out in the theme (Keller, Nov 23): what AI tools save and .md uploads. Titles in the serif,
 // everything else in the app's sans, tables with hairlines, task lists with the app's checkbox. Raw HTML in a doc is
-// dropped, never run: the text can come from an AI tool. Links open in the browser.
+// dropped, never run: the text can come from an AI tool. Links open in the browser. Pictures come from Whyspace's
+// own store (doc-picture.tsx).
 
 // react-markdown hands every element its syntax tree node too; it isn't for the page.
 function bare<P extends { node?: unknown }>(props: P): Omit<P, 'node'> {
@@ -151,20 +152,15 @@ const COMPONENTS: Components = {
   td: ({ className, ...props }) => (
     <td className={cn('border-b py-2 pr-3 align-top', className)} {...bare(props)} />
   ),
-  // A picture develops through a bloom as it arrives; until then a painted wash holds a place for it.
-  img: ({ className, alt, src, ...props }) =>
-    typeof src === 'string' && src ? (
-      <BloomImage
-        src={src}
-        alt={alt ?? ''}
-        className={cn(
-          'my-2 w-fit max-w-full rounded-card-inner data-waiting:h-40 data-waiting:w-full',
-          className
-        )}
-        imgClassName="h-auto w-auto max-w-full"
-        {...bare(props)}
-      />
-    ) : null
+  // A picture kept in Whyspace develops through a bloom as it arrives (components/app/doc-picture.tsx). One from
+  // another site is never loaded here: it shows as a line that opens it in the browser.
+  img: ({ className, alt, src }) => {
+    if (typeof src !== 'string' || !src) return null
+    const path = storedPicturePath(src)
+    if (path) return <StoredPicture path={path} alt={alt ?? ''} className={className} />
+    if (/^https?:\/\//i.test(src)) return <OutsidePicture src={src} alt={alt ?? ''} />
+    return null
+  }
 }
 
 export function Markdown({

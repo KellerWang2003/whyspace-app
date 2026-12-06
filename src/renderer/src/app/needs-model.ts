@@ -24,6 +24,7 @@ import { chatFor, replyTo, talkOver } from './chats-model'
 import { first, type Row } from './today-model'
 import { skipNeeds, unskipNeeds, useSkipped } from './needs-skip'
 import { TOOLS_PREVIEW, lookedOver, openToolsPanel, type ToolSession } from './tools-model'
+import { toastUndo } from './undo'
 
 // Needs you, one at a time. Each row becomes one item: a plain sentence of what needs you, its two
 // sides (yours and the other person's, or what you said and who is waiting), and the answers.
@@ -467,7 +468,7 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
                 icon: 'done',
                 run: () => {
                   setInboxDone(item.id, true)
-                  toast('Reviewed')
+                  toastUndo('Reviewed', () => setInboxDone(item.id, false))
                 }
               },
               // Your chat with them, with the decision beside it, while they're still here.
@@ -662,7 +663,7 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
               icon: 'done',
               run: () => {
                 setInviteResponse(item.id, 'accepted')
-                toast('Accepted')
+                toastUndo('Accepted', () => setInviteResponse(item.id, null))
               }
             },
             {
@@ -670,7 +671,7 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
               icon: 'no',
               run: () => {
                 setInviteResponse(item.id, 'declined')
-                toast('Declined')
+                toastUndo('Declined', () => setInviteResponse(item.id, null))
               }
             }
           ]

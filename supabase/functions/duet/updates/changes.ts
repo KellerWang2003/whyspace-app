@@ -158,6 +158,8 @@ export async function readChanges(
       .from('artifacts')
       .select('id, name, kind, source, owner_id, thread_id, updated_at')
       .eq('project_id', projectId)
+      // An archived one is out of the work, so it's not news (Dec 6).
+      .is('archived_at', null)
       .gt('updated_at', since)
       .order('updated_at', { ascending: false })
       .limit(MOST),

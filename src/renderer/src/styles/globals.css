@@ -637,6 +637,137 @@ html[data-resizing] * {
   @keyframes bloom-settle-still { from { opacity: 0; } to { opacity: 1; } }
 }
 
+/* The art beside the ways in (Keller, Dec 6, components/brand/welcome-art.tsx). The Line: each line draws across, its
+   cards drop on and swing, then the cards sway and the lines bob. The Badge: drops in on its thread and swings, then sways,
+   while "hello" and the name write on. Every part is moved whole, so its paint never redraws. Reduced motion: as it ends. */
+.welcome-draw, .welcome-pen { stroke-dasharray: 100 300; animation: welcome-write 0.75s cubic-bezier(0.33, 1, 0.68, 1) both; }
+.welcome-pen { animation-duration: 0.22s; animation-timing-function: ease-out; }
+.welcome-hang { animation: welcome-hang 1.9s linear both; will-change: transform; }
+.welcome-breeze { animation: welcome-breeze 3.7s linear infinite; will-change: transform; }
+.welcome-bob { animation: welcome-bob 3.7s linear 2.2s infinite; will-change: transform; }
+.welcome-drop { animation: welcome-drop 2.4s linear 0.1s both; will-change: transform; }
+.welcome-sway { animation: welcome-sway 4.8s linear 2s infinite; will-change: transform; }
+.welcome-fit { transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1); }
+.welcome-fade { animation: welcome-fade 0.3s ease-out both; }
+@keyframes welcome-write {
+  from { stroke-dashoffset: 100; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes welcome-fade {
+  from { opacity: 0; }
+}
+@keyframes welcome-hang {
+  0% { opacity: 0; transform: translateY(-39.4%) rotate(0deg); }
+  4.2% { opacity: 0.4; transform: translateY(-16.8%) rotate(0deg); }
+  8.3% { opacity: 0.79; transform: translateY(-5.1%) rotate(0deg); }
+  12.5% { opacity: 1; transform: translateY(-0.7%) rotate(0deg); }
+  16.7% { opacity: 1; transform: translateY(0%) rotate(0deg); }
+  20.8% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * 5.8deg)); }
+  25% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * 8.2deg)); }
+  29.2% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * 7.3deg)); }
+  33.3% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * 4.4deg)); }
+  37.5% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * 1deg)); }
+  41.7% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * -1.6deg)); }
+  45.8% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * -2.9deg)); }
+  50% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * -2.9deg)); }
+  54.2% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * -1.9deg)); }
+  58.3% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * -0.7deg)); }
+  62.5% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * 0.4deg)); }
+  66.7% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * 1deg)); }
+  70.8% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * 1.1deg)); }
+  75% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * 0.8deg)); }
+  79.2% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * 0.4deg)); }
+  83.3% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * 0deg)); }
+  87.5% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * -0.3deg)); }
+  91.7% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * -0.4deg)); }
+  95.8% { opacity: 1; transform: translateY(0%) rotate(calc(var(--swing) * -0.3deg)); }
+  100% { opacity: 1; transform: translateY(0%) rotate(0deg); }
+}
+@keyframes welcome-drop {
+  0% { transform: translateY(-97.1%) rotate(0deg); }
+  3.1% { transform: translateY(-47.7%) rotate(0deg); }
+  6.2% { transform: translateY(-10.2%) rotate(0deg); }
+  9.4% { transform: translateY(8%) rotate(1.7deg); }
+  12.5% { transform: translateY(11.7%) rotate(2.68deg); }
+  15.6% { transform: translateY(8.5%) rotate(2.99deg); }
+  18.8% { transform: translateY(3.9%) rotate(2.74deg); }
+  21.9% { transform: translateY(0.6%) rotate(2.12deg); }
+  25% { transform: translateY(-0.9%) rotate(1.33deg); }
+  28.1% { transform: translateY(-1.1%) rotate(0.53deg); }
+  31.2% { transform: translateY(-0.7%) rotate(-0.15deg); }
+  34.4% { transform: translateY(-0.3%) rotate(-0.63deg); }
+  37.5% { transform: translateY(0%) rotate(-0.88deg); }
+  40.6% { transform: translateY(0.1%) rotate(-0.93deg); }
+  43.8% { transform: translateY(0.1%) rotate(-0.82deg); }
+  46.9% { transform: translateY(0.1%) rotate(-0.61deg); }
+  50% { transform: translateY(0%) rotate(-0.35deg); }
+  53.1% { transform: translateY(0%) rotate(-0.11deg); }
+  56.2% { transform: translateY(0%) rotate(0.09deg); }
+  59.4% { transform: translateY(0%) rotate(0.22deg); }
+  62.5% { transform: translateY(0%) rotate(0.28deg); }
+  65.6% { transform: translateY(0%) rotate(0.29deg); }
+  68.8% { transform: translateY(0%) rotate(0.24deg); }
+  71.9% { transform: translateY(0%) rotate(0.17deg); }
+  75% { transform: translateY(0%) rotate(0.09deg); }
+  78.1% { transform: translateY(0%) rotate(0.02deg); }
+  81.2% { transform: translateY(0%) rotate(-0.04deg); }
+  84.4% { transform: translateY(0%) rotate(-0.08deg); }
+  87.5% { transform: translateY(0%) rotate(-0.09deg); }
+  90.6% { transform: translateY(0%) rotate(-0.09deg); }
+  93.8% { transform: translateY(0%) rotate(-0.07deg); }
+  96.9% { transform: translateY(0%) rotate(-0.05deg); }
+  100% { transform: translateY(0%) rotate(0deg); }
+}
+@keyframes welcome-breeze {
+  0% { transform: rotate(0deg); }
+  8.3% { transform: rotate(1.3deg); }
+  16.7% { transform: rotate(2.25deg); }
+  25% { transform: rotate(2.6deg); }
+  33.3% { transform: rotate(2.25deg); }
+  41.7% { transform: rotate(1.3deg); }
+  50% { transform: rotate(0deg); }
+  58.3% { transform: rotate(-1.3deg); }
+  66.7% { transform: rotate(-2.25deg); }
+  75% { transform: rotate(-2.6deg); }
+  83.3% { transform: rotate(-2.25deg); }
+  91.7% { transform: rotate(-1.3deg); }
+  100% { transform: rotate(0deg); }
+}
+@keyframes welcome-bob {
+  0% { transform: translateY(0%); }
+  8.3% { transform: translateY(0.17%); }
+  16.7% { transform: translateY(0.29%); }
+  25% { transform: translateY(0.34%); }
+  33.3% { transform: translateY(0.29%); }
+  41.7% { transform: translateY(0.17%); }
+  50% { transform: translateY(0%); }
+  58.3% { transform: translateY(-0.17%); }
+  66.7% { transform: translateY(-0.29%); }
+  75% { transform: translateY(-0.34%); }
+  83.3% { transform: translateY(-0.29%); }
+  91.7% { transform: translateY(-0.17%); }
+  100% { transform: translateY(0%); }
+}
+@keyframes welcome-sway {
+  0% { transform: rotate(0deg); }
+  8.3% { transform: rotate(0.45deg); }
+  16.7% { transform: rotate(0.78deg); }
+  25% { transform: rotate(0.9deg); }
+  33.3% { transform: rotate(0.78deg); }
+  41.7% { transform: rotate(0.45deg); }
+  50% { transform: rotate(0deg); }
+  58.3% { transform: rotate(-0.45deg); }
+  66.7% { transform: rotate(-0.78deg); }
+  75% { transform: rotate(-0.9deg); }
+  83.3% { transform: rotate(-0.78deg); }
+  91.7% { transform: rotate(-0.45deg); }
+  100% { transform: rotate(0deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .welcome-draw, .welcome-pen, .welcome-hang, .welcome-breeze, .welcome-bob, .welcome-drop, .welcome-sway, .welcome-fade { animation: none; }
+  .welcome-fit { transition: none; }
+}
+
 /* The pill's one alert: when a possible misalignment arrives, a short yellow line runs once around its edge. */
 @property --trace-turn {
   syntax: "<angle>";
@@ -1110,7 +1241,7 @@ html[data-resizing] * {
    The rail's gray layer with paper rows on it, like the Rows tray; a faint ring instead of a shadow, no blur. */
 :root [data-overlay] { background: var(--hifi-layer); border: 0; box-shadow: 0 0 0 1px var(--hifi-hairline); backdrop-filter: none; }
 :root [data-overlay="pill"] [data-pill-cut] { background: var(--hifi-layer); }
-:root [data-overlay="pill"]:hover, :root [data-overlay="pill"]:hover [data-pill-cut] { background: color-mix(in oklab, var(--hifi-layer), var(--foreground) 4%); }
+:root [data-overlay="pill"]:is(:hover, [data-open]), :root [data-overlay="pill"]:is(:hover, [data-open]) [data-pill-cut] { background: color-mix(in oklab, var(--hifi-layer), var(--foreground) 4%); }
 :root :is([data-overlay="open"], [data-overlay="peek"]) { border-radius: var(--overlay-radius); }
 :root [data-overlay-head] { border-bottom: 0; }
 :root [data-overlay] [data-rows] { background: transparent; padding: 0; gap: 3px; }
@@ -1119,17 +1250,15 @@ html[data-resizing] * {
 :root [data-overlay] [data-rows] > li:last-child { border-bottom-left-radius: 16px; border-bottom-right-radius: 16px; }
 :root [data-overlay] [data-overlay-side] { background: var(--background); border: 0; border-radius: 16px; padding: 0.75rem 0.875rem; }
 /* The overlay's own window over other apps (screens/overlay-window.tsx, src/main/overlay/): a see-through page
-   the size of the pill or the panel, so only they draw, with no window shadow. Their ring goes inside the edge,
+   the size of the pill or the card, so only they draw, with no window shadow. Their ring goes inside the edge,
    where the window doesn't cut it off. The page never scrolls: while the window catches up with a new size,
    scrollbars would squeeze what's in it (the panel scrolls inside). Toasts fit the panel. */
 :root[data-overlay-window], :root[data-overlay-window] body { background: transparent; overflow: hidden; }
 :root[data-overlay-window] [data-overlay] { box-shadow: inset 0 0 0 1px var(--hifi-hairline); }
 :root[data-overlay-window] [data-sonner-toaster] { --width: calc(100vw - var(--overlay-pad) * 2) !important; }
 
-/* Its motion: the panel unfolds out of the pill, from the edge the pill sits on, and folds back into it; under the
-   menu bar it drops from the mark and folds back up. The window moves only while nothing shows, so the pill fades
-   before the panel unfolds from its place, and the panel fades as it lands in the pill's place before the pill
-   fades back in. The page sets --fold, the pill's place as clip insets. */
+/* Its motion, under the menu bar: the panel drops from the mark and folds back up into it. The page sets --fold,
+   a slit under the mark as clip insets. The pill fades in as it first shows. */
 @keyframes overlay-unfold {
   from { clip-path: inset(var(--fold) round var(--overlay-radius)); opacity: 0; }
   25% { opacity: 1; }
@@ -1144,9 +1273,19 @@ html[data-resizing] * {
 :root[data-overlay-window] [data-motion="unfold"] > [data-overlay] > * { animation: hifi-fade 200ms ease-out 100ms backwards; }
 :root[data-overlay-window] [data-motion="fold"] { animation: overlay-fold 240ms cubic-bezier(0.4, 0, 0.2, 1) forwards; }
 :root[data-overlay-window] [data-motion="fold"] > [data-overlay] > * { animation: hifi-fade-out 100ms ease-in forwards; }
+/* Floating, the card opens beside the pill (Dec 6): it fades in as it slides a little away from the pill, and back
+   toward it as it fades out. The pill on the left edge puts the card on its right. */
+@keyframes overlay-beside-in {
+  from { opacity: 0; transform: translateX(var(--beside-from)); }
+}
+@keyframes overlay-beside-out {
+  to { opacity: 0; transform: translateX(var(--beside-from)); }
+}
+:root[data-overlay-window] :is([data-motion="beside-in"], [data-motion="beside-out"]) { --beside-from: calc(var(--spacing) * 2); }
+:root[data-overlay-window] [data-side="left"]:is([data-motion="beside-in"], [data-motion="beside-out"]) { --beside-from: calc(var(--spacing) * -2); }
+:root[data-overlay-window] [data-motion="beside-in"] { animation: overlay-beside-in 180ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+:root[data-overlay-window] [data-motion="beside-out"] { animation: overlay-beside-out 120ms ease-in forwards; }
 :root[data-overlay-window] [data-motion="pill-in"] { animation: hifi-fade 160ms ease-out backwards; }
-:root[data-overlay-window] [data-motion="pill-out"] { animation: hifi-fade-out 80ms ease-in forwards; }
-:root[data-overlay-window] [data-motion="pill-arrive"] { animation: hifi-fade 140ms ease-out 100ms backwards; }
 @media (prefers-reduced-motion: reduce) {
   :root[data-overlay-window] :is([data-motion], [data-motion] > [data-overlay] > *) { animation-duration: 1ms; animation-delay: 0s; }
 }

@@ -60,7 +60,8 @@ type Store = {
   inboxState: InboxState
   setInboxRead: (id: string, read: boolean) => void
   setInboxDone: (id: string, done: boolean) => void
-  setInviteResponse: (id: string, response: 'accepted' | 'declined') => void
+  // null takes an answer back (the toast's Undo): the invite waits for one again.
+  setInviteResponse: (id: string, response: 'accepted' | 'declined' | null) => void
   // The workspace the app is showing, and every workspace you're in. Switching is
   // switchWorkspace (lib/workspace.ts).
   current: Workspace | null
@@ -244,11 +245,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setInviteResponse: (id, response) => {
       const meeting = INBOX.find((i) => i.id === id)?.meeting
       void optimistic(
-        () => updateInbox(id, { response }),
+        () => updateInbox(id, { response: response ?? undefined }),
         () => undefined,
         async () => {
-          if (meeting) await answerMeeting(meeting.sessionId, ME.id, response)
-          await markNotice(id, { done_at: new Date().toISOString() })
+          if (meeting) await answerMeeting(meeting.sessionId, ME.id, response ?? 'invited')
+          await markNotice(id, { done_at: response ? new Date().toISOString() : null })
         }
       )
     },

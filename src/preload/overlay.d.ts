@@ -5,22 +5,32 @@
 // the menu bar. Off: nothing shows, though a clash still sends a notification.
 export type OverlayMode = 'floating' | 'menubar' | 'off'
 
-// What the overlay window shows: the folded pill (Floating only), the open panel, or nothing.
-export type OverlayView = 'pill' | 'panel' | 'hidden'
+// What the card's window shows: the open card (the panel), or nothing. The folded pill has a window of its own,
+// which shows while Floating and someone is signed in (Dec 6).
+export type OverlayView = 'panel' | 'hidden'
 
 export type OverlayState = {
   mode: OverlayMode
   view: OverlayView
-  // While it changes view, the view it's changing to. The page plays what shows out first (the pill fades, the
-  // panel folds away) and calls out(); only then does the window move and resize, so nothing jumps.
+  // While it changes view, the view it's changing to. The page plays what shows out first (the card fades away)
+  // and calls out(); only then does the window hide or move, so nothing jumps.
   next?: OverlayView
-  // Where the open panel unfolds from and folds back into, in the panel's own window: the pill's place on its
-  // edge when Floating, a slit under the mark in the menu bar.
+  // Menu bar only: where the open panel drops from and folds back up into, in its own window, a slit under the
+  // mark. Floating, the card opens beside the pill instead.
   fold?: OverlayRect
   // ⌘⇧Y opens and closes the panel. False when another app already uses it.
   shortcut: boolean
   // The edge the pill sits on.
   side: 'left' | 'right'
+  // What the folded pill shows, as the card's window last said (OverlayPillShows).
+  pill?: OverlayPillShows
+}
+
+// What the folded pill shows: the marks of the projects you're working in, and how many things wait. The card's
+// window loads what you can see and works it out; the pill's window only draws it.
+export type OverlayPillShows = {
+  marks: { id: string; name: string; icon: { icon?: string; color: string } }[]
+  count: number
 }
 
 // A rectangle in pixels, from the top left.
@@ -51,7 +61,8 @@ export type OverlayApi = {
   state(): Promise<OverlayState>
   setMode(mode: OverlayMode): Promise<void>
   onState(listener: (state: OverlayState) => void): () => void
-  // The overlay window: open or fold the panel, its size, dragging the pill, what waits, and a clash.
+  // The overlay's windows: open or fold the card, their sizes, dragging the pill, what the pill shows, what
+  // waits, and a clash. A click on the pill opens the card, or folds it when it's open.
   open(): void
   fold(): void
   // What showed has played out, on its way to `next` (OverlayState): the window can move now.
@@ -59,6 +70,7 @@ export type OverlayApi = {
   size(view: 'pill' | 'panel', width: number, height: number): void
   drag(phase: 'start' | 'move' | 'end'): void
   status(status: OverlayStatus): void
+  pill(shows: OverlayPillShows): void
   alert(clash: OverlayClash): Promise<OverlayAlert>
   // Brings Whyspace's own window forward, on a page when given one.
   openApp(path?: string): void

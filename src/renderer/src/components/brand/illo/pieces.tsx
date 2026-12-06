@@ -105,44 +105,7 @@ function useMotion(motion: Motion, cycle: number, hold: number, letGo = cycle - 
   return { c, t: still ? 0 : t, out, still }
 }
 
-const sag = (x: number) => 64 + 36 * (1 - ((x - 120) / 124) ** 2)
-const tilt = (x: number) => (Math.atan((sag(x + 1) - sag(x - 1)) / 2) * 180) / Math.PI
-const line = [-4, 30, 70, 120, 170, 210, 244].map((x) => [x, sag(x)] as P)
-
 // ---------------------------------------------------------------- the pieces
-
-// Bunting: the line draws across, then the flags drop on one by one and sway.
-const Welcome = ({ motion = 'off' }: Props) => {
-  const { c, t, out } = useMotion(motion, 5.2, 2.2)
-  return (
-    <g opacity={1 - out}>
-      <R color={INK.leaf} w={7} end="none" pts={line} draw={span(c, 0, 0.9)} />
-      {(
-        [
-          [34, INK.apricot],
-          [77, INK.rose],
-          [120, INK.sky],
-          [163, INK.leaf],
-          [206, INK.apricot]
-        ] as const
-      ).map(([x, col], i) => {
-        const k = span(c, 0.6 + i * 0.2, 1.2 + i * 0.2)
-        if (k <= 0) return null
-        const sway = Math.sin(t * 1.8 + i) * 3
-        return (
-          <Layer key={x} opaque>
-            <path
-              d="M-13 0 L13 0 L0 32 Z"
-              fill={col}
-              opacity={k}
-              transform={`translate(${x} ${sag(x) + 2}) rotate(${tilt(x) + sway}) scale(1 ${0.3 + 0.7 * k})`}
-            />
-          </Layer>
-        )
-      })}
-    </g>
-  )
-}
 
 // A stack of blank cards gets tied: one band down, one across, the loose ends fall out.
 const CreateWorkspace = ({ motion = 'off' }: Props) => {
@@ -551,13 +514,6 @@ type Piece = {
 }
 
 export const ILLO = {
-  welcome: {
-    label: 'Welcome',
-    kind: 'ribbon',
-    where: 'Sign in',
-    view: '0 56 240 83',
-    Art: Welcome
-  },
   'create-workspace': {
     label: 'Create your workspace',
     kind: 'ribbon',

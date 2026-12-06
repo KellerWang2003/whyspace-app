@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import {
+  Archive,
+  ArchiveRestore,
   ArrowRight,
   ArrowUpRight,
   ChevronDown,
@@ -12,7 +14,6 @@ import {
   MoreHorizontal,
   PanelRight,
   Pencil,
-  Trash2,
   X
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -76,7 +77,8 @@ import { peekSinceOf } from '@/app/caught-model'
 import { pigmentOf } from '@/app/hifi-model'
 import { ThreadIcon } from '@/app/thread-ui'
 import type { Thread } from '@/app/threads'
-import { projectNameOf, type Item } from '@/app/work'
+import { archivedLine } from '@/app/card-model'
+import { projectNameOf, restoreArtifact, type Item } from '@/app/work'
 
 // An artifact, opened (Keller, Nov 24): always an overlay in the middle of the window, never a drawer, or full screen
 // over the whole page beside the nav. The top row says where it is, like a page's bar (project › thread › the
@@ -157,7 +159,8 @@ export type ArtifactDrawerProps = {
   // The project's threads, to move it to another one.
   threads?: Thread[]
   onMove?: (threadId: string) => void
-  onRemove?: () => void
+  // Archive it (Keller, Dec 6): it leaves every list, so the overlay closes with it.
+  onArchive?: () => void
 }
 
 // The overlay. It remembers, on this computer, whether you last had the panel open and whether it was full screen.
@@ -202,7 +205,7 @@ export function ArtifactDrawerBody({
   artifact: a,
   threads = [],
   onMove,
-  onRemove,
+  onArchive,
   panel = false,
   onPanel,
   full = false,
@@ -220,7 +223,9 @@ export function ArtifactDrawerBody({
   const tasks = useTasks()
   const [editing, setEditing] = useState(false)
   const doc = isDoc(a)
-  const editable = canEdit(a)
+  // An archived one stays as it was until someone restores it (the database turns changes away).
+  const archived = !!a.archivedAt
+  const editable = canEdit(a) && !archived
   const versions = doc ? (a.versions ?? []) : []
   const newest = versions[0]
   // The older version being read, if any.
@@ -229,8 +234,9 @@ export function ArtifactDrawerBody({
     shown != null && shown !== newest?.number ? versions.find((v) => v.number === shown) : undefined
   const draft = useDocDraft(a, editable)
   const decisions = stateOf(a, tasks).follows.filter((d) => !withdrawn(d))
-  const movable = !!onMove && threads.length > 0
-  const sources = useBuiltFromOptions(a)
+  const movable = !!onMove && threads.length > 0 && !archived
+  const options = useBuiltFromOptions(a)
+  const sources = archived ? [] : options
 
   const show = (n?: number) => {
     // Leaving what you typed saves it first, as its own version.
@@ -269,7 +275,7 @@ export function ArtifactDrawerBody({
               Copy link
             </DropdownMenuItem>
             {doc && <DownloadItem artifact={a} version={older} draft={draft.text} />}
-            {(movable || sources.length > 0 || a.url) && <DropdownMenuSeparator />}
+            {(movable || sources.length > 0 || (a.url && !archived)) && <DropdownMenuSeparator />}
             {movable && (
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>
@@ -290,20 +296,30 @@ export function ArtifactDrawerBody({
               </DropdownMenuSub>
             )}
             {sources.length > 0 && <BuiltFromMenu artifact={a} options={sources} />}
-            {a.url && (
+            {a.url && !archived && (
               <DropdownMenuItem onClick={() => setEditing(true)}>
                 <Pencil />
                 Edit link
               </DropdownMenuItem>
             )}
-            {onRemove && (
+            {archived ? (
               <>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" onClick={onRemove}>
-                  <Trash2 />
-                  Remove from Whyspace
+                <DropdownMenuItem onClick={() => void restoreArtifact(a)}>
+                  <ArchiveRestore />
+                  Restore
                 </DropdownMenuItem>
               </>
+            ) : (
+              onArchive && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={onArchive}>
+                    <Archive />
+                    Archive
+                  </DropdownMenuItem>
+                </>
+              )
             )}
           </DropdownMenuContent>
         </DropdownMenu>
@@ -331,6 +347,20 @@ export function ArtifactDrawerBody({
           <TooltipContent>Close</TooltipContent>
         </Tooltip>
       </div>
+
+      {/* Archived: who and when, and Restore, like an archived thread's note. */}
+      {archived && (
+        <SheetColumn className="shrink-0 px-5 pt-2 pb-2">
+          <div className="flex items-center gap-3 rounded-lg border border-dashed px-4 py-2.5 text-sm">
+            <Archive className="size-4 shrink-0 text-muted-foreground" />
+            <span className="min-w-0 flex-1 truncate">{archivedLine(a)}</span>
+            <Button size="sm" variant="outline" onClick={() => void restoreArtifact(a)}>
+              <ArchiveRestore />
+              Restore
+            </Button>
+          </div>
+        </SheetColumn>
+      )}
 
       <div className="flex min-h-0 flex-1">
         <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">

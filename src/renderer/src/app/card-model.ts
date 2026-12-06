@@ -34,7 +34,8 @@ export function tailOf(d: Decision, goesAgainst?: Decision) {
 }
 
 // "Archived by Maya · Nov 25". Nobody for one archived before Whyspace kept who.
-export const archivedLine = (d: Decision): string =>
+// For a decision or an artifact: "Archived by Keller · 2 days ago".
+export const archivedLine = (d: { archivedBy?: string; archivedAt?: string }): string =>
   [
     d.archivedBy
       ? `Archived by ${d.archivedBy === ME.id ? 'you' : first(d.archivedBy)}`

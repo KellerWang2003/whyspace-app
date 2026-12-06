@@ -11,6 +11,7 @@ import {
   SquareTerminal
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { changeLater } from '@/app/undo'
 import { GitHubConnector } from '@/app/github-connector'
 import { PersonAvatar } from '@/components/app/person'
 import { StandingInstructions, StandingLine } from '@/components/app/standing-instructions'
@@ -81,6 +82,7 @@ import {
   PEOPLE,
   SETTINGS,
   change,
+  previewRows,
   loadWorkspace,
   useDataVersion
 } from '@/lib/workspace'
@@ -207,10 +209,14 @@ export function PhotoField() {
     await change(() => uploadPhoto(ME.id, picked), 'Photo changed')
     setBusy(null)
   }
+  // Back to your initials at once, with Undo: the photo is deleted only once the toast has gone.
   const remove = async () => {
-    setBusy('removing')
-    await change(() => removePhoto(ME.id), 'Photo removed')
-    setBusy(null)
+    await changeLater('Photo removed', () => removePhoto(ME.id), {
+      preview: previewRows('profiles', (ps) =>
+        ps.map((p) => (p.id === ME.id ? { ...p, avatar_path: null } : p))
+      ),
+      failed: 'Couldn’t remove your photo. Try again.'
+    })
   }
   return (
     <div className="flex items-center gap-4">

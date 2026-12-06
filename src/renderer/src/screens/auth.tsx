@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Illo } from '@/components/brand/illo/pieces'
 import { INK } from '@/components/brand/illo/kit'
 import { WhyspaceLockup } from '@/components/brand/logo'
+import { WelcomeBadge, WelcomeLine } from '@/components/brand/welcome-art'
 import { accountProblem, type Problem } from '@/lib/account-problems'
 import {
   acceptInvite,
@@ -26,8 +27,9 @@ import { cn } from '@/lib/utils'
 import { chooseWorkspace } from '@/lib/workspace'
 
 // The ways in: signing in, creating an account, joining with the link from an invite email, and
-// resetting your password (Keller's pick, Nov 11: "Bunting on a wash" from the wireframe's
-// #/playground/system/login). Art on the left in a leaf wash panel, the form on the right under
+// resetting your password (from the wireframe's #/playground/system/login). Art on the left in a
+// leaf wash panel (Keller, Dec 6): the Line when you come back, the Badge with your name on it
+// when you're new (components/brand/welcome-art.tsx). The form on the right under
 // the wordmark. Naming a workspace, or joining one, comes after (screens/welcome.tsx).
 
 /** The two halves: art on the left (hidden on narrow screens), the wordmark and the form on the right. The art
@@ -49,10 +51,6 @@ export function AuthSplit({ art, children }: { art?: ReactNode; children: ReactN
   )
 }
 
-/** The Welcome bunting, strung across the top of the panel. */
-export const WelcomeArt = () => (
-  <Illo name="welcome" className="absolute inset-x-0 top-[9%] h-auto w-full" />
-)
 /** The tied cards, in the middle of the panel. */
 export const WorkspaceArt = () => (
   <Illo
@@ -108,7 +106,7 @@ export function SignIn({
   onForgot: (email: string) => void
 }) {
   return (
-    <AuthSplit art={<WelcomeArt />}>
+    <AuthSplit art={<WelcomeLine />}>
       <SignInForm
         className={FORM}
         email={email}
@@ -301,7 +299,7 @@ export function SignUp({
   }
 
   return (
-    <AuthSplit art={<WelcomeArt />}>
+    <AuthSplit art={<WelcomeBadge name={name} />}>
       {sent ? (
         <div className={FORM}>
           <div className="space-y-2">
@@ -506,7 +504,7 @@ export function Join({
 
   if (unchecked)
     return (
-      <AuthSplit art={<WelcomeArt />}>
+      <AuthSplit art={<WelcomeBadge name={name} />}>
         <Notice
           title="Whyspace couldn’t check your invite"
           actions={
@@ -527,13 +525,13 @@ export function Join({
     )
   if (invite === undefined)
     return (
-      <AuthSplit art={<WelcomeArt />}>
+      <AuthSplit art={<WelcomeBadge name={name} />}>
         <Checking>Checking your invite…</Checking>
       </AuthSplit>
     )
   if (!invite)
     return (
-      <AuthSplit art={<WelcomeArt />}>
+      <AuthSplit art={<WelcomeBadge name={name} />}>
         <Notice
           title="This invite doesn’t work anymore"
           actions={
@@ -551,7 +549,7 @@ export function Join({
     ? `${invite.project_name} in ${invite.workspace_name}`
     : invite.workspace_name
   return (
-    <AuthSplit art={<WelcomeArt />}>
+    <AuthSplit art={<WelcomeBadge name={name} />}>
       <form noValidate onSubmit={join} className={FORM}>
         <div className="space-y-2">
           <h1 className="type-display">Join {invite.workspace_name}</h1>
@@ -676,7 +674,7 @@ export function ResetPassword({
   }
 
   return (
-    <AuthSplit art={<WelcomeArt />}>
+    <AuthSplit art={<WelcomeLine />}>
       {sent ? (
         <div className={FORM}>
           <div className="space-y-2">
@@ -770,7 +768,7 @@ export function NewPassword({ email, onDone }: { email?: string; onDone: () => v
   }
 
   return (
-    <AuthSplit art={<WelcomeArt />}>
+    <AuthSplit art={<WelcomeLine />}>
       <form noValidate onSubmit={save} className={FORM}>
         <div className="space-y-2">
           <h1 className="type-display">Choose a new password</h1>

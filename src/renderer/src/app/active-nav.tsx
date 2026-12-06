@@ -185,6 +185,7 @@ export function ActiveNav() {
     return () => {
       box?.removeAttribute('data-bleed')
       landed.set(false)
+      headed.set(false)
       const sheet = frameOf(nav)?.querySelector<HTMLElement>('[data-slot="sidebar-inset"]')
       if (sheet) sheet.style.willChange = sheet.style.zIndex = sheet.style.transform = ''
     }
@@ -207,7 +208,9 @@ export function ActiveNav() {
     pager.current?.go(i + 1)
   }
   const close = () => {
-    if ((pager.current?.into() ?? 0) > 0) pager.current?.leave(pageRef.current + 1)
+    if ((pager.current?.into() ?? 0) === 0) return
+    headed.set(false)
+    pager.current?.leave(pageRef.current + 1)
   }
   // Turning to another project's page, by a swipe or a dot, opens that project on the page too: where you last were
   // in it, or its Home (Keller, Dec 4). Coming back to the page you were on, or following a project you opened
@@ -238,7 +241,12 @@ export function ActiveNav() {
       aimAt(k)
       const there = k === 0
       landed.set(there)
+      headed.set(there)
       if (boardRef.current) boardRef.current.inert = !there
+      // The project pages wait beside the nav, see-through, over the board's cards: while you're in Active
+      // projects they're cut off at the nav's edge, so the cards take their own clicks and scrolls.
+      const pages = navRef.current?.querySelector<HTMLElement>('[data-pager]')
+      if (pages) pages.style.overflowX = there ? 'clip' : ''
       if (panel.current) {
         panel.current.inert = !there
         panel.current.style.pointerEvents = there ? 'auto' : ''
@@ -255,6 +263,7 @@ export function ActiveNav() {
   const onAim = useCallback(
     (k: number) => {
       aimAt(k)
+      headed.set(k === 0)
       if (k > 0 && (pager.current?.into() ?? 0) === 0) open(k - 1)
     },
     [open, aimAt]
@@ -266,7 +275,7 @@ export function ActiveNav() {
     if (routeKey.startsWith('p/')) lastIn.set(routeKey.split('/')[1], `/${routeKey}`)
     if (lastRoute.current === routeKey) return
     lastRoute.current = routeKey
-    if ((pager.current?.into() ?? 0) > 0) pager.current?.leave(pageRef.current + 1)
+    close()
   }, [routeKey])
 
   return (
@@ -280,7 +289,7 @@ export function ActiveNav() {
         >
           <TitleStrip />
           <PinnedTray route={route} panel={panel} />
-          <div data-pages className="mt-3.5 flex min-h-0 flex-1 flex-col">
+          <div data-pages className="mt-2 flex min-h-0 flex-1 flex-col">
             {projects.length ? (
               <Pager
                 api={pager}
@@ -314,7 +323,7 @@ export function ActiveNav() {
               onPage={turnTo}
               redraw={() => pager.current?.redraw()}
               onOverview={() => {
-                if (landed.get()) return close()
+                if (headed.get()) return close()
                 pager.current?.go(0)
               }}
             />
@@ -325,7 +334,13 @@ export function ActiveNav() {
         </nav>
       </SidebarContent>
       <PullRing ref={ring} />
-      <Board ref={boardRef} projects={projects} navW={navW} onClose={close} />
+      <Board
+        ref={boardRef}
+        host={navEl?.closest<HTMLElement>('[data-slot=sidebar-wrapper]') ?? null}
+        projects={projects}
+        navW={navW}
+        onClose={close}
+      />
     </Sidebar>
   )
 }
@@ -697,9 +712,9 @@ function TitleStrip() {
 
 // Search (desktop), Today, Bobbin, Chats and All projects on see-through paper: the level above your projects. The
 // row you're on is near-white paper, with the tray's inner corners, here and on a project's page alike (Keller,
-// Dec 5).
+// Dec 5), with a hairline edge so it stands out on the paper cards (Keller, Dec 6).
 const TRAY_ROW =
-  'rounded-nav-tray-inner aria-[current=page]:bg-nav-selected aria-[current=page]:hover:bg-nav-selected'
+  'rounded-nav-tray-inner aria-[current=page]:bg-nav-selected aria-[current=page]:inset-ring aria-[current=page]:inset-ring-foreground/12 aria-[current=page]:hover:bg-nav-selected'
 // A row on a project's page. (A function, since main-nav loads this file before NAV_ROW is set.)
 const pageRow = (...more: (string | false)[]): string => cn(NAV_ROW, TRAY_ROW, ...more)
 function PinnedTray({ route, panel }: { route: string[]; panel: Ref<HTMLDivElement> }) {
@@ -947,9 +962,13 @@ function clamp(v: number): number {
   return Math.max(0, Math.min(1, v))
 }
 // What the overview is called, at the top of the window beside the nav and on its dot.
-const OVERVIEW = 'Active projects'
+const OVERVIEW = 'Projects overview'
 // Whether you've landed in Active projects, set once the pages come to rest. Only the page dots read it.
-const landed = (() => {
+const landed = flag()
+// Whether the pages are in or headed for Active projects, set the moment a swipe, a dot or Collapse decides where
+// they go, so Collapse shows and hides with the change instead of after it plays (Keller, Dec 6).
+const headed = flag()
+function flag() {
   let on = false
   const subs = new Set<() => void>()
   return {
@@ -966,7 +985,7 @@ const landed = (() => {
       }
     }
   }
-})()
+}
 // The pull ring's size, and the room the cards leave for it at the page's edge (a gap on each side).
 const RING_SIZE = 32
 const RING_ROOM = RING_SIZE + 24
@@ -1588,7 +1607,12 @@ function ProjectColumn({
   const onHome = here && !onTasks && route[2] !== 't' && route[2] !== 'settings'
   return (
     // Inset like the tray's rows, so every icon and every label in the nav starts at the same place (Keller, Dec 5).
-    <div className="flex flex-col gap-0.5 px-(--nav-tray-pad)">
+    // The project's section is a card like the tray above it, that fades away as it goes down (Keller, Dec 6).
+    <div className="relative isolate flex min-h-full flex-col gap-0.5 p-(--nav-tray-pad)">
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-0 -z-10 rounded-sheet bg-nav-tray inset-ring inset-ring-foreground/12 mask-b-from-30% mask-b-to-85%"
+      />
       <div className="group/project flex h-9 shrink-0 items-center gap-2.5 pr-1 pl-2.5">
         <ProjectMark project={project.id} look="tile" className="size-5" />
         <a
@@ -1608,14 +1632,6 @@ function ProjectColumn({
           </button>
         )}
         <ProjectMenu id={project.id} name={project.name} />
-        <button
-          type="button"
-          onClick={() => setCreating(true)}
-          aria-label={`New thread in ${project.name}`}
-          className="flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-ring"
-        >
-          <Plus className="size-3.5" />
-        </button>
       </div>
       <a
         href={`#/p/${project.id}/home`}
@@ -1638,10 +1654,19 @@ function ProjectColumn({
         </span>
         <span className="min-w-0 flex-1 truncate">Tasks</span>
       </a>
-      {/* Home and Tasks are a group of their own; the threads sit under a small header (Keller, Dec 4). */}
-      <p className="mt-5 mb-1 flex h-7 shrink-0 items-center px-2.5 text-xs text-muted-foreground">
-        Threads
-      </p>
+      {/* Home and Tasks are a group of their own; the threads sit under a small header (Keller, Dec 4), with the +
+          that adds one at its right (Keller, Dec 6). */}
+      <div className="mt-5 mb-1 flex h-7 shrink-0 items-center gap-2 pr-1 pl-2.5 text-xs text-muted-foreground">
+        <span className="min-w-0 flex-1 truncate">Threads</span>
+        <button
+          type="button"
+          onClick={() => setCreating(true)}
+          aria-label={`New thread in ${project.name}`}
+          className="flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-ring"
+        >
+          <Plus className="size-3.5" />
+        </button>
+      </div>
       <ThreadRows all project={project} route={route} showMore={showMore} onMore={onMore} />
       <NewThreadDialog projectId={project.id} open={creating} onOpenChange={setCreating} />
     </div>
@@ -1908,8 +1933,9 @@ function PageDots({
     mark()
     return landed.sub(mark)
   }, [page, row])
-  // Collapse sits at the right end of the dots row while you're in Active projects (Keller, Dec 4).
-  const open = useSyncExternalStore(landed.sub, landed.get)
+  // Collapse sits at the right end of the dots row while you're in Active projects (Keller, Dec 4), from the moment
+  // the pages head there until the moment they head back out.
+  const open = useSyncExternalStore(headed.sub, headed.get)
   return (
     <div data-dots className="relative mt-1 flex h-11 shrink-0 items-center justify-center">
       <Tooltip>
@@ -2345,11 +2371,15 @@ function Dot({ project, hollow, hidden }: { project: string; hollow?: boolean; h
 // Where each card sits follows the swipe (`reach` in ActiveNav), so it has no motion of its own.
 function Board({
   ref,
+  host,
   projects,
   navW,
   onClose
 }: {
   ref: Ref<HTMLDivElement>
+  // Where it's drawn: beside the nav, in the same layer, so the nav stays on top of the cards that slide under it
+  // and keeps its own swipes (Keller, Dec 6). On a phone, where the nav is a drawer, over the whole page.
+  host: HTMLElement | null
   projects: Project[]
   navW: string
   onClose: () => void
@@ -2366,8 +2396,8 @@ function Board({
   // Pinned projects, then the ones your agent is working in, each under its label on the window's top strip, in
   // line with the nav's (Keller, Dec 4). A pinned project your agent isn't in goes gray.
   const groups = [
-    { label: 'Pinned', quiet: true, projects: projects.filter((p) => p.pinned) },
-    { label: 'Active', quiet: false, projects: projects.filter((p) => !p.pinned) }
+    { label: 'Pinned projects', quiet: true, projects: projects.filter((p) => p.pinned) },
+    { label: 'Active projects', quiet: false, projects: projects.filter((p) => !p.pinned) }
   ].filter((g) => g.projects.length)
   // The row runs the window's whole width, under the nav (Keller, Dec 6): a card scrolled left slides in behind the
   // nav and fades away there, and on the right it bleeds to the window's edge.
@@ -2395,10 +2425,10 @@ function Board({
         {groups.map((g, n) => (
           <div key={g.label} className={cn('flex flex-none flex-col', n > 0 && 'relative ml-6')}>
             {n > 0 && (
-              // The hairline between the two groups, in the gap, from the cards' top to their bottom.
+              // The hairline between the two groups, in the gap, as far in from the window's top as the cards are from its bottom.
               <span
                 aria-hidden
-                className="absolute top-(--titlebar-h) bottom-0 -left-3 w-px bg-foreground/12"
+                className="absolute top-2 bottom-0 -left-3 w-px bg-foreground/12"
               />
             )}
             {/* The cards scroll; the group's label stays at the row's left edge while any of its cards show, until
@@ -2427,7 +2457,7 @@ function Board({
         )}
       </div>
     </div>,
-    document.body
+    host ?? document.body
   )
 }
 
@@ -2451,19 +2481,22 @@ function ProjectCard({
       className="relative isolate flex w-(--active-card-w) flex-none snap-start flex-col overflow-hidden rounded-sheet bg-(--panel-tint) px-3 pb-3 will-change-[transform,opacity] [--muted-foreground:var(--muted-on-wash)]"
     >
       <CardWash color={projectWash(color)} seed={index + 3} quiet={quiet} />
-      <header className="flex h-12 shrink-0 items-center gap-2.5 px-0.5">
+      {/* The project's mark and name centered on top, a step heavier, with room before what's below (Keller, Dec 6). */}
+      <header className="relative flex shrink-0 flex-col items-center gap-2 px-8 pt-4 pb-5">
         <ProjectMark
           project={project.id}
           look="tile"
-          className={cn('size-5', quiet && 'grayscale')}
+          className={cn('size-10', quiet && 'grayscale')}
         />
-        <h2 className="min-w-0 flex-1 truncate type-heading">{project.name}</h2>
+        <h2 className="max-w-full truncate type-heading [-webkit-text-stroke:var(--text-title--stroke)_currentColor]">
+          {project.name}
+        </h2>
         <Button
           variant="ghost"
           size="icon-sm"
           aria-label={`Open ${project.name}`}
           onClick={() => go(`/p/${project.id}/home`)}
-          className="text-muted-foreground"
+          className="absolute top-2.5 right-0 text-muted-foreground"
         >
           <ArrowUpRight />
         </Button>

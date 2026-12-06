@@ -3,16 +3,6 @@ import { Check, ExternalLink, Loader2, Lock, MoreHorizontal, Plus, Search } from
 import { toast } from 'sonner'
 import { GitHubMark } from '@/components/app/github'
 import { PersonAvatar } from '@/components/app/person'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle
-} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -54,6 +44,7 @@ import {
   nameOf,
   reposOf,
   unlink,
+  unlinkLater,
   useGitHub,
   useLinkAfterGitHub,
   workOf,
@@ -111,9 +102,6 @@ export function ProjectGitHub({ project }: { project: Project }) {
   const github = useGitHub()
   const [linking, setLinking] = useState(false)
   const [bringing, setBringing] = useState<string | null>(null)
-  const [unlinking, setUnlinking] = useState<Repo | null>(null)
-  const [shownUnlink, setShownUnlink] = useState<Repo | null>(null)
-  if (unlinking && unlinking !== shownUnlink) setShownUnlink(unlinking)
 
   const repos = reposOf(project.id)
   const work = workOf(project.id)
@@ -205,7 +193,7 @@ export function ProjectGitHub({ project }: { project: Project }) {
                 <RepoRow
                   repo={r}
                   latest={latestIn(work, r)}
-                  onUnlink={() => setUnlinking(r)}
+                  onUnlink={() => unlinkLater(r)}
                   onAddBack={() => void addWhyspaceOnGitHub(back)}
                 />
               </div>
@@ -220,29 +208,6 @@ export function ProjectGitHub({ project }: { project: Project }) {
         onOpenChange={setLinking}
         onLink={(repo) => void link(repo)}
       />
-      <AlertDialog open={!!unlinking} onOpenChange={(o) => !o && setUnlinking(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Unlink {shownUnlink?.name}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Its pull requests and branches leave {project.name}. Nothing changes on GitHub.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => {
-                const r = unlinking
-                setUnlinking(null)
-                if (r) void unlink(r).then((ok) => ok && toast(`${r.name} unlinked`))
-              }}
-            >
-              Unlink
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   )
 }

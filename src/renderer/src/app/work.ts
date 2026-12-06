@@ -1,11 +1,18 @@
-import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
-import { deleteArtifact, moveArtifact as saveMove } from '@/lib/data'
+import {
+  archiveArtifact as saveArchive,
+  moveArtifact as saveMove,
+  restoreArtifact as saveRestore
+} from '@/lib/data'
 import {
   ARTIFACTS,
   ARTIFACT_SOURCE,
+  ME,
   PROJECTS,
+  archivedArtifacts,
+  artifactById,
   change,
+  previewRows,
   useDataVersion,
   type Artifact,
   type ArtifactSource,
@@ -25,42 +32,36 @@ export const projectNameOf = (projectId: string) =>
 // Every knot with its latest state, including a change that's still saving.
 export const useAllTasks = useTasks
 
-// Removing an artifact waits a few seconds so Undo can take it back. Until then it's only hidden.
-// Leaving a group and deleting a message or a chat with your Duet wait the same way.
+// Leaving a group and deleting a message or a chat with your Duet wait a few seconds, so Undo can take it back.
 export const UNDO_MS = 5000
-let hidden: ReadonlySet<string> = new Set()
-const listeners = new Set<() => void>()
-const setHidden = (next: Set<string>) => {
-  hidden = next
-  listeners.forEach((l) => l())
-}
-const useHidden = () =>
-  useSyncExternalStore(
-    (l) => {
-      listeners.add(l)
-      return () => listeners.delete(l)
-    },
-    () => hidden
-  )
 
-export function removeArtifact(a: Item) {
-  setHidden(new Set([...hidden, a.id]))
-  const later = window.setTimeout(() => {
-    void change(() => deleteArtifact(a.id, a.file)).then(() =>
-      setHidden(new Set([...hidden].filter((id) => id !== a.id)))
-    )
-  }, UNDO_MS)
-  toast('Removed from Whyspace', {
-    action: {
-      label: 'Undo',
-      onClick: () => {
-        window.clearTimeout(later)
-        setHidden(new Set([...hidden].filter((id) => id !== a.id)))
-      }
-    },
+// Archiving (Keller, Dec 6) takes it out of every list at once, with Undo in the toast; Restore brings it back.
+// Anyone in its project does either, and nobody is told.
+export async function archiveArtifact(a: Item): Promise<boolean> {
+  const shown = toast('Artifact archived', {
+    action: { label: 'Undo', onClick: () => void restoreArtifact(a, true) },
     duration: UNDO_MS
   })
+  const saved = await change(() => saveArchive(a.id), undefined, {
+    preview: previewRows('artifacts', (rows) =>
+      rows.map((r) =>
+        r.id === a.id ? { ...r, archived_at: new Date().toISOString(), archived_by: ME.id } : r
+      )
+    ),
+    failed: 'Couldn’t archive the artifact. Try again.'
+  })
+  if (!saved) toast.dismiss(shown)
+  return saved
 }
+
+// `quiet` for the archive toast's own Undo.
+export const restoreArtifact = (a: Item, quiet = false): Promise<boolean> =>
+  change(() => saveRestore(a.id), quiet ? undefined : 'Artifact restored', {
+    preview: previewRows('artifacts', (rows) =>
+      rows.map((r) => (r.id === a.id ? { ...r, archived_at: null, archived_by: null } : r))
+    ),
+    failed: 'Couldn’t restore the artifact. Try again.'
+  })
 
 export const moveArtifact = (id: string, threadId: string, done?: string) =>
   change(() => saveMove(id, threadId || null), done)
@@ -71,20 +72,32 @@ export const itemOf = (a: Artifact): Item => ({
   ...(ARTIFACT_SOURCE[a.id] ?? { source: 'Link' as const, where: '' })
 })
 
-const artifactsOf = (projectId: string, gone: ReadonlySet<string>): Item[] =>
-  ARTIFACTS.filter((a) => a.project === projectId && !gone.has(a.id)).map(itemOf)
+const artifactsOf = (projectId: string): Item[] =>
+  ARTIFACTS.filter((a) => a.project === projectId).map(itemOf)
 
 // A project's artifacts as links.
 export function useArtifacts(projectId: string): Item[] {
   useDataVersion()
-  return artifactsOf(projectId, useHidden())
+  return artifactsOf(projectId)
+}
+
+// A project's archived artifacts, newest archived first.
+export function useArchivedArtifacts(projectId: string): Item[] {
+  useDataVersion()
+  return archivedArtifacts(projectId).map(itemOf)
+}
+
+// One artifact, archived or not, for its overlay.
+export function useArtifactById(id?: string): Item | undefined {
+  useDataVersion()
+  const a = artifactById(id)
+  return a && itemOf(a)
 }
 
 // Every project's artifacts at once, for search across projects.
 export function useArtifactsOf(projectIds: string[]): Item[] {
   useDataVersion()
-  const gone = useHidden()
-  return projectIds.flatMap((id) => artifactsOf(id, gone))
+  return projectIds.flatMap((id) => artifactsOf(id))
 }
 
 // A knot's due date as a day number, so knots sort by it. No date sorts last.

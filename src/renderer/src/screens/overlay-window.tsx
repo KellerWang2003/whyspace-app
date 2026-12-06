@@ -1,10 +1,17 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import type { OverlayMode, OverlayRect, OverlayState, OverlayView } from '../../../preload/overlay'
+import type {
+  OverlayMode,
+  OverlayPillShows,
+  OverlayRect,
+  OverlayState,
+  OverlayView
+} from '../../../preload/overlay'
 import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { OverlayPill } from '@/components/app/overlay-kit'
+import { isMarkColor, pillMarks, type PillMark } from '@/components/app/project-icon'
 import { LoadingRibbon } from '@/components/brand/ribbons'
 import { workingProjects } from '@/app/active-model'
 import { CARD_KIND_LABEL, clashOf, clashTitle } from '@/app/needs-model'
@@ -14,7 +21,6 @@ import { checkSavedDecisions } from '@/lib/clash-check'
 import { errorText } from '@/lib/data'
 import { platform } from '@/lib/platform'
 import { openLinksElsewhere } from '@/lib/router'
-import { cn } from '@/lib/utils'
 import { StoreProvider } from '@/lib/store'
 import { supabase } from '@/lib/supabase'
 import {
@@ -39,39 +45,58 @@ import {
   type Where
 } from './overlay-model'
 
-// The overlay over other apps, in its own window (src/main/overlay/): #/overlay-window. No app shell, and a
-// see-through page: only the pill or the panel draws, and the main process sizes the window to it.
-// - The pill (Floating): the projects you're working in and how many things wait, a clash among them.
-//   A click opens the panel; dragging moves it along the screen's side edges.
-// - The panel: the same One at a time panel as #/overlay, for one thread. Esc, its X or a click elsewhere
-//   folds it. Links in it open in Whyspace's window.
-// The panel unfolds out of the pill, from the edge the pill sits on, and folds back into it (under the menu bar,
-// it drops from the mark). The window only moves while nothing shows: when the main process changes what shows
-// (`next`), the page plays the pill or the panel out, then says so (overlay.out), and the window moves.
-// Folded or hidden, it keeps the overlay current: it loads what you can see like the app does, then again
+// The overlay over other apps, in two windows of its own (src/main/overlay/). No app shell, and see-through
+// pages: only the pill or the card draws, and the main process sizes each window to it.
+// - The pill (Floating), at #/overlay-window/pill: the projects you're working in and how many things wait, a
+//   clash among them. Resting the pointer on it opens the card beside it (the main process watches the pointer);
+//   a click keeps the card open, or closes a kept one; dragging moves the pill along the screen's side edges.
+// - The card, at #/overlay-window: the same One at a time panel as #/overlay, for one thread. Esc, its X or a
+//   click elsewhere closes it. Links in it open in Whyspace's window.
+// Floating, the card fades in beside the pill, centered on it (Dec 6); under the menu bar it drops from the
+// mark. Its window only shows or hides while nothing shows in it: when the main process changes what shows
+// (`next`), the page gets the card ready or plays it out, then says so (overlay.out).
+// Closed, the card's window keeps the overlay current: it loads what you can see like the app does, then again
 // every minute, when the computer wakes, and after either window saves something. It sends the count to the
-// menu bar, and a clash nobody has shown you yet sets off the clash rule (useClashRule).
+// menu bar and what the pill shows to the pill, and a clash nobody has shown you yet sets off the clash rule
+// (useClashRule).
 
 const overlay = platform.overlay
 
 // How often it loads again while nothing else made it.
 const EVERY_MS = 60_000
 
+// Which of the overlay's windows this page is. Read once, as it opens.
+const PILL_WINDOW = window.location.hash.startsWith('#/overlay-window/pill')
+
 export function OverlayWindow() {
+  return PILL_WINDOW ? <PillWindow /> : <CardWindow />
+}
+
+// The overlay's state, as the main process tells it.
+function useOverlayState(): OverlayState | null {
   const [state, setState] = useState<OverlayState | null>(null)
+  useEffect(() => {
+    let live = true
+    void overlay.state().then((s) => live && setState(s))
+    const deaf = overlay.onState(setState)
+    return () => {
+      live = false
+      deaf()
+    }
+  }, [])
+  return state
+}
+
+function CardWindow() {
+  const state = useOverlayState()
   // undefined until the saved session has loaded.
   const [session, setSession] = useState<Session | null | undefined>(undefined)
 
   useEffect(() => {
     openLinksElsewhere((path) => overlay.openApp(path))
-    let live = true
-    void overlay.state().then((s) => live && setState(s))
-    const deaf = overlay.onState(setState)
     // Signing in or out in Whyspace's window reaches this one too: they share the sign-in.
     const { data } = supabase.auth.onAuthStateChange((_, next) => setSession(next))
     return () => {
-      live = false
-      deaf()
       data.subscription.unsubscribe()
       openLinksElsewhere(null)
     }
@@ -215,41 +240,45 @@ function Overlay({
   const waiting = [...new Set(rows.map((r) => r.project))]
   const fallback = where?.project ?? wheresNow()[0]?.project.id
   const projects = working.length ? working : waiting.length ? waiting : fallback ? [fallback] : []
+  // The pill's window loads nothing: it draws what this one sends, when it changes.
+  const shows: OverlayPillShows = { marks: pillMarks(projects.slice(0, 3)), count }
+  const showsKey = JSON.stringify(shows)
 
   useEffect(() => {
     overlay.status({ signedIn: true, count, clash })
   }, [count, clash])
+  useEffect(() => {
+    overlay.pill(JSON.parse(showsKey) as OverlayPillShows)
+  }, [showsKey])
 
   useClashRule(rows, state.view, state.mode, setNext, load === 'ready')
 
+  const floating = state.mode === 'floating'
+  if (!panelUp) return null
   return (
-    <>
-      {(state.view === 'pill' || (panelUp && state.mode === 'floating')) && (
-        <Pill
-          projects={projects}
-          count={count}
-          at={state.view === 'panel' ? state.fold : undefined}
-          away={state.view !== 'pill' && state.next !== 'pill'}
-          arriving={state.view === 'panel' && state.next === 'pill'}
-          leaving={state.view === 'pill' && !!state.next}
-          onOut={playedOut}
-        />
-      )}
-      {panelUp && (
-        <Panel
-          where={where}
-          first={first}
-          onWhere={pick}
-          state={load}
-          failed={typeof load === 'object' ? load.error : undefined}
-          onRetry={onRetry}
-          motion={state.view !== 'panel' ? 'ready' : state.next ? 'fold' : 'unfold'}
-          fold={state.fold}
-          onOut={playedOut}
-          onMeasured={measuredNow}
-        />
-      )}
-    </>
+    <Panel
+      where={where}
+      first={first}
+      onWhere={pick}
+      state={load}
+      failed={typeof load === 'object' ? load.error : undefined}
+      onRetry={onRetry}
+      motion={
+        state.view !== 'panel'
+          ? 'ready'
+          : state.next
+            ? floating
+              ? 'beside-out'
+              : 'fold'
+            : floating
+              ? 'beside-in'
+              : 'unfold'
+      }
+      side={state.side}
+      fold={state.fold}
+      onOut={playedOut}
+      onMeasured={measuredNow}
+    />
   )
 }
 
@@ -337,41 +366,22 @@ function noteAlerted(ids: string[]): void {
   }
 }
 
-// The folded pill. A click opens the panel; dragging it moves it, and it settles on the nearer side edge. It
-// fades in as it shows, and out as the panel opens or it goes (`leaving`). While the panel is open it stays,
-// out of sight (`away`), and keeps telling its size, so the panel folds into the pill at its real size and the
-// window lands at it: a pill that changed while the panel was open (a thing answered, a project done) would
-// otherwise resize the window once it shows, and jump. As the panel folds, the pill fades in under it, where
-// the panel folds into it (`at`, `arriving`), and it doesn't fade in again once the window has moved.
-function Pill({
-  projects,
-  count,
-  at,
-  away,
-  arriving,
-  leaving,
-  onOut
-}: {
-  projects: string[]
-  count: number
-  at?: OverlayRect
-  away: boolean
-  arriving: boolean
-  leaving: boolean
-  onOut: () => void
-}) {
-  const [arrived, setArrived] = useState(false)
-  if (arriving && !arrived) setArrived(true)
-  if (leaving && arrived) setArrived(false)
-  const motion = away
-    ? undefined
-    : arriving
-      ? 'pill-arrive'
-      : leaving
-        ? 'pill-out'
-        : arrived
-          ? undefined
-          : 'pill-in'
+// The folded pill's window: it draws what the card's window sends (OverlayPillShows), and looks pressed while
+// the card is open.
+function PillWindow() {
+  const state = useOverlayState()
+  if (!state) return null
+  const marks: PillMark[] = (state.pill?.marks ?? []).map((m) => ({
+    ...m,
+    icon: { icon: m.icon.icon, color: isMarkColor(m.icon.color) ? m.icon.color : 'gray' }
+  }))
+  return <Pill marks={marks} count={state.pill?.count ?? 0} open={state.view === 'panel'} />
+}
+
+// The folded pill. Resting the pointer on it opens the card (the main process sees it); a click keeps the card
+// open, or closes a kept one. Dragging it moves it, and it settles on the nearer side edge. It fades in as it
+// first shows, and tells its size, so its window fits it.
+function Pill({ marks, count, open }: { marks: PillMark[]; count: number; open: boolean }) {
   const ref = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     const el = ref.current
@@ -397,19 +407,15 @@ function Pill({
   return (
     <OverlayPill
       ref={ref}
-      projects={projects}
+      marks={marks}
       count={count}
       aria-label={`Open Whyspace. ${label}`}
+      aria-expanded={open}
       title={label}
-      data-motion={motion}
-      aria-hidden={away || arriving || undefined}
-      tabIndex={away || arriving ? -1 : undefined}
-      style={at ? { left: at.x, top: at.y } : undefined}
-      onAnimationEnd={(e) => {
-        if (leaving && e.target === e.currentTarget) onOut()
-      }}
+      data-motion="pill-in"
+      data-open={open || undefined}
       onPointerDown={(e) => {
-        if (e.button !== 0 || leaving || away || arriving) return
+        if (e.button !== 0) return
         e.currentTarget.setPointerCapture(e.pointerId)
         press.current = { x: e.screenX, y: e.screenY, moved: false }
       }}
@@ -431,11 +437,7 @@ function Pill({
       onClick={(e) => {
         if (e.detail === 0) overlay.open()
       }}
-      className={cn(
-        'absolute top-0 left-0',
-        away && 'invisible',
-        (away || arriving) && 'pointer-events-none'
-      )}
+      className="absolute top-0 left-0"
     />
   )
 }
@@ -449,9 +451,9 @@ const themePx = (name: string) =>
 const foldInset = (f: OverlayRect) =>
   `${f.y}px calc(100% - ${f.x + f.width}px) calc(100% - ${f.y + f.height}px) ${f.x}px`
 
-// The open panel, sized to what it holds. Before it opens it's measured out of sight (`ready`), then it unfolds
-// out of the fold and folds back into it (globals.css). Esc folds it, unless a menu is open or you're typing
-// (they take Esc first).
+// The open card, sized to what it holds. Before it opens it's measured out of sight (`ready`), then it fades in
+// beside the pill and back out toward it, or under the menu bar unfolds from the mark and folds back up
+// (globals.css). Esc closes it, unless a menu is open or you're typing (they take Esc first).
 function Panel({
   where,
   first,
@@ -460,6 +462,7 @@ function Panel({
   failed,
   onRetry,
   motion,
+  side,
   fold,
   onOut,
   onMeasured
@@ -470,7 +473,8 @@ function Panel({
   state: Load
   failed?: string
   onRetry: () => void
-  motion: 'ready' | 'unfold' | 'fold'
+  motion: 'ready' | 'unfold' | 'fold' | 'beside-in' | 'beside-out'
+  side: 'left' | 'right'
   fold?: OverlayRect
   onOut: () => void
   onMeasured: () => void
@@ -504,10 +508,12 @@ function Panel({
     <>
       <div
         data-motion={motion === 'ready' ? undefined : motion}
+        data-side={side}
         style={fold ? ({ '--fold': foldInset(fold) } as CSSProperties) : undefined}
         className={motion === 'ready' ? 'invisible fixed top-0 left-0' : 'absolute top-0 left-0'}
         onAnimationEnd={(e) => {
-          if (motion === 'fold' && e.target === e.currentTarget) onOut()
+          if ((motion === 'fold' || motion === 'beside-out') && e.target === e.currentTarget)
+            onOut()
         }}
       >
         <OverlayPanel

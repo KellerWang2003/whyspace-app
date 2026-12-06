@@ -1,16 +1,4 @@
-import { useState } from 'react'
 import { ExternalLink, MoreHorizontal, Trash2, X } from 'lucide-react'
-import { toast } from 'sonner'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle
-} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -31,7 +19,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { GitHubMark, MoveRepoItems, WorkRow } from '@/components/app/github'
 import { platform } from '@/lib/platform'
 import { PROJECTS } from '@/lib/workspace'
-import { isActive, unlink, useGitHub, workOfRepo, type Repo, type Work } from '@/app/github-model'
+import { isActive, unlinkLater, useGitHub, workOfRepo, type Repo, type Work } from '@/app/github-model'
 
 // A repo, opened (Keller, Dec 6): like an artifact, an overlay in the middle of the window. Its pull requests and
 // branches still going, then the merged ones and the closed ones, each a row that opens on GitHub. The bar has
@@ -58,7 +46,6 @@ export function RepoOverlay({ repoId, onClose }: { repoId: string | null; onClos
 }
 
 function RepoOverlayBody({ repo, onGone }: { repo: Repo; onGone: () => void }) {
-  const [unlinking, setUnlinking] = useState(false)
   const work = workOfRepo(repo)
   const url = `https://github.com/${repo.owner}/${repo.name}`
   const groups: { label: string; rows: Work[] }[] = [
@@ -101,7 +88,10 @@ function RepoOverlayBody({ repo, onGone }: { repo: Repo; onGone: () => void }) {
             {!project?.archived && (
               <>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" onClick={() => setUnlinking(true)}>
+                <DropdownMenuItem variant="destructive" onClick={() => {
+                    onGone()
+                    unlinkLater(repo)
+                  }}>
                   <Trash2 />
                   Unlink
                 </DropdownMenuItem>
@@ -136,30 +126,6 @@ function RepoOverlayBody({ repo, onGone }: { repo: Repo; onGone: () => void }) {
           )}
         </SheetColumn>
       </div>
-      <AlertDialog open={unlinking} onOpenChange={setUnlinking}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Unlink {repo.name}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Its pull requests and branches leave {project?.name ?? 'the project'}. Nothing changes
-              on GitHub.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => {
-                setUnlinking(false)
-                onGone()
-                void unlink(repo).then((ok) => ok && toast(`${repo.name} unlinked`))
-              }}
-            >
-              Unlink
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </>
   )
 }

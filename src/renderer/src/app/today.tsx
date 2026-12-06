@@ -45,6 +45,7 @@ import { InboxWhere } from './where'
 import { itemOf, useAllTasks } from './work'
 import { useHandledLines, useTodayStack, type Line } from './today-model'
 import { closeToolsPanel, openToolsPanel, useToolNews } from './tools-model'
+import { toastUndo } from './undo'
 import { Illo } from '@/components/brand/illo/pieces'
 
 // Today: the page after signing in. It reads like a recap: what needs you, your knots, who's working
@@ -293,7 +294,8 @@ function ItemPeek({
                 size="sm"
                 onClick={() => {
                   setInboxDone(item.id, !done)
-                  toast(done ? 'Back on Today' : 'Handled')
+                  if (done) toast('Back on Today')
+                  else toastUndo('Handled', () => setInboxDone(item.id, false))
                   if (!done) onClose()
                 }}
               >
