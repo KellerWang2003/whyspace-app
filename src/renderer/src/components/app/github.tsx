@@ -1,5 +1,5 @@
 import {
-  ChevronRight,
+  ArrowRight,
   ExternalLink,
   GitBranch,
   GitMerge,
@@ -9,18 +9,20 @@ import {
   Loader2,
   MoreHorizontal
 } from 'lucide-react'
-import { useState } from 'react'
 import {
   ArtifactThumb,
   ROW_MENU_BUTTON,
   RowBody,
   RowMeta,
-  listCard
+  TILE_BESIDE_STAR,
+  TILE_CORNER_BUTTON,
+  TileStar,
+  listCard,
+  threadTintOf
 } from '@/components/app/artifact-card'
 import { PersonAvatar } from '@/components/app/person'
 import { SourceLogo } from '@/components/app/source-logo'
 import { WhyspaceIcon } from '@/components/brand/logo'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -29,6 +31,9 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { sinceLabel } from '@/lib/format'
@@ -38,6 +43,7 @@ import { THREADS } from '@/lib/workspace'
 import {
   isActive,
   lastBy,
+  moveRepo,
   moveWork,
   nameOf,
   type Repo,
@@ -188,135 +194,7 @@ export function WorkRow({
   )
 }
 
-// What someone did last, said after their name: "Keller pushed", "@kelly-k opened a pull request".
-const DID: Record<string, string> = {
-  opened: 'opened a pull request',
-  reopened: 'reopened one',
-  pushed: 'pushed',
-  merged: 'merged one',
-  closed: 'closed one',
-  ready: 'marked one ready',
-  draft: 'made one a draft',
-  reviewed: 'reviewed one',
-  approved: 'approved one',
-  changes: 'asked for changes'
-}
 const SHOWN = 3
-
-// A linked repo in its own card among the artifacts (Keller, Dec 5, one card system): the repo as a row with its code
-// page, GitHub's mark, how many are open, who did the newest thing and when, then a hairline and its pull requests and
-// branches, three and then "Show N more". It holds the ones still going, or the newest few done when nothing is;
-// `everything` lists the done ones too, under the going ones. A repo with nothing from GitHub yet doesn't open.
-export function RepoRow({
-  repo,
-  work,
-  open,
-  onOpenChange,
-  everything = false,
-  threads = false,
-  className
-}: {
-  repo: Repo
-  // Its pull requests and branches, newest first.
-  work: Work[]
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  everything?: boolean
-  // The rows' menu with the project's threads.
-  threads?: boolean
-  className?: string
-}) {
-  const [more, setMore] = useState(false)
-  const going = work.filter(isActive)
-  const done = work.filter((w) => !isActive(w))
-  const all = everything ? [...going, ...done] : going.length ? going : done.slice(0, SHOWN)
-  const shown = more ? all : all.slice(0, SHOWN)
-  const newest = work[0]
-  const head = (
-    <RowBody
-      pic={<CodeThumb name={repo.name} />}
-      mark={<GitHubMark className="size-3.5" />}
-      name={repo.name}
-      meta={
-        <RowMeta
-          text={
-            newest
-              ? `${going.length ? `${going.length} open` : 'Nothing open'} · ${nameOf(lastBy(newest))} ${DID[newest.last_action] ?? 'pushed'}`
-              : 'Nothing from GitHub yet'
-          }
-          time={newest ? sinceLabel(newest.last_at) : undefined}
-        />
-      }
-      trail={
-        newest ? (
-          <ChevronRight
-            className={cn('size-4 text-muted-foreground transition-transform', open && 'rotate-90')}
-          />
-        ) : (
-          <span aria-hidden className="size-4" />
-        )
-      }
-      action={
-        newest ? (
-          <CollapsibleTrigger
-            aria-label={repo.name}
-            className="absolute inset-0 rounded-artifact-preview outline-none focus-ring"
-          />
-        ) : undefined
-      }
-      className={cn(!newest && 'hover:bg-transparent')}
-    />
-  )
-  if (!newest) return <div className={cn(listCard, className)}>{head}</div>
-  return (
-    <Collapsible open={open} onOpenChange={onOpenChange} className={cn(listCard, className)}>
-      {head}
-      <CollapsibleContent>
-        <div className="mx-2 mt-1 mb-0.5 h-px bg-border" />
-        <ul className="flex flex-col">
-          {shown.map((w) => (
-            <li key={w.id}>
-              <WorkRow work={w} threads={threads} inRepo />
-            </li>
-          ))}
-        </ul>
-        {all.length > shown.length && (
-          <button
-            type="button"
-            onClick={() => setMore(true)}
-            className={cn(
-              'flex w-full rounded-artifact-preview py-2 text-left text-xs text-muted-foreground outline-none hover:text-foreground focus-ring',
-              REPO_INSET
-            )}
-          >
-            Show {all.length - shown.length} more
-          </button>
-        )}
-      </CollapsibleContent>
-    </Collapsible>
-  )
-}
-
-// A repo just linked, in its card while its pull requests come in.
-export function RepoBringing({ name, className }: { name: string; className?: string }) {
-  return (
-    <div className={cn(listCard, className)} role="status">
-      <RowBody
-        pic={<CodeThumb name={name} />}
-        mark={<GitHubMark className="size-3.5" />}
-        name={name}
-        meta={
-          <RowMeta
-            icon={<Loader2 className="size-3 shrink-0 animate-spin" />}
-            text="Bringing in pull requests"
-          />
-        }
-        trail={<span aria-hidden className="size-4" />}
-        className="hover:bg-transparent"
-      />
-    </div>
-  )
-}
 
 function WorkMenu({ work }: { work: Work }) {
   const threads = (THREADS[work.project_id] ?? []).filter((t) => !t.archived)
@@ -358,6 +236,158 @@ function WorkMenu({ work }: { work: Work }) {
           <ExternalLink />
           Open on GitHub
         </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+// ---- A repo as a tile, in line with its thread's artifacts (Keller, Dec 6) -------------------------------------
+
+// A repo sits in its thread's row like an artifact, the same 216 × 96 tile (Keller, Dec 6, picked B): its picture is a
+// page with the pull requests and branches still going drawn on it, or the newest few done when nothing is, each with
+// its state's mark in GitHub's color. Under it GitHub's logo, the repo's name and when something last happened. It
+// opens like an artifact, over the page (RepoOverlay). ⋯ opens it on GitHub or moves it to another thread.
+export function RepoTile({
+  repo,
+  work,
+  onOpen,
+  starred = false,
+  onStar,
+  draggable = false,
+  className
+}: {
+  repo: Repo
+  // Its pull requests and branches, newest first.
+  work: Work[]
+  onOpen: () => void
+  starred?: boolean
+  onStar?: () => void
+  // Drag it onto another thread's row to move it there.
+  draggable?: boolean
+  className?: string
+}) {
+  const going = work.filter(isActive)
+  const drawn = (going.length ? going : work).slice(0, SHOWN)
+  const at = work[0]?.last_at ?? repo.last_activity_at ?? repo.linked_at
+  return (
+    <div
+      draggable={draggable}
+      onDragStart={draggable ? (e) => e.dataTransfer.setData('whyspace/repo', repo.id) : undefined}
+      className={cn(
+        'group/tile relative flex w-54 shrink-0 flex-col rounded-card border bg-paper p-(--artifact-card-pad) transition-colors hover:border-foreground/15 has-data-popup-open:border-foreground/15',
+        className
+      )}
+    >
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={repo.name}
+        data-press
+        className="absolute inset-0 rounded-card outline-none focus-ring"
+      />
+      <div
+        className="pointer-events-none relative h-(--artifact-preview-h-small) overflow-hidden rounded-artifact-preview bg-thread-tray"
+        style={threadTintOf(repo.project_id, repo.thread_id ?? '')}
+      >
+        <div className="absolute inset-x-3 top-3 bottom-0 flex flex-col gap-1.5 rounded-t-thumb-page border border-b-0 bg-paper px-2.5 pt-2">
+          {drawn.length ? (
+            drawn.map((w) => (
+              <span key={w.id} className="flex min-w-0 items-center gap-1.5 text-xs">
+                <WorkStateIcon state={w.state} className="size-3" />
+                <span className="truncate">{w.title}</span>
+              </span>
+            ))
+          ) : (
+            <span className="text-xs text-muted-foreground">Nothing from GitHub yet</span>
+          )}
+        </div>
+        <RepoTileMenu repo={repo} besideStar={!!onStar} />
+        {onStar && <TileStar name={repo.name} starred={starred} onStar={onStar} />}
+      </div>
+      <div className="pointer-events-none flex h-8 min-w-0 items-center gap-1.5 px-1.5">
+        <SourceLogo source="GitHub" className="size-3 shrink-0" />
+        <span className="flex-1 truncate text-xs font-medium">{repo.name}</span>
+        <span className="shrink-0 pl-1 text-xs text-muted-foreground tabular-nums">
+          {sinceLabel(at)}
+        </span>
+      </div>
+    </div>
+  )
+}
+
+// A repo just picked, as a tile while it links and its pull requests come in.
+export function RepoTileBringing({ name, className }: { name: string; className?: string }) {
+  return (
+    <div
+      role="status"
+      className={cn(
+        'flex w-54 shrink-0 flex-col rounded-card border bg-paper p-(--artifact-card-pad)',
+        className
+      )}
+    >
+      <div className="flex h-(--artifact-preview-h-small) items-center justify-center rounded-artifact-preview bg-tray text-muted-foreground">
+        <Loader2 className="size-4 animate-spin" />
+      </div>
+      <div className="flex h-8 min-w-0 items-center gap-1.5 px-1.5">
+        <SourceLogo source="GitHub" className="size-3 shrink-0" />
+        <span className="flex-1 truncate text-xs font-medium">{name}</span>
+      </div>
+    </div>
+  )
+}
+
+// Moving a repo to another thread, or onto the project itself: in its tile's ⋯ and its overlay's.
+export function MoveRepoItems({ repo }: { repo: Repo }) {
+  const threads = (THREADS[repo.project_id] ?? []).filter((t) => !t.archived)
+  if (!threads.length) return null
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>
+        <ArrowRight />
+        Move to thread
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent>
+        {threads.map((t) => (
+          <DropdownMenuItem
+            key={t.id}
+            disabled={repo.thread_id === t.id}
+            onClick={() => void moveRepo(repo, t.id)}
+          >
+            {t.name}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+  )
+}
+
+function RepoTileMenu({ repo, besideStar }: { repo: Repo; besideStar: boolean }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <button
+            type="button"
+            aria-label={`${repo.name} options`}
+            onClick={(e) => e.stopPropagation()}
+            className={cn(
+              'pointer-events-auto absolute flex items-center justify-center text-muted-foreground opacity-0 outline-none transition-[opacity,color] hover:text-foreground focus-ring data-popup-open:text-foreground data-popup-open:opacity-100 [&_svg]:size-3.5',
+              TILE_CORNER_BUTTON,
+              besideStar ? TILE_BESIDE_STAR : 'right-(--artifact-inset)'
+            )}
+          />
+        }
+      >
+        <MoreHorizontal />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-52">
+        <DropdownMenuItem
+          onClick={() => platform.openExternal(`https://github.com/${repo.owner}/${repo.name}`)}
+        >
+          <ExternalLink />
+          Open on GitHub
+        </DropdownMenuItem>
+        <MoveRepoItems repo={repo} />
       </DropdownMenuContent>
     </DropdownMenu>
   )
