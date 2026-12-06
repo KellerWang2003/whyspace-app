@@ -6,6 +6,7 @@ import {
   errorText,
   linkRepo,
   loadGitHubRows,
+  putRepoOnThread,
   putWorkOnThread,
   unlinkRepo,
   type GitHubRows
@@ -121,6 +122,20 @@ export const workOf = (projectId: string, threadId?: string | null): Work[] =>
     (w) => w.project_id === projectId && (threadId === undefined || w.thread_id === threadId)
   )
 
+/** A thread's repos, or the project's own (part ''), newest activity first. One that went private was unlinked. */
+export const reposIn = (projectId: string, part: string): Repo[] =>
+  rows.repos
+    .filter(
+      (r) => r.project_id === projectId && (r.thread_id ?? '') === part && r.state !== 'private'
+    )
+    .sort((a, b) =>
+      (b.last_activity_at ?? b.linked_at).localeCompare(a.last_activity_at ?? a.linked_at)
+    )
+
+/** A repo's pull requests and branches, whatever thread they're on, newest first. */
+export const workOfRepo = (repo: Repo): Work[] =>
+  rows.work.filter((w) => w.project_repo_id === repo.id)
+
 export const repoOfWork = (w: Work): Repo | undefined =>
   rows.repos.find((r) => r.id === w.project_repo_id)
 
@@ -143,17 +158,28 @@ export const builtIn = (decisionId: string): Work[] =>
 
 // Changes -------------------------------------------------------------------------------------------
 
-// Link a repo to a project, then bring in its pull requests. Says whether it linked. `quiet` says
-// nothing when Whyspace still isn't on the repo's account, as when someone stopped on GitHub.
+// Link a repo to a project, then bring in its pull requests, and put it on the thread it was added
+// from (Keller, Dec 6: a repo lives in a thread, among its artifacts). Says whether it linked.
+// `quiet` says nothing when Whyspace still isn't on the repo's account, as when someone stopped on
+// GitHub.
 export async function linkToProject(
   projectId: string,
   repo: string,
-  quiet = false
+  quiet = false,
+  threadId: string | null = null
 ): Promise<boolean> {
   try {
     await linkRepo(projectId, repo)
     await reloadGitHub()
-    toast(`${repo.split('/')[1]} linked`)
+    const [owner, name] = repo.split('/')
+    const linked = rows.repos.find(
+      (r) =>
+        r.project_id === projectId &&
+        r.owner.toLowerCase() === owner?.toLowerCase() &&
+        r.name.toLowerCase() === name?.toLowerCase()
+    )
+    if (linked && threadId) await moveRepo(linked, threadId)
+    toast(`${name} linked`)
     return true
   } catch (e) {
     if (quiet && e instanceof LinkRefused && e.found?.status === 'not_installed') return false
@@ -168,9 +194,16 @@ export async function linkToProject(
 const LINK_AFTER = 'whyspace.github.link-after'
 export const GITHUB_FINISHED = 'whyspace:github-finished'
 
-export function linkAfterGitHub(projectId: string, repo: string): void {
+export function linkAfterGitHub(
+  projectId: string,
+  repo: string,
+  threadId: string | null = null
+): void {
   try {
-    localStorage.setItem(LINK_AFTER, JSON.stringify({ project: projectId, repo, at: Date.now() }))
+    localStorage.setItem(
+      LINK_AFTER,
+      JSON.stringify({ project: projectId, repo, thread: threadId, at: Date.now() })
+    )
   } catch {
     /* storage blocked */
   }
@@ -184,26 +217,31 @@ export function forgetLinkAfterGitHub(): void {
   }
 }
 
-function takeLinkAfterGitHub(projectId: string): string | null {
+type LinkAfter = { repo: string; thread: string | null }
+
+function takeLinkAfterGitHub(projectId: string): LinkAfter | null {
   try {
     const saved = JSON.parse(localStorage.getItem(LINK_AFTER) ?? 'null') as {
       project: string
       repo: string
+      thread?: string | null
       at: number
     } | null
     if (!saved || saved.project !== projectId) return null
     localStorage.removeItem(LINK_AFTER)
-    return Date.now() - saved.at < 30 * 60_000 ? saved.repo : null
+    return Date.now() - saved.at < 30 * 60_000
+      ? { repo: saved.repo, thread: saved.thread ?? null }
+      : null
   } catch {
     return null
   }
 }
 
 // Links the repo picked before going to GitHub, once, on the page that shows the project's repos.
-export function useLinkAfterGitHub(projectId: string, link: (repo: string) => void): void {
+export function useLinkAfterGitHub(projectId: string, link: (after: LinkAfter) => void): void {
   const look = useEffectEvent(() => {
-    const repo = takeLinkAfterGitHub(projectId)
-    if (repo) link(repo)
+    const after = takeLinkAfterGitHub(projectId)
+    if (after) link(after)
   })
   useEffect(() => {
     const finished = (): void => look()
@@ -239,5 +277,16 @@ export function moveWork(w: Work, threadId: string | null): Promise<boolean> {
       )
     },
     () => putWorkOnThread(w.id, threadId)
+  )
+}
+
+// Puts a repo on a thread, among its artifacts, or onto the project itself (null).
+export function moveRepo(repo: Repo, threadId: string | null): Promise<boolean> {
+  return optimistic(
+    {
+      ...rows,
+      repos: rows.repos.map((r) => (r.id === repo.id ? { ...r, thread_id: threadId } : r))
+    },
+    () => putRepoOnThread(repo.id, threadId)
   )
 }

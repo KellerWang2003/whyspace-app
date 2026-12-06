@@ -26,6 +26,7 @@ import { useWithdrawn } from '@/lib/work'
 import { SourceLogo } from '@/components/app/source-logo'
 import { ThreadIcon, ThreadTag } from './thread-ui'
 import { threadsNow } from './threads'
+import { openArtifact } from './artifact-open'
 import { Illo } from '@/components/brand/illo/pieces'
 import { useAllTasks, useArtifactsOf } from './work'
 
@@ -66,14 +67,15 @@ const ORDER: Kind[] = ['decision', 'task', 'artifact', 'thread', 'project']
 const RANK: Mark[] = ['empty', 'filled']
 const PER_GROUP = 5
 
-const PROJECT_IDS = MY_PROJECTS.map((p) => p.id)
 const projectOf = (id: string) => MY_PROJECTS.find((p) => p.id === id || p.name === id)
 const short = (name: string) => name.replace(/\s*\(.*\)$/, '')
 const icon = 'size-4 shrink-0 text-muted-foreground'
 
 export function SearchPanel() {
-  const { searchOpen, setSearchOpen, patchTask } = useStore()
+  const { searchOpen, setSearchOpen, patchTask, openDecision } = useStore()
   const version = useDataVersion()
+  // Read once the workspace has loaded: your projects aren't known yet when this file is.
+  const PROJECT_IDS = MY_PROJECTS.map((p) => p.id)
   const [, here] = useRoute()
   const tasks = useAllTasks()
   const artifacts = useArtifactsOf(PROJECT_IDS)
@@ -125,7 +127,10 @@ export function SearchPanel() {
           stateLabel(d.status),
           d.why
         ),
-        open: () => go(`/p/${d.project}/decisions/${d.id}`)
+        open: () => {
+          close()
+          openDecision(d.id)
+        }
       })),
       ...tasks.flatMap((t) => {
         const p = projectOf(t.project)
@@ -162,7 +167,10 @@ export function SearchPanel() {
             a.kind,
             a.source
           ),
-          open: () => go(`/p/${a.project}/artifacts/${a.id}`)
+          open: () => {
+            close()
+            openArtifact(a.id)
+          }
         }
       }),
       ...PROJECT_IDS.flatMap((pid) =>

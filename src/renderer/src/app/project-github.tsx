@@ -90,12 +90,12 @@ function latestIn(work: Work[], repo: Repo): string | null {
 // GitHub's page to add Whyspace's App, on one account when it's known. It signs you in to GitHub on
 // the way, so someone who never pressed Connect is connected after it too. GitHub sends you back to
 // the page you started from.
-async function addWhyspaceOnGitHub(back: string, targetId?: number): Promise<void> {
+export async function addWhyspaceOnGitHub(back: string, targetId?: number): Promise<void> {
   await offToGitHub('install', back, targetId)
 }
 
 // Off to GitHub from here; the desktop app waits for the browser.
-async function offToGitHub(
+export async function offToGitHub(
   kind: 'connect' | 'install',
   back: string,
   targetId?: number
@@ -122,13 +122,13 @@ export function ProjectGitHub({ project }: { project: Project }) {
   const canLink = !project.archived
 
   const back = `/p/${project.id}/settings/github`
-  const link = async (repo: string, quiet = false): Promise<void> => {
+  const link = async (repo: string, quiet = false, thread: string | null = null): Promise<void> => {
     setLinking(false)
     setBringing(repo)
-    await linkToProject(project.id, repo, quiet)
+    await linkToProject(project.id, repo, quiet, thread)
     setBringing(null)
   }
-  useLinkAfterGitHub(project.id, (repo) => void link(repo, true))
+  useLinkAfterGitHub(project.id, (after) => void link(after.repo, true, after.thread))
 
   if (!github.loaded)
     return (

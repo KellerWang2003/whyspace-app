@@ -47,7 +47,7 @@ import { SourceLogo } from '@/components/app/source-logo'
 import { ToolLogo } from '@/components/app/tool-logo'
 import { Illo } from '@/components/brand/illo/pieces'
 import { clockLabel, dayLabel } from '@/lib/format'
-import { navigate } from '@/lib/router'
+import { openArtifact } from './artifact-open'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { useTasks } from '@/lib/work'
@@ -691,7 +691,7 @@ function Because({ x, inline = false }: { x: Done; inline?: boolean }) {
                 return (
                   <Step key={e.label} icon={<Icon />} label={EVIDENCE_LABEL[e.kind]}>
                     {a ? (
-                      <ArtifactPeek a={a} onOpen={close} />
+                      <ArtifactPeek a={a} />
                     ) : (
                       <span className="flex flex-col gap-0.5 rounded-card-inner bg-muted px-3 py-2.5">
                         <span className="text-sm">{e.label}</span>
@@ -746,7 +746,7 @@ function Because({ x, inline = false }: { x: Done; inline?: boolean }) {
                   label="Went into"
                   last={i === carried.length - 1}
                 >
-                  <ArtifactPeek a={a} onOpen={close} />
+                  <ArtifactPeek a={a} />
                 </Step>
               ))}
             </ol>
@@ -788,23 +788,9 @@ function Footer({ inline, children }: { inline: boolean; children: ReactNode }) 
   return <SheetFooter className="flex-row justify-end gap-2 border-t">{children}</SheetFooter>
 }
 
-// An artifact as it looks: its card, which opens its drawer.
-function ArtifactPeek({
-  a,
-  onOpen
-}: {
-  a: ReturnType<typeof useArtifacts>[number]
-  onOpen: () => void
-}) {
-  return (
-    <ArtifactTile
-      artifact={a}
-      onOpen={() => {
-        onOpen()
-        navigate(`/p/${a.project}/artifacts/${a.id}`)
-      }}
-    />
-  )
+// An artifact as it looks: its card, which opens its overlay over this one.
+function ArtifactPeek({ a }: { a: ReturnType<typeof useArtifacts>[number] }) {
+  return <ArtifactTile artifact={a} onOpen={() => openArtifact(a.id)} />
 }
 
 export type { Touch }

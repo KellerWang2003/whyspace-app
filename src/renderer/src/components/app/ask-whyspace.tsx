@@ -3,7 +3,6 @@ import { ArrowRight, ArrowUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
 import { ArtifactChip } from '@/components/app/artifact-card'
-import { ArtifactDrawer } from '@/components/app/artifact-drawer'
 import { DecisionRow } from '@/components/decisions/decision-card'
 import { ThinkingLoop } from '@/components/brand/ribbons'
 import { CaughtList } from '@/app/caught'
@@ -11,6 +10,7 @@ import { SURE_LABEL } from '@/app/duet'
 import type { DuetMsg } from '@/app/duet-state'
 import { SureMark } from '@/app/sure-mark'
 import { itemOf } from '@/app/work'
+import { openArtifact } from '@/app/artifact-open'
 import { ASK_LABEL, filterDecisions } from '@/lib/ask'
 import { navigate } from '@/lib/router'
 import { useStore } from '@/lib/store'
@@ -45,8 +45,6 @@ export function Messages({ msgs }: { msgs: DuetMsg[] }) {
   const { openDecision } = useStore()
   const withdrawn = useWithdrawn()
   useDataVersion()
-  const [docId, setDocId] = useState<string | null>(null)
-  const open = ARTIFACTS.find((a) => a.id === docId)
   return (
     <>
       {msgs.map((msg, i) => {
@@ -122,7 +120,7 @@ export function Messages({ msgs }: { msgs: DuetMsg[] }) {
                             : `v${version}`
                           : undefined
                       }
-                      onOpen={() => setDocId(doc.id)}
+                      onOpen={() => openArtifact(doc.id)}
                     />
                   )
                 })}
@@ -153,7 +151,6 @@ export function Messages({ msgs }: { msgs: DuetMsg[] }) {
           </div>
         )
       })}
-      <ArtifactDrawer artifact={open && itemOf(open)} onClose={() => setDocId(null)} />
     </>
   )
 }

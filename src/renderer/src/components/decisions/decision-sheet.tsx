@@ -66,6 +66,7 @@ import { NOT_A_CLASH, NOT_A_CLASH_DONE, canTalkOver, clashOf } from '@/app/needs
 import { ThreadTag } from '@/app/thread-ui'
 import { ArtifactRow } from '@/components/app/artifact-card'
 import { itemOf } from '@/app/work'
+import { openArtifact } from '@/app/artifact-open'
 
 // The one detailed view of a decision. Every touch point opens it: Today, Home, an artifact,
 // the Decisions table and Duet's citations. Anyone in its project can edit it, see every version and
@@ -108,16 +109,16 @@ export function DecisionSheetHost() {
 
   const close = () =>
     routed ? navigate(base === `/p/${second}/decisions` ? base : '/projects') : openDecision(null)
-  const leave = (path: string) => {
-    openDecision(null)
-    navigate(path)
-  }
+  // Another decision opens in this window, over the same page. Opened from a link to a decision, it moves to the
+  // other decision's link instead.
+  const other = (d: Decision) =>
+    routed ? navigate(`/p/${d.project}/decisions/${d.id}`) : openDecision(d.id)
   const body = decision && (
     <DecisionBody
       key={decision.id}
       decision={decision}
       startEditing={sheet?.id === decision.id ? sheet.edit : undefined}
-      onLeave={leave}
+      onOther={other}
       onClose={close}
     />
   )
@@ -218,12 +219,12 @@ export function ClashBlock({
   decision: d,
   other,
   clash = clashOf(d),
-  onLeave
+  onOther
 }: {
   decision: Decision
   other: Decision
   clash?: Clash
-  onLeave: (path: string) => void
+  onOther: (d: Decision) => void
 }) {
   const { clashes, settleClash, dismissClash } = useStore()
   const [reason, setReason] = useState('')
@@ -281,10 +282,7 @@ export function ClashBlock({
   return (
     <Block title="Goes against">
       <Mentions>
-        <DecisionMention
-          decision={other}
-          onOpen={() => onLeave(`/p/${other.project}/decisions/${other.id}`)}
-        />
+        <DecisionMention decision={other} onOpen={() => onOther(other)} />
       </Mentions>
       {clash?.note && <p className="text-sm leading-relaxed select-text">{clash.note}</p>}
       {other.why && (
@@ -390,13 +388,13 @@ export function ClashBlock({
 function DecisionBody({
   decision: d,
   startEditing,
-  onLeave,
+  onOther,
   onClose
 }: {
   decision: Decision
   // Opens with what it says ready to change, in the title or the why.
   startEditing?: 'title' | 'why'
-  onLeave: (path: string) => void
+  onOther: (d: Decision) => void
   onClose: () => void
 }) {
   const { replies: added, addReply } = useStore()
@@ -525,7 +523,7 @@ function DecisionBody({
         </Block>
       )}
 
-      {clashWith && <ClashBlock decision={d} other={clashWith} onLeave={onLeave} />}
+      {clashWith && <ClashBlock decision={d} other={clashWith} onOther={onOther} />}
 
       {(versions.length > 1 || versions[0]?.wasGuess) && (
         <History decision={d} versions={versions} canBringBack={mode === 'read' && !archived} />
@@ -540,9 +538,7 @@ function DecisionBody({
                 icon={EVIDENCE_ICON[e.kind]}
                 label={e.label}
                 sub={e.detail}
-                onClick={
-                  e.artifact ? () => onLeave(`/p/${d.project}/artifacts/${e.artifact}`) : undefined
-                }
+                onClick={e.artifact ? () => openArtifact(e.artifact!) : undefined}
               />
             ))}
           </Row>
@@ -553,11 +549,7 @@ function DecisionBody({
         <Block title="Builds on">
           <Mentions>
             {buildsOn.map((p) => (
-              <DecisionMention
-                key={p.id}
-                decision={p}
-                onOpen={() => onLeave(`/p/${p.project}/decisions/${p.id}`)}
-              />
+              <DecisionMention key={p.id} decision={p} onOpen={() => onOther(p)} />
             ))}
           </Mentions>
         </Block>
@@ -566,10 +558,7 @@ function DecisionBody({
       {replaced && (
         <Block title="Replaced">
           <Mentions>
-            <DecisionMention
-              decision={replaced}
-              onOpen={() => onLeave(`/p/${replaced.project}/decisions/${replaced.id}`)}
-            />
+            <DecisionMention decision={replaced} onOpen={() => onOther(replaced)} />
           </Mentions>
         </Block>
       )}
@@ -581,10 +570,7 @@ function DecisionBody({
               .sort((a, b) => Number(b.needsUpdate) - Number(a.needsUpdate))
               .map(({ artifact: a }) => (
                 <li key={a.id}>
-                  <ArtifactRow
-                    artifact={itemOf(a)}
-                    onOpen={() => onLeave(`/p/${d.project}/artifacts/${a.id}`)}
-                  />
+                  <ArtifactRow artifact={itemOf(a)} onOpen={() => openArtifact(a.id)} />
                 </li>
               ))}
           </ul>

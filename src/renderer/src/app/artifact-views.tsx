@@ -1,23 +1,26 @@
-import { useRef, useState, type DragEvent } from 'react'
-import { ChevronLeft, ChevronRight, Plus, Shapes, Spline } from 'lucide-react'
+import { useState, type DragEvent } from 'react'
+import { Plus, Shapes, Spline } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { ArtifactTile } from '@/components/app/artifact-card'
-import { ArtifactDrawer } from '@/components/app/artifact-drawer'
-import { PEOPLE } from '@/lib/workspace'
-import { navigate } from '@/lib/router'
+import { PEOPLE, PROJECTS, type Project } from '@/lib/workspace'
 import { useTasks } from '@/lib/work'
-import { cn } from '@/lib/utils'
-import { AddArtifactDialog, saveNewArtifact, stateOf } from './artifact-parts'
+import { useAddMenu } from './add-menu'
+import { openArtifact } from './artifact-open'
+import { saveNewArtifact, stateOf } from './artifact-parts'
+import { ArtifactShelves, useRepoOverlay } from './artifact-shelf'
 import { EmptyStart } from './empty-start'
 import { Illo } from '@/components/brand/illo/pieces'
-import { NewThreadDialog, ThreadIcon } from './thread-ui'
-import { threadOf, useArchived, useThreads, type Thread } from './threads'
+import { reposOf, useGitHub } from './github-model'
+import { NewThreadDialog } from './thread-ui'
+import { threadOf, type Thread } from './threads'
 import { moveArtifact, removeArtifact, useArtifacts, type Item } from './work'
 import { ThreadToolbar } from './thread-toolbar'
 
-// Artifacts. Home: a shelf per thread, in sidebar order. A thread page: its own
-// artifacts in a wrapping grid. Both show the same card (components/app/artifact-card.tsx), open the
-// same drawer (components/app/artifact-drawer.tsx), and take drops.
+// Artifacts. Home: a shelf per thread, in sidebar order. A thread page: its own artifacts in a wrapping grid. Both
+// show the same rows as the Decisions and artifacts panel (app/artifact-shelf.tsx), open the same overlay over the
+// page you are on (app/artifact-overlay.tsx), and take drops.
+
+// Before the workspace loads, a stand-in so the hooks run the same way.
+const EMPTY_PROJECT = { id: '', name: '', archived: true } as unknown as Project
 
 export function useArtifactActions(projectId: string) {
   const move = (id: string, part: string) =>
@@ -52,56 +55,18 @@ export const artifactMatches = (a: Item, query: string) =>
     .toLowerCase()
     .includes(query)
 
-function AddTile({ onClick, className }: { onClick: () => void; className?: string }) {
-  return (
-    <button
-      onClick={onClick}
-      className={cn(
-        'flex min-h-(--artifact-preview-h-small) shrink-0 flex-col items-center justify-center gap-1 rounded-card border border-dashed text-xs text-muted-foreground hover:border-foreground/40 hover:text-foreground',
-        className
-      )}
-    >
-      <Plus className="size-4" />
-      Add
-    </button>
-  )
-}
-
-// `inPlace` (the Library's full view): opening an artifact keeps you where you are instead of following its link.
-export function HomeArtifacts({
-  projectId,
-  selectedId,
-  search = '',
-  inPlace = false
-}: {
-  projectId: string
-  selectedId?: string
-  search?: string
-  inPlace?: boolean
-}) {
-  const threads = useThreads(projectId)
-  const archived = useArchived(projectId)
+// An artifact opens over the page (app/artifact-open.ts): the page under it stays as it was.
+// Home: a shelf per thread, its repos in line with its artifacts and your stars first, and one + to add (Keller,
+// Dec 6). Nothing yet: one empty state instead of empty shelves.
+export function HomeArtifacts({ projectId, search = '' }: { projectId: string; search?: string }) {
+  const project = PROJECTS.find((p) => p.id === projectId)
   const all = useArtifacts(projectId)
-  const { move, remove, drop } = useArtifactActions(projectId)
-  const [adding, setAdding] = useState<{ thread?: string } | null>(null)
+  useGitHub()
+  const add = useAddMenu(project ?? EMPTY_PROJECT, undefined)
+  const repo = useRepoOverlay()
   const [threading, setThreading] = useState(false)
   const query = search.trim().toLowerCase()
-  const [picked, setPicked] = useState<string | null>(null)
-  const selected = all.find((a) => a.id === (inPlace ? picked : selectedId))
-  const close = () => (inPlace ? setPicked(null) : navigate(`/p/${projectId}/artifacts`))
-  // Artifacts on the project itself, in no thread (Keller, Nov 23: a project starts without threads), get the
-  // first shelf. Archived threads keep their shelf, last, while they still hold artifacts.
-  const loose = all.some((a) => !a.part) ? [threadOf(projectId, '')] : []
-  const shelves = [
-    ...loose,
-    ...threads,
-    ...archived.filter((t) => all.some((a) => a.part === t.part))
-  ]
-  const visible = shelves.filter(
-    (t) => !query || all.some((a) => a.part === t.part && artifactMatches(a, query))
-  )
-  // Nothing here yet: one empty state instead of empty shelves.
-  const empty = !all.length && !query
+  const empty = !all.length && !reposOf(projectId).length && !query && !add.bringing
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
@@ -112,10 +77,12 @@ export function HomeArtifacts({
           art={<Illo name="new-project" className="mb-3 h-28" />}
           action={
             <div className="flex flex-wrap justify-center gap-2">
-              <Button size="sm" onClick={() => setAdding({})}>
-                <Plus />
-                Add artifact
-              </Button>
+              {add.button(
+                <Button size="sm">
+                  <Plus />
+                  Add artifact
+                </Button>
+              )}
               <Button size="sm" variant="secondary" onClick={() => setThreading(true)}>
                 <Spline />
                 New thread
@@ -124,229 +91,67 @@ export function HomeArtifacts({
           }
         />
       ) : (
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <Button size="sm" variant="outline" onClick={() => setAdding({})}>
-            <Plus />
-            Add
-          </Button>
-        </div>
-      )}
-      {!empty &&
-        visible.map((t) => (
-          <Shelf
-            key={t.id}
+        <>
+          <div className="flex items-center justify-end">{add.button()}</div>
+          <ArtifactShelves
             projectId={projectId}
-            thread={t}
-            items={all.filter((a) => a.part === t.part && artifactMatches(a, query))}
-            canAdd={!query && !t.archived && (!!t.part || !threads.length)}
-            onOpen={(a) =>
-              inPlace ? setPicked(a.id) : navigate(`/p/${projectId}/artifacts/${a.id}`)
-            }
-            onAdd={() => setAdding({ thread: t.part })}
-            onDrop={(e) => drop(all, t.part, e)}
+            query={query}
+            bringing={add.bringing}
+            empty={<p className="py-12 text-center text-sm text-muted-foreground">No matches.</p>}
+            onOpenArtifact={(a) => openArtifact(a.id)}
+            onOpenRepo={repo.open}
           />
-        ))}
-      {!empty && !visible.length && (
-        <p className="py-12 text-center text-sm text-muted-foreground">No matches.</p>
+        </>
       )}
-      <ArtifactDrawer
-        artifact={selected}
-        onClose={close}
-        threads={threads}
-        onMove={(p) => selected && move(selected.id, p)}
-        onRemove={() => selected && remove(selected, close)}
-      />
-      <AddArtifactDialog
-        projectId={projectId}
-        open={!!adding}
-        thread={adding?.thread}
-        threads={threads}
-        onClose={() => setAdding(null)}
-      />
+      {repo.overlay}
       <NewThreadDialog projectId={projectId} open={threading} onOpenChange={setThreading} />
     </div>
   )
 }
 
-// One thread's shelf on Home: its name links to the thread, tiles scroll sideways.
-function Shelf({
-  projectId,
-  thread,
-  items,
-  canAdd,
-  onOpen,
-  onAdd,
-  onDrop
-}: {
-  projectId: string
-  thread: Thread
-  items: Item[]
-  canAdd: boolean
-  onOpen: (a: Item) => void
-  onAdd: () => void
-  onDrop: (e: DragEvent) => void
-}) {
-  const row = useRef<HTMLDivElement>(null)
-  const [over, setOver] = useState(false)
-  const scroll = (dir: number) => row.current?.scrollBy({ left: dir * 440, behavior: 'smooth' })
-  return (
-    <section
-      className={cn('group/thread rounded-xl transition-colors', over && 'bg-muted/60')}
-      onDragOver={(e) => {
-        e.preventDefault()
-        setOver(true)
-      }}
-      onDragLeave={() => setOver(false)}
-      onDrop={(e) => {
-        setOver(false)
-        onDrop(e)
-      }}
-    >
-      <div className="flex items-center gap-2">
-        {/* The project's own artifacts (no thread) have no thread page to link to. */}
-        {thread.part ? (
-          <button
-            onClick={() => navigate(`/p/${projectId}/t/${thread.id}/artifacts`)}
-            className={cn(
-              'flex items-center gap-1.5 text-sm font-medium hover:underline',
-              thread.archived && 'text-muted-foreground'
-            )}
-          >
-            <ThreadIcon thread={thread} className={cn(thread.archived && 'opacity-50')} />
-            {thread.name}
-          </button>
-        ) : (
-          <span className="flex items-center gap-1.5 text-sm font-medium">
-            <ThreadIcon thread={thread} />
-            {thread.name}
-          </span>
-        )}
-        <span className="text-xs tabular-nums text-muted-foreground">{items.length}</span>
-        {thread.archived && <span className="text-xs text-muted-foreground">· Archived</span>}
-      </div>
-      <div className="relative">
-        <div
-          ref={row}
-          className="flex gap-3 overflow-x-auto scroll-smooth pt-2 pb-2 [scrollbar-width:none]"
-        >
-          {items.map((a) => (
-            <ArtifactTile key={a.id} artifact={a} draggable onOpen={() => onOpen(a)} />
-          ))}
-          {canAdd && <AddTile onClick={onAdd} className="w-54" />}
-        </div>
-        {items.length > 3 && (
-          <>
-            <Button
-              size="icon-sm"
-              variant="outline"
-              aria-label="Scroll left"
-              className="absolute top-1/2 left-2 -translate-y-1/2 rounded-full opacity-0 shadow-sm transition group-hover/thread:opacity-100"
-              onClick={() => scroll(-1)}
-            >
-              <ChevronLeft />
-            </Button>
-            <Button
-              size="icon-sm"
-              variant="outline"
-              aria-label="Scroll right"
-              className="absolute top-1/2 right-2 -translate-y-1/2 rounded-full opacity-0 shadow-sm transition group-hover/thread:opacity-100"
-              onClick={() => scroll(1)}
-            >
-              <ChevronRight />
-            </Button>
-          </>
-        )}
-      </div>
-    </section>
-  )
-}
-
-// A thread's own artifacts: a wrapping grid, needs-update first.
+// A thread's own artifacts: a wrapping grid, your stars first, then its repos, then needs-update, then newest.
 export function ThreadArtifacts({
   projectId,
   thread,
-  selectedId,
-  search = '',
-  inPlace = false
+  search = ''
 }: {
   projectId: string
   thread: Thread
-  selectedId?: string
   search?: string
-  inPlace?: boolean
 }) {
+  const project = PROJECTS.find((p) => p.id === projectId)
   const tasks = useTasks()
-  const threads = useThreads(projectId)
-  const all = useArtifacts(projectId)
-  const { move, remove, drop } = useArtifactActions(projectId)
-  const [adding, setAdding] = useState(false)
-  const [over, setOver] = useState(false)
+  const add = useAddMenu(project ?? EMPTY_PROJECT, thread)
+  const repo = useRepoOverlay()
   const query = search.trim().toLowerCase()
-  const base = `/p/${projectId}/t/${thread.id}/artifacts`
-  const mine = all.filter((a) => a.part === thread.part)
   const pending = (a: Item) => stateOf(a, tasks).pending.length > 0
-  // Needs update first, then newest-changed first.
-  const items = mine
-    .filter((a) => artifactMatches(a, query))
-    .sort(
+  const order = (items: Item[]) =>
+    [...items].sort(
       (a, b) => Number(pending(b)) - Number(pending(a)) || (b.at ?? '').localeCompare(a.at ?? '')
     )
-  const [picked, setPicked] = useState<string | null>(null)
-  const selected = mine.find((a) => a.id === (inPlace ? picked : selectedId))
-  const close = () => (inPlace ? setPicked(null) : navigate(base))
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <ThreadToolbar>
-        <div className="ml-auto flex items-center gap-2">
-          <Button size="sm" onClick={() => setAdding(true)}>
-            <Plus />
-            Add
-          </Button>
-        </div>
+        <div className="ml-auto flex items-center gap-2">{add.button()}</div>
       </ThreadToolbar>
-      <div
-        className={cn(
-          'grid grid-cols-[repeat(auto-fill,13.5rem)] gap-3 rounded-xl transition-colors',
-          over && 'bg-muted/60'
-        )}
-        onDragOver={(e) => {
-          e.preventDefault()
-          setOver(true)
-        }}
-        onDragLeave={() => setOver(false)}
-        onDrop={(e) => {
-          setOver(false)
-          drop(all, thread.part, e)
-        }}
-      >
-        {items.map((a) => (
-          <ArtifactTile
-            key={a.id}
-            artifact={a}
-            draggable
-            onOpen={() => (inPlace ? setPicked(a.id) : navigate(`${base}/${a.id}`))}
-          />
-        ))}
-        {!query && <AddTile onClick={() => setAdding(true)} className="w-54" />}
-      </div>
-      {query && !items.length && (
-        <p className="py-12 text-center text-sm text-muted-foreground">No matches.</p>
-      )}
-      <ArtifactDrawer
-        artifact={selected}
-        onClose={close}
-        threads={threads}
-        onMove={(p) => selected && move(selected.id, p)}
-        onRemove={() => selected && remove(selected, close)}
-      />
-      <AddArtifactDialog
+      <ArtifactShelves
         projectId={projectId}
-        open={adding}
-        thread={thread.part}
-        threads={threads}
-        onClose={() => setAdding(false)}
+        thread={thread}
+        query={query}
+        wrap
+        headless
+        order={order}
+        bringing={add.bringing}
+        empty={
+          <p className="py-12 text-center text-sm text-muted-foreground">
+            {query ? 'No matches.' : 'No artifacts yet.'}
+          </p>
+        }
+        onOpenArtifact={(a) => openArtifact(a.id)}
+        onOpenRepo={repo.open}
       />
+      {repo.overlay}
     </div>
   )
 }

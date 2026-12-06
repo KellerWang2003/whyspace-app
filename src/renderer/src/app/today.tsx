@@ -28,7 +28,8 @@ import {
   type InboxKind,
   type Task
 } from '@/lib/workspace'
-import { navigate, useRoute } from '@/lib/router'
+import { useRoute } from '@/lib/router'
+import { openArtifact } from './artifact-open'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { ArtifactChip } from '@/components/app/artifact-card'
@@ -426,10 +427,7 @@ function ItemPeek({
                         key={artifact.id}
                         artifact={itemOf(artifact)}
                         className="max-w-64"
-                        onOpen={() => {
-                          onClose()
-                          navigate(`/p/${artifact.project}/artifacts/${artifact.id}`)
-                        }}
+                        onOpen={() => openArtifact(artifact.id)}
                       />
                     )
                   })}

@@ -31,12 +31,10 @@ export type HomeTab = 'home' | 'tasks' | 'decisions' | 'artifacts'
 export function ProjectHome({
   project,
   tab,
-  sub,
   thread
 }: {
   project: Project
   tab: HomeTab
-  sub?: string
   thread?: Thread
 }) {
   const tasks = useAllTasks().filter((t) => t.project === project.id)
@@ -131,12 +129,7 @@ export function ProjectHome({
               search={search}
             />
           ) : (
-            <HomeArtifacts
-              key={project.id}
-              projectId={project.id}
-              selectedId={sub}
-              search={search}
-            />
+            <HomeArtifacts key={project.id} projectId={project.id} search={search} />
           )}
         </div>
       </div>
