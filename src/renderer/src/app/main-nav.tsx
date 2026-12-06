@@ -21,6 +21,7 @@ import {
   Settings
 } from 'lucide-react'
 import { WhyspaceMark } from '@/components/brand/logo'
+import { useUpdateReady } from '@/lib/use-updates'
 import { AccountMenuContent } from '@/components/app/account-menu'
 import { ProjectMark } from '@/components/app/project-mark'
 import { PersonAvatar } from '@/components/app/person'
@@ -223,6 +224,8 @@ function ClassicNav() {
 // You, under a hairline inset like the rows: your name, and the workspace you're in under it.
 export function AccountFooter() {
   const { current } = useStore()
+  // A new version is downloaded and waits for a restart: a Forest dot on your face, and Restart in the menu.
+  const updateReady = useUpdateReady()
   return (
     <>
       <div className="mx-2.5 mt-2 h-px shrink-0 bg-border" />
@@ -236,7 +239,15 @@ export function AccountFooter() {
               />
             }
           >
-            <PersonAvatar id={ME.id} className="size-6 shrink-0" />
+            <span className="relative flex shrink-0">
+              <PersonAvatar id={ME.id} className="size-6" />
+              {updateReady && (
+                <span
+                  aria-label="Update ready"
+                  className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-forest ring-2 ring-layer"
+                />
+              )}
+            </span>
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate text-sm">{ME.name || 'Account'}</span>
               <span className="truncate text-xs text-muted-foreground">

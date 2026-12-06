@@ -8,6 +8,7 @@ import {
   type Rectangle,
   type Tray
 } from 'electron'
+import { isQuitting } from '../quitting'
 import type {
   OverlayAlert,
   OverlayClash,
@@ -223,12 +224,8 @@ export function setupOverlay({ showApp, mainWindow, load }: Options): void {
   const toggle = (): void => (want === 'panel' ? fold() : open())
 
   // Closing it (⌘W while the panel has the keyboard) only folds it. Quitting closes it.
-  let quitting = false
-  app.on('before-quit', () => {
-    quitting = true
-  })
   win.on('close', (e) => {
-    if (quitting) return
+    if (isQuitting()) return
     e.preventDefault()
     fold()
   })

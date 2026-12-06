@@ -102,7 +102,7 @@ export function DuetReply({
             </span>
           </div>
           {reply.text !== gist && (
-            <p className="text-sm leading-relaxed whitespace-pre-wrap">{reply.text}</p>
+            <p className="text-sm leading-relaxed whitespace-pre-wrap select-text">{reply.text}</p>
           )}
           <dl className="grid grid-cols-[6.5rem_1fr] gap-x-3 gap-y-2.5 text-sm">
             <dt className="pt-0.5 type-label text-muted-foreground">From</dt>

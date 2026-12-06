@@ -79,7 +79,7 @@ export function Messages({ msgs }: { msgs: DuetMsg[] }) {
             ) : (
               <div
                 className={cn(
-                  'text-sm whitespace-pre-line',
+                  'text-sm whitespace-pre-line select-text',
                   msg.who === 'me' && 'max-w-[80%] rounded-2xl bg-muted px-3 py-1.5'
                 )}
               >

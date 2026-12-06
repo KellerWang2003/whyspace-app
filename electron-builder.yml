@@ -29,9 +29,12 @@ protocols:
     schemes:
       - whyspace
 mac:
-  # One DMG for Apple silicon and Intel Macs.
+  # One DMG for Apple silicon and Intel Macs, and a zip of the same app for updates: the built app downloads the
+  # zip (src/main/updates.ts), and latest-mac.yml, written beside them, says which version is newest.
   target:
     - target: dmg
+      arch: universal
+    - target: zip
       arch: universal
   category: public.app-category.productivity
   entitlements: build/entitlements.mac.plist
@@ -51,5 +54,11 @@ linux:
 appImage:
   artifactName: ${name}-${version}.${ext}
 npmRebuild: false
-# No auto-update yet: without this, electron-builder guesses a GitHub feed from the git remote.
-publish: null
+# Where the built app looks for updates (src/main/updates.ts): the newest release on the public whyspace-site repo,
+# the same one whyspace.app/download links to. Building never uploads anything (`--publish never` in package.json):
+# a release is put up by hand with Whyspace.dmg, the zip and latest-mac.yml.
+publish:
+  provider: github
+  owner: KellerWang2003
+  repo: whyspace-site
+  releaseType: release

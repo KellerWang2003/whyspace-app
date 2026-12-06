@@ -1119,7 +1119,7 @@ function StartWith({
           Copy prompt
         </Button>
       </div>
-      <p className="max-h-64 overflow-y-auto rounded-lg bg-background p-3 text-sm leading-relaxed whitespace-pre-wrap">
+      <p className="max-h-64 overflow-y-auto rounded-lg bg-background p-3 text-sm leading-relaxed whitespace-pre-wrap select-text">
         {prompt}
       </p>
     </section>

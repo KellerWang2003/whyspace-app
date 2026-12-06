@@ -6,6 +6,7 @@ import icon from '../../resources/icon.png?asset'
 import macIcon from '../../resources/icon-mac.png?asset'
 import { setupOverlay } from './overlay'
 import { claimAppLinks, setupAppLinks, windowGone } from './app-links'
+import { setupUpdates } from './updates'
 
 // Whyspace's own window. The overlay over other apps has a window of its own (./overlay).
 let mainWindow: BrowserWindow | null = null
@@ -128,6 +129,7 @@ app.whenReady().then(() => {
   createWindow()
   setupOverlay({ showApp, mainWindow: () => mainWindow, load })
   setupAppLinks({ showApp: () => showApp(), mainWindow: () => mainWindow })
+  setupUpdates()
 
   app.on('activate', function () {
     // On macOS it's common to re-create a window in the app when the

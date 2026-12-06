@@ -25,6 +25,9 @@ const waiting = new Map<string, Promise<string | null>>()
 // One at a time, a moment apart, so painting them never holds up a frame for long.
 let queue: Promise<unknown> = Promise.resolve()
 
+// How long a new size has to hold before the wash is painted again at it (below).
+const SETTLE_MS = 250
+
 const keyOf = (s: Spec, w: number, h: number, k: number) =>
   [s.color, s.seed, s.radius, s.wobble, s.bleed, s.level, w, h, k].join('|')
 
@@ -92,11 +95,28 @@ export function PaintedFill({
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return
-    const ro = new ResizeObserver(([e]) =>
-      setSize([Math.round(e.contentRect.width), Math.round(e.contentRect.height)])
-    )
+    // The first size paints at once. A new size waits until it has held for a moment: while the window is being
+    // resized, a wash that follows it would paint a picture for every width it passes (each one ~100ms on the main
+    // thread), which made resizing stall (Keller, Dec 6). Until then the last picture stretches to fit (`size-full`),
+    // which a soft wash takes without showing it.
+    let settle = 0
+    let painted = false
+    const ro = new ResizeObserver(([e]) => {
+      const next: [number, number] = [
+        Math.round(e.contentRect.width),
+        Math.round(e.contentRect.height)
+      ]
+      window.clearTimeout(settle)
+      if (!painted && next[0] > 0) {
+        painted = true
+        setSize(next)
+      } else settle = window.setTimeout(() => setSize(next), SETTLE_MS)
+    })
     ro.observe(el)
-    return () => ro.disconnect()
+    return () => {
+      ro.disconnect()
+      window.clearTimeout(settle)
+    }
   }, [])
   const k = typeof window === 'undefined' ? 1 : Math.min(window.devicePixelRatio || 1, 2)
   const key = w > 0 ? keyOf(spec, w, h, k) : ''

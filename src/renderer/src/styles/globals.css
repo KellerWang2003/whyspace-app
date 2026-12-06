@@ -546,8 +546,14 @@
     outline: 2px solid var(--ring);
     outline-offset: -2px;
   }
+  /* Like a Mac app, or Notion (Keller, Dec 6): buttons, bars, labels and lists don't select as text, so clicking and
+     dragging around the app never highlights them. Only what you read and what you type does: fields, the doc editor,
+     and anything marked `select-text` (docs, messages, a decision's words, context docs). */
   body {
-    @apply bg-background font-sans text-foreground antialiased;
+    @apply bg-background font-sans text-foreground antialiased select-none;
+  }
+  :is(input, textarea, [contenteditable]:not([contenteditable="false"])) {
+    @apply select-text;
   }
 }
 
@@ -1138,12 +1144,17 @@ html[data-resizing] * {
 :root [data-title-bar] { -webkit-app-region: drag; app-region: drag; }
 :root [data-title-bar] :is(button, a, input) { -webkit-app-region: no-drag; app-region: no-drag; }
 /* Anything that can sit over the bar stays clickable: the debug tab when it's dragged to the top edge, and
-   menus, popovers and dialogs that open up there. */
-:root :is([data-no-drag], [role="dialog"], [role="menu"], [role="listbox"], [data-slot$="-content"]) { -webkit-app-region: no-drag; app-region: no-drag; }
+   menus, popovers and dialogs that open up there. Only those by name: whether a part drags passes down to
+   everything inside it, so a catch-all like every `*-content` slot also took in the nav's own content
+   (sidebar-content) and everything in it, and a part of the nav slid out of sight over the top strip (the tray's
+   body) stopped the strip moving the window (Keller, Dec 6). */
+:root :is([data-no-drag], [role="dialog"], [role="menu"], [role="listbox"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="popover-content"], [data-slot="select-content"], [data-slot="tooltip-content"], [data-slot="hover-card-content"], [data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"]) { -webkit-app-region: no-drag; app-region: no-drag; }
 /* Active projects sits over the page, unseen and inert, until you swipe into it (app/active-nav.tsx). The window
    drags from a hidden strip as if it showed, so its strips stop dragging while it's inert: otherwise they'd swallow
-   clicks on the page's top bar under them, like the project's name in the breadcrumb (Keller, Dec 6). */
-:root [inert] [data-board-top] { -webkit-app-region: none; app-region: none; }
+   clicks on the page's top bar under them, like the project's name in the breadcrumb (Keller, Dec 6). `initial`, not
+   `none`: Chromium reads `none` as no-drag, which punched a hole the width of the page's top bar so it stopped moving
+   the window (Keller, Dec 6). */
+:root [inert] [data-board-top] { -webkit-app-region: initial; app-region: initial; }
 /* In the app the nav and the page both run the window's full height (Keller, Nov 21): the window buttons sit in the
    nav's top strip, which moves the window, and so does a page's own top bar. The strip across the window is only
    for the screens without the nav (signing in). */

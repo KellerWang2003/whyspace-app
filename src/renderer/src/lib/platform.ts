@@ -1,4 +1,5 @@
 import type { OverlayApi } from '../../../preload/overlay'
+import type { UpdatesApi, UpdateState } from '../../../preload/updates'
 
 // The one place for things only the desktop app can do. Screens call these
 // instead of Electron, so the same screens run in the desktop app and in the web
@@ -26,6 +27,13 @@ const NO_OVERLAY: OverlayApi = {
   onNavigate: () => () => undefined
 }
 
+// The web app is always the newest version: it has no updates, so nothing about them shows there.
+const NO_UPDATES: UpdatesApi = {
+  state: async () => ({ version: '', status: 'none' }),
+  onState: () => () => undefined,
+  install: () => undefined
+}
+
 export const platform = {
   kind: isDesktop ? ('desktop' as const) : ('web' as const),
 
@@ -51,6 +59,11 @@ export const platform = {
   onWheel(listener: () => void): () => void {
     return (isDesktop && window.api?.wheel?.onEvent(listener)) || (() => undefined)
   },
+
+  // Updates to the desktop app (src/main/updates.ts): the version running, and a new one once it's downloaded and
+  // waiting for a restart. A desktop app still running an older preload has no updates until it restarts.
+  updates: (isDesktop && window.api?.updates) || NO_UPDATES,
+  hasUpdates: isDesktop && Boolean(window.api?.updates),
 
   // whyspace:// links that bring something finished in the browser back to the desktop app, like signing in to
   // GitHub (src/main/app-links.ts, app/app-links.ts): the ones that came before the page listened, then each
@@ -94,3 +107,5 @@ export const platform = {
     }
   }
 }
+
+export type { UpdateState }
