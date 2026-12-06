@@ -2,11 +2,11 @@ import { useRef, useState, type DragEvent } from 'react'
 import { ChevronLeft, ChevronRight, Plus, Shapes, Spline } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ArtifactTile } from '@/components/app/artifact-card'
-import { ArtifactDrawer } from '@/components/app/artifact-drawer'
 import { PEOPLE } from '@/lib/workspace'
 import { navigate } from '@/lib/router'
 import { useTasks } from '@/lib/work'
 import { cn } from '@/lib/utils'
+import { openArtifact } from './artifact-open'
 import { AddArtifactDialog, saveNewArtifact, stateOf } from './artifact-parts'
 import { EmptyStart } from './empty-start'
 import { Illo } from '@/components/brand/illo/pieces'
@@ -17,7 +17,7 @@ import { ThreadToolbar } from './thread-toolbar'
 
 // Artifacts. Home: a shelf per thread, in sidebar order. A thread page: its own
 // artifacts in a wrapping grid. Both show the same card (components/app/artifact-card.tsx), open the
-// same drawer (components/app/artifact-drawer.tsx), and take drops.
+// same overlay (app/artifact-overlay.tsx, over the page you are on), and take drops.
 
 export function useArtifactActions(projectId: string) {
   const move = (id: string, part: string) =>
@@ -67,28 +67,15 @@ function AddTile({ onClick, className }: { onClick: () => void; className?: stri
   )
 }
 
-// `inPlace` (the Library's full view): opening an artifact keeps you where you are instead of following its link.
-export function HomeArtifacts({
-  projectId,
-  selectedId,
-  search = '',
-  inPlace = false
-}: {
-  projectId: string
-  selectedId?: string
-  search?: string
-  inPlace?: boolean
-}) {
+// An artifact opens over the page (app/artifact-open.ts): the page under it stays as it was.
+export function HomeArtifacts({ projectId, search = '' }: { projectId: string; search?: string }) {
   const threads = useThreads(projectId)
   const archived = useArchived(projectId)
   const all = useArtifacts(projectId)
-  const { move, remove, drop } = useArtifactActions(projectId)
+  const { drop } = useArtifactActions(projectId)
   const [adding, setAdding] = useState<{ thread?: string } | null>(null)
   const [threading, setThreading] = useState(false)
   const query = search.trim().toLowerCase()
-  const [picked, setPicked] = useState<string | null>(null)
-  const selected = all.find((a) => a.id === (inPlace ? picked : selectedId))
-  const close = () => (inPlace ? setPicked(null) : navigate(`/p/${projectId}/artifacts`))
   // Artifacts on the project itself, in no thread (Keller, Nov 23: a project starts without threads), get the
   // first shelf. Archived threads keep their shelf, last, while they still hold artifacts.
   const loose = all.some((a) => !a.part) ? [threadOf(projectId, '')] : []
@@ -139,9 +126,7 @@ export function HomeArtifacts({
             thread={t}
             items={all.filter((a) => a.part === t.part && artifactMatches(a, query))}
             canAdd={!query && !t.archived && (!!t.part || !threads.length)}
-            onOpen={(a) =>
-              inPlace ? setPicked(a.id) : navigate(`/p/${projectId}/artifacts/${a.id}`)
-            }
+            onOpen={(a) => openArtifact(a.id)}
             onAdd={() => setAdding({ thread: t.part })}
             onDrop={(e) => drop(all, t.part, e)}
           />
@@ -149,13 +134,6 @@ export function HomeArtifacts({
       {!empty && !visible.length && (
         <p className="py-12 text-center text-sm text-muted-foreground">No matches.</p>
       )}
-      <ArtifactDrawer
-        artifact={selected}
-        onClose={close}
-        threads={threads}
-        onMove={(p) => selected && move(selected.id, p)}
-        onRemove={() => selected && remove(selected, close)}
-      />
       <AddArtifactDialog
         projectId={projectId}
         open={!!adding}
@@ -265,24 +243,19 @@ function Shelf({
 export function ThreadArtifacts({
   projectId,
   thread,
-  selectedId,
-  search = '',
-  inPlace = false
+  search = ''
 }: {
   projectId: string
   thread: Thread
-  selectedId?: string
   search?: string
-  inPlace?: boolean
 }) {
   const tasks = useTasks()
   const threads = useThreads(projectId)
   const all = useArtifacts(projectId)
-  const { move, remove, drop } = useArtifactActions(projectId)
+  const { drop } = useArtifactActions(projectId)
   const [adding, setAdding] = useState(false)
   const [over, setOver] = useState(false)
   const query = search.trim().toLowerCase()
-  const base = `/p/${projectId}/t/${thread.id}/artifacts`
   const mine = all.filter((a) => a.part === thread.part)
   const pending = (a: Item) => stateOf(a, tasks).pending.length > 0
   // Needs update first, then newest-changed first.
@@ -291,9 +264,6 @@ export function ThreadArtifacts({
     .sort(
       (a, b) => Number(pending(b)) - Number(pending(a)) || (b.at ?? '').localeCompare(a.at ?? '')
     )
-  const [picked, setPicked] = useState<string | null>(null)
-  const selected = mine.find((a) => a.id === (inPlace ? picked : selectedId))
-  const close = () => (inPlace ? setPicked(null) : navigate(base))
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
@@ -321,25 +291,13 @@ export function ThreadArtifacts({
         }}
       >
         {items.map((a) => (
-          <ArtifactTile
-            key={a.id}
-            artifact={a}
-            draggable
-            onOpen={() => (inPlace ? setPicked(a.id) : navigate(`${base}/${a.id}`))}
-          />
+          <ArtifactTile key={a.id} artifact={a} draggable onOpen={() => openArtifact(a.id)} />
         ))}
         {!query && <AddTile onClick={() => setAdding(true)} className="w-54" />}
       </div>
       {query && !items.length && (
         <p className="py-12 text-center text-sm text-muted-foreground">No matches.</p>
       )}
-      <ArtifactDrawer
-        artifact={selected}
-        onClose={close}
-        threads={threads}
-        onMove={(p) => selected && move(selected.id, p)}
-        onRemove={() => selected && remove(selected, close)}
-      />
       <AddArtifactDialog
         projectId={projectId}
         open={adding}

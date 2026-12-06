@@ -11,7 +11,6 @@ import {
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ArtifactTile } from '@/components/app/artifact-card'
-import { ArtifactDrawer } from '@/components/app/artifact-drawer'
 import { DockedPanel } from '@/components/app/docked-panel'
 import { GitHubMark, RepoBringing, RepoRow } from '@/components/app/github'
 import { PanelExpandButton } from '@/components/app/panel-expand'
@@ -24,12 +23,8 @@ import { useScrollFade } from '@/lib/use-scroll-fade'
 import { cn } from '@/lib/utils'
 import { DECISIONS, PEOPLE, type Project } from '@/lib/workspace'
 import { AddArtifactDialog } from './artifact-parts'
-import {
-  artifactMatches,
-  HomeArtifacts,
-  ThreadArtifacts,
-  useArtifactActions
-} from './artifact-views'
+import { openArtifact } from './artifact-open'
+import { artifactMatches, HomeArtifacts, ThreadArtifacts } from './artifact-views'
 import { DecisionList, DecisionsFooter, decisionMatches } from './decision-list'
 import { pigmentOf } from './hifi-model'
 import { ThreadIcon } from './thread-ui'
@@ -221,31 +216,6 @@ function Shelf({
   )
 }
 
-// An artifact opens in its drawer, from the panel or the full view.
-function LibraryArtifactSheet({
-  project,
-  id,
-  onClose
-}: {
-  project: Project
-  id: string | null
-  onClose: () => void
-}) {
-  const threads = useThreads(project.id)
-  const all = useArtifacts(project.id)
-  const { move, remove } = useArtifactActions(project.id)
-  const selected = all.find((a) => a.id === id)
-  return (
-    <ArtifactDrawer
-      artifact={selected}
-      onClose={onClose}
-      threads={threads}
-      onMove={(p) => selected && move(selected.id, p)}
-      onRemove={() => selected && remove(selected, onClose)}
-    />
-  )
-}
-
 // + on the artifacts adds one, or links a GitHub repo to the project (Keller, Dec 5, picked A). Anyone in the
 // project links a repo, limited access included; an archived project takes neither, and an archived thread
 // takes no new artifacts. GitHub sends you back to this page if you go there to add Whyspace.
@@ -315,7 +285,6 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
   const { openDecision } = useStore()
   const [searching, setSearching] = useState(false)
   const [found, setFound] = useState('')
-  const [openArtifact, setOpenArtifact] = useState<string | null>(null)
   const query = found.trim().toLowerCase()
   const { decisions, artifacts, repos } = useLibraryLists(project, thread, query)
   const add = useAddMenu(project, thread)
@@ -426,7 +395,7 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
               project={project}
               thread={thread}
               artifacts={artifacts}
-              onOpen={(a) => setOpenArtifact(a.id)}
+              onOpen={(a) => openArtifact(a.id)}
             />
           </div>
         ) : (
@@ -435,11 +404,6 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
           </p>
         )}
       </div>
-      <LibraryArtifactSheet
-        project={project}
-        id={openArtifact}
-        onClose={() => setOpenArtifact(null)}
-      />
       {add.dialogs}
     </DockedPanel>
   )
@@ -583,10 +547,9 @@ export function LibraryFull({ project, thread }: { project: Project; thread?: Th
                 projectId={project.id}
                 thread={thread}
                 search={found}
-                inPlace
               />
             ) : (
-              <HomeArtifacts key={project.id} projectId={project.id} search={found} inPlace />
+              <HomeArtifacts key={project.id} projectId={project.id} search={found} />
             )}
             {tab === 'artifacts' && (repos.length > 0 || add.bringing) && (
               <section className="flex flex-col gap-3">

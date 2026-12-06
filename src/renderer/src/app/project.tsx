@@ -17,7 +17,7 @@ const PAGE_NAME = { tasks: 'Tasks', decisions: 'Decisions', artifacts: 'Artifact
 // The access rules only return projects you're in, so a link to any other project shows No access.
 export function ProjectPage() {
   useDataVersion()
-  const [, id, asked = 'home', a, b, c] = useRoute()
+  const [, id, asked = 'home', a, b] = useRoute()
   const project = PROJECTS.find((p) => p.id === id)
   const thread = useAnyThread(project?.id ?? '', asked === 't' ? a : undefined)
   if (!project) return <NoAccess />
@@ -48,13 +48,7 @@ export function ProjectPage() {
           crumb={tab === 'tasks' ? undefined : tab === 'decisions' ? 'Decisions' : 'Artifacts'}
           library={tab === 'tasks'}
         >
-          <ThreadPage
-            key={`${project.id}/${a}`}
-            project={project}
-            threadId={a ?? ''}
-            tab={tab}
-            sub={c}
-          />
+          <ThreadPage key={`${project.id}/${a}`} project={project} threadId={a ?? ''} tab={tab} />
         </ProjectFrame>
       </AppShell>
     )
@@ -82,7 +76,7 @@ export function ProjectPage() {
         crumb={tab === 'home' ? undefined : PAGE_NAME[tab]}
         library={tab === 'home'}
       >
-        <ProjectHome key={project.id} project={project} tab={tab} sub={a} />
+        <ProjectHome key={project.id} project={project} tab={tab} />
       </ProjectFrame>
     </AppShell>
   )

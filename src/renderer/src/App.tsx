@@ -8,6 +8,7 @@ import { ErrorBoundary } from '@/components/app/error-boundary'
 import { TitleBar } from '@/components/app/title-bar'
 import { GlobalDialogs } from '@/components/app/global-dialogs'
 import { DecisionSheetHost } from '@/components/decisions/decision-sheet'
+import { ArtifactOverlayHost } from '@/app/artifact-overlay'
 import { ChatsPage } from '@/app/chats'
 import { listenToChats, loadChats, resetChats } from '@/app/chats-model'
 import { DuetListener, DuetPage } from '@/app/duet-page'
@@ -412,6 +413,7 @@ function Ready({
         </div>
       </div>
       <DecisionSheetHost />
+      <ArtifactOverlayHost />
       <SettingsDialog />
       <GlobalDialogs />
       <DuetListener />
