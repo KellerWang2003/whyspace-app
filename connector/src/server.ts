@@ -1,4 +1,5 @@
-// The connector's tools: list, create and archive projects; find, get and log decisions; answer a
+// The connector's tools: list, create and archive projects; create and archive threads; find, get
+// and log decisions; answer a
 // clash Whyspace found; and find, get, save and update docs. There is no tool that confirms or
 // deletes, and the database turns an AI tool away from everything else too.
 import type { AuthInfo, CallToolResult } from '@modelcontextprotocol/server'
@@ -15,9 +16,12 @@ import {
   createSteps,
   docSteps,
   nextSteps,
+  threadArchiveSteps,
+  threadSteps,
   type Answered,
   type ArtifactSaid,
-  type ProjectSaid
+  type ProjectSaid,
+  type ThreadSaid
 } from './words.js'
 import { Refusal, call, checkClash, forget, workedIn, type ClashFound } from './whyspace.js'
 
@@ -51,6 +55,13 @@ type Project = { id: string } & ProjectSaid & Record<string, unknown>
 const withProjectLink = (project: Project): Project & { url: string } => ({
   ...project,
   url: `${APP_URL}/#/p/${project.id}/home`
+})
+
+// A thread goes out with the link to its page in Whyspace.
+type Thread = { id: string; project_id: string } & ThreadSaid & Record<string, unknown>
+const withThreadLink = (thread: Thread): Thread & { url: string } => ({
+  ...thread,
+  url: `${APP_URL}/#/p/${thread.project_id}/t/${thread.id}`
 })
 
 // A clash as the tool reads it: how the two clash, the confirmed decision with its link, and
@@ -227,6 +238,83 @@ export const mcp = createMcpHandler(
             did: done.did,
             project: withProjectLink(done.project),
             next: archiveSteps(done.did, done.project, bringBack)
+          }
+        })
+    )
+
+    server.registerTool(
+      'create_thread',
+      {
+        ...TOOLS.create_thread,
+        inputSchema: z.object({
+          project_id: id.describe(FIELDS.thread.project_id),
+          name: z
+            .string(PROBLEMS.noThreadName)
+            .trim()
+            .min(1, PROBLEMS.noThreadName)
+            .max(60, PROBLEMS.threadName)
+            .describe(FIELDS.thread.name),
+          about: z.string().max(280, PROBLEMS.about).nullish().describe(FIELDS.thread.about),
+          icon: z.string().max(40, PROBLEMS.icon).nullish().describe(FIELDS.thread.icon)
+        }),
+        annotations: {
+          readOnlyHint: false,
+          destructiveHint: false,
+          // The same name sent again finds the thread already there.
+          idempotentHint: true,
+          openWorldHint: false
+        }
+      },
+      (args, ctx) =>
+        run(ctx.http?.authInfo, async (token) => {
+          const made = await call<{ saved: 'new' | 'exists' | 'archived'; thread: Thread }>(
+            token,
+            'connector_create_thread',
+            {
+              p_project_id: args.project_id,
+              p_name: args.name,
+              p_about: args.about ?? null,
+              p_icon: args.icon ?? null
+            }
+          )
+          await workedIn(token, made.thread.project_id)
+          return {
+            saved: made.saved,
+            thread: withThreadLink(made.thread),
+            next: threadSteps(made.saved, made.thread)
+          }
+        })
+    )
+
+    server.registerTool(
+      'archive_thread',
+      {
+        ...TOOLS.archive_thread,
+        inputSchema: z.object({
+          thread_id: id.describe(FIELDS.thread.thread_id),
+          restore: z.boolean(PROBLEMS.restore).nullish().describe(FIELDS.thread.restore)
+        }),
+        annotations: {
+          readOnlyHint: false,
+          // An archived thread keeps its page and everything in it, and it can be restored.
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: false
+        }
+      },
+      (args, ctx) =>
+        run(ctx.http?.authInfo, async (token) => {
+          const restore = args.restore === true
+          const done = await call<{ did: 'archived' | 'restored' | 'unchanged'; thread: Thread }>(
+            token,
+            'connector_archive_thread',
+            { p_thread_id: args.thread_id, p_restore: restore }
+          )
+          await workedIn(token, done.thread.project_id)
+          return {
+            did: done.did,
+            thread: withThreadLink(done.thread),
+            next: threadArchiveSteps(done.did, done.thread, restore)
           }
         })
     )

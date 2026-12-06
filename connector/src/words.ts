@@ -31,6 +31,8 @@ Saving a new doc. When the person asks you to save or share a doc you wrote, lik
 
 Projects. Start a project with create_project only when the person asks for one, or says yes when you offer. Archiving takes a project out of everyone's sidebar, so when they ask you to archive one, name it and check with them first, then call archive_project. Nothing in it is deleted, and archive_project with bring_back brings it back. Only members of a workspace can start or archive its projects: with limited access, tell them to ask a member.
 
+Threads. A thread is a part of a project, like Research or Launch. Add one with create_thread when the person asks for one, or says yes when you offer, after checking list_projects for a thread that already fits. Archive one with archive_thread only when the person asks, naming it. Archiving takes it out of the project's sidebar and keeps its page and everything in it, and archive_thread with restore brings it back. Anyone in a project can add, archive and restore its threads.
+
 Marks. Confirmed: the team agreed. From precedent: a guess that builds on a confirmed decision. Guess: not confirmed yet. Open: a question nobody has answered. Clash: it goes against a confirmed decision, and stays open until the two people settle it in Whyspace. Treat only Confirmed as settled.
 
 Words. Say "decisions", never "calls". A thread is a part of a project. An artifact is a doc, a design, a repo or a file the team keeps in Whyspace or links to from there.`
@@ -39,7 +41,7 @@ export const TOOLS = {
   list_projects: {
     title: 'List projects',
     description:
-      "Lists this person's Whyspace projects and each project's threads, their workspaces with their access in each (owner, member or limited), and their archived projects apart. A thread is a part of a project, like Research or Launch. Call it to find the project_id and thread_id a decision belongs to, and the workspace_id to start a project in."
+      "Lists this person's Whyspace projects and each project's threads with its archived threads apart, their workspaces with their access in each (owner, member or limited), and their archived projects apart. A thread is a part of a project, like Research or Launch. Call it to find the project_id and thread_id a decision belongs to, the workspace_id to start a project in, and whether a thread already fits before you create one."
   },
   create_project: {
     title: 'Create a project',
@@ -50,6 +52,16 @@ export const TOOLS = {
     title: 'Archive a project',
     description:
       "Archives one of the person's projects: it leaves everyone's sidebar and lists, and everything in it is kept. Send bring_back to bring an archived one back instead. Ask the person first, naming the project. Only members of the workspace can archive a project or bring one back, never someone with limited access. It never deletes."
+  },
+  create_thread: {
+    title: 'Create a thread',
+    description:
+      "Adds a thread to one of the person's projects, like the + beside a project's threads in Whyspace: it goes at the end of the project's threads, and everyone in the project sees it. A thread is a part of a project, like Research or Launch. Call it only when the person asks for a thread, or says yes when you offer, after checking list_projects for one that already fits. A thread with the same name already in that project comes back instead of a second one. Anyone in the project can add one."
+  },
+  archive_thread: {
+    title: 'Archive a thread',
+    description:
+      "Archives a thread in one of the person's projects: it leaves the project's sidebar and Home, and its page and everything in it are kept. Send restore to bring an archived one back instead. Call it only when the person asks, naming the thread. Anyone in the project can archive or restore its threads. It never deletes."
   },
   find_decisions: {
     title: 'Find decisions',
@@ -110,6 +122,16 @@ export const FIELDS = {
     project_id: 'The project, from list_projects, where archived projects are listed apart.',
     bring_back: 'True to bring an archived project back instead of archiving it.'
   },
+  thread: {
+    project_id: 'The project it goes in, from list_projects.',
+    name: 'A short name the team will know it by, like "Research" or "Launch video". Up to 60 characters.',
+    about:
+      'What the thread is for, in a sentence, like "Interviews with cat owners." Up to 280 characters. The team\'s AI tools read it.',
+    icon: 'An icon that fits it, one of: hash, flask, messages, bulb, palette, pen, phone, code, wrench, megaphone, film, camera, music, mic, presentation, book, users, chart, target, rocket, calendar, globe, sparkles, heart. Leave it out for a hash.',
+    thread_id:
+      "The thread, from that project's threads in list_projects, or its archived_threads to restore one.",
+    restore: 'True to restore an archived thread instead of archiving it.'
+  },
   log: {
     project_id:
       'The project it belongs to, from list_projects. Leave it out only when you send decision_id.',
@@ -154,12 +176,16 @@ export const FIELDS = {
 
 /** What a tool reads when it sends something Whyspace can't take, so it can put it right itself. */
 export const PROBLEMS = {
-  id: "That isn't an id from Whyspace. Use the ids list_projects, create_project, find_decisions, log_decision, find_artifacts and save_artifact gave you.",
+  id: "That isn't an id from Whyspace. Use the ids list_projects, create_project, create_thread, find_decisions, log_decision, find_artifacts and save_artifact gave you.",
   noProjectName: 'A project needs a name.',
   projectName: 'Keep the name under 80 characters.',
   brief: 'Keep the brief under 280 characters.',
   icon: 'Pick one of the icons listed, or leave it out.',
   bringBack: 'Send bring_back as true or false.',
+  noThreadName: 'A thread needs a name.',
+  threadName: 'Keep the name under 60 characters.',
+  about: "Keep what it's about under 280 characters.",
+  restore: 'Send restore as true or false.',
   query: 'Keep the search under 500 characters.',
   noTitle: 'A decision needs a title.',
   title: 'Keep the title under 200 characters, and put the reasons in the why.',
@@ -399,6 +425,57 @@ export function archiveSteps(
         bringBack
           ? `${project.name} isn't archived, so nothing changed.`
           : `${project.name} was already archived, so nothing changed.`
+      ]
+  }
+}
+
+/** A thread as the database sends it (private.thread_for_tools). */
+export type ThreadSaid = {
+  name: string
+  project?: string
+}
+
+/** What to do next, sent back with every thread create_thread adds or finds. */
+export function threadSteps(saved: 'new' | 'exists' | 'archived', thread: ThreadSaid): string[] {
+  const where = thread.project ? ` in ${thread.project}` : ''
+  switch (saved) {
+    case 'new':
+      return [
+        `Tell the person in one short line that you added the thread ${thread.name}${where}, with its url. Everyone in the project sees it.`,
+        'Log decisions and save docs to it with its id as thread_id.'
+      ]
+    case 'exists':
+      return [
+        `${thread.name} is already a thread${where}, so nothing new was added. Tell the person, with its url, and use that one.`
+      ]
+    case 'archived':
+      return [
+        `${thread.name} is an archived thread${where}, so nothing new was added. Ask the person whether to restore it, with archive_thread and restore, or to pick another name.`
+      ]
+  }
+}
+
+/** What to do next, sent back with every thread archive_thread archives or restores. */
+export function threadArchiveSteps(
+  did: 'archived' | 'restored' | 'unchanged',
+  thread: ThreadSaid,
+  restore: boolean
+): string[] {
+  const where = thread.project ? ` in ${thread.project}` : ''
+  switch (did) {
+    case 'archived':
+      return [
+        `Tell the person in one short line that you archived the thread ${thread.name}${where}. It's out of the project's sidebar, its page and everything in it are kept, and anyone in the project can restore it.`
+      ]
+    case 'restored':
+      return [
+        `Tell the person in one short line that the thread ${thread.name} is back${where}, with its url.`
+      ]
+    case 'unchanged':
+      return [
+        restore
+          ? `${thread.name} isn't archived, so nothing changed.`
+          : `${thread.name} was already archived, so nothing changed.`
       ]
   }
 }
