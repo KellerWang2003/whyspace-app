@@ -15,6 +15,7 @@ import {
   errorText,
   loadAiCredits,
   loadContextDocs,
+  loadWork,
   loadWorkspaceRows,
   signedLinks,
   updateProject,
@@ -638,6 +639,21 @@ export function workedHere(projectId: string, at = Date.now()): void {
   if ((WORKED_AT[projectId] ?? 0) >= at) return
   WORKED_AT[projectId] = at
   bump()
+}
+
+/** Reads when you last worked in each project again, without loading the rest: your AI tools work while the app
+ * sits open, and the nav shows it (app/work-here.ts). */
+export async function refreshWork(): Promise<void> {
+  const rows = await loadWork()
+  let moved = false
+  for (const w of rows) {
+    const at = new Date(w.last_at).getTime()
+    if (at > (WORKED_AT[w.project_id] ?? 0)) {
+      WORKED_AT[w.project_id] = at
+      moved = true
+    }
+  }
+  if (moved) bump()
 }
 
 // The names a row's source can say. Anything else reads as a link, and either way its address has the last word

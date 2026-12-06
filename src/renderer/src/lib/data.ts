@@ -287,7 +287,7 @@ export type WorkspaceRows = Awaited<ReturnType<typeof loadWorkspaceRows>>
 
 // When you last worked in each of your projects (only your own rows come back), for Active projects. A workspace
 // still opens without it: its projects just show as inactive until it can be read.
-async function loadWork() {
+export async function loadWork() {
   const { data, error } = await supabase.from('project_work').select('project_id, last_at, tool')
   return error ? [] : data
 }
