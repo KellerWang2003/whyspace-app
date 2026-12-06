@@ -584,6 +584,17 @@ html[data-resizing] * {
   .typing-dot { animation: none; opacity: 0.6; }
 }
 
+/* A project you or your AI tools are working in now (Keller, Dec 6, app/active-nav.tsx): its dot in the nav breathes,
+   fading and shrinking a little and back. The gray of the 2 hours after tells them apart when motion is reduced. */
+.breathe-dot { animation: breathe-dot 1.8s ease-in-out infinite; }
+@keyframes breathe-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.2; transform: scale(0.7); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .breathe-dot { animation: none; }
+}
+
 /* Loading (Keller, Dec 2, components/brand/bloom.tsx): what was waiting settles in as the wash lifts, from a touch
    soft to sharp; the skeleton screen over it lifts away. Reduced motion: a quick fade. */
 .bloom-settle { animation: bloom-settle 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }

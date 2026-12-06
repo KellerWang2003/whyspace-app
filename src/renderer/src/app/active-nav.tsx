@@ -75,6 +75,7 @@ import {
   peopleIn,
   splitThreads,
   workingNow,
+  workState,
   type Doing
 } from './active-model'
 
@@ -814,7 +815,7 @@ function PinnedTray({ route, panel }: { route: string[]; panel: Ref<HTMLDivEleme
                       icon={<ProjectMark project={p.id} look="tile" className="size-5" />}
                       label={p.name}
                       active={route[0] === 'p' && route[1] === p.id}
-                      end={agentWorking(p.id) && <AgentDot />}
+                      end={<AgentDot project={p.id} />}
                       onClick={() => navigate(`/p/${p.id}/home`)}
                       className={cn(TRAY_ROW, 'shrink-0')}
                     />
@@ -876,12 +877,23 @@ function ProjectBackdrop({ project, on }: { project: string; on: boolean }) {
   )
 }
 
-// A project your agent is working in right now.
-function AgentDot() {
+// How fresh your work in a project is (Keller, Dec 6): the dot breathes while you or your AI tools are working there
+// now, and stays a still gray for the rest of the 2 hours. Nothing when the project isn't active.
+function AgentDot({ project }: { project: string }) {
+  const state = workState(project)
+  if (!state) return null
   return (
     <span className="flex size-4 shrink-0 items-center justify-center">
-      <span aria-hidden className="size-1.5 rounded-full bg-foreground" />
-      <span className="sr-only">Your agent is working here</span>
+      <span
+        aria-hidden
+        className={cn(
+          'size-1.5 rounded-full',
+          state === 'now' ? 'breathe-dot bg-foreground' : 'bg-muted-foreground/50'
+        )}
+      />
+      <span className="sr-only">
+        {state === 'now' ? 'Working here now' : 'Worked here in the last 2 hours'}
+      </span>
     </span>
   )
 }
@@ -2455,7 +2467,7 @@ function ProjectCard({
           className={cn('size-5', quiet && 'grayscale')}
         />
         <h2 className="min-w-0 flex-1 truncate type-heading">{project.name}</h2>
-        {agentWorking(project.id) && <AgentDot />}
+        <AgentDot project={project.id} />
         <Faces ids={project.members} max={4} />
         <Button
           variant="ghost"

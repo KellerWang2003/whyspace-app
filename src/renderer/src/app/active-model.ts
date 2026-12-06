@@ -94,6 +94,19 @@ export function agentWorking(projectId: string, now = Date.now()): boolean {
   return activeSince(projectId, now) > 0
 }
 
+// Its dot in the nav says how fresh the work is (Keller, Dec 6): it breathes while you or one of your AI tools are
+// working there now, meaning something in the last 10 minutes (the app notes your work every 5 minutes while you use
+// it), and turns a still gray for the rest of the 2 hours. After that the project isn't active and has no dot.
+export const WORKING_NOW_MS = 10 * 60_000
+export type WorkState = 'now' | 'recent'
+
+/** How fresh your work in a project is, or null when it isn't active. */
+export function workState(projectId: string, now = Date.now()): WorkState | null {
+  const last = activeSince(projectId, now)
+  if (!last) return null
+  return now - last < WORKING_NOW_MS ? 'now' : 'recent'
+}
+
 /** Your projects in Active projects: pinned ones always, in your order, then the ones you're working in. */
 export function activeProjects(): Project[] {
   const live = MY_PROJECTS.filter((p) => !p.archived)
