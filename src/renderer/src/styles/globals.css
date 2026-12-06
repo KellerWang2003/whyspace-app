@@ -118,6 +118,9 @@
   --active-person-w: 10.5rem;
   /* How far down an Overview card its painted project color reaches before it has faded out (Keller, Dec 4). */
   --active-tint-reach: 24%;
+  /* How much of a card shows once it has scrolled in under the nav, and how quickly it fades to that past the edge. */
+  --active-under-nav: 10%;
+  --active-under-ramp: 0.75rem;
   --event-when-w: 4.5rem;
   /* Library, docked at the page's right (app/library.tsx). It takes room from the page and never covers it. */
   --library-w: 380px;
@@ -462,6 +465,16 @@
    toward its foot, so it reads as cut short. */
 @utility peek-fade {
   mask-image: linear-gradient(to bottom, black 45%, transparent);
+}
+/* Active projects' cards as they scroll in under the nav (app/active-nav.tsx, Keller, Dec 6): whole up to the nav's
+   edge, barely there just past it, and gone well before the window's edge. */
+@utility under-nav-fade {
+  mask-image: linear-gradient(
+    to right,
+    transparent calc(var(--nav-w) * 0.4),
+    rgb(0 0 0 / var(--active-under-nav)) calc(var(--nav-w) - var(--active-under-ramp)),
+    black var(--nav-w)
+  );
 }
 
 @utility type-display {

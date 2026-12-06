@@ -462,24 +462,9 @@ function measureLayout(
     Math.max(0, ...dots.map((d) => d.full - d.rest)) +
     (divider ? DIVIDER_ROOM : 0)
   if (row) row.style.width = `${dotsWide}px`
-  // The cards never fill the row when there are more than fit (Keller, Dec 4): they narrow a little, never widen,
-  // so part of the next one always shows at the edge, which says the row scrolls. When they all fit, they keep
-  // their width.
+  // Every card keeps its own width, whatever the window's (Keller, Dec 6): the row scrolls past what doesn't fit.
   const cardRow = board?.querySelector<HTMLElement>('[data-card-row]')
-  if (board && cardRow) {
-    const room = cardRow.clientWidth
-    const gap = parseFloat(getComputedStyle(cardRow).columnGap) || 0
-    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
-    const want =
-      (parseFloat(getComputedStyle(board).getPropertyValue('--active-card-w')) || 21) * rem
-    const count = cardRow.querySelectorAll('[data-card]').length
-    const fits = (room + gap) / (want + gap)
-    // How many whole cards show beside the part of the next one: as many as keep them at or just under their
-    // usual width.
-    const whole = Math.max(1, Math.ceil(fits - CARD_PEEK))
-    const wide = count > Math.floor(fits) ? (room - gap * whole) / (whole + CARD_PEEK) : want
-    board.style.setProperty('--active-card-fit', `${wide}px`)
-  }
+  const rowBox = cardRow?.getBoundingClientRect()
   const arc = ring?.querySelector<SVGElement>('[data-ring-arc]')
   const ready = ring?.querySelector<HTMLElement>('[data-ring-ready]')
   const label = ring?.querySelector<HTMLElement>('[data-ring-label]')
@@ -493,10 +478,15 @@ function measureLayout(
     grow,
     board,
     tops: [...(board?.querySelectorAll<HTMLElement>('[data-board-top]') ?? [])],
-    // Where each card sits in the window with the row unscrolled (the row is the cards' offset parent).
+    // Where each card sits in the window with the row unscrolled. Read off the screen, since a group with a
+    // hairline beside it is its cards' offset parent.
     cards: [...(cardRow?.querySelectorAll<HTMLElement>('[data-card]') ?? [])].map((el) => ({
       el,
-      left: (cardRow?.offsetLeft ?? 0) + el.offsetLeft,
+      left:
+        (cardRow?.offsetLeft ?? 0) +
+        el.getBoundingClientRect().left -
+        (rowBox?.left ?? 0) +
+        (cardRow?.scrollLeft ?? 0),
       wide: el.offsetWidth
     })),
     scroll: cardRow?.scrollLeft ?? 0,
@@ -984,9 +974,8 @@ const RING_ROOM = RING_SIZE + 24
 // many px.
 const RING_FADE = 32
 const RING_LABEL_AT = 56
-// How far short of its place a card waits, and how much of the next card shows when they don't all fit.
+// How far short of its place a card waits.
 const CARD_SLIDE = 24
-const CARD_PEEK = 0.35
 // How much of the page's way the title takes to come in.
 const TITLE_IN = 200
 // A page dot at its fullest is this many spacing steps wide, with this many px between dots.
@@ -2380,6 +2369,8 @@ function Board({
     { label: 'Pinned', quiet: true, projects: projects.filter((p) => p.pinned) },
     { label: 'Active', quiet: false, projects: projects.filter((p) => !p.pinned) }
   ].filter((g) => g.projects.length)
+  // The row runs the window's whole width, under the nav (Keller, Dec 6): a card scrolled left slides in behind the
+  // nav and fades away there, and on the right it bleeds to the window's edge.
   return createPortal(
     <div
       ref={ref}
@@ -2387,18 +2378,35 @@ function Board({
       role="region"
       aria-label={OVERVIEW}
       style={{ '--nav-w': navW || undefined, opacity: 0 } as CSSProperties}
-      className="pointer-events-none fixed will-change-[opacity] inset-y-0 right-0 left-0 z-50 flex flex-col overflow-hidden bg-sidebar pr-2 pb-2 pl-2 text-sidebar-foreground md:z-40 md:bg-transparent md:pl-(--nav-w)"
+      className="pointer-events-none fixed will-change-[opacity] inset-y-0 right-0 left-0 z-50 flex flex-col overflow-hidden bg-sidebar px-2 pb-2 text-sidebar-foreground md:z-20 md:bg-transparent md:px-0"
     >
+      {/* A short hairline on the top strip between the nav's Search and the board (Keller, Dec 6). */}
+      <span
+        data-board-top
+        aria-hidden
+        className="absolute top-0 left-(--nav-w) hidden h-(--titlebar-h) items-center will-change-[opacity] md:flex"
+      >
+        <span className="h-4 w-px bg-foreground/12" />
+      </span>
       <div
         data-card-row
-        className="pointer-events-auto relative flex min-h-0 flex-1 snap-x gap-2 overflow-x-auto"
+        className="pointer-events-auto relative flex min-h-0 flex-1 snap-x overflow-x-auto [scrollbar-width:none] md:scroll-pl-(--nav-w) md:pr-2 md:pl-(--nav-w) md:under-nav-fade"
       >
         {groups.map((g, n) => (
-          <div key={g.label} className={cn('flex flex-none flex-col', n > 0 && 'ml-4')}>
+          <div key={g.label} className={cn('flex flex-none flex-col', n > 0 && 'relative ml-6')}>
+            {n > 0 && (
+              // The hairline between the two groups, in the gap, from the cards' top to their bottom.
+              <span
+                aria-hidden
+                className="absolute top-(--titlebar-h) bottom-0 -left-3 w-px bg-foreground/12"
+              />
+            )}
+            {/* The cards scroll; the group's label stays at the row's left edge while any of its cards show, until
+                the next group's label takes its place (Keller, Dec 6). */}
             <h2
               data-title-bar
               data-board-top
-              className="flex h-(--titlebar-h) shrink-0 items-center pl-3.5 type-caption text-muted-foreground will-change-[opacity]"
+              className="sticky left-0 flex h-(--titlebar-h) shrink-0 items-center self-start pr-3.5 pl-3.5 type-caption text-muted-foreground will-change-[opacity]"
             >
               {g.label}
             </h2>
@@ -2440,7 +2448,7 @@ function ProjectCard({
     <section
       data-card={project.id}
       aria-label={project.name}
-      className="relative isolate flex w-(--active-card-fit) flex-none snap-start flex-col overflow-hidden rounded-sheet bg-(--panel-tint) px-3 pb-3 will-change-[transform,opacity] [--muted-foreground:var(--muted-on-wash)]"
+      className="relative isolate flex w-(--active-card-w) flex-none snap-start flex-col overflow-hidden rounded-sheet bg-(--panel-tint) px-3 pb-3 will-change-[transform,opacity] [--muted-foreground:var(--muted-on-wash)]"
     >
       <CardWash color={projectWash(color)} seed={index + 3} quiet={quiet} />
       <header className="flex h-12 shrink-0 items-center gap-2.5 px-0.5">

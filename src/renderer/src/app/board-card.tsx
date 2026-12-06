@@ -249,7 +249,7 @@ export function BoardPeople({ project }: { project: Project }) {
       {people.length ? (
         <div
           ref={fade}
-          className="scroll-fade -mx-3 flex shrink-0 snap-x gap-2 overflow-x-auto px-3 scroll-px-3"
+          className="scroll-fade -mx-3 flex shrink-0 snap-x gap-2 overflow-x-auto px-3 [scrollbar-width:none] scroll-px-3"
         >
           {people.map((d) => {
             const where = d.tool ?? threadName(d.part)
@@ -381,7 +381,7 @@ export function BoardToday({ project }: { project: Project }) {
     <>
       {/* At the bottom, at a fixed height that scrolls (Keller, Dec 6): it's what's done, so it can wait. */}
       <h3 className="mt-auto px-0.5 pt-4 pb-1.5 type-caption text-muted-foreground">Today</h3>
-      <div className="flex h-(--active-today-h) shrink-0 flex-col overflow-y-auto rounded-lg bg-background p-1">
+      <div className="flex h-(--active-today-h) shrink-0 flex-col overflow-y-auto rounded-lg [scrollbar-width:none] bg-background p-1">
         {events.map((e) => (
           <button
             key={e.key}
