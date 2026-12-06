@@ -185,8 +185,10 @@
   /* The edit button on a project card's cover in All projects: in from the card's corner, its corner concentric. */
   --cover-edit-gap: 0.5rem;
   --cover-edit-radius: calc(var(--artifact-preview-radius) - var(--cover-edit-gap));
-  /* A project's card on All projects keeps this width instead of stretching across the page (Keller, Dec 6). */
-  --project-card-w: 300px;
+  /* All projects sits in a centered column this wide at most, and its cards fill the row but are never narrower
+     than --project-card-min (Keller, Dec 6). */
+  --all-projects-w: 1120px;
+  --project-card-min: 260px;
   --picture-radius: calc(var(--radius) + 4px - var(--spacing) * 3);
   /* Every decision is a slip of paper with its top right corner folded down (components/decisions/decision-card.tsx,
      picked Nov 19), so it reads as a decision at a glance. Nothing else in the app has the fold. The flap's side on a
