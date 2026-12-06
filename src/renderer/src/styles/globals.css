@@ -113,6 +113,9 @@
   --active-card-w: 21rem;
   --active-since-h: 8.5rem;
   --active-now-h: 10.25rem;
+  /* Its Today list at the bottom, which scrolls past this (Keller, Dec 6), and each card in its Who's on what row. */
+  --active-today-h: 11rem;
+  --active-person-w: 10.5rem;
   /* How far down an Overview card its painted project color reaches before it has faded out (Keller, Dec 4). */
   --active-tint-reach: 24%;
   --event-when-w: 4.5rem;
