@@ -1,5 +1,7 @@
 import { ImageUp, LayoutGrid, List, Pin, Plus } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
+import { PinTip } from '@/app/onboarding-tips'
+import { markSeen } from '@/app/onboarding'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -18,7 +20,7 @@ import { archivedLine, bringBackProject } from '@/app/project-archive'
 
 // A project on All projects (Keller, Dec 6, picked B): its cover 6px inside a bordered card, as artifacts are, then
 // its name, when it last changed, and Pin. Nothing else.
-export function ProjectCard({ project }: { project: Project }) {
+export function ProjectCard({ project, tip }: { project: Project; tip?: boolean }) {
   const ask = `#/p/${project.id}/home`
   return (
     <div className="group/card min-w-0 rounded-card border p-(--artifact-card-pad)">
@@ -43,7 +45,7 @@ export function ProjectCard({ project }: { project: Project }) {
             <p className="mt-0.5 text-xs text-muted-foreground">Updated {project.updated}</p>
           )}
         </div>
-        <PinButton id={project.id} name={project.name} />
+        <PinButton id={project.id} name={project.name} tip={tip} />
       </div>
     </div>
   )
@@ -81,20 +83,29 @@ function CoverButton({ project }: { project: Project }) {
 }
 
 // Pinned projects sit in the nav. A labeled toggle, so it's easy to find (Keller, Dec 6): Pin, or Pinned when it's on.
-function PinButton({ id, name }: { id: string; name: string }) {
+// The first project's carries the one-time tip about pinning (`tip`), which pinning or unpinning anything ends.
+function PinButton({ id, name, tip }: { id: string; name: string; tip?: boolean }) {
   const pinned = usePinned(id)
+  const [el, setEl] = useState<HTMLButtonElement | null>(null)
   return (
-    <Toggle
-      variant="outline"
-      size="sm"
-      pressed={pinned}
-      onPressedChange={(on) => setPinned(id, on)}
-      aria-label={pinned ? `Unpin ${name} from the sidebar` : `Pin ${name} to the sidebar`}
-      className="shrink-0 gap-1.5 px-2.5 data-pressed:border-transparent"
-    >
-      <Pin className={cn(pinned && 'fill-current')} />
-      {pinned ? 'Pinned' : 'Pin'}
-    </Toggle>
+    <>
+      <Toggle
+        ref={setEl}
+        variant="outline"
+        size="sm"
+        pressed={pinned}
+        onPressedChange={(on) => {
+          markSeen('pin')
+          setPinned(id, on)
+        }}
+        aria-label={pinned ? `Unpin ${name} from the sidebar` : `Pin ${name} to the sidebar`}
+        className="shrink-0 gap-1.5 px-2.5 data-pressed:border-transparent"
+      >
+        <Pin className={cn(pinned && 'fill-current')} />
+        {pinned ? 'Pinned' : 'Pin'}
+      </Toggle>
+      {tip && <PinTip anchor={el} />}
+    </>
   )
 }
 
@@ -196,8 +207,8 @@ export function Projects() {
             ) : (
               // Cards fill the row and never get narrower than their least width (Keller, Dec 6).
               <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,var(--project-card-min)),1fr))] items-start gap-6">
-                {projects.map((project) => (
-                  <ProjectCard key={project.id} project={project} />
+                {projects.map((project, i) => (
+                  <ProjectCard key={project.id} project={project} tip={i === 0} />
                 ))}
               </div>
             )}
@@ -247,17 +258,17 @@ export function ArchivedProjects({
 function ProjectList({ projects }: { projects: Project[] }) {
   return (
     <div className="flex flex-col gap-2">
-      {projects.map((p) => (
-        <ProjectRow key={p.id} project={p} />
+      {projects.map((p, i) => (
+        <ProjectRow key={p.id} project={p} tip={i === 0} />
       ))}
     </div>
   )
 }
 
-export function ProjectRow({ project }: { project: Project }) {
+export function ProjectRow({ project, tip }: { project: Project; tip?: boolean }) {
   return (
     <RowShell project={project} line={project.updated && `Updated ${project.updated}`}>
-      <PinButton id={project.id} name={project.name} />
+      <PinButton id={project.id} name={project.name} tip={tip} />
     </RowShell>
   )
 }

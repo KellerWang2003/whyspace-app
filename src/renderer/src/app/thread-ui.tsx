@@ -72,6 +72,7 @@ import {
   setShown,
   THREAD_COLORS,
   threadOf,
+  threadsNow,
   updateThread,
   useHidden,
   useThreads,
@@ -332,6 +333,13 @@ export function ThreadIconButton({
   )
 }
 
+// The threads the New thread pop-up suggests, each with its icon and color (Keller, Dec 6).
+const SUGGESTED_THREADS = [
+  { name: 'Research', icon: 'flask', color: THREAD_COLORS[0].value },
+  { name: 'Design', icon: 'palette', color: THREAD_COLORS[1].value },
+  { name: 'Launch', icon: 'megaphone', color: THREAD_COLORS[2].value }
+]
+
 // New thread: its look and a name. Creating it opens the thread. Its color comes free (the next one unused) until
 // you pick one.
 export function NewThreadDialog({
@@ -347,6 +355,11 @@ export function NewThreadDialog({
   const [icon, setIcon] = useState('hash')
   const [picked, setPicked] = useState<string | null>(null)
   const color = picked ?? nextColor(projectId)
+  const nameRef = useRef<HTMLInputElement>(null)
+  // Suggested threads (Keller, Dec 6): a tap fills in the name, icon and color. The ones the project already has
+  // aren't suggested again.
+  const taken = new Set(threadsNow(projectId).map((t) => t.name.trim().toLowerCase()))
+  const ideas = SUGGESTED_THREADS.filter((t) => !taken.has(t.name.toLowerCase()))
   const close = () => {
     setName('')
     setIcon('hash')
@@ -393,6 +406,7 @@ export function NewThreadDialog({
                   </Button>
                 </ThreadLookPopover>
                 <Input
+                  ref={nameRef}
                   id="new-thread-name"
                   placeholder="Untitled thread"
                   value={name}
@@ -400,6 +414,35 @@ export function NewThreadDialog({
                   autoFocus
                 />
               </div>
+              {ideas.length > 0 && (
+                <>
+                  <p className="pt-2 text-xs text-muted-foreground">Suggested threads</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {ideas.map((t) => (
+                      <Button
+                        key={t.name}
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        className="h-7 gap-1.5 px-2 text-sm has-[>svg]:px-1.5"
+                        onClick={() => {
+                          setName(t.name)
+                          setIcon(t.icon)
+                          setPicked(t.color)
+                          nameRef.current?.focus()
+                        }}
+                      >
+                        <ThreadIcon
+                          thread={{ icon: t.icon, part: '' }}
+                          className="size-3.5"
+                          style={{ color: pigment(t.color) }}
+                        />
+                        {t.name}
+                      </Button>
+                    ))}
+                  </div>
+                </>
+              )}
             </Field>
           </FieldGroup>
           <DialogFooter className="mt-6">

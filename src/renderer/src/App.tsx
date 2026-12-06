@@ -12,6 +12,7 @@ import { ArtifactOverlayHost } from '@/app/artifact-overlay'
 import { ChatsPage } from '@/app/chats'
 import { listenToChats, loadChats, resetChats } from '@/app/chats-model'
 import { DuetListener, DuetPage } from '@/app/duet-page'
+import { OnboardingListener } from '@/app/onboarding-tips'
 import { loadDuetChats, resetDuetChats } from '@/app/duet-state'
 import { loadFaces, resetFaces } from '@/app/duet-face'
 import { ProjectPage } from '@/app/project'
@@ -57,10 +58,13 @@ import { AcceptInvite, CreateWorkspaceStep } from '@/screens/welcome'
 import { noteForSite } from '@/lib/site-note'
 
 // Only in `npm run dev`: the Components screen, the testing page and the debug tab that opens them.
-// A build leaves all three out.
+// A build leaves the first two out. The web app's preview links (*.vercel.app) have the debug tab too, for trying
+// things like Reset onboarding before they ship (Keller, Dec 6); app.whyspace.app and the desktop app don't.
 const Components = import.meta.env.DEV ? lazy(() => import('@/screens/components')) : null
 const Testing = import.meta.env.DEV ? lazy(() => import('@/screens/testing')) : null
-const DebugTab = import.meta.env.DEV ? lazy(() => import('@/components/app/debug-tab')) : null
+const preview = platform.kind === 'web' && window.location.hostname.endsWith('.vercel.app')
+const DebugTab =
+  import.meta.env.DEV || preview ? lazy(() => import('@/components/app/debug-tab')) : null
 
 // An AI tool sent this browser to the allow page (screens/allow-tool.tsx). Read once: the address
 // doesn't change while the page is open.
@@ -419,6 +423,7 @@ function Ready({
       <SettingsDialog />
       <GlobalDialogs />
       <DuetListener />
+      <OnboardingListener />
       {DebugTab && (
         <Suspense fallback={null}>
           <DebugTab />

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { ChevronRight, MoreHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ProjectIconButton } from '@/components/app/project-icon-picker'
@@ -5,6 +6,7 @@ import { ProjectMark } from '@/components/app/project-mark'
 import { cn } from '@/lib/utils'
 import type { Project } from '@/lib/workspace'
 import { LibraryButton } from './content-bar'
+import { DecisionsHint } from './onboarding-tips'
 import { pigmentOf } from './hifi-model'
 import { ProjectMenu } from './main-nav'
 import { GLIDE, useRoomForFloatingTrigger, useRoomForTitleBarButtons } from './title-bar-room'
@@ -22,6 +24,8 @@ import type { Thread } from './threads'
 export function ProjectBar({ project, thread }: { project: Project; thread?: Thread }) {
   const roomForButtons = useRoomForTitleBarButtons()
   const roomForTrigger = useRoomForFloatingTrigger()
+  // Decisions and artifacts, for the hint that points at it once Start here is over (Keller, Dec 6).
+  const [library, setLibrary] = useState<HTMLSpanElement | null>(null)
   return (
     <div
       data-title-bar
@@ -50,7 +54,10 @@ export function ProjectBar({ project, thread }: { project: Project; thread?: Thr
       </nav>
       <div className="my-auto ml-auto flex shrink-0 items-center gap-1 pl-2">
         <Options project={project} thread={thread} />
-        <LibraryButton />
+        <span ref={setLibrary} className="flex">
+          <LibraryButton />
+        </span>
+        <DecisionsHint project={project} anchor={library} />
       </div>
     </div>
   )
