@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react'
 import { ChevronRight } from 'lucide-react'
-import { ProjectMark } from '@/components/app/project-mark'
+import { MarkTile, ProjectMark } from '@/components/app/project-mark'
+import type { PillMark } from '@/components/app/project-icon'
 import { WhyspaceMark } from '@/components/brand/logo'
 import { ThreadChip } from '@/app/hifi-kit'
 import { cn } from '@/lib/utils'
@@ -56,21 +57,21 @@ export function OverlayWhere({
 // second spot.
 // Under them, how many things wait, a clash among them (Nov 25: no clash mark).
 // Nothing waiting: the mark alone. With no project to show yet, the Whyspace mark.
-export function OverlayFold({ projects, count }: { projects: string[]; count: number }) {
-  const [first, second] = projects
-  const extra = projects.length - 1
+export function OverlayFold({ marks, count }: { marks: PillMark[]; count: number }) {
+  const [first, second] = marks
+  const extra = marks.length - 1
   return (
     <span className="flex flex-col items-center gap-2">
       {!first ? (
         <WhyspaceMark title={null} className="w-6" />
       ) : !second ? (
-        <ProjectMark project={first} look="tile" className="size-7" />
+        <MarkTile {...first} look="tile" className="size-7" />
       ) : (
         <span className="relative size-8">
-          <ProjectMark project={first} look="tile" className="absolute top-0 left-0 size-5" />
+          <MarkTile {...first} look="tile" className="absolute top-0 left-0 size-5" />
           <span data-pill-cut className="absolute right-0 bottom-0 flex rounded-md p-0.5">
             {extra === 1 ? (
-              <ProjectMark project={second} look="tile" className="size-5" />
+              <MarkTile {...second} look="tile" className="size-5" />
             ) : (
               <span className="grid size-5 place-items-center rounded-full bg-muted text-xs font-semibold tracking-tight text-muted-foreground tabular-nums">
                 +{extra}
@@ -91,11 +92,11 @@ export function OverlayFold({ projects, count }: { projects: string[]; count: nu
 // The folded pill over other apps (screens/overlay-window.tsx makes it a button you click and drag along the
 // screen's edges): what OverlayFold shows, on the overlay's layer.
 export function OverlayPill({
-  projects,
+  marks,
   count,
   className,
   ...props
-}: ComponentProps<'button'> & { projects: string[]; count: number }) {
+}: ComponentProps<'button'> & { marks: PillMark[]; count: number }) {
   return (
     <button
       type="button"
@@ -106,7 +107,7 @@ export function OverlayPill({
       )}
       {...props}
     >
-      <OverlayFold projects={projects} count={count} />
+      <OverlayFold marks={marks} count={count} />
     </button>
   )
 }

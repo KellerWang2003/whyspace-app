@@ -21,6 +21,7 @@ const NO_OVERLAY: OverlayApi = {
   size: () => undefined,
   drag: () => undefined,
   status: () => undefined,
+  pill: () => undefined,
   alert: async () => 'none',
   openApp: () => undefined,
   onReload: () => () => undefined,
