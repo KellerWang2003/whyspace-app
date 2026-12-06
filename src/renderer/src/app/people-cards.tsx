@@ -4,10 +4,9 @@ import { SourceLogo } from '@/components/app/source-logo'
 import { Face, TypingDots, personName } from '@/components/app/presence'
 import { hostingOf } from '@/lib/artifact-sources'
 import { ACTIVITY, ME, stillHere, type Activity } from '@/lib/workspace'
-import { navigate } from '@/lib/router'
 import { cn } from '@/lib/utils'
 import { SIDE_CARD } from './project-side'
-import { threadOf } from './threads'
+import { openArtifact } from './artifact-open'
 import { useArtifactsOf, type Item } from './work'
 
 // Who's on what (Keller, Dec 5): a side card like Events, with the same corners and gray. In it, one paper card per
@@ -61,7 +60,6 @@ export function WhosOnWhat({ projects, part }: { projects: string[]; part?: stri
           id={id}
           doing={live.filter((a) => a.who === id)}
           artifacts={artifacts}
-          inThread={!!part}
         />
       ))}
     </div>
@@ -72,14 +70,11 @@ export function WhosOnWhat({ projects, part }: { projects: string[]; part?: stri
 export function PersonCard({
   id,
   doing,
-  artifacts,
-  inThread = false
+  artifacts
 }: {
   id: string
   doing: Activity[]
   artifacts: Item[]
-  // Beside a thread an artifact opens in that thread.
-  inThread?: boolean
 }) {
   const [all, setAll] = useState(false)
   const rows = rowsOf(doing, artifacts)
@@ -92,7 +87,7 @@ export function PersonCard({
         <TypingDots />
       </div>
       {shown.map((r, i) => (
-        <OnItRow key={r.artifact?.id ?? `doing-${i}`} row={r} inThread={inThread} />
+        <OnItRow key={r.artifact?.id ?? `doing-${i}`} row={r} />
       ))}
       {rows.length > shown.length && (
         <button
@@ -109,18 +104,11 @@ export function PersonCard({
 
 // What they're on, as an artifact row (Keller, Dec 5): its thumbnail, its tool's logo and name, and the AI tool
 // they're in, lined up under the person's name. Nothing about who changed it or when: the dots already say they're
-// on it now.
-function OnItRow({ row: { activity: a, artifact }, inThread }: { row: OnRow; inThread: boolean }) {
+// on it now. It opens over the page you are on (app/artifact-open.ts).
+function OnItRow({ row: { activity: a, artifact } }: { row: OnRow }) {
   const logo = artifact && hostingOf(artifact) !== 'hosted' ? artifact.source : undefined
   const meta = a.tool ? `In ${a.tool}` : artifact ? 'Editing' : undefined
-  const open = artifact
-    ? () =>
-        navigate(
-          inThread
-            ? `/p/${a.project}/t/${threadOf(a.project, a.part).id}/artifacts/${artifact.id}`
-            : `/p/${a.project}/artifacts/${artifact.id}`
-        )
-    : undefined
+  const open = artifact ? () => openArtifact(artifact.id) : undefined
   return (
     <RowBody
       pic={artifact && <ArtifactThumb artifact={artifact} />}

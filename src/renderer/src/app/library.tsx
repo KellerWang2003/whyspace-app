@@ -3,7 +3,6 @@ import { Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { ArtifactDrawer } from '@/components/app/artifact-drawer'
 import { DockedPanel } from '@/components/app/docked-panel'
 import { PanelExpandButton } from '@/components/app/panel-expand'
 import { ProjectMark } from '@/components/app/project-mark'
@@ -15,11 +14,12 @@ import { cn } from '@/lib/utils'
 import { DECISIONS, PEOPLE, type Project } from '@/lib/workspace'
 import { useAddMenu } from './add-menu'
 import { ArtifactShelves, useRepoOverlay } from './artifact-shelf'
-import { artifactMatches, useArtifactActions } from './artifact-views'
+import { openArtifact } from './artifact-open'
+import { artifactMatches } from './artifact-views'
 import { DecisionList, DecisionsFooter, decisionMatches } from './decision-list'
 import { pigmentOf } from './hifi-model'
 import { ThreadIcon } from './thread-ui'
-import { threadOf, useThreads, type Thread } from './threads'
+import { threadOf, type Thread } from './threads'
 import { useArtifacts } from './work'
 import { ContentBar, type BarCrumb } from './content-bar'
 import { ContextCard } from './context-card'
@@ -65,37 +65,11 @@ function useLibraryLists(project: Project, thread: Thread | undefined, query: st
   return { all, decisions, artifacts, repos }
 }
 
-// An artifact opens in its drawer, from the panel or the full view.
-function LibraryArtifactSheet({
-  project,
-  id,
-  onClose
-}: {
-  project: Project
-  id: string | null
-  onClose: () => void
-}) {
-  const threads = useThreads(project.id)
-  const all = useArtifacts(project.id)
-  const { move, remove } = useArtifactActions(project.id)
-  const selected = all.find((a) => a.id === id)
-  return (
-    <ArtifactDrawer
-      artifact={selected}
-      onClose={onClose}
-      threads={threads}
-      onMove={(p) => selected && move(selected.id, p)}
-      onRemove={() => selected && remove(selected, onClose)}
-    />
-  )
-}
-
 export function LibraryPanel({ project, thread }: { project: Project; thread?: Thread }) {
   const { tab } = useLibrary()
   const { openDecision } = useStore()
   const [searching, setSearching] = useState(false)
   const [found, setFound] = useState('')
-  const [openArtifact, setOpenArtifact] = useState<string | null>(null)
   const query = found.trim().toLowerCase()
   const { decisions } = useLibraryLists(project, thread, query)
   const add = useAddMenu(project, thread)
@@ -202,16 +176,11 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
                 {query ? 'No matches.' : 'No artifacts yet.'}
               </p>
             }
-            onOpenArtifact={(a) => setOpenArtifact(a.id)}
+            onOpenArtifact={(a) => openArtifact(a.id)}
             onOpenRepo={repo.open}
           />
         )}
       </div>
-      <LibraryArtifactSheet
-        project={project}
-        id={openArtifact}
-        onClose={() => setOpenArtifact(null)}
-      />
       {repo.overlay}
     </DockedPanel>
   )
@@ -248,7 +217,6 @@ export function LibraryFull({ project, thread }: { project: Project; thread?: Th
   const counts = { decisions: decisions.length, artifacts: artifacts.length + repos.length }
   const add = useAddMenu(project, thread)
   const repo = useRepoOverlay()
-  const [openArtifact, setOpenArtifact] = useState<string | null>(null)
   const crumbs: BarCrumb[] = [
     {
       label: project.name,
@@ -365,7 +333,7 @@ export function LibraryFull({ project, thread }: { project: Project; thread?: Th
                     {query ? 'No matches.' : 'No artifacts yet.'}
                   </p>
                 }
-                onOpenArtifact={(a) => setOpenArtifact(a.id)}
+                onOpenArtifact={(a) => openArtifact(a.id)}
                 onOpenRepo={repo.open}
               />
             )}
@@ -373,11 +341,6 @@ export function LibraryFull({ project, thread }: { project: Project; thread?: Th
         </div>
       </div>
       {tab === 'decisions' && <DecisionsFooter />}
-      <LibraryArtifactSheet
-        project={project}
-        id={openArtifact}
-        onClose={() => setOpenArtifact(null)}
-      />
       {repo.overlay}
     </div>
   )

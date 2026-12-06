@@ -288,7 +288,7 @@ function Cases({
                   decision={b.pair.d}
                   other={b.pair.other}
                   clash={b.pair.clash}
-                  onLeave={nothing}
+                  onOther={nothing}
                 />
               </div>
             </Specimen>

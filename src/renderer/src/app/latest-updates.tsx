@@ -18,12 +18,11 @@ import {
   type Task
 } from '@/lib/workspace'
 import { ArtifactChip } from '@/components/app/artifact-card'
-import { ArtifactDrawer } from '@/components/app/artifact-drawer'
-import { useArtifactActions } from './artifact-views'
+import { openArtifact } from './artifact-open'
 import { sinceOf } from './caught-model'
 import { pigmentOf } from './hifi-model'
 import { ThreadIcon } from './thread-ui'
-import { threadOf, useThreads } from './threads'
+import { threadOf } from './threads'
 import { plainSummary, useUpdatesSentence, type Said } from './updates-summary'
 import { useAllTasks, useArtifacts, type Item } from './work'
 
@@ -227,10 +226,6 @@ export function LatestUpdatesCard({
   const [taskId, setTaskId] = useState<string | null>(null)
   const tasks = useAllTasks()
   const openTask = tasks.find((t) => t.id === taskId)
-  const [artifactId, setArtifactId] = useState<string | null>(null)
-  const openArtifact = artifacts.find((a) => a.id === artifactId)
-  const threads = useThreads(projectId)
-  const { move, remove } = useArtifactActions(projectId)
 
   return (
     <section aria-labelledby="latest-updates" className="flex flex-col gap-3">
@@ -266,7 +261,7 @@ export function LatestUpdatesCard({
               {/* As chips, the way an artifact sits inside a sentence (Keller, Dec 5). */}
               <div className="flex flex-wrap gap-1.5">
                 {artifacts.map((a) => (
-                  <ArtifactChip key={a.id} artifact={a} onOpen={() => setArtifactId(a.id)} />
+                  <ArtifactChip key={a.id} artifact={a} onOpen={() => openArtifact(a.id)} />
                 ))}
               </div>
             </div>
@@ -307,13 +302,6 @@ export function LatestUpdatesCard({
         task={openTask}
         onClose={() => setTaskId(null)}
         onChange={(patch) => openTask && patchTask(openTask.id, patch)}
-      />
-      <ArtifactDrawer
-        artifact={openArtifact}
-        onClose={() => setArtifactId(null)}
-        threads={threads}
-        onMove={(p) => openArtifact && move(openArtifact.id, p)}
-        onRemove={() => openArtifact && remove(openArtifact, () => setArtifactId(null))}
       />
     </section>
   )

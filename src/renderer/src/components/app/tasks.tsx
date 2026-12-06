@@ -87,7 +87,6 @@ import {
   type Task,
   type TaskStatus
 } from '@/lib/workspace'
-import { navigate } from '@/lib/router'
 import { todayNumber } from '@/lib/days'
 import { AddTaskDialog } from '@/app/new-task'
 import { dueDay, itemOf } from '@/app/work'
@@ -96,6 +95,7 @@ import { cn } from '@/lib/utils'
 import { ResizeHandle } from '@/components/app/resize-handle'
 import { usePanelWidth } from '@/lib/use-panel-width'
 import { TaskWhere } from '@/app/where'
+import { openArtifact } from '@/app/artifact-open'
 import { ThreadTag } from '@/app/thread-ui'
 
 // Knots, grouped by the thread they belong to. Each knot suggests a tool and a ready prompt
@@ -1133,11 +1133,6 @@ function Related({ task: t, onClose }: { task: Task; onClose: () => void }) {
   const [all, setAll] = useState(false)
   const r = relatedOf(t)
   if (!r.count) return null
-  const pid = t.project
-  const go = (path: string) => {
-    onClose()
-    navigate(path)
-  }
   const icon = 'size-4 shrink-0 text-muted-foreground'
   const items: {
     key: string
@@ -1167,7 +1162,7 @@ function Related({ task: t, onClose }: { task: Task; onClose: () => void }) {
       icon: <SourceLogo source={itemOf(a).source} className="size-4" />,
       label: a.name,
       kind: 'Artifact',
-      onClick: () => go(`/p/${pid}/artifacts/${a.id}`)
+      onClick: () => openArtifact(a.id)
     }))
   ]
   const shown = all ? items : items.slice(0, 4)

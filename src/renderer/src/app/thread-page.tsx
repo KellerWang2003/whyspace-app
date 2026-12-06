@@ -23,13 +23,11 @@ export type ThreadTab = 'tasks' | 'decisions' | 'artifacts'
 export function ThreadPage({
   project,
   threadId,
-  tab,
-  sub
+  tab
 }: {
   project: Project
   threadId: string
   tab: ThreadTab
-  sub?: string
 }) {
   const thread = useAnyThread(project.id, threadId)
   // One search for the thread's tabs; it clears when you go to another thread.
@@ -97,7 +95,6 @@ export function ThreadPage({
               key={thread.id}
               projectId={project.id}
               thread={thread}
-              selectedId={sub}
               search={search}
             />
           )}

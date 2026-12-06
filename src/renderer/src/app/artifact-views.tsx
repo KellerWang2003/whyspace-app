@@ -1,24 +1,23 @@
 import { useState, type DragEvent } from 'react'
 import { Plus, Shapes, Spline } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { ArtifactDrawer } from '@/components/app/artifact-drawer'
 import { PEOPLE, PROJECTS, type Project } from '@/lib/workspace'
-import { navigate } from '@/lib/router'
 import { useTasks } from '@/lib/work'
 import { useAddMenu } from './add-menu'
+import { openArtifact } from './artifact-open'
 import { saveNewArtifact, stateOf } from './artifact-parts'
 import { ArtifactShelves, useRepoOverlay } from './artifact-shelf'
 import { EmptyStart } from './empty-start'
 import { Illo } from '@/components/brand/illo/pieces'
 import { reposOf, useGitHub } from './github-model'
 import { NewThreadDialog } from './thread-ui'
-import { threadOf, useThreads, type Thread } from './threads'
+import { threadOf, type Thread } from './threads'
 import { moveArtifact, removeArtifact, useArtifacts, type Item } from './work'
 import { ThreadToolbar } from './thread-toolbar'
 
 // Artifacts. Home: a shelf per thread, in sidebar order. A thread page: its own artifacts in a wrapping grid. Both
-// show the same rows as the Decisions and artifacts panel (app/artifact-shelf.tsx), open the same drawer
-// (components/app/artifact-drawer.tsx), and take drops.
+// show the same rows as the Decisions and artifacts panel (app/artifact-shelf.tsx), open the same overlay over the
+// page you are on (app/artifact-overlay.tsx), and take drops.
 
 // Before the workspace loads, a stand-in so the hooks run the same way.
 const EMPTY_PROJECT = { id: '', name: '', archived: true } as unknown as Project
@@ -56,32 +55,17 @@ export const artifactMatches = (a: Item, query: string) =>
     .toLowerCase()
     .includes(query)
 
-// `inPlace` (the Library's full view): opening an artifact keeps you where you are instead of following its link.
+// An artifact opens over the page (app/artifact-open.ts): the page under it stays as it was.
 // Home: a shelf per thread, its repos in line with its artifacts and your stars first, and one + to add (Keller,
 // Dec 6). Nothing yet: one empty state instead of empty shelves.
-export function HomeArtifacts({
-  projectId,
-  selectedId,
-  search = '',
-  inPlace = false
-}: {
-  projectId: string
-  selectedId?: string
-  search?: string
-  inPlace?: boolean
-}) {
+export function HomeArtifacts({ projectId, search = '' }: { projectId: string; search?: string }) {
   const project = PROJECTS.find((p) => p.id === projectId)
-  const threads = useThreads(projectId)
   const all = useArtifacts(projectId)
   useGitHub()
-  const { move, remove } = useArtifactActions(projectId)
   const add = useAddMenu(project ?? EMPTY_PROJECT, undefined)
   const repo = useRepoOverlay()
   const [threading, setThreading] = useState(false)
   const query = search.trim().toLowerCase()
-  const [picked, setPicked] = useState<string | null>(null)
-  const selected = all.find((a) => a.id === (inPlace ? picked : selectedId))
-  const close = () => (inPlace ? setPicked(null) : navigate(`/p/${projectId}/artifacts`))
   const empty = !all.length && !reposOf(projectId).length && !query && !add.bringing
 
   return (
@@ -114,20 +98,11 @@ export function HomeArtifacts({
             query={query}
             bringing={add.bringing}
             empty={<p className="py-12 text-center text-sm text-muted-foreground">No matches.</p>}
-            onOpenArtifact={(a) =>
-              inPlace ? setPicked(a.id) : navigate(`/p/${projectId}/artifacts/${a.id}`)
-            }
+            onOpenArtifact={(a) => openArtifact(a.id)}
             onOpenRepo={repo.open}
           />
         </>
       )}
-      <ArtifactDrawer
-        artifact={selected}
-        onClose={close}
-        threads={threads}
-        onMove={(p) => selected && move(selected.id, p)}
-        onRemove={() => selected && remove(selected, close)}
-      />
       {repo.overlay}
       <NewThreadDialog projectId={projectId} open={threading} onOpenChange={setThreading} />
     </div>
@@ -138,34 +113,22 @@ export function HomeArtifacts({
 export function ThreadArtifacts({
   projectId,
   thread,
-  selectedId,
-  search = '',
-  inPlace = false
+  search = ''
 }: {
   projectId: string
   thread: Thread
-  selectedId?: string
   search?: string
-  inPlace?: boolean
 }) {
   const project = PROJECTS.find((p) => p.id === projectId)
   const tasks = useTasks()
-  const threads = useThreads(projectId)
-  const all = useArtifacts(projectId)
-  const { move, remove } = useArtifactActions(projectId)
   const add = useAddMenu(project ?? EMPTY_PROJECT, thread)
   const repo = useRepoOverlay()
   const query = search.trim().toLowerCase()
-  const base = `/p/${projectId}/t/${thread.id}/artifacts`
-  const mine = all.filter((a) => a.part === thread.part)
   const pending = (a: Item) => stateOf(a, tasks).pending.length > 0
   const order = (items: Item[]) =>
     [...items].sort(
       (a, b) => Number(pending(b)) - Number(pending(a)) || (b.at ?? '').localeCompare(a.at ?? '')
     )
-  const [picked, setPicked] = useState<string | null>(null)
-  const selected = mine.find((a) => a.id === (inPlace ? picked : selectedId))
-  const close = () => (inPlace ? setPicked(null) : navigate(base))
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
@@ -185,15 +148,8 @@ export function ThreadArtifacts({
             {query ? 'No matches.' : 'No artifacts yet.'}
           </p>
         }
-        onOpenArtifact={(a) => (inPlace ? setPicked(a.id) : navigate(`${base}/${a.id}`))}
+        onOpenArtifact={(a) => openArtifact(a.id)}
         onOpenRepo={repo.open}
-      />
-      <ArtifactDrawer
-        artifact={selected}
-        onClose={close}
-        threads={threads}
-        onMove={(p) => selected && move(selected.id, p)}
-        onRemove={() => selected && remove(selected, close)}
       />
       {repo.overlay}
     </div>
