@@ -24,7 +24,7 @@ import { useAllTasks, useArtifacts } from './work'
 // A thread is Home with its Thread filter on (Keller, Nov 29): `thread` keeps Latest updates, the knots and Who's on
 // what to it, and picking another thread in the knots' filter goes there. Events stay on Home: a thread's page has
 // none (Keller, Dec 5). The page has no title: its bar says where
-// you are, "Whiskr › All threads" or "Whiskr › Marketing" (app/project-header.tsx).
+// you are, "Whiskr" or "Whiskr › Marketing" (app/project-header.tsx).
 
 export type HomeTab = 'home' | 'tasks' | 'decisions' | 'artifacts'
 

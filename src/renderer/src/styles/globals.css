@@ -1135,6 +1135,10 @@ html[data-resizing] * {
 /* Anything that can sit over the bar stays clickable: the debug tab when it's dragged to the top edge, and
    menus, popovers and dialogs that open up there. */
 :root :is([data-no-drag], [role="dialog"], [role="menu"], [role="listbox"], [data-slot$="-content"]) { -webkit-app-region: no-drag; app-region: no-drag; }
+/* Active projects sits over the page, unseen and inert, until you swipe into it (app/active-nav.tsx). The window
+   drags from a hidden strip as if it showed, so its strips stop dragging while it's inert: otherwise they'd swallow
+   clicks on the page's top bar under them, like the project's name in the breadcrumb (Keller, Dec 6). */
+:root [inert] [data-board-top] { -webkit-app-region: none; app-region: none; }
 /* In the app the nav and the page both run the window's full height (Keller, Nov 21): the window buttons sit in the
    nav's top strip, which moves the window, and so does a page's own top bar. The strip across the window is only
    for the screens without the nav (signing in). */

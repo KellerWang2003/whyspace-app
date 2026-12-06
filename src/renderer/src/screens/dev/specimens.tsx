@@ -789,31 +789,13 @@ function PanelToggleSpecimen() {
   )
 }
 
-// The project's bar in each state. Its links and menus go to the project's real pages. With the nav hidden in the
-// desktop app the bar starts after the window's buttons; the web app has none, so that only shows in the desktop app.
+// The project's bar in each state. Its links go to the project's real pages. With the nav hidden in the desktop app
+// the bar starts after the window's buttons; the web app has none, so that only shows in the desktop app.
 function ProjectBarSpecimens({ project, threads }: { project: Project; threads: Thread[] }) {
   const open = threads.find((t) => t.intent) ?? threads[0]
-  // A long menu: copies of the pilot's threads, with a real one last.
-  const many = [
-    ...Array.from({ length: 3 }, (_, i) =>
-      threads.map((t) => ({ ...t, id: `${t.id}-copy-${i}`, name: `${t.name} ${i + 2}` }))
-    ).flat(),
-    ...threads
-  ]
   const states: [string, ReactNode, string?][] = [
-    ['All threads', <ProjectBar key="all" project={project} />, 'Home'],
-    ['A thread', open && <ProjectBar key="thread" project={project} thread={open} />],
-    [
-      'Many threads',
-      <ProjectBar
-        key="many"
-        project={project}
-        threads={many}
-        thread={threads[threads.length - 1]}
-      />,
-      'Open the menu to see them all'
-    ],
-    ['No threads', <ProjectBar key="none" project={project} threads={[]} />]
+    ['Home', <ProjectBar key="home" project={project} />],
+    ['A thread', open && <ProjectBar key="thread" project={project} thread={open} />]
   ]
   return (
     <SidebarProvider className="min-h-0 flex-col gap-8">
@@ -1104,7 +1086,7 @@ function Overlays({ project }: { project: Project }) {
       </Group>
       <Group
         title="Project bar"
-        note="Home and each thread: the project, then the thread as a menu, with the ⋯ and Decisions and artifacts at the right"
+        note="Home and each thread: the project, then the thread, with the ⋯ and Decisions and artifacts at the right"
       >
         <ProjectBarSpecimens project={project} threads={threads} />
       </Group>
