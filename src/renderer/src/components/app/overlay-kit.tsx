@@ -50,9 +50,10 @@ export function OverlayWhere({
   )
 }
 
-// The folded pill's inside (Nov 13): upright on the screen's edge. On top, the mark of the project where
-// something waits. When several projects have something, two smaller marks share one mark's footprint on a
-// diagonal (Nov 24), the second cut out of the first in the pill's color; past two, "+1" takes the second spot.
+// The folded pill's inside (Nov 13): upright on the screen's edge. On top, the mark of the project you're working
+// in (Dec 6; where something waits when you're working in none). With several, two smaller marks share one mark's
+// footprint on a diagonal (Nov 24), the second cut out of the first in the pill's color; past two, "+1" takes the
+// second spot.
 // Under them, how many things wait, a clash among them (Nov 25: no clash mark).
 // Nothing waiting: the mark alone. With no project to show yet, the Whyspace mark.
 export function OverlayFold({ projects, count }: { projects: string[]; count: number }) {

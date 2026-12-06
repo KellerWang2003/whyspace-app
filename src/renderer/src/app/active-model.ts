@@ -107,6 +107,13 @@ export function workState(projectId: string, now = Date.now()): WorkState | null
   return now - last < WORKING_NOW_MS ? 'now' : 'recent'
 }
 
+/** The projects you're working in, freshest first, so the ones you're working in now lead: the overlay's pill shows
+ * them (Keller, Dec 6). */
+export function workingProjects(now = Date.now()): Project[] {
+  const since = (p: Project) => activeSince(p.id, now)
+  return MY_PROJECTS.filter((p) => !p.archived && since(p) > 0).sort((a, b) => since(b) - since(a))
+}
+
 /** Your projects in Active projects: pinned ones always, in your order, then the ones you're working in. */
 export function activeProjects(): Project[] {
   const live = MY_PROJECTS.filter((p) => !p.archived)

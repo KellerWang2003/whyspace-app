@@ -6,6 +6,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { OverlayPill } from '@/components/app/overlay-kit'
 import { LoadingRibbon } from '@/components/brand/ribbons'
+import { workingProjects } from '@/app/active-model'
 import { CARD_KIND_LABEL, clashOf, clashTitle } from '@/app/needs-model'
 import { Rare } from '@/app/rare-states'
 import { useNeedsRows } from '@/app/today-model'
@@ -40,7 +41,7 @@ import {
 
 // The overlay over other apps, in its own window (src/main/overlay/): #/overlay-window. No app shell, and a
 // see-through page: only the pill or the panel draws, and the main process sizes the window to it.
-// - The pill (Floating): the project where something waits and how many things wait, a clash among them.
+// - The pill (Floating): the projects you're working in and how many things wait, a clash among them.
 //   A click opens the panel; dragging moves it along the screen's side edges.
 // - The panel: the same One at a time panel as #/overlay, for one thread. Esc, its X or a click elsewhere
 //   folds it. Links in it open in Whyspace's window.
@@ -208,10 +209,12 @@ function Overlay({
     return afterFrames(1, () => overlay.out(to))
   }, [change, played, measured, state.view, state.next])
 
-  // What the pill shows: the projects where something waits, in order, else the thread the panel showed last.
+  // What the pill shows: the projects you're working in, freshest first (Keller, Dec 6: that's the point of the
+  // overlay). With none, the projects where something waits, else the thread the panel showed last.
+  const working = workingProjects().map((p) => p.id)
   const waiting = [...new Set(rows.map((r) => r.project))]
   const fallback = where?.project ?? wheresNow()[0]?.project.id
-  const projects = waiting.length ? waiting : fallback ? [fallback] : []
+  const projects = working.length ? working : waiting.length ? waiting : fallback ? [fallback] : []
 
   useEffect(() => {
     overlay.status({ signedIn: true, count, clash })
