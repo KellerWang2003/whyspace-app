@@ -1475,14 +1475,14 @@ function Places({ project }: { project: Project }) {
           </Specimen>
           <Specimen
             name="Project card"
-            note="All projects. Name and pin on one row, when it changed under it; hover shows Change cover on the art."
+            note="All projects. Its cover 6px inside a bordered card, then its name, when it changed and Pin (Pinned when on); hover shows Change cover on the art."
             className="block w-full max-w-sm"
           >
             <ProjectCard project={project} />
           </Specimen>
           <Specimen
             name="Project row"
-            note="All projects in list mode: its cover, name and when it changed, what needs you, and its pin."
+            note="All projects in list mode: its cover, name, when it changed and Pin."
             className="block w-full max-w-2xl"
           >
             <ProjectRow project={project} />
@@ -1491,7 +1491,7 @@ function Places({ project }: { project: Project }) {
       </Group>
       <Group
         title="Archived projects"
-        note="Under All projects, the latest first, each with who archived it and the AI tool they did it through. An archived project's pages open with a note. Only members of the workspace get Bring back."
+        note="The Archived tab on All projects, the latest first, each with who archived it and the AI tool they did it through. An archived project's pages open with a note. Only members of the workspace get Bring back."
       >
         <div className="flex flex-col gap-8">
           <Specimen
@@ -1499,14 +1499,14 @@ function Places({ project }: { project: Project }) {
             note="All projects, as a member"
             className="block w-full max-w-2xl"
           >
-            <ArchivedProjects projects={archived} canBringBack defaultOpen />
+            <ArchivedProjects projects={archived} canBringBack />
           </Specimen>
           <Specimen
             name="Archived"
             note="All projects, with limited access"
             className="block w-full max-w-2xl"
           >
-            <ArchivedProjects projects={archived} canBringBack={false} defaultOpen />
+            <ArchivedProjects projects={archived} canBringBack={false} />
           </Specimen>
           <Specimen
             name="ArchivedProjectNote"
