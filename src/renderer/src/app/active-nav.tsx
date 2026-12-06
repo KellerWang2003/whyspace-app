@@ -2390,7 +2390,7 @@ function Board({
       </span>
       <div
         data-card-row
-        className="pointer-events-auto relative flex min-h-0 flex-1 snap-x overflow-x-auto md:scroll-pl-(--nav-w) md:pr-2 md:pl-(--nav-w) md:under-nav-fade"
+        className="pointer-events-auto relative flex min-h-0 flex-1 snap-x overflow-x-auto [scrollbar-width:none] md:scroll-pl-(--nav-w) md:pr-2 md:pl-(--nav-w) md:under-nav-fade"
       >
         {groups.map((g, n) => (
           <div key={g.label} className={cn('flex flex-none flex-col', n > 0 && 'relative ml-6')}>
