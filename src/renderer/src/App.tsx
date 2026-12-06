@@ -54,6 +54,7 @@ import { OverlayWindow } from '@/screens/overlay-window'
 import { Projects } from '@/screens/projects'
 import { SettingsDialog } from '@/screens/settings-dialog'
 import { AcceptInvite, CreateWorkspaceStep } from '@/screens/welcome'
+import { noteForSite } from '@/lib/site-note'
 
 // Only in `npm run dev`: the Components screen, the testing page and the debug tab that opens them.
 // A build leaves all three out.
@@ -202,6 +203,7 @@ function SessionGate(): React.JSX.Element {
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event, next) => {
       setSession(next)
+      noteForSite(next)
       // Signing out later lands on sign in, or on the link the address still holds.
       if (next) setDoor('link')
       if (event === 'PASSWORD_RECOVERY') setChoosing(true)
