@@ -16,6 +16,7 @@ import {
   createSteps,
   docSteps,
   nextSteps,
+  pictureSteps,
   threadArchiveSteps,
   threadSteps,
   type Answered,
@@ -24,9 +25,37 @@ import {
   type ThreadSaid
 } from './words.js'
 import { Refusal, call, checkClash, forget, workedIn, type ClashFound } from './whyspace.js'
+import { MAX_PICTURES, needsStoring, storePictures, type Pictured } from './pictures.js'
 
 // An id Whyspace handed out. The database has the last word on whether it is a real one.
 const id = z.guid(PROBLEMS.id)
+
+// The pictures a doc's text shows by name (src/pictures.ts).
+const pictures = z
+  .array(
+    z.object({
+      name: z
+        .string(PROBLEMS.pictureName)
+        .trim()
+        .min(1, PROBLEMS.pictureName)
+        .max(100, PROBLEMS.pictureName)
+        .regex(/^[^\s()<>]+$/, PROBLEMS.pictureName)
+        .describe(FIELDS.artifact.picture_name),
+      svg: z
+        .string()
+        .max(1_000_000, PROBLEMS.picturesSize)
+        .nullish()
+        .describe(FIELDS.artifact.picture_svg),
+      base64: z
+        .string()
+        .max(7_000_000, PROBLEMS.picturesSize)
+        .nullish()
+        .describe(FIELDS.artifact.picture_base64)
+    })
+  )
+  .max(MAX_PICTURES, PROBLEMS.pictures)
+  .nullish()
+  .describe(FIELDS.artifact.pictures)
 
 type InProject = { id: string; project_id: string } & Record<string, unknown>
 type Decision = InProject
@@ -585,16 +614,24 @@ export const mcp = createMcpHandler(
             .nullish()
             .describe(FIELDS.artifact.summary),
           note: z.string().max(200, PROBLEMS.note).nullish().describe(FIELDS.artifact.note),
-          chat_id: id.nullish().describe(FIELDS.artifact.chat_id)
+          chat_id: id.nullish().describe(FIELDS.artifact.chat_id),
+          pictures
         }),
         annotations: DOC_CHANGES
       },
       (args, ctx) =>
         run(ctx.http?.authInfo, async (token) => {
-          const text = args.text || null
+          let text = args.text || null
           const link = args.link?.trim() || null
           if (!text === !link) throw new Refusal('refused', PROBLEMS.textOrLink)
           if (link && isChatLink(link)) throw new Refusal('refused', PROBLEMS.chatLink)
+          if (link && args.pictures?.length) throw new Refusal('refused', PROBLEMS.textOrLink)
+          // Its pictures go in first, so the text points at the copies Whyspace keeps.
+          let pictured: Pictured | null = null
+          if (text && needsStoring(text, args.pictures)) {
+            pictured = await storePictures(token, args.project_id, text, args.pictures)
+            text = pictured.text
+          }
           const saved = await call<{ saved: 'new' | 'exists'; artifact: Artifact }>(
             token,
             'connector_save_artifact',
@@ -613,7 +650,11 @@ export const mcp = createMcpHandler(
           return {
             saved: saved.saved,
             artifact: withDocLink(saved.artifact),
-            next: docSteps(saved.saved, saved.artifact)
+            ...(pictured && { pictures: pictured.stored }),
+            next: [
+              ...docSteps(saved.saved, saved.artifact),
+              ...(saved.saved === 'new' ? pictureSteps(pictured?.left_out ?? []) : [])
+            ]
           }
         })
     )
@@ -635,18 +676,30 @@ export const mcp = createMcpHandler(
             .min(1, PROBLEMS.basedOn)
             .describe(FIELDS.artifact.based_on),
           note: z.string().max(200, PROBLEMS.note).nullish().describe(FIELDS.artifact.note),
-          chat_id: id.nullish().describe(FIELDS.artifact.chat_id)
+          chat_id: id.nullish().describe(FIELDS.artifact.chat_id),
+          pictures
         }),
         annotations: DOC_CHANGES
       },
       (args, ctx) =>
         run(ctx.http?.authInfo, async (token) => {
+          // Its pictures go in first, in the doc's own project, so the text points at the copies Whyspace keeps.
+          let text = args.text
+          let pictured: Pictured | null = null
+          if (needsStoring(text, args.pictures)) {
+            const doc = await call<Artifact>(token, 'connector_artifact', {
+              p_artifact_id: args.artifact_id,
+              p_version: null
+            })
+            pictured = await storePictures(token, doc.project_id, text, args.pictures)
+            text = pictured.text
+          }
           const saved = await call<{
             saved: 'updated' | 'stale' | 'unchanged'
             artifact: Artifact
           }>(token, 'connector_update_artifact', {
             p_artifact_id: args.artifact_id,
-            p_text: args.text,
+            p_text: text,
             p_based_on: args.based_on,
             p_note: args.note ?? null,
             p_chat_id: args.chat_id ?? null
@@ -656,7 +709,11 @@ export const mcp = createMcpHandler(
           return {
             saved: saved.saved,
             artifact: withDocLink(saved.artifact),
-            next: docSteps(saved.saved, saved.artifact)
+            ...(pictured && { pictures: pictured.stored }),
+            next: [
+              ...docSteps(saved.saved, saved.artifact),
+              ...(saved.saved === 'updated' ? pictureSteps(pictured?.left_out ?? []) : [])
+            ]
           }
         })
     )

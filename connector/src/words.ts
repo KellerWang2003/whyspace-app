@@ -25,9 +25,9 @@ When it clashes with a confirmed decision. Whyspace checks every decision you lo
 
 One chat, one summary. Keep the chat_id that log_decision returns and send it with every later log_decision, save_artifact and update_artifact in this conversation.
 
-Docs. The team keeps its docs in Whyspace, so Whyspace holds the newest version, not this conversation. Before you read, quote or change one, call get_artifact for its newest text, even when an earlier copy is in this conversation: a teammate or another AI tool may have changed it since. When the person mentions a doc of theirs, call find_artifacts to find it. When you change a doc that's in Whyspace with them, save the whole new text with update_artifact and the version you started from (based_on), so their team sees it. If update_artifact answers stale, someone saved a newer version: make your change again on the text it sends back, then save that. Never save over a newer version.
+Docs. The team keeps its docs in Whyspace, so Whyspace holds the newest version, not this conversation. Before you read, quote or change one, call get_artifact for its newest text, even when an earlier copy is in this conversation: a teammate or another AI tool may have changed it since. When the person mentions a doc of theirs, call find_artifacts to find it. When you change a doc that's in Whyspace with them, save the whole new text with update_artifact and the version you started from (based_on), so their team sees it. A picture Whyspace keeps shows in the text as ![...](pictures/...): keep those lines as they are. If update_artifact answers stale, someone saved a newer version: make your change again on the text it sends back, then save that. Never save over a newer version.
 
-Saving a new doc. When the person asks you to save or share a doc you wrote, like a brief, a plan or notes, call save_artifact with its whole text in Markdown. If they didn't ask, offer once when a doc they'll want to keep is done. A doc you wrote in this conversation is saved as its text, even when you also showed it as an artifact or a canvas: a link to one only opens for the person, and their team can't read or change it. Work that lives in another tool, like a Figma file or a Google Doc, is saved as its link, and changes there, not here.
+Saving a new doc. When the person asks you to save or share a doc you wrote, like a brief, a plan or notes, call save_artifact with its whole text in Markdown. Save it exactly as it is, never a shorter version or a summary: every heading, list and paragraph, tables as Markdown tables and links as [words](https://...). Pictures go in too, each where it belongs as ![what it shows](a name like map.svg), sent in pictures under that name: a chart or diagram you drew as SVG with plain colors, a screenshot or photo as base64. A picture already on the web goes in as ![what it shows](its https:// address), and Whyspace keeps a copy. If they didn't ask, offer once when a doc they'll want to keep is done. A doc you wrote in this conversation is saved as its text, even when you also showed it as an artifact or a canvas: a link to one only opens for the person, and their team can't read or change it. Work that lives in another tool, like a Figma file or a Google Doc, is saved as its link, and changes there, not here.
 
 Projects. Start a project with create_project only when the person asks for one, or says yes when you offer. Archiving takes a project out of everyone's sidebar, so when they ask you to archive one, name it and check with them first, then call archive_project. Nothing in it is deleted, and archive_project with bring_back brings it back. Only members of a workspace can start or archive its projects: with limited access, tell them to ask a member.
 
@@ -96,7 +96,7 @@ export const TOOLS = {
   save_artifact: {
     title: 'Save a doc',
     description:
-      'Saves a doc you wrote for the person, like a brief, a plan or notes, to one of their projects as Markdown that Whyspace keeps with every version. Or saves a link to work that lives in another tool. Call it when the person asks you to save or share a doc, or agrees when you offer. A doc with the same name, or the same link, already in the project comes back instead of a second one. From then on Whyspace holds the newest version: change it with update_artifact. It never deletes.'
+      'Saves a doc you wrote for the person, like a brief, a plan or notes, to one of their projects as Markdown that Whyspace keeps with every version. Send it exactly as written, never a summary, with its tables, links and pictures. Or saves a link to work that lives in another tool. Call it when the person asks you to save or share a doc, or agrees when you offer. A doc with the same name, or the same link, already in the project comes back instead of a second one. From then on Whyspace holds the newest version: change it with update_artifact. It never deletes.'
   },
   update_artifact: {
     title: 'Update a doc',
@@ -168,6 +168,13 @@ export const FIELDS = {
     summary: 'One line on what it holds, like "What we promise and who ships what".',
     note: 'One line on what changed in this version, like "Added the launch date".',
     new_text: "The doc's whole new text, in Markdown, not only the part that changed.",
+    pictures:
+      'The pictures the text shows as ![what it shows](name), each under that name, 12 at most and 3 MB together. Leave it out when there are none, or when they are all on the web or already in Whyspace.',
+    picture_name: 'The name the text uses for it, like map.svg or screenshot.png.',
+    picture_svg:
+      'A chart or diagram as one SVG, with plain colors and a viewBox. Nothing that runs or loads from elsewhere.',
+    picture_base64:
+      'A PNG, JPEG, WebP or GIF, base64 encoded, 5 MB at most. Send svg or base64, not both.',
     based_on:
       'The version you started from: the version get_artifact, save_artifact or your last update_artifact gave you.',
     chat_id: 'The chat_id log_decision returned in this conversation, if it returned one.'
@@ -210,7 +217,24 @@ export const PROBLEMS = {
   note: 'Keep the note under 200 characters.',
   basedOn:
     'Say which version you started from. Call get_artifact for the newest text, change that, then send its version as based_on.',
-  version: 'A version is a whole number, like 2.'
+  version: 'A version is a whole number, like 2.',
+  pictures:
+    'A doc stores 12 pictures at most at once. Leave the rest out, or save them in the next version.',
+  picturesSize:
+    'The pictures you sent are more than 3 MB together. Send big ones as a link to where they are on the web, or make them smaller.',
+  pictureName:
+    'Give each picture the name the text uses for it, like map.svg, under 100 characters.',
+  pictureTwice: (name: string) => `Two pictures are named ${name}. Give each its own name.`,
+  pictureSvgOrBase64: (name: string) => `Send ${name} as svg or as base64, not both.`,
+  pictureNotInText: (name: string) =>
+    `${name} isn't in the text. Put it where it belongs as ![what it shows](${name}), then save again.`,
+  pictureMissing: (name: string) =>
+    `The text shows ${name}, but it wasn't sent. Send it in pictures under that name, or use its https:// address.`,
+  pictureKind: (name: string) =>
+    `${name} isn't a picture Whyspace can keep: send a PNG, JPEG, WebP, GIF or SVG.`,
+  pictureSize: (name: string) => `${name} is over 5 MB. Make it smaller first.`,
+  pictureSvg: (name: string) =>
+    `Whyspace can't keep ${name} as it is: an SVG can't have scripts, event handlers, or links to files elsewhere. Draw it with shapes and plain colors.`
 } as const
 
 /** A clash as the tool reads it: how the two clash, and whether the person still has to answer. */
@@ -377,6 +401,14 @@ export function docSteps(
         `This is the newest version, version ${v}. Work from this text, not an earlier copy in this conversation. To save a change, call update_artifact with based_on ${v}.`
       ]
   }
+}
+
+/** What to say about pictures on the web Whyspace couldn't copy: they stay as links in the doc. */
+export function pictureSteps(leftOut: string[]): string[] {
+  if (!leftOut.length) return []
+  return [
+    `Whyspace couldn't copy ${leftOut.length === 1 ? 'this picture' : 'these pictures'} from the web, so the doc links to ${leftOut.length === 1 ? 'it' : 'them'} instead: ${leftOut.join(', ')}. If you have ${leftOut.length === 1 ? 'it' : 'them'}, send ${leftOut.length === 1 ? 'it' : 'them'} in pictures with your next update_artifact.`
+  ]
 }
 
 /** A project as the database sends it (private.project_for_tools). */
