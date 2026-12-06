@@ -137,6 +137,10 @@ import {
 } from '@/app/duet-settings'
 import { EmptyStart } from '@/app/empty-start'
 import { StartCard } from '@/app/project-start'
+import { StartHereCard } from '@/app/start-here'
+import type { Step } from '@/app/onboarding'
+import { Hint } from '@/app/onboarding-hint'
+import { OverviewSplash } from '@/app/overview-splash'
 import { pigmentOf } from '@/app/hifi-model'
 import { Count } from '@/app/home'
 import { NeedsFocus, Skipped } from '@/app/needs-focus'
@@ -2659,6 +2663,50 @@ export const BoardSection = () => <WithPilot body={KnotBoard} />
 
 /* ---------- Empty states ---------- */
 
+const START_STEPS: Step[] = [
+  { id: 'project', label: 'Create a project', done: true },
+  { id: 'connect', label: 'Connect your AI tools', done: false },
+  { id: 'thread', label: 'Add a thread', done: false },
+  { id: 'invite', label: 'Invite your team', done: false }
+]
+
+function HintSpecimen() {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const [open, setOpen] = useState(true)
+  return (
+    <>
+      <Button ref={setAnchor} variant="outline" size="sm" onClick={() => setOpen(true)}>
+        Decisions and artifacts
+      </Button>
+      {open && (
+        <Hint
+          anchor={anchor}
+          align="start"
+          actions={
+            <Button size="xs" variant="secondary" onClick={() => setOpen(false)}>
+              Got it
+            </Button>
+          }
+        >
+          This project’s decisions and artifacts live here.
+        </Hint>
+      )}
+    </>
+  )
+}
+
+function SplashSpecimen() {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+        Show it
+      </Button>
+      <OverviewSplash open={open} onDone={() => setOpen(false)} />
+    </>
+  )
+}
+
 export function EmptySection() {
   return (
     <Group title="A new project">
@@ -2693,6 +2741,28 @@ export function EmptySection() {
         </Specimen>
         <Specimen name="StartCard whole" note="After clicking the prompt">
           <StartCard name="Whiskr" look={{ kind: 'copy' }} whole />
+        </Specimen>
+      </Row>
+      {/* Start here (Keller, Dec 6): in Quick start's place until every step is done or it's closed. */}
+      <Row>
+        <Specimen name="StartHereCard" note="Just made a project">
+          <StartHereCard steps={START_STEPS} />
+        </Specimen>
+        <Specimen
+          name="StartHereCard"
+          note="Invite your team is next, and someone alone can skip it"
+        >
+          <StartHereCard
+            steps={START_STEPS.map((step) => ({ ...step, done: step.id !== 'invite' }))}
+          />
+        </Specimen>
+      </Row>
+      <Row>
+        <Specimen name="Hint" note="A one-time tip beside what it's about" className="pb-32">
+          <HintSpecimen />
+        </Specimen>
+        <Specimen name="OverviewSplash" note="The first time the Projects overview opens">
+          <SplashSpecimen />
         </Specimen>
       </Row>
       <Specimen name="EmptyStart" note="A project's artifacts" className="block w-full max-w-xl">

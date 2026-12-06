@@ -38,6 +38,7 @@ import { PersonAvatar } from '@/components/app/person'
 import { Sidebar, SidebarContent } from '@/components/ui/sidebar'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useIsMobile } from '@/hooks/use-mobile'
 import { platform } from '@/lib/platform'
 import { navigate, useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
@@ -53,6 +54,9 @@ import { inPinOrder, orderPinned, setPinned } from './pins'
 import { moveThread, useThreads } from './threads'
 import { useAllTasks } from './work'
 import { BoardNeeds, BoardPeople, BoardSince, BoardToday } from './board-card'
+import { hasSeen, markSeen, RANK, useTipTurn } from './onboarding'
+import { Hint } from './onboarding-hint'
+import { OverviewSplash } from './overview-splash'
 import {
   MARK_HEX,
   MARK_HUE,
@@ -91,6 +95,10 @@ export function ActiveNav() {
       ? MY_PROJECTS.find((p) => p.id === visitId && !p.archived)
       : undefined
   const projects = visiting ? [...active, visiting] : active
+  // With one project there's nothing to switch between (Keller, Dec 6, the onboarding plan): no dots, and a swipe
+  // doesn't reach the overview.
+  const single = projects.length < 2
+  const { current, setNewProjectOpen } = useStore()
   // The expanded view draws over the whole window, outside the shell that sets the nav's width, so it takes it along.
   const navRef = useRef<HTMLElement>(null)
   // The nav itself, as a value too: on a phone it's a drawer, drawn anew each time it opens while this stays
@@ -171,11 +179,19 @@ export function ActiveNav() {
     // The page is drawn anew for every page you open, so it's found again each time. Putting your pinned projects
     // in a new order moves their dots, so they're read again then too.
   }, [navEl, navW, pageOrder, routeKey])
-  const draw = useCallback(
-    (pos: number, into: number, free: number): Frame =>
-      layout.current ? drawNav(layout.current, pos, into, free) : [],
-    []
-  )
+  const draw = useCallback((pos: number, into: number, free: number): Frame => {
+    // The page can be drawn anew without a new link, as a project you just made finishes loading: its frame is read
+    // again, or the swipe would move the one that's gone and leave the new one in the way.
+    if (layout.current && !layout.current.sheet.isConnected)
+      layout.current = measureLayout(
+        navRef.current,
+        boardRef.current,
+        panel.current,
+        ring.current,
+        dots.current
+      )
+    return layout.current ? drawNav(layout.current, pos, into, free) : []
+  }, [])
   // Leaving the demo puts the page back as it was. While it's on, the nav doesn't cut its pages off at its edge
   // (Keller, Dec 4): the page beside it covers them (globals.css, `data-bleed`).
   useEffect(() => {
@@ -262,6 +278,11 @@ export function ActiveNav() {
   // out of Active projects, it opens once the page has slid back, since opening draws the page anew.
   const onAim = useCallback(
     (k: number) => {
+      // Switching projects, or heading for the overview, is what the swipe tips teach, so they're done.
+      if (k === 0) {
+        markSeen('swipe-1')
+        markSeen('swipe-2')
+      } else if (k - 1 !== pageRef.current) markSeen('swipe-1')
       aimAt(k)
       headed.set(k === 0)
       if (k > 0 && (pager.current?.into() ?? 0) === 0) open(k - 1)
@@ -294,6 +315,7 @@ export function ActiveNav() {
               <Pager
                 api={pager}
                 projects={projects}
+                first={single ? 1 : 0}
                 page={shown}
                 follow={onProject}
                 draw={draw}
@@ -310,23 +332,40 @@ export function ActiveNav() {
                   />
                 )}
               />
-            ) : (
+            ) : MY_PROJECTS.some((p) => !p.archived) || current?.limited ? (
               <p className="px-3.5 py-1 text-sm text-muted-foreground">
                 Pin a project to keep it here.
               </p>
+            ) : (
+              // No projects yet: the space they'd take offers the first (Keller, Dec 6).
+              <div className="flex flex-col px-(--nav-tray-pad)">
+                <button
+                  type="button"
+                  onClick={() => setNewProjectOpen(true)}
+                  className={pageRow('text-muted-foreground')}
+                >
+                  <span className="flex size-5 shrink-0 items-center justify-center">
+                    <Plus className="size-4" />
+                  </span>
+                  <span className="min-w-0 flex-1 truncate">New project</span>
+                </button>
+              </div>
             )}
-            <PageDots
-              row={dots}
-              projects={projects}
-              hollow={visiting?.id}
-              page={shown}
-              onPage={turnTo}
-              redraw={() => pager.current?.redraw()}
-              onOverview={() => {
-                if (headed.get()) return close()
-                pager.current?.go(0)
-              }}
-            />
+            {!single && (
+              <PageDots
+                row={dots}
+                projects={projects}
+                hollow={visiting?.id}
+                page={shown}
+                onPage={turnTo}
+                redraw={() => pager.current?.redraw()}
+                onOverview={() => {
+                  if (headed.get()) return close()
+                  pager.current?.go(0)
+                }}
+              />
+            )}
+            {!single && <SwipeTips row={dots} count={active.length} />}
           </div>
           <div className="px-(--nav-tray-pad)">
             <AccountFooter />
@@ -341,6 +380,7 @@ export function ActiveNav() {
         navW={navW}
         onClose={close}
       />
+      <OverviewIntro />
     </Sidebar>
   )
 }
@@ -1027,6 +1067,7 @@ function put(frame: Frame): void {
 function Pager({
   api,
   projects,
+  first,
   page,
   follow,
   draw,
@@ -1037,6 +1078,8 @@ function Pager({
 }: {
   api: Ref<PagerApi>
   projects: Project[]
+  /** The first page a swipe or a turn can reach: 1 keeps them on the projects, out of the overview. */
+  first: number
   page: number
   follow?: string
   /** Everything around the pages, for where they are (`drawNav`). */
@@ -1053,9 +1096,20 @@ function Pager({
   const track = useRef<HTMLDivElement>(null)
   const engine = useRef<ReturnType<typeof runPager> | null>(null)
   const startAt = useRef(page + 1)
+  const firstRef = useRef(first)
+  useEffect(() => {
+    firstRef.current = first
+    // Down to one project while in the overview: back out to it.
+    if (first > 0 && (engine.current?.at() ?? 1) < first) engine.current?.go(first)
+  }, [first])
   useLayoutEffect(() => {
     if (!view.current || !track.current) return
-    const run = runPager(view.current, track.current, startAt.current, { draw, onRest, onAim })
+    const run = runPager(view.current, track.current, startAt.current, {
+      draw,
+      onRest,
+      onAim,
+      first: () => firstRef.current
+    })
     engine.current = run
     return () => {
       run.stop()
@@ -1130,6 +1184,8 @@ function runPager(
     draw: (pos: number, into: number, free: number) => Frame
     onRest: (k: number) => void
     onAim: (k: number) => void
+    /** The first page that can be reached (1 with a single project, so the overview can't be). */
+    first: () => number
   }
 ) {
   const sections = (): HTMLElement[] => [...track.children] as HTMLElement[]
@@ -1138,7 +1194,8 @@ function runPager(
   // How much of opening has played: 0 while fingers that started on a project hold the pages, 1 otherwise.
   let free = 1
   const last = (): number => Math.max(0, sections().length - 1) * w
-  const intoOf = (at: number): number => Math.max(0, Math.min(1, 1 - at / w))
+  // With the overview out of reach, pulling past the first project only gives, like past the last one.
+  const intoOf = (at: number): number => (on.first() > 0 ? 0 : Math.max(0, Math.min(1, 1 - at / w)))
   const frameAt = (at: number, fr: number): Frame => {
     const f: Frame = [[track, { transform: `translate3d(${-at}px, 0, 0)` }]]
     // A page fades as it slides away and the next fades in. Pulled toward Active projects, the first project
@@ -1219,7 +1276,7 @@ function runPager(
   // `turn`: a flick's turn at TURN_V instead of the spring.
   const springTo = (k: number, v0: number, turn = false): void => {
     halt()
-    const to = Math.max(0, Math.min(last(), k * w))
+    const to = Math.max(on.first() * w, Math.min(last(), k * w))
     goal = to / w
     const x0 = x - to
     let b = v0 + SPRING * x0
@@ -1326,7 +1383,7 @@ function runPager(
   }
   const drag = (d: number, t: number): void => {
     // Past the first or last page, they give less and less.
-    const out = x < 0 || x > last() ? 0.35 : 1
+    const out = x < on.first() * w || x > last() ? 0.35 : 1
     const was = intoOf(x)
     // On the trackpad the pages go no faster than TURN_V; what your fingers go past it is left behind.
     const dt = moves.length ? Math.min(50, Math.max(4, t - moves[moves.length - 1].t)) : 16
@@ -1391,7 +1448,7 @@ function runPager(
       k = Math.floor(slowAt + 0.25)
       if (k >= from && slowAt < from + 0.25) k = from - 1
     }
-    const to = Math.max(0, Math.min(sections().length - 1, k))
+    const to = Math.max(on.first(), Math.min(sections().length - 1, k))
     // A flick on the trackpad turns at TURN_V; anything else springs from your fingers' speed.
     if (flick && byWheel) springTo(to, 0, true)
     else springTo(to, v * 1000)
@@ -1552,8 +1609,9 @@ function runPager(
 
   return {
     go: (k: number): void => {
-      springTo(k, 0)
-      on.onAim(k)
+      const to = Math.max(on.first(), k)
+      springTo(to, 0)
+      on.onAim(to)
     },
     at: (): number => now() / w,
     into: (): number => intoOf(now()),
@@ -2385,7 +2443,9 @@ function Board({
   onClose: () => void
 }) {
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    // Esc over the overview's splash closes only the splash.
+    const onKey = (e: KeyboardEvent) =>
+      e.key === 'Escape' && !document.querySelector('[data-overview-splash]') && onClose()
     window.addEventListener('keydown', onKey)
     window.addEventListener('hashchange', onClose)
     return () => {
@@ -2459,6 +2519,78 @@ function Board({
     </div>,
     host ?? document.body
   )
+}
+
+// The swipe tips (Keller, Dec 6, app/onboarding.ts), over the dots, once you have two projects or more of your own:
+// how to switch between them, then how to reach the overview. Doing what they say ends them (onAim in ActiveNav).
+function SwipeTips({ row, count }: { row: RefObject<HTMLDivElement | null>; count: number }) {
+  const phone = useIsMobile()
+  const open = useSyncExternalStore(headed.sub, headed.get)
+  const want = count >= 2 && !open && !phone
+  const one = useTipTurn('swipe-1', want, RANK['swipe-1'])
+  const two = useTipTurn('swipe-2', want && hasSeen('swipe-1'), RANK['swipe-2'])
+  // The dots, the nav's column they line up with, and the overview's dot, once they're on the page.
+  const [els, setEls] = useState<{
+    row: HTMLElement
+    pages: HTMLElement | null
+    cards: HTMLElement | null
+  }>()
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const el = row.current
+      if (!el) return
+      setEls({
+        row: el,
+        pages: el.closest<HTMLElement>('[data-pages]'),
+        cards: el.querySelector<HTMLElement>('[data-dot]:not([data-dot-id]) [data-dot-stroke]')
+      })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [row, count])
+  if (!els || (!one && !two)) return null
+  return one ? (
+    <Hint
+      anchor={els.row}
+      span={els.pages}
+      side="top"
+      step="1 of 2"
+      actions={
+        <Button size="xs" variant="secondary" onClick={() => markSeen('swipe-1')}>
+          Next
+        </Button>
+      }
+    >
+      Swipe left or right in your nav to switch projects.
+    </Hint>
+  ) : (
+    <Hint
+      anchor={els.row}
+      span={els.pages}
+      nubTo={els.cards}
+      ring
+      side="top"
+      step="2 of 2"
+      actions={
+        <Button
+          size="xs"
+          variant="ghost"
+          className="text-muted-foreground"
+          onClick={() => markSeen('swipe-2')}
+        >
+          Skip
+        </Button>
+      }
+    >
+      Swipe all the way left to see all your projects at once.
+    </Hint>
+  )
+}
+
+// The overview's splash, the first time you land in it (Keller, Dec 6, app/overview-splash.tsx).
+function OverviewIntro() {
+  const there = useSyncExternalStore(landed.sub, landed.get)
+  const show = useTipTurn('overview', there, RANK.overview)
+  return <OverviewSplash open={show} onDone={() => markSeen('overview')} />
 }
 
 // One project (Keller, Dec 6): its name and the arrow into it, then what changed since you looked, what needs you,

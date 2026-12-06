@@ -1,10 +1,20 @@
 import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
-import { CalendarDays, Check, ChevronRight, Copy, Mail, MailOpen, RotateCcw, X } from 'lucide-react'
+import {
+  CalendarDays,
+  Check,
+  ChevronRight,
+  Copy,
+  Mail,
+  MailOpen,
+  Plus,
+  RotateCcw,
+  X
+} from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import {
   Sheet,
   SheetColumn,
@@ -67,7 +77,7 @@ const isMine = (t: Task) => t.owner === ME.id || !!t.assignees?.includes(ME.id)
 
 export function Today() {
   useDataVersion()
-  const { openDecision, patchTask, setInboxRead } = useStore()
+  const { openDecision, patchTask, setInboxRead, current, setNewProjectOpen } = useStore()
   const [, view] = useRoute()
   const rows = useTodayStack()
   const lines = useHandledLines()
@@ -89,6 +99,10 @@ export function Today() {
     ...lines.flatMap((l) => (l.item ? [l.item] : []))
   ].find((i) => i.id === peekId)
   const empty = MY_PROJECTS.length === 0
+  // With no projects yet, Today is the way to start the first (Keller, Dec 6): its lanes wait until there's
+  // something in them. Starting a project is for members of the workspace.
+  const quiet = empty && !queue.current && !queue.skipped.length
+  const canStart = !current?.limited
 
   // What an item's sentence opens: the update behind it, the decision, the conversation or the task.
   const openItem = ({ row: r }: NeedsItem) => {
@@ -140,13 +154,15 @@ export function Today() {
               </span>
             </header>
 
-            <Lane
-              title="Needs you"
-              count={queue.current ? `${queue.pos} of ${queue.total}` : undefined}
-              aside={<Skipped queue={queue} />}
-            >
-              <NeedsFocus queue={queue} onOpen={openItem} />
-            </Lane>
+            {!quiet && (
+              <Lane
+                title="Needs you"
+                count={queue.current ? `${queue.pos} of ${queue.total}` : undefined}
+                aside={<Skipped queue={queue} />}
+              >
+                <NeedsFocus queue={queue} onOpen={openItem} />
+              </Lane>
+            )}
 
             {mine.length > 0 && (
               <Collapsible defaultOpen className="flex flex-col gap-4">
@@ -163,30 +179,43 @@ export function Today() {
               </Collapsible>
             )}
 
-            <Lane title="Handled">
-              {open.length === 0 && (
-                <p className="py-4 text-sm text-muted-foreground">Nothing today or yesterday.</p>
-              )}
-              <ul className="flex flex-col">{open.map(line)}</ul>
-              {earlier.length > 0 && (
-                <Collapsible>
-                  <CollapsibleTrigger className="group flex items-center gap-1 px-2 py-1.5 text-xs text-muted-foreground hover:text-foreground">
-                    <ChevronRight className="size-3.5 transition-transform group-data-panel-open:rotate-90" />
-                    Earlier<span className="tabular-nums">{earlier.length}</span>
-                  </CollapsibleTrigger>
-                  <CollapsibleContent>
-                    <ul className="flex flex-col">{earlier.map(line)}</ul>
-                  </CollapsibleContent>
-                </Collapsible>
-              )}
-            </Lane>
+            {!empty && (
+              <Lane title="Handled">
+                {open.length === 0 && (
+                  <p className="py-4 text-sm text-muted-foreground">Nothing today or yesterday.</p>
+                )}
+                <ul className="flex flex-col">{open.map(line)}</ul>
+                {earlier.length > 0 && (
+                  <Collapsible>
+                    <CollapsibleTrigger className="group flex items-center gap-1 px-2 py-1.5 text-xs text-muted-foreground hover:text-foreground">
+                      <ChevronRight className="size-3.5 transition-transform group-data-panel-open:rotate-90" />
+                      Earlier<span className="tabular-nums">{earlier.length}</span>
+                    </CollapsibleTrigger>
+                    <CollapsibleContent>
+                      <ul className="flex flex-col">{earlier.map(line)}</ul>
+                    </CollapsibleContent>
+                  </Collapsible>
+                )}
+              </Lane>
+            )}
 
             {empty && (
-              <Empty className="border border-dashed">
+              <Empty className="flex-none border border-dashed py-16">
                 <EmptyHeader>
-                  <Illo name="nothing-today" className="mb-3 h-36" />
-                  <EmptyTitle>Nothing yet</EmptyTitle>
+                  <Illo
+                    name={canStart ? 'no-projects' : 'nothing-today'}
+                    className={canStart ? 'h-28' : 'mb-3 h-36'}
+                  />
+                  <EmptyTitle>{canStart ? 'Start your first project' : 'Nothing yet'}</EmptyTitle>
                 </EmptyHeader>
+                {canStart && (
+                  <EmptyContent>
+                    <Button onClick={() => setNewProjectOpen(true)}>
+                      <Plus />
+                      New project
+                    </Button>
+                  </EmptyContent>
+                )}
               </Empty>
             )}
           </div>

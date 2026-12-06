@@ -1,0 +1,236 @@
+import { useEffect, useSyncExternalStore } from 'react'
+import {
+  DECISIONS,
+  INVITES,
+  ME,
+  MEMBERS,
+  MY_PROJECTS,
+  THREADS,
+  WORKSPACE,
+  isLoaded
+} from '@/lib/workspace'
+
+// What Whyspace teaches, and when (Keller, Dec 6, the plan: https://claude.ai/artifact/6DNSDn8xtk4TmkTvya2RYZ). One
+// thing at a time, right when someone does what it's about: Start here at the bottom right of a project's Home for
+// the first steps (app/start-here.tsx), empty states that say what goes there, one-time hint cards
+// (app/onboarding-hint.tsx), a splash the first time the Projects overview opens (app/overview-splash.tsx) and a toast
+// for your first decision. There's no tour at sign-up.
+// Every tip shows once, one at a time, and never for something you've already done. What you've seen is kept on this
+// computer, per person: the plan keeps it with your account, which waits for a change to the database. Reset
+// onboarding in the Debug tab starts it all over, and from then on only what you do counts, so every moment can be
+// seen again.
+
+/** The one-time tips. */
+export type Tip = 'decisions' | 'first-decision' | 'pin' | 'swipe-1' | 'swipe-2' | 'overview'
+
+/** What was already there when onboarding was reset. */
+type Since = {
+  at: number
+  threads: string[]
+  people: string[]
+  invites: string[]
+  decisions: string[]
+}
+type State = {
+  seen: Tip[]
+  /** Start here: closed with its X, or done once every step was. */
+  start?: 'closed' | 'done'
+  /** Invite your team, skipped by someone working alone. */
+  skipped?: boolean
+  /** Connect your AI tools was pressed (since the reset, after one). */
+  pressed?: boolean
+  since?: Since
+}
+
+const KEY = 'whyspace.onboarding'
+let cache: { id: string; state: State | null } | null = null
+let version = 0
+const watchers = new Set<() => void>()
+const bump = (): void => {
+  version += 1
+  watchers.forEach((w) => w())
+}
+const subscribe = (w: () => void): (() => void) => {
+  watchers.add(w)
+  return () => {
+    watchers.delete(w)
+  }
+}
+/** Draws again whatever reads onboarding when it changes. */
+export const useOnboarding = (): number => useSyncExternalStore(subscribe, () => version)
+
+function read(id: string): State | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(`${KEY}.${id}`) ?? 'null')
+    return v && Array.isArray(v.seen) ? (v as State) : null
+  } catch {
+    return null
+  }
+}
+function stateOf(): State | null {
+  if (!ME.id) return null
+  if (cache?.id !== ME.id) cache = { id: ME.id, state: read(ME.id) }
+  return cache.state
+}
+function write(next: State): void {
+  if (!ME.id) return
+  cache = { id: ME.id, state: next }
+  try {
+    localStorage.setItem(`${KEY}.${ME.id}`, JSON.stringify(next))
+  } catch {
+    // Storage blocked: it holds until the page reloads.
+  }
+  bump()
+}
+function update(change: (s: State) => State): void {
+  const s = stateOf()
+  if (s) write(change(s))
+}
+
+const liveThreads = () =>
+  MY_PROJECTS.filter((p) => !p.archived).flatMap((p) =>
+    (THREADS[p.id] ?? []).filter((t) => !t.archived)
+  )
+const others = () => MEMBERS.filter((id) => id !== ME.id)
+const mine = () => DECISIONS.filter((d) => d.owner === ME.id)
+
+/** Starts your onboarding the first time Whyspace has loaded for you. Someone with decisions of their own already had
+ * their first one. */
+export function startOnboarding(): void {
+  if (!ME.id || !WORKSPACE.id || !isLoaded() || stateOf()) return
+  write({ seen: mine().length ? ['first-decision'] : [] })
+}
+
+/** Starts it all over, as if you were new: every tip shows again, and Start here counts only what you do from now on.
+ * The Debug tab's Reset onboarding. */
+export function resetOnboarding(): void {
+  if (!ME.id) return
+  write({
+    seen: [],
+    since: {
+      at: Date.now(),
+      threads: liveThreads().map((t) => t.id),
+      people: others(),
+      invites: INVITES.map((i) => i.id),
+      decisions: mine().map((d) => d.id)
+    }
+  })
+}
+
+/** Whether you've seen the tip. Until Whyspace has loaded for you, every tip counts as seen, so none flashes up. */
+export const hasSeen = (tip: Tip): boolean => stateOf()?.seen.includes(tip) ?? true
+
+export function markSeen(tip: Tip): void {
+  if (hasSeen(tip)) return
+  update((s) => ({ ...s, seen: [...s.seen, tip] }))
+}
+
+// One tip at a time (the plan's first rule): every tip that's due asks for a turn, the one that matters most shows,
+// and the next shows once it's gone.
+const asking = new Map<Tip, number>()
+/** Whether the tip shows now: it's due (`want`), you haven't seen it, and no tip that ranks higher is showing. */
+export function useTipTurn(tip: Tip, want: boolean, rank: number): boolean {
+  useOnboarding()
+  const due = want && !hasSeen(tip)
+  useEffect(() => {
+    if (!due) return
+    asking.set(tip, rank)
+    bump()
+    return () => {
+      asking.delete(tip)
+      bump()
+    }
+  }, [due, tip, rank])
+  if (!due || !asking.has(tip)) return false
+  let best: Tip | null = null
+  for (const [t, r] of asking) if (!hasSeen(t) && (best === null || r > asking.get(best)!)) best = t
+  return best === tip
+}
+/** How much each tip matters when two are due: the splash first, then the swipe tips, the decisions hint and pinning. */
+export const RANK: Record<Tip, number> = {
+  overview: 100,
+  'swipe-2': 90,
+  'swipe-1': 80,
+  decisions: 60,
+  pin: 50,
+  'first-decision': 0
+}
+
+// ---- Start here ---------------------------------------------------------------------------------------------------
+
+export type StepId = 'project' | 'connect' | 'thread' | 'invite'
+export type Step = { id: StepId; label: string; done: boolean }
+
+/** Whether Start here still shows: it hasn't been closed or finished. */
+export const startHereOpen = (): boolean => {
+  const s = stateOf()
+  return !!s && !s.start
+}
+/** Whether Start here is over, closed or done, which is when the decisions hint comes. */
+export const startHereOver = (): boolean => !!stateOf()?.start
+
+/** Start here's steps, each ticked by what you've done (after a reset, only what you did since). Create a project
+ * starts ticked. Invite your team only shows to members, who are the ones who invite. */
+export function startSteps(connected: boolean, canInvite: boolean): Step[] {
+  const s = stateOf()
+  const since = s?.since
+  const anyNew = (ids: string[], before?: string[]) => ids.some((id) => !before?.includes(id))
+  const steps: Step[] = [
+    { id: 'project', label: 'Create a project', done: true },
+    {
+      id: 'connect',
+      label: 'Connect your AI tools',
+      done: connected && (!since || !!s?.pressed)
+    },
+    {
+      id: 'thread',
+      label: 'Add a thread',
+      done: anyNew(
+        liveThreads().map((t) => t.id),
+        since?.threads
+      )
+    }
+  ]
+  if (canInvite)
+    steps.push({
+      id: 'invite',
+      label: 'Invite your team',
+      done:
+        !!s?.skipped ||
+        anyNew(others(), since?.people) ||
+        anyNew(
+          INVITES.map((i) => i.id),
+          since?.invites
+        )
+    })
+  return steps
+}
+
+export function endStartHere(how: 'closed' | 'done'): void {
+  update((s) => (s.start ? s : { ...s, start: how }))
+}
+export function skipInvite(): void {
+  update((s) => ({ ...s, skipped: true }))
+}
+export function pressedConnect(): void {
+  update((s) => (s.pressed ? s : { ...s, pressed: true }))
+}
+
+// ---- Your first decision --------------------------------------------------------------------------------------------
+
+/** Whether your first decision just landed (after a reset, your first since): true once, and then it's seen. A
+ * decision logged long before the reset, from another workspace you switched to, doesn't count. */
+export function firstDecisionLanded(): boolean {
+  const s = stateOf()
+  if (!s || s.seen.includes('first-decision')) return false
+  const since = s.since
+  const landed = mine().some(
+    (d) =>
+      !since ||
+      (!since.decisions.includes(d.id) &&
+        (Date.parse(d.loggedAt || d.at) || Date.now()) > since.at - 60_000)
+  )
+  if (!landed) return false
+  markSeen('first-decision')
+  return true
+}

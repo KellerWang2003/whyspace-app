@@ -415,6 +415,9 @@ function ChatPage({ id, item }: { id?: string; item?: string }) {
     if (elsewhere) switchWorkspace(elsewhere)
   }, [elsewhere])
   const [making, setMaking] = useState(false)
+  const { current, setInviteOpen } = useStore()
+  // Alone in the workspace there's no one to chat with yet, so the first step is inviting them (Keller, Dec 6).
+  const alone = !teammates().length && !current?.limited
   // What teammates say arrives live (listenToChats). Opening a chat and coming back to the window
   // also load again, in case live chat missed something or is off.
   useEffect(() => {
@@ -469,11 +472,23 @@ function ChatPage({ id, item }: { id?: string; item?: string }) {
                       className={id ? 'mb-3 h-20' : 'mb-3 h-32'}
                     />
                     <EmptyTitle>{id ? 'This chat isn’t here anymore' : 'No chats yet'}</EmptyTitle>
+                    {!id && (
+                      <EmptyDescription className="text-balance">
+                        Decide something in a chat, say @Bobbin, and it’s logged.
+                      </EmptyDescription>
+                    )}
                   </EmptyHeader>
                   <EmptyContent>
-                    <Button variant="outline" size="sm" onClick={() => setMaking(true)}>
-                      New chat
-                    </Button>
+                    {alone && !id ? (
+                      <Button onClick={() => setInviteOpen(true)}>
+                        <UserPlus />
+                        Invite your team
+                      </Button>
+                    ) : (
+                      <Button variant="outline" size="sm" onClick={() => setMaking(true)}>
+                        New chat
+                      </Button>
+                    )}
                   </EmptyContent>
                 </>
               )}
