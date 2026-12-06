@@ -185,6 +185,7 @@ export function ActiveNav() {
     return () => {
       box?.removeAttribute('data-bleed')
       landed.set(false)
+      headed.set(false)
       const sheet = frameOf(nav)?.querySelector<HTMLElement>('[data-slot="sidebar-inset"]')
       if (sheet) sheet.style.willChange = sheet.style.zIndex = sheet.style.transform = ''
     }
@@ -207,7 +208,9 @@ export function ActiveNav() {
     pager.current?.go(i + 1)
   }
   const close = () => {
-    if ((pager.current?.into() ?? 0) > 0) pager.current?.leave(pageRef.current + 1)
+    if ((pager.current?.into() ?? 0) === 0) return
+    headed.set(false)
+    pager.current?.leave(pageRef.current + 1)
   }
   // Turning to another project's page, by a swipe or a dot, opens that project on the page too: where you last were
   // in it, or its Home (Keller, Dec 4). Coming back to the page you were on, or following a project you opened
@@ -238,6 +241,7 @@ export function ActiveNav() {
       aimAt(k)
       const there = k === 0
       landed.set(there)
+      headed.set(there)
       if (boardRef.current) boardRef.current.inert = !there
       if (panel.current) {
         panel.current.inert = !there
@@ -255,6 +259,7 @@ export function ActiveNav() {
   const onAim = useCallback(
     (k: number) => {
       aimAt(k)
+      headed.set(k === 0)
       if (k > 0 && (pager.current?.into() ?? 0) === 0) open(k - 1)
     },
     [open, aimAt]
@@ -266,7 +271,7 @@ export function ActiveNav() {
     if (routeKey.startsWith('p/')) lastIn.set(routeKey.split('/')[1], `/${routeKey}`)
     if (lastRoute.current === routeKey) return
     lastRoute.current = routeKey
-    if ((pager.current?.into() ?? 0) > 0) pager.current?.leave(pageRef.current + 1)
+    close()
   }, [routeKey])
 
   return (
@@ -314,7 +319,7 @@ export function ActiveNav() {
               onPage={turnTo}
               redraw={() => pager.current?.redraw()}
               onOverview={() => {
-                if (landed.get()) return close()
+                if (headed.get()) return close()
                 pager.current?.go(0)
               }}
             />
@@ -949,7 +954,11 @@ function clamp(v: number): number {
 // What the overview is called, at the top of the window beside the nav and on its dot.
 const OVERVIEW = 'Active projects'
 // Whether you've landed in Active projects, set once the pages come to rest. Only the page dots read it.
-const landed = (() => {
+const landed = flag()
+// Whether the pages are in or headed for Active projects, set the moment a swipe, a dot or Collapse decides where
+// they go, so Collapse shows and hides with the change instead of after it plays (Keller, Dec 6).
+const headed = flag()
+function flag() {
   let on = false
   const subs = new Set<() => void>()
   return {
@@ -966,7 +975,7 @@ const landed = (() => {
       }
     }
   }
-})()
+}
 // The pull ring's size, and the room the cards leave for it at the page's edge (a gap on each side).
 const RING_SIZE = 32
 const RING_ROOM = RING_SIZE + 24
@@ -1908,8 +1917,9 @@ function PageDots({
     mark()
     return landed.sub(mark)
   }, [page, row])
-  // Collapse sits at the right end of the dots row while you're in Active projects (Keller, Dec 4).
-  const open = useSyncExternalStore(landed.sub, landed.get)
+  // Collapse sits at the right end of the dots row while you're in Active projects (Keller, Dec 4), from the moment
+  // the pages head there until the moment they head back out.
+  const open = useSyncExternalStore(headed.sub, headed.get)
   return (
     <div data-dots className="relative mt-1 flex h-11 shrink-0 items-center justify-center">
       <Tooltip>
