@@ -150,7 +150,7 @@ import { useAllTasks, useArtifacts } from '@/app/work'
 import { AddRow, LookField, MemberRow } from '@/app/project-settings'
 import { Bubble, DuetNote } from '@/app/reply-dialog'
 import { TaskList } from '@/app/task-list'
-import { ThreadIcon, ThreadTag } from '@/app/thread-ui'
+import { ThreadIcon, ThreadLookPicker, ThreadTag } from '@/app/thread-ui'
 import { ContentBar, LibraryButton } from '@/app/content-bar'
 import { AiOff, DuetBar, OutOfCredits, WRITTEN_BY } from '@/app/duet-page'
 import { DonePanel, DoneSortButton, DoubtFlag, DuetSaid } from '@/app/done-for-you'
@@ -180,6 +180,7 @@ import {
   PROJECTS,
   TASKS,
   TASK_STATUS_LABEL,
+  THREAD_COLORS,
   type Decision,
   type Project,
   type Status,
@@ -599,7 +600,20 @@ export function ChoicesSection() {
           </ToggleGroupItem>
         </ToggleGroup>
       </Group>
+      <Group title="Thread look" note="Rename in a thread’s row opens it from the icon.">
+        <ThreadLookSpecimen />
+      </Group>
     </>
+  )
+}
+
+function ThreadLookSpecimen() {
+  const [icon, setIcon] = useState('film')
+  const [color, setColor] = useState<string>(THREAD_COLORS[2].value)
+  return (
+    <div className="w-fit rounded-md border bg-popover p-2">
+      <ThreadLookPicker icon={icon} color={color} onIcon={setIcon} onColor={setColor} />
+    </div>
   )
 }
 

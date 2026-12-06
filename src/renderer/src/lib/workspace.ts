@@ -581,6 +581,9 @@ export let ACTIVITY: Activity[] = []
 // When you last worked in each of your projects, in the app or through an AI tool, as a time in ms, by project
 // (Keller, Dec 5). Active projects reads it (app/active-model.ts).
 export let WORKED_AT: Record<string, number> = {}
+// The AI tool that last worked there, by project, or nothing when it was you in the app (project_work.tool). Active
+// projects shows it working now (app/board-card.tsx).
+export let WORKED_TOOL: Record<string, string | undefined> = {}
 export let TIMELINE: Record<
   string,
   { name: string; date: string; dueOn: string; done: boolean }[]
@@ -638,6 +641,7 @@ export const redrawData = bump
 export function workedHere(projectId: string, at = Date.now()): void {
   if ((WORKED_AT[projectId] ?? 0) >= at) return
   WORKED_AT[projectId] = at
+  WORKED_TOOL[projectId] = undefined
   bump()
 }
 
@@ -650,6 +654,7 @@ export async function refreshWork(): Promise<void> {
     const at = new Date(w.last_at).getTime()
     if (at > (WORKED_AT[w.project_id] ?? 0)) {
       WORKED_AT[w.project_id] = at
+      WORKED_TOOL[w.project_id] = w.tool ?? undefined
       moved = true
     }
   }
@@ -1389,7 +1394,11 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
   }))
 
   WORKED_AT = {}
-  for (const w of rows.work) WORKED_AT[w.project_id] = new Date(w.last_at).getTime()
+  WORKED_TOOL = {}
+  for (const w of rows.work) {
+    WORKED_AT[w.project_id] = new Date(w.last_at).getTime()
+    WORKED_TOOL[w.project_id] = w.tool ?? undefined
+  }
 
   // Summaries: the newest of each kind wins (rows come oldest first).
   PART_SUMMARY = {}

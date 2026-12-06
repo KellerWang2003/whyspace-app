@@ -35,8 +35,6 @@ import {
 import { WhyspaceMark } from '@/components/brand/logo'
 import { ProjectMark } from '@/components/app/project-mark'
 import { PersonAvatar } from '@/components/app/person'
-import { Face, TypingDots, personName } from '@/components/app/presence'
-import { Skeleton } from '@/components/ui/skeleton'
 import { Sidebar, SidebarContent } from '@/components/ui/sidebar'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -49,14 +47,12 @@ import { lastChat, useUnread } from './chats-model'
 import { DuetAvatar } from './duet-avatar'
 import { lastDuetChat } from './duet-state'
 import { AccountFooter, DateGlyph, NAV_ROW, NavRow, ProjectMenu } from './main-nav'
-import { NewThreadDialog, ThreadIcon, ThreadMenu } from './thread-ui'
+import { NewThreadDialog, ThreadIcon, ThreadMenu, ThreadRenameRow } from './thread-ui'
 import { pigmentOf } from './hifi-model'
 import { inPinOrder, orderPinned, setPinned } from './pins'
 import { moveThread, useThreads } from './threads'
-import { useAllTasks, useArtifacts } from './work'
-import { hasUpdates, sinceWords, updatesOf } from './latest-updates'
-import { useUpdatesSentence } from './updates-summary'
-import { peekSinceOf } from './caught-model'
+import { useAllTasks } from './work'
+import { BoardNeeds, BoardPeople, BoardSince, BoardToday } from './board-card'
 import {
   MARK_HEX,
   MARK_HUE,
@@ -74,9 +70,7 @@ import {
   myThreads,
   peopleIn,
   splitThreads,
-  workingNow,
-  workState,
-  type Doing
+  workState
 } from './active-model'
 
 // The active-projects nav (Keller, Dec 3, a demo the debug tab switches on). Today, Bobbin and Chats sit on a paper
@@ -331,15 +325,7 @@ export function ActiveNav() {
         </nav>
       </SidebarContent>
       <PullRing ref={ring} />
-      <Board
-        ref={boardRef}
-        projects={projects}
-        navW={navW}
-        route={route}
-        more={more}
-        onMore={toggleMore}
-        onClose={close}
-      />
+      <Board ref={boardRef} projects={projects} navW={navW} onClose={close} />
     </Sidebar>
   )
 }
@@ -1675,8 +1661,8 @@ function ProjectColumn({
 
 // Your threads, with who's working in each; the others behind "N more threads". The nav's project page lists
 // every thread instead (`all`, Keller, Dec 4); the Active projects cards still fold them. Each wears its color on
-// its icon, as everywhere else, and on hover a ⋯ to rename it or change its icon (Keller, Dec 4). Drag a thread to
-// move it among its group; the order saves as the project's (`moveThread`).
+// its icon, as everywhere else, and on hover a ⋯ whose Rename turns the row into the editor for its name, icon and color
+// (Keller, Dec 6). Drag a thread to move it among its group; the order saves as the project's (`moveThread`).
 function ThreadRows({
   project,
   route,
@@ -1701,58 +1687,73 @@ function ThreadRows({
     project.id,
     threads.map((t) => t.id)
   )
+  const [renaming, setRenaming] = useState<string | null>(null)
   const open = (id: string) =>
     route[0] === 'p' && route[1] === project.id && route[2] === 't' && route[3] === id
-  const row = (t: (typeof threads)[number], group: string, quiet?: boolean) => (
-    <div
-      key={t.id}
-      data-thread={t.id}
-      data-group={group}
-      className={cn('group/thread relative', reorder.dragging === t.id && 'opacity-40')}
-    >
-      <a
-        href={`#/p/${project.id}/t/${t.id}`}
-        onClick={onGo}
-        draggable
-        onDragStart={(e) => reorder.start(e, t.id, group)}
-        onDragEnd={reorder.end}
-        aria-current={open(t.id) ? 'page' : undefined}
-        // While one is held, the rows passing under it don't light up and their ⋯ stays hidden.
+  const row = (t: (typeof threads)[number], group: string, quiet?: boolean) =>
+    renaming === t.id ? (
+      <ThreadRenameRow
+        key={t.id}
+        projectId={project.id}
+        thread={t}
+        onDone={() => setRenaming(null)}
         className={cn(
           NAV_ROW,
           TRAY_ROW,
-          quiet && 'text-muted-foreground',
-          !open(t.id) && 'in-data-dragging:hover:bg-transparent'
+          'gap-2 bg-nav-selected pl-2 outline-2 -outline-offset-2 outline-ring outline-solid hover:bg-nav-selected'
         )}
+      />
+    ) : (
+      <div
+        key={t.id}
+        data-thread={t.id}
+        data-group={group}
+        className={cn('group/thread relative', reorder.dragging === t.id && 'opacity-40')}
       >
-        <span className="flex size-5 shrink-0 items-center justify-center">
-          <ThreadIcon thread={t} className="size-4" style={{ color: pigmentOf(t) }} />
-        </span>
-        <span className="min-w-0 flex-1 truncate">{t.name}</span>
-        {/* Who's working here gives way to the ⋯ on hover. */}
-        <span className="flex shrink-0 group-focus-within/thread:opacity-0 group-hover/thread:opacity-0 group-has-data-popup-open/thread:opacity-0 in-data-dragging:opacity-100!">
-          <Faces ids={peopleIn(project.id, t.id, tasks)} />
-        </span>
-      </a>
-      <div className="absolute top-1/2 right-1 flex -translate-y-1/2 items-center opacity-0 group-focus-within/thread:opacity-100 group-hover/thread:opacity-100 has-data-popup-open:opacity-100 in-data-dragging:hidden">
-        <ThreadMenu
-          projectId={project.id}
-          thread={t}
-          move={false}
-          side="right"
-          trigger={
-            <button
-              type="button"
-              aria-label={`${t.name} options`}
-              className="flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-ring"
-            >
-              <MoreHorizontal className="size-3.5" />
-            </button>
-          }
-        />
+        <a
+          href={`#/p/${project.id}/t/${t.id}`}
+          onClick={onGo}
+          draggable
+          onDragStart={(e) => reorder.start(e, t.id, group)}
+          onDragEnd={reorder.end}
+          aria-current={open(t.id) ? 'page' : undefined}
+          // While one is held, the rows passing under it don't light up and their ⋯ stays hidden.
+          className={cn(
+            NAV_ROW,
+            TRAY_ROW,
+            quiet && 'text-muted-foreground',
+            !open(t.id) && 'in-data-dragging:hover:bg-transparent'
+          )}
+        >
+          <span className="flex size-5 shrink-0 items-center justify-center">
+            <ThreadIcon thread={t} className="size-4" style={{ color: pigmentOf(t) }} />
+          </span>
+          <span className="min-w-0 flex-1 truncate">{t.name}</span>
+          {/* Who's working here gives way to the ⋯ on hover. */}
+          <span className="flex shrink-0 group-focus-within/thread:opacity-0 group-hover/thread:opacity-0 group-has-data-popup-open/thread:opacity-0 in-data-dragging:opacity-100!">
+            <Faces ids={peopleIn(project.id, t.id, tasks)} />
+          </span>
+        </a>
+        <div className="absolute top-1/2 right-1 flex -translate-y-1/2 items-center opacity-0 group-focus-within/thread:opacity-100 group-hover/thread:opacity-100 has-data-popup-open:opacity-100 in-data-dragging:hidden">
+          <ThreadMenu
+            projectId={project.id}
+            thread={t}
+            move={false}
+            side="right"
+            onRename={() => setRenaming(t.id)}
+            trigger={
+              <button
+                type="button"
+                aria-label={`${t.name} options`}
+                className="flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-ring"
+              >
+                <MoreHorizontal className="size-3.5" />
+              </button>
+            }
+          />
+        </div>
       </div>
-    </div>
-  )
+    )
   const group = (name: string, list: typeof threads, quiet?: boolean) => (
     <div
       className="flex flex-col gap-0.5"
@@ -2357,17 +2358,11 @@ function Board({
   ref,
   projects,
   navW,
-  route,
-  more,
-  onMore,
   onClose
 }: {
   ref: Ref<HTMLDivElement>
   projects: Project[]
   navW: string
-  route: string[]
-  more: Record<string, boolean>
-  onMore: (id: string) => void
   onClose: () => void
 }) {
   useEffect(() => {
@@ -2412,11 +2407,8 @@ function Board({
                 <ProjectCard
                   key={p.id}
                   project={p}
-                  route={route}
                   index={projects.indexOf(p)}
                   quiet={g.quiet && !agentWorking(p.id)}
-                  showMore={!!more[p.id]}
-                  onMore={() => onMore(p.id)}
                 />
               ))}
             </div>
@@ -2431,44 +2423,33 @@ function Board({
   )
 }
 
-// One project, expanded. Every card has the same rows at the same heights: what changed since you looked, the
-// threads, and who's working on what (two people; the rest fold into faces).
-const SHOWN_NOW = 2
+// One project (Keller, Dec 6): its name and the arrow into it, then what changed since you looked, what needs you,
+// who's on what, and today's changes at the bottom (app/board-card.tsx).
 function ProjectCard({
   project,
-  route,
   index,
-  quiet,
-  showMore,
-  onMore
+  quiet
 }: {
   project: Project
-  route: string[]
   index: number
   quiet: boolean
-  showMore: boolean
-  onMore: () => void
 }) {
-  const tasks = useAllTasks()
-  const now = workingNow(project.id, tasks)
   const go = (path: string) => navigate(path)
   const { color } = useProjectIcon(project.id)
   return (
     <section
       data-card={project.id}
       aria-label={project.name}
-      className="relative isolate grid overflow-hidden will-change-[transform,opacity] bg-(--panel-tint) [--muted-foreground:var(--muted-on-wash)]  w-(--active-card-fit) flex-none snap-start grid-rows-[auto_auto_var(--active-since-h)_auto_minmax(0,1fr)_auto_var(--active-now-h)] rounded-sheet px-3 pb-3"
+      className="relative isolate flex w-(--active-card-fit) flex-none snap-start flex-col overflow-hidden rounded-sheet bg-(--panel-tint) px-3 pb-3 will-change-[transform,opacity] [--muted-foreground:var(--muted-on-wash)]"
     >
       <CardWash color={projectWash(color)} seed={index + 3} quiet={quiet} />
-      <header className="flex h-12 items-center gap-2.5 px-0.5">
+      <header className="flex h-12 shrink-0 items-center gap-2.5 px-0.5">
         <ProjectMark
           project={project.id}
           look="tile"
           className={cn('size-5', quiet && 'grayscale')}
         />
         <h2 className="min-w-0 flex-1 truncate type-heading">{project.name}</h2>
-        <AgentDot project={project.id} />
-        <Faces ids={project.members} max={4} />
         <Button
           variant="ghost"
           size="icon-sm"
@@ -2479,13 +2460,10 @@ function ProjectCard({
           <ArrowUpRight />
         </Button>
       </header>
-      <SinceYouLooked project={project} />
-      <h3 className="px-0.5 pt-4 pb-1.5 type-caption text-muted-foreground">Threads</h3>
-      <div className="flex min-h-0 flex-col gap-0.5 overflow-hidden">
-        <ThreadRows project={project} route={route} showMore={showMore} onMore={onMore} />
-      </div>
-      <h3 className="px-0.5 pt-4 pb-1.5 type-caption text-muted-foreground">Working now</h3>
-      <WorkingNow doing={now} projectId={project.id} />
+      <BoardSince project={project} />
+      <BoardNeeds project={project} />
+      <BoardPeople project={project} />
+      <BoardToday project={project} />
     </section>
   )
 }
@@ -2503,101 +2481,6 @@ function CardWash({ color, seed, quiet }: { color: string; seed: number; quiet: 
       )}
     >
       <PaintedFill color={color} seed={seed} radius={20} wobble={4} bleed={30} />
-    </div>
-  )
-}
-
-function SinceYouLooked({ project }: { project: Project }) {
-  const artifacts = useArtifacts(project.id)
-  const tasks = useAllTasks()
-  const since = peekSinceOf(project.id)
-  const updates = updatesOf(project.id, since, artifacts, tasks)
-  const said = useUpdatesSentence(project.id, updates, false)
-  const decisions = updates.changes.filter((c) => c.kind === 'decision').length
-  const tied = updates.changes.filter((c) => c.kind === 'tied').length
-  const counts = [
-    decisions && `${decisions} ${decisions === 1 ? 'decision' : 'decisions'}`,
-    updates.artifacts.length &&
-      `${updates.artifacts.length} ${updates.artifacts.length === 1 ? 'artifact' : 'artifacts'}`,
-    tied && `${tied} ${tied === 1 ? 'task' : 'tasks'} done`
-  ].filter(Boolean) as string[]
-  return (
-    <>
-      <h3 className="flex justify-between px-0.5 pt-1 pb-1.5 type-caption text-muted-foreground">
-        <span>Since you looked</span>
-        <span>{sinceWords(since)}</span>
-      </h3>
-      <div className="flex min-h-0 flex-col justify-between gap-2 overflow-hidden rounded-lg bg-background p-3">
-        <div className="flex min-h-0 gap-2.5">
-          <PersonAvatar id={ME.id} agent className="size-6 shrink-0" />
-          <div aria-live="polite" className="min-w-0 flex-1">
-            {said.state === 'writing' ? (
-              <div className="flex flex-col gap-2.5 py-1">
-                <span className="sr-only">Your Bobbin is writing.</span>
-                <Skeleton className="h-3.5 w-full" />
-                <Skeleton className="h-3.5 w-3/5" />
-              </div>
-            ) : (
-              <p className="line-clamp-3 text-sm">{said.text}</p>
-            )}
-          </div>
-        </div>
-        {hasUpdates(updates) && counts.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 pl-8.5">
-            {counts.map((c) => (
-              <span
-                key={c}
-                className="rounded-md bg-sidebar px-2 py-0.5 type-caption text-muted-foreground"
-              >
-                {c}
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
-    </>
-  )
-}
-
-function WorkingNow({ doing, projectId }: { doing: Doing[]; projectId: string }) {
-  const threads = useThreads(projectId)
-  const shown = doing.slice(0, SHOWN_NOW)
-  const rest = doing.slice(SHOWN_NOW)
-  const threadName = (part: string) => threads.find((t) => t.id === part)?.name
-  return (
-    <div className="flex min-h-0 flex-col overflow-hidden rounded-lg bg-background p-1">
-      {/* The same person row as Who's on what (Keller, Dec 5): face, name, the tool in words, and three dots while
-          they work right now. */}
-      {shown.map((d) => (
-        <div key={d.who} className="flex gap-2.5 rounded-md p-2">
-          <Face id={d.who} />
-          <div className="min-w-0 flex-1 text-sm">
-            <p className="flex min-w-0 items-center gap-1.5">
-              <span className="truncate font-medium">{personName(d.who)}</span>
-              {d.tool ? (
-                <span className="truncate text-xs text-muted-foreground">In {d.tool}</span>
-              ) : (
-                threadName(d.part) && (
-                  <span className="truncate text-xs text-muted-foreground">
-                    In {threadName(d.part)}
-                  </span>
-                )
-              )}
-              {d.live && <TypingDots />}
-            </p>
-            <p className="truncate">{d.text}</p>
-          </div>
-        </div>
-      ))}
-      {rest.length > 0 && (
-        <div className="flex h-8 items-center gap-2 px-2 text-sm text-muted-foreground">
-          <Faces ids={rest.map((d) => d.who)} />
-          {rest.length} more
-        </div>
-      )}
-      {!doing.length && (
-        <p className="p-2 text-sm text-muted-foreground">No one is working here right now.</p>
-      )}
     </div>
   )
 }

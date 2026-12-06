@@ -433,7 +433,7 @@ export function ArtifactsSection() {
       </Group>
       <Group
         title="Tile"
-        note="The Artifacts pages, Decisions and artifacts expanded and Done for you: 216 wide, a 96 tall picture. In the Decisions and artifacts panel, the same size on a shelf per thread that scrolls sideways. The picture's background is its thread's color, or the plain tray for the project's own. Its status sits on the picture's top left: New, Changed or Needs an update. One line under it: the tool's logo for one that lives in another tool, the name, and when it changed, or the faces of whoever is on it now in the time's place. Hover shows ⋯: open it in its tool, copy its link, who changed it last and where it lives."
+        note="The Artifacts pages, Decisions and artifacts expanded and Done for you: 216 wide, a 96 tall picture. In the Decisions and artifacts panel, the same size on a shelf per thread that scrolls sideways. The picture's background is its thread's color, or the plain tray for the project's own. Its status sits on the picture's top left: New, Changed or Needs an update. One line under it: the tool's logo for one that lives in another tool, the name, and when it changed, or the faces of whoever is on it now in the time's place. Hover shows ⋯: open it in its tool, copy its link, who changed it last and where it lives. In a thread's row the star sits on the top right, ⋯ just left of it; a starred one comes first in its thread, for you alone."
       >
         <div className="flex flex-col gap-8">
           <Row className="gap-x-4">
@@ -448,6 +448,14 @@ export function ArtifactsSection() {
                 status={{ kind: 'changed', text: `Added today by ${name}` }}
                 onOpen={opened(added)}
               />
+            </Specimen>
+          </Row>
+          <Row className="gap-x-4">
+            <Specimen name="In a thread's row: the star shows on hover">
+              <StarSpecimen artifact={figma} onOpen={opened(figma)} />
+            </Specimen>
+            <Specimen name="Starred: first in its thread, star stays">
+              <StarSpecimen artifact={figma} starred onOpen={opened(figma)} />
             </Specimen>
           </Row>
           <Row className="gap-x-4">
@@ -701,4 +709,18 @@ export function ArtifactsSection() {
       <ArtifactDrawer artifact={open} onClose={() => setOpen(undefined)} />
     </>
   )
+}
+
+// A tile with its star, which toggles here.
+function StarSpecimen({
+  artifact,
+  starred = false,
+  onOpen
+}: {
+  artifact: Item
+  starred?: boolean
+  onOpen: () => void
+}) {
+  const [on, setOn] = useState(starred)
+  return <ArtifactTile artifact={artifact} starred={on} onStar={() => setOn(!on)} onOpen={onOpen} />
 }

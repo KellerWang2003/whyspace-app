@@ -4,8 +4,8 @@ import {
   CodeThumb,
   GitHubMark,
   GitHubPair,
-  RepoBringing,
-  RepoRow,
+  RepoTile,
+  RepoTileBringing,
   WorkRow,
   WorkStateMark
 } from '@/components/app/github'
@@ -107,7 +107,8 @@ const REPO: Repo = {
   owner: 'litterbox-labs',
   project_id: '',
   repo_id: 1,
-  state: 'linked'
+  state: 'linked',
+  thread_id: null
 }
 
 const ALL = ROWS.map(([, w]) => w).sort((a, b) => b.last_at.localeCompare(a.last_at))
@@ -135,44 +136,51 @@ const MANY = [
 ].sort((a, b) => b.last_at.localeCompare(a.last_at))
 
 const REPOS: [string, Repo, Work[], boolean][] = [
-  ['Folded', REPO, ALL, false],
-  ['Open: the ones still going', REPO, ALL, true],
-  ['More than three: Show N more', REPO, MANY, true],
-  ['Nothing open: the newest done', { ...REPO, name: 'whiskr-api' }, DONE, true],
+  ['Its pull requests and branches still going', REPO, ALL, false],
+  ['Starred: first in its thread', REPO, MANY, true],
+  ['Nothing open: the newest done', { ...REPO, name: 'whiskr-api' }, DONE, false],
   ['Nothing from GitHub yet', { ...REPO, name: 'whiskr-site' }, [], false]
 ]
 
-function RepoSpecimen({ repo, work, open }: { repo: Repo; work: Work[]; open: boolean }) {
-  const [isOpen, setOpen] = useState(open)
-  return <RepoRow repo={repo} work={work} threads open={isOpen} onOpenChange={setOpen} />
+function RepoSpecimen({ repo, work, starred }: { repo: Repo; work: Work[]; starred: boolean }) {
+  const [on, setOn] = useState(starred)
+  return (
+    <RepoTile
+      repo={repo}
+      work={work}
+      starred={on}
+      onStar={() => setOn(!on)}
+      onOpen={() => undefined}
+    />
+  )
 }
 
 export function GitHubSection() {
   return (
     <>
       <Group
-        title="Repo cards"
-        note="In Decisions and artifacts, above the artifacts, in its own card like every item there. The first opens by itself. Three show, then Show N more. + in the header links another."
+        title="Repo tiles"
+        note="In line with its thread's artifacts, the same tile. Opens over the page like an artifact. The star on the top right puts it first in its thread's row; ⋯ sits just left of it."
       >
-        <div className="flex w-full max-w-(--library-w) flex-col gap-6">
-          {REPOS.map(([name, repo, work, open]) => (
-            <Specimen key={name} name={name} className="block w-full">
-              <RepoSpecimen repo={repo} work={work} open={open} />
+        <Row>
+          {REPOS.map(([name, repo, work, starred]) => (
+            <Specimen key={name} name={name}>
+              <RepoSpecimen repo={repo} work={work} starred={starred} />
             </Specimen>
           ))}
-          <Specimen name="Just linked: its pull requests coming in" className="block w-full">
-            <RepoBringing name="whiskr-site" />
+          <Specimen name="Just picked: linking">
+            <RepoTileBringing name="whiskr-site" />
           </Specimen>
-        </div>
+        </Row>
       </Group>
       <Group
         title="Pull request rows"
-        note="Inside a repo card: its state's mark in GitHub's color in front of the name, lined up under the repo's name. ⋯ takes the time's place on hover and puts one on a thread."
+        note="In an open repo: its state's mark in GitHub's color in front of the name. ⋯ takes the time's place on hover and puts one on a thread."
       >
         <div className="flex w-full max-w-(--library-w) flex-col gap-6">
           {ROWS.map(([name, w]) => (
             <Specimen key={name} name={name} className="block w-full">
-              <WorkRow work={w} threads inRepo onOpen={() => undefined} />
+              <WorkRow work={w} threads onOpen={() => undefined} />
             </Specimen>
           ))}
         </div>
