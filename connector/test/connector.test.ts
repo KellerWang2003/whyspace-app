@@ -213,6 +213,75 @@ const archiveThread = (args: Record<string, unknown>): unknown => {
 supabase.answer('connector_create_thread', startThread)
 supabase.answer('connector_archive_thread', archiveThread)
 
+const TASK = randomUUID()
+const OTHERS = randomUUID()
+
+const task = (id: string, more: Record<string, unknown> = {}): Record<string, unknown> => ({
+  id,
+  title: 'Write the press note',
+  status: 'to_do',
+  project: 'Whiskr',
+  project_id: PROJECT,
+  thread: 'Launch',
+  thread_id: THREAD,
+  assignees: ['Keller'],
+  ...more
+})
+
+supabase.answer('connector_find_tasks', () => ({
+  tasks: [
+    task(TASK, { status: 'in_progress', due_on: '2026-12-18' }),
+    task(OTHERS, {
+      title: 'Pick a cafe',
+      thread: undefined,
+      thread_id: undefined,
+      assignees: undefined
+    })
+  ]
+}))
+supabase.answer('connector_task', (args) =>
+  task(String(args.p_task_id), {
+    comments: [{ by: 'Kelly', on: '2026-12-06', text: 'Started the draft.' }]
+  })
+)
+// "Write the press note" is already open in Whiskr.
+const startTask = (args: Record<string, unknown>): unknown =>
+  args.p_title === 'Write the press note'
+    ? { saved: 'exists', task: task(TASK) }
+    : {
+        saved: 'new',
+        task: task(OTHERS, {
+          title: args.p_title,
+          ...(args.p_thread_id ? {} : { thread: undefined, thread_id: undefined }),
+          assignees:
+            args.p_assignees === null
+              ? ['Keller']
+              : (args.p_assignees as string[]).length
+                ? args.p_assignees
+                : undefined
+        })
+      }
+// Whatever changes, the task comes back as Whyspace saved it.
+const changeTask = (args: Record<string, unknown>): unknown => {
+  const changed = [
+    ...(args.p_title !== null ? ['title'] : []),
+    ...(args.p_status !== null ? ['status'] : []),
+    ...(args.p_assign !== null || args.p_unassign !== null ? ['assignees'] : []),
+    ...(args.p_comment !== null ? ['comment'] : [])
+  ]
+  return {
+    did: changed.length ? 'updated' : 'unchanged',
+    changed,
+    task: task(String(args.p_task_id), {
+      ...(args.p_status !== null && { status: args.p_status }),
+      ...(args.p_assign !== null && { assignees: ['Keller', ...(args.p_assign as string[])] }),
+      ...(args.p_unassign !== null && { assignees: undefined })
+    })
+  }
+}
+supabase.answer('connector_create_task', startTask)
+supabase.answer('connector_update_task', changeTask)
+
 after(() => supabase.close())
 
 const hello = {
@@ -382,7 +451,7 @@ describe('who gets in', () => {
 })
 
 describe('the tools', () => {
-  it('offers projects, threads, decisions and docs: list, create and archive projects, create and archive threads, find, get, log and answering a clash, the same for docs, and nothing that confirms or deletes', async () => {
+  it('offers projects, threads, decisions, tasks and docs: list, create and archive projects, create and archive threads, find, get, log and answering a clash, find, get, create and update tasks, the same for docs, and nothing that confirms or deletes', async () => {
     const listed = await ask(connector, supabase.token(), 'tools/list')
     const tools: { name: string; annotations: Record<string, boolean> }[] = listed.body.result.tools
     assert.deepEqual(
@@ -397,6 +466,10 @@ describe('the tools', () => {
         'get_decision',
         'log_decision',
         'answer_clash',
+        'find_tasks',
+        'get_task',
+        'create_task',
+        'update_task',
         'find_artifacts',
         'get_artifact',
         'save_artifact',
@@ -413,7 +486,13 @@ describe('the tools', () => {
       if (/^(list|find|get)_/.test(tool.name)) assert.equal(tool.annotations.readOnlyHint, true)
       else assert.deepEqual(tool.annotations, changes, tool.name)
     }
-    for (const name of ['delete_decision', 'delete_artifact', 'delete_project', 'delete_thread']) {
+    for (const name of [
+      'delete_decision',
+      'delete_artifact',
+      'delete_project',
+      'delete_thread',
+      'delete_task'
+    ]) {
       const missing = await ask(connector, supabase.token(), 'tools/call', {
         name,
         arguments: { decision_id: DECISION }
@@ -678,6 +757,243 @@ describe('the tools', () => {
     assert.equal(archived.text, archivedProject)
     supabase.answer('connector_create_thread', startThread)
     supabase.answer('connector_archive_thread', archiveThread)
+  })
+
+  it('finds tasks and hands each one its link: its thread, or the Tasks page', async () => {
+    const token = supabase.token()
+    const found = await callTool(connector, token, 'find_tasks', {
+      project_id: PROJECT,
+      assignee: ' me ',
+      due_by: '2026-12-31'
+    })
+    assert.equal(found.failed, false)
+    assert.deepEqual(supabase.callsTo('connector_find_tasks', token)[0].args, {
+      p_query: null,
+      p_project_id: PROJECT,
+      p_thread_id: null,
+      p_assignee: 'me',
+      p_status: null,
+      p_due_by: '2026-12-31',
+      p_limit: 15
+    })
+    assert.equal(found.value.tasks[0].url, `https://app.whyspace.app/#/p/${PROJECT}/t/${THREAD}`)
+    assert.equal(found.value.tasks[1].url, `https://app.whyspace.app/#/p/${PROJECT}/tasks`)
+    assert.equal(
+      supabase.callsTo('connector_touch_project', token).at(-1)?.args.p_project_id,
+      PROJECT
+    )
+
+    await callTool(connector, token, 'find_tasks', {
+      query: 'press note',
+      status: 'done',
+      limit: 50,
+      project_id: null,
+      thread_id: null,
+      assignee: null,
+      due_by: null
+    })
+    assert.deepEqual(supabase.callsTo('connector_find_tasks', token)[1].args, {
+      p_query: 'press note',
+      p_project_id: null,
+      p_thread_id: null,
+      p_assignee: null,
+      p_status: 'done',
+      p_due_by: null,
+      p_limit: 50
+    })
+  })
+
+  it('gets one task with its comments', async () => {
+    const token = supabase.token()
+    const got = await callTool(connector, token, 'get_task', { task_id: TASK })
+    assert.equal(got.failed, false)
+    assert.deepEqual(supabase.callsTo('connector_task', token)[0].args, { p_task_id: TASK })
+    assert.equal(got.value.comments[0].text, 'Started the draft.')
+    assert.equal(got.value.url, `https://app.whyspace.app/#/p/${PROJECT}/t/${THREAD}`)
+  })
+
+  it('adds a task like New task, on the person unless it names others, and says what to tell them', async () => {
+    const token = supabase.token()
+    const made = await callTool(connector, token, 'create_task', {
+      project_id: PROJECT,
+      title: '  Film the cat cafe ',
+      thread_id: THREAD,
+      description: 'Ten seconds for the end card.',
+      due_on: '2026-12-18',
+      decision_id: DECISION
+    })
+    assert.equal(made.failed, false)
+    assert.deepEqual(supabase.callsTo('connector_create_task', token)[0].args, {
+      p_project_id: PROJECT,
+      p_title: 'Film the cat cafe',
+      p_thread_id: THREAD,
+      p_description: 'Ten seconds for the end card.',
+      p_assignees: null,
+      p_due_on: '2026-12-18',
+      p_decision_id: DECISION
+    })
+    assert.equal(made.value.saved, 'new')
+    assert.equal(made.value.task.url, `https://app.whyspace.app/#/p/${PROJECT}/t/${THREAD}`)
+    assert.deepEqual(made.value.next, [
+      'Tell the person in one short line that you added the task Film the cat cafe in Whiskr, on Keller, with its url. Everyone in the project sees it.',
+      "Change it later with update_task and its id: mark it in_progress or done, or change who it's on."
+    ])
+    assert.equal(
+      supabase.callsTo('connector_touch_project', token).at(-1)?.args.p_project_id,
+      PROJECT
+    )
+
+    const theirs = await callTool(connector, token, 'create_task', {
+      project_id: PROJECT,
+      title: 'Order the posters',
+      assignees: [' Kelly', 'Trevor ']
+    })
+    assert.deepEqual(supabase.callsTo('connector_create_task', token)[1].args.p_assignees, [
+      'Kelly',
+      'Trevor'
+    ])
+    assert.match(theirs.value.next[0], /, on Kelly and Trevor, with its url/)
+
+    const nobodys = await callTool(connector, token, 'create_task', {
+      project_id: PROJECT,
+      title: 'Pick a cafe',
+      assignees: [],
+      thread_id: null,
+      description: null,
+      due_on: null,
+      decision_id: null
+    })
+    assert.deepEqual(supabase.callsTo('connector_create_task', token)[2].args.p_assignees, [])
+    assert.equal(nobodys.value.task.url, `https://app.whyspace.app/#/p/${PROJECT}/tasks`)
+    assert.match(nobodys.value.next[0], /Pick a cafe in Whiskr, on nobody yet, with its url/)
+
+    const there = await callTool(connector, token, 'create_task', {
+      project_id: PROJECT,
+      title: 'Write the press note'
+    })
+    assert.equal(there.value.saved, 'exists')
+    assert.deepEqual(there.value.next, [
+      'Write the press note is already an open task in Whiskr, so nothing new was added. Tell the person, with its url, and change it with update_task if they want.'
+    ])
+  })
+
+  it('changes a task like the task window: status, people, the rest, and a comment', async () => {
+    const token = supabase.token()
+    const done = await callTool(connector, token, 'update_task', {
+      task_id: TASK,
+      status: 'done',
+      comment: '  Sent to Christine. '
+    })
+    assert.equal(done.failed, false)
+    assert.deepEqual(supabase.callsTo('connector_update_task', token)[0].args, {
+      p_task_id: TASK,
+      p_title: null,
+      p_description: null,
+      p_status: 'done',
+      p_due_on: null,
+      p_assign: null,
+      p_unassign: null,
+      p_thread_id: null,
+      p_comment: 'Sent to Christine.'
+    })
+    assert.equal(done.value.did, 'updated')
+    assert.deepEqual(done.value.changed, ['status', 'comment'])
+    assert.deepEqual(done.value.next, [
+      'Tell the person in one short line that Write the press note is done.'
+    ])
+
+    const started = await callTool(connector, token, 'update_task', {
+      task_id: TASK,
+      status: 'in_progress'
+    })
+    assert.deepEqual(started.value.next, [
+      'Tell the person in one short line that Write the press note is in progress.'
+    ])
+    const reopened = await callTool(connector, token, 'update_task', {
+      task_id: TASK,
+      status: 'to_do'
+    })
+    assert.deepEqual(reopened.value.next, [
+      'Tell the person in one short line that Write the press note is open again.'
+    ])
+
+    const moved = await callTool(connector, token, 'update_task', {
+      task_id: TASK,
+      assign: ['Kelly'],
+      unassign: [],
+      title: null,
+      description: '',
+      due_on: 'none',
+      thread_id: THREAD,
+      comment: '   '
+    })
+    assert.deepEqual(supabase.callsTo('connector_update_task', token)[3].args, {
+      p_task_id: TASK,
+      p_title: null,
+      p_description: '',
+      p_status: null,
+      p_due_on: 'none',
+      p_assign: ['Kelly'],
+      p_unassign: null,
+      p_thread_id: THREAD,
+      p_comment: null
+    })
+    assert.deepEqual(moved.value.next, [
+      'Tell the person in one short line that Write the press note is now on Keller and Kelly.'
+    ])
+
+    const off = await callTool(connector, token, 'update_task', {
+      task_id: TASK,
+      unassign: ['Keller']
+    })
+    assert.deepEqual(off.value.next, [
+      'Tell the person in one short line that Write the press note is now on nobody.'
+    ])
+
+    const renamed = await callTool(connector, token, 'update_task', {
+      task_id: TASK,
+      title: 'Write the launch press note',
+      due_on: '2026-12-20'
+    })
+    assert.equal(supabase.callsTo('connector_update_task', token)[5].args.p_due_on, '2026-12-20')
+    assert.deepEqual(renamed.value.next, [
+      'Tell the person in one short line what you changed on Write the press note.'
+    ])
+
+    const same = await callTool(connector, token, 'update_task', { task_id: TASK })
+    assert.equal(same.value.did, 'unchanged')
+    assert.deepEqual(same.value.next, [
+      'Write the press note was already as asked, so nothing changed.'
+    ])
+  })
+
+  it("passes on why a task can't be added or changed, with who is in the project", async () => {
+    const token = supabase.token()
+    const nobody =
+      'Nobody in Whiskr goes by Jordan. People in Whiskr: Christine, Keller, Kelly, Trevor.'
+    const archived =
+      "That task's project is archived. Bring the project back first, with archive_project and bring_back."
+    supabase.answer('connector_create_task', () => {
+      throw new DatabaseSays(400, '22023', nobody)
+    })
+    supabase.answer('connector_update_task', () => {
+      throw new DatabaseSays(400, '22023', archived)
+    })
+    const made = await callTool(connector, token, 'create_task', {
+      project_id: PROJECT,
+      title: 'For a stranger',
+      assignees: ['Jordan']
+    })
+    assert.equal(made.failed, true)
+    assert.equal(made.text, nobody)
+    const changed = await callTool(connector, token, 'update_task', {
+      task_id: TASK,
+      status: 'done'
+    })
+    assert.equal(changed.failed, true)
+    assert.equal(changed.text, archived)
+    supabase.answer('connector_create_task', startTask)
+    supabase.answer('connector_update_task', changeTask)
   })
 
   it('finds decisions and hands each one its link in Whyspace', async () => {
@@ -1401,7 +1717,46 @@ describe('the tools', () => {
       ],
       ['update_artifact', { artifact_id: DOC, text: 'New.' }, PROBLEMS.basedOn],
       ['update_artifact', { artifact_id: DOC, text: '', based_on: 2 }, PROBLEMS.noText],
-      ['update_artifact', { artifact_id: DOC, based_on: 2 }, PROBLEMS.noText]
+      ['update_artifact', { artifact_id: DOC, based_on: 2 }, PROBLEMS.noText],
+      ['find_tasks', { status: 'finished' }, PROBLEMS.findStatus],
+      ['find_tasks', { due_by: 'next friday' }, PROBLEMS.day],
+      ['find_tasks', { due_by: '2026-02-30' }, PROBLEMS.day],
+      ['find_tasks', { limit: 51 }, PROBLEMS.taskLimit],
+      ['find_tasks', { assignee: '  ' }, PROBLEMS.person],
+      ['find_tasks', { project_id: 'Whiskr' }, PROBLEMS.id],
+      ['get_task', {}, PROBLEMS.id],
+      ['get_task', { task_id: 'the press note' }, PROBLEMS.id],
+      ['create_task', { title: 'Film it' }, PROBLEMS.id],
+      ['create_task', { project_id: PROJECT }, PROBLEMS.noTaskTitle],
+      ['create_task', { project_id: PROJECT, title: '   ' }, PROBLEMS.noTaskTitle],
+      ['create_task', { project_id: PROJECT, title: 't'.repeat(201) }, PROBLEMS.taskTitle],
+      [
+        'create_task',
+        { project_id: PROJECT, title: 'Film it', description: 'd'.repeat(1001) },
+        PROBLEMS.taskDescription
+      ],
+      ['create_task', { project_id: PROJECT, title: 'Film it', due_on: 'Friday' }, PROBLEMS.day],
+      ['create_task', { project_id: PROJECT, title: 'Film it', assignees: [''] }, PROBLEMS.person],
+      [
+        'create_task',
+        {
+          project_id: PROJECT,
+          title: 'Film it',
+          assignees: Array.from({ length: 11 }, () => 'Kelly')
+        },
+        PROBLEMS.people
+      ],
+      [
+        'create_task',
+        { project_id: PROJECT, title: 'Film it', assignees: 'Kelly' },
+        PROBLEMS.person
+      ],
+      ['update_task', { status: 'done' }, PROBLEMS.id],
+      ['update_task', { task_id: TASK, status: 'tied' }, PROBLEMS.taskStatus],
+      ['update_task', { task_id: TASK, title: '  ' }, PROBLEMS.noTaskTitle],
+      ['update_task', { task_id: TASK, due_on: '18 December' }, PROBLEMS.dueOn],
+      ['update_task', { task_id: TASK, comment: 'c'.repeat(2001) }, PROBLEMS.comment],
+      ['update_task', { task_id: TASK, assign: [' '] }, PROBLEMS.person]
     ]
     for (const [tool, args, words] of cases) {
       const answer = await callTool(connector, token, tool, args)
@@ -1443,7 +1798,7 @@ describe('the tools', () => {
     )
     assert.equal(
       await says(new DatabaseSays(400, '22P02', 'invalid input syntax for type uuid: "x"')),
-      "That id isn't one Whyspace knows. Use the ids from list_projects, find_decisions and find_artifacts."
+      "That id isn't one Whyspace knows. Use the ids from list_projects, find_decisions, find_tasks and find_artifacts."
     )
     assert.equal(
       await says(new DatabaseSays(401, 'PGRST301', 'JWT expired')),
