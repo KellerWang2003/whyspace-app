@@ -39,6 +39,7 @@ import {
   TabsSection
 } from './dev/specimens'
 import { ToolsSection } from './dev/tools'
+import { GranolaSection } from './dev/granola'
 import { GitHubSection } from './dev/github'
 
 // The Components screen (#/dev, #/dev/<section>), only in `npm run dev`: every component in every
@@ -95,6 +96,7 @@ const PARTS: Part[] = [
   { id: 'needs', label: 'Needs you', group: 'Components', render: () => <NeedsSection /> },
   { id: 'tools', label: 'AI tools', group: 'Components', render: () => <ToolsSection /> },
   { id: 'github', label: 'GitHub', group: 'Components', render: () => <GitHubSection /> },
+  { id: 'granola', label: 'Granola', group: 'Components', render: () => <GranolaSection /> },
   { id: 'clashes', label: 'Clashes', group: 'Components', render: () => <ClashesSection /> },
   { id: 'messages', label: 'Messages', group: 'Components', render: () => <MessagesSection /> },
   { id: 'overlay', label: 'Overlay', group: 'Components', render: () => <OverlaySection /> },
