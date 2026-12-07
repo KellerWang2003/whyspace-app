@@ -476,7 +476,7 @@ describe('who gets in', () => {
 describe('the tools', () => {
   it('offers projects, threads, decisions, tasks and docs: list, create and archive projects, create and archive threads, find, get, log and answering a clash, find, get, create and update tasks, the same for docs, and nothing that confirms or deletes', async () => {
     const listed = await ask(connector, supabase.token(), 'tools/list')
-    const tools: { name: string; title?: string; annotations: Record<string, boolean> }[] =
+    const tools: { name: string; title?: string; annotations: Record<string, boolean | string> }[] =
       listed.body.result.tools
     assert.deepEqual(
       tools.map((tool) => tool.name),
@@ -508,11 +508,15 @@ describe('the tools', () => {
     }
     for (const tool of tools) {
       assert.ok(tool.title, tool.name)
+      // The directory reads the name from the annotations.
+      assert.equal(tool.annotations.title, tool.title, tool.name)
+      const hints = { ...tool.annotations }
+      delete hints.title
       if (/^(list|find|get)_/.test(tool.name)) assert.equal(tool.annotations.readOnlyHint, true)
       // A task keeps no earlier versions, so a change to one replaces what was there.
       else if (tool.name === 'update_task')
-        assert.deepEqual(tool.annotations, { ...changes, destructiveHint: true }, tool.name)
-      else assert.deepEqual(tool.annotations, changes, tool.name)
+        assert.deepEqual(hints, { ...changes, destructiveHint: true }, tool.name)
+      else assert.deepEqual(hints, changes, tool.name)
     }
     for (const name of [
       'delete_decision',
