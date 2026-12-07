@@ -13,6 +13,7 @@ import { toast } from 'sonner'
 import {
   acceptMyInvite,
   errorText,
+  loadActivity,
   loadAiCredits,
   loadContextDocs,
   loadWork,
@@ -650,11 +651,46 @@ export function workedHere(projectId: string, at = Date.now()): void {
   bump()
 }
 
-/** Reads when you last worked in each project again, without loading the rest: your AI tools work while the app
- * sits open, and the nav shows it (app/work-here.ts). */
+// Who's on what as the database sent it. An AI tool's row shows until its live_until: the connector moves it on
+// each time the tool works there (Keller, Dec 7). One that has ended reads as idle, so every list that shows only
+// active work leaves it out. Rows with no live_until, like the seed's examples, never end.
+let ACTIVITY_ROWS: WorkspaceRows['activity'] = []
+
+// Newest first, so a person working in two places shows where they worked last first.
+function activityOf(rows: WorkspaceRows['activity'], now: Date): Activity[] {
+  const newest = [...rows].sort((x, y) => Date.parse(y.updated_at) - Date.parse(x.updated_at))
+  return newest.map((a) => ({
+    project: a.project_id,
+    who: a.profile_id,
+    tool: a.tool ?? undefined,
+    aiDoing: a.tool_doing ?? undefined,
+    doing: a.doing,
+    part: a.thread_id ?? '',
+    since: sinceLabel(a.started_at, now),
+    state:
+      a.state === 'active' && (!a.live_until || Date.parse(a.live_until) > now.getTime())
+        ? 'active'
+        : 'idle',
+    artifact: a.artifact_id ?? undefined
+  }))
+}
+
+const showingKey = (list: Activity[]): string =>
+  JSON.stringify(
+    list
+      .filter((a) => a.state === 'active')
+      .map((a) => [a.project, a.who, a.part, a.tool, a.doing, a.artifact])
+  )
+
+/** Reads when you last worked in each project again, and who's on what, without loading the rest: your AI tools
+ * and your teammates' work while the app sits open, and the nav and Who's on what show it (app/work-here.ts). An
+ * AI tool's work that has ended leaves Who's on what here too. */
 export async function refreshWork(): Promise<void> {
-  const rows = await loadWork()
-  let moved = false
+  const [rows, activity] = await Promise.all([loadWork(), loadActivity()])
+  if (activity) ACTIVITY_ROWS = activity
+  const before = showingKey(ACTIVITY)
+  ACTIVITY = activityOf(ACTIVITY_ROWS, new Date())
+  let moved = showingKey(ACTIVITY) !== before
   for (const w of rows) {
     const at = new Date(w.last_at).getTime()
     if (at > (WORKED_AT[w.project_id] ?? 0)) {
@@ -1389,17 +1425,8 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
   SKIPPED = rows.skipped
 
   // Who's working on what
-  ACTIVITY = rows.activity.map((a) => ({
-    project: a.project_id,
-    who: a.profile_id,
-    tool: a.tool ?? undefined,
-    aiDoing: a.tool_doing ?? undefined,
-    doing: a.doing,
-    part: a.thread_id ?? '',
-    since: sinceLabel(a.started_at, now),
-    state: a.state,
-    artifact: a.artifact_id ?? undefined
-  }))
+  ACTIVITY_ROWS = rows.activity
+  ACTIVITY = activityOf(ACTIVITY_ROWS, now)
 
   WORKED_AT = {}
   WORKED_TOOL = {}
