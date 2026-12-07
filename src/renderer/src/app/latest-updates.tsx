@@ -1,6 +1,8 @@
 import { useId, useState } from 'react'
-import { ChevronDown, CircleCheck } from 'lucide-react'
+import { ChevronDown, CircleCheck, RotateCw } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Bloom, useArrived } from '@/components/brand/bloom'
 import { PersonAvatar } from '@/components/app/person'
 import { StatusIcon } from '@/components/app/status-badge'
@@ -23,7 +25,7 @@ import { sinceOf } from './caught-model'
 import { pigmentOf } from './hifi-model'
 import { ThreadIcon } from './thread-ui'
 import { threadOf } from './threads'
-import { plainSummary, useUpdatesSentence, type Said } from './updates-summary'
+import { plainSummary, useSummarySince, useUpdatesSentence, type Said } from './updates-summary'
 import { useAllTasks, useArtifacts, type Item } from './work'
 
 // Latest updates (Keller, Nov 23 and 24): the first thing on a project's Home is what changed since you were last here.
@@ -166,21 +168,28 @@ function lastWeekOf(projectId: string, empty: Updates, artifacts: Item[], tasks:
 export function LatestUpdates({ project, part }: { project: Project; part?: string }) {
   useDataVersion()
   const demo = project.name === DEMO_PROJECT
-  const since = sinceOf(project.id)
+  const since = useSummarySince('home', project.id, sinceOf(project.id))
   const artifacts = useArtifacts(project.id)
   const tasks = useAllTasks()
   const fresh = updatesOf(project.id, since, artifacts, tasks)
   const updates =
     demo && !hasUpdates(fresh) ? lastWeekOf(project.id, fresh, artifacts, tasks) : fresh
   const shown = part ? onlyPart(updates, part) : updates
-  const said = useUpdatesSentence(
+  const { said, refresh } = useUpdatesSentence(
+    'home',
     project.id,
-    part ? { ...updates, artifacts: [], changes: [] } : updates,
-    false
+    part ? { ...updates, artifacts: [], changes: [] } : updates
   )
   const shownSaid: Said =
     part && hasUpdates(shown) ? { state: 'plain', text: plainSummary(shown) } : said
-  return <LatestUpdatesCard projectId={project.id} updates={shown} said={shownSaid} />
+  return (
+    <LatestUpdatesCard
+      projectId={project.id}
+      updates={shown}
+      said={shownSaid}
+      onRefresh={part ? undefined : (refresh ?? undefined)}
+    />
+  )
 }
 
 // "5 decisions added", "2 decisions added and 1 edited", "1 task done": the single changes, counted.
@@ -205,6 +214,7 @@ export function LatestUpdatesCard({
   projectId,
   updates,
   said,
+  onRefresh,
   defaultOpen = false,
   now
 }: {
@@ -212,6 +222,8 @@ export function LatestUpdatesCard({
   updates: Updates
   // The sentence that leads it: your Duet's, or Whyspace's own (useUpdatesSentence).
   said: Said
+  // Has your Bobbin write the sentence again now (Keller, Dec 7). Left out while there's nothing for it to write.
+  onRefresh?: () => void
   // The decisions shown open, for the Components page.
   defaultOpen?: boolean
   // A fixed time for the Components page.
@@ -234,6 +246,27 @@ export function LatestUpdatesCard({
           Latest updates
         </h2>
         <span className="text-sm text-muted-foreground">{sinceWords(updates.since, now)}</span>
+        {onRefresh && (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label="Refresh"
+                  disabled={said.state === 'writing'}
+                  onClick={onRefresh}
+                  className="-ml-1.5 text-muted-foreground disabled:opacity-100"
+                />
+              }
+            >
+              <RotateCw
+                className={cn('size-3.5 stroke-[1.5]', said.state === 'writing' && 'animate-spin')}
+              />
+            </TooltipTrigger>
+            <TooltipContent side="bottom">Refresh</TooltipContent>
+          </Tooltip>
+        )}
       </div>
       {/* A plain tray like the others: the project's color is on the page itself now, behind its name (Keller, Dec 4,
           app/page-wash.tsx). */}

@@ -23,7 +23,7 @@ import { useNeedsRows, type Row } from './today-model'
 import { openToolsPanel, useCameIn } from './tools-model'
 import { threadOf, useThreads } from './threads'
 import { ThreadIcon } from './thread-ui'
-import { useUpdatesSentence } from './updates-summary'
+import { useSummarySince, useUpdatesSentence } from './updates-summary'
 import { useAllTasks, useArtifacts } from './work'
 
 // One project on Active projects (Keller, Dec 6): a glance across the projects you're working in while your AI tools
@@ -52,15 +52,15 @@ function sinceToday(projectId: string): string {
 export function BoardSince({ project }: { project: Project }) {
   const artifacts = useArtifacts(project.id)
   const tasks = useAllTasks()
-  const since = sinceToday(project.id)
+  const since = useSummarySince('board', project.id, sinceToday(project.id))
   const updates = updatesOf(project.id, since, artifacts, tasks)
-  const said = useUpdatesSentence(project.id, updates, false)
+  const { said } = useUpdatesSentence('board', project.id, updates)
   const quiet = !updates.changes.length && !updates.artifacts.length
   return (
     <>
       <h3 className="flex justify-between px-0.5 pt-1 pb-1.5 type-caption text-muted-foreground">
         <span>Since you looked</span>
-        <span>{since === startOfToday() ? 'Today' : timeOf(since)}</span>
+        <span>{since <= startOfToday() ? 'Today' : timeOf(since)}</span>
       </h3>
       <div className="flex gap-2.5 rounded-lg bg-background p-3">
         <PersonAvatar id={ME.id} agent className="size-6 shrink-0" />
