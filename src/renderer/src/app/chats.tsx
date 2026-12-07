@@ -506,8 +506,8 @@ function ChatPage({ id, item }: { id?: string; item?: string }) {
 // their face or name, not in the panel.
 type Side = { tab: 'decisions' | 'artifacts'; focus?: string }
 const SIDE_TABS: { value: Side['tab']; label: string }[] = [
-  { value: 'decisions', label: 'Decisions' },
-  { value: 'artifacts', label: 'Artifacts' }
+  { value: 'artifacts', label: 'Artifacts' },
+  { value: 'decisions', label: 'Decisions' }
 ]
 function sideOf(item?: string): Side | undefined {
   if (!item) return undefined
@@ -663,7 +663,7 @@ function ChatView({ chat, item }: { chat: Chat; item?: string }) {
         <ChatHeader
           chat={chat}
           open={!!side}
-          onToggle={() => open(side ? undefined : 'decisions')}
+          onToggle={() => open(side ? undefined : 'artifacts')}
         />
         <div
           ref={scrollRef}

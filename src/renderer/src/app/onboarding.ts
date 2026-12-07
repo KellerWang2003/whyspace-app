@@ -13,8 +13,8 @@ import {
 // What Whyspace teaches, and when (Keller, Dec 6, the plan: https://claude.ai/artifact/6DNSDn8xtk4TmkTvya2RYZ). One
 // thing at a time, right when someone does what it's about: Start here at the bottom right of a project's Home for
 // the first steps (app/start-here.tsx), empty states that say what goes there, one-time hint cards
-// (app/onboarding-hint.tsx), a splash the first time the Projects overview opens (app/overview-splash.tsx) and a toast
-// for your first decision. There's no tour at sign-up.
+// (app/onboarding-hint.tsx), made-up projects with a tip beside them the first time the Projects overview opens
+// (app/overview-examples.tsx) and a toast for your first decision. There's no tour at sign-up.
 // Every tip shows once, one at a time, and never for something you've already done. What you've seen is kept on this
 // computer, per person: the plan keeps it with your account, which waits for a change to the database. Reset
 // onboarding in the Debug tab starts it all over, and from then on only what you do counts, so every moment can be
@@ -120,6 +120,9 @@ export function resetOnboarding(): void {
 /** Whether you've seen the tip. Until Whyspace has loaded for you, every tip counts as seen, so none flashes up. */
 export const hasSeen = (tip: Tip): boolean => stateOf()?.seen.includes(tip) ?? true
 
+/** Whether you've seen the tip, for what changes with it. It draws again only when that does. */
+export const useSeen = (tip: Tip): boolean => useSyncExternalStore(subscribe, () => hasSeen(tip))
+
 export function markSeen(tip: Tip): void {
   if (hasSeen(tip)) return
   update((s) => ({ ...s, seen: [...s.seen, tip] }))
@@ -146,7 +149,8 @@ export function useTipTurn(tip: Tip, want: boolean, rank: number): boolean {
   for (const [t, r] of asking) if (!hasSeen(t) && (best === null || r > asking.get(best)!)) best = t
   return best === tip
 }
-/** How much each tip matters when two are due: the splash first, then the swipe tips, the decisions hint and pinning. */
+/** How much each tip matters when two are due: the overview's first visit first, then the swipe tips, the decisions
+ * hint and pinning. */
 export const RANK: Record<Tip, number> = {
   overview: 100,
   'swipe-2': 90,

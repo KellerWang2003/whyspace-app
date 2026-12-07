@@ -54,9 +54,9 @@ import { inPinOrder, orderPinned, setPinned } from './pins'
 import { moveThread, useThreads } from './threads'
 import { useAllTasks } from './work'
 import { BoardNeeds, BoardPeople, BoardSince, BoardToday } from './board-card'
-import { hasSeen, markSeen, RANK, useTipTurn } from './onboarding'
+import { hasSeen, markSeen, RANK, useSeen, useTipTurn } from './onboarding'
 import { Hint } from './onboarding-hint'
-import { OverviewSplash } from './overview-splash'
+import { OverviewExamples } from './overview-examples'
 import {
   MARK_HEX,
   MARK_HUE,
@@ -144,6 +144,10 @@ export function ActiveNav() {
   const dots = useRef<HTMLDivElement>(null)
   const layout = useRef<NavLayout | null>(null)
   const pageOrder = projects.map((p) => p.id).join()
+  // The overview's first visit fills it with made-up projects until its tip is put away (Keller, Dec 6,
+  // app/overview-examples.tsx). Not on a phone, like the swipe tips.
+  const phone = useIsMobile()
+  const firstVisit = !useSeen('overview') && !phone
   // Read once as the nav opens, again when the window, the nav or the projects change, and never while a frame is
   // drawn. Resizing the window or dragging the nav's edge reads it again before that frame is painted, so the page
   // and the cards never show at the size they had before.
@@ -177,8 +181,9 @@ export function ActiveNav() {
       cardRow?.removeEventListener('scroll', onScroll)
     }
     // The page is drawn anew for every page you open, so it's found again each time. Putting your pinned projects
-    // in a new order moves their dots, so they're read again then too.
-  }, [navEl, navW, pageOrder, routeKey])
+    // in a new order moves their dots, so they're read again then too, and your own cards are once they take the
+    // place of the overview's examples.
+  }, [navEl, navW, pageOrder, routeKey, firstVisit])
   const draw = useCallback((pos: number, into: number, free: number): Frame => {
     // The page can be drawn anew without a new link, as a project you just made finishes loading: its frame is read
     // again, or the swipe would move the one that's gone and leave the new one in the way.
@@ -230,16 +235,18 @@ export function ActiveNav() {
   }
   // Turning to another project's page, by a swipe or a dot, opens that project on the page too: where you last were
   // in it, or its Home (Keller, Dec 4). Coming back to the page you were on, or following a project you opened
-  // elsewhere, leaves the page as it is.
+  // elsewhere, leaves the page as it is. So does switching while you're on a page above the projects (Today, Chats,
+  // All projects, Settings): you stay there, and only the nav's card changes (Keller, Dec 7).
   const projectsRef = useRef(projects)
   useEffect(() => {
     projectsRef.current = projects
   })
   const open = useCallback((i: number) => {
     const p = projectsRef.current[i]
-    if (i === pageRef.current || !p) return
+    // It goes by the page's link, not by the nav's page: a dot sets the nav's page before the turn opens anything.
+    if (!p) return
     const now = window.location.hash.replace(/^#/, '')
-    if (now.startsWith(`/p/${p.id}/`)) return
+    if (!now.startsWith('/p/') || now.startsWith(`/p/${p.id}/`)) return
     navigate(lastIn.get(p.id) ?? `/p/${p.id}/home`)
   }, [])
   // Once the pages come to rest: Active projects takes clicks only once you're in it, and the page you're on is
@@ -285,7 +292,10 @@ export function ActiveNav() {
       } else if (k - 1 !== pageRef.current) markSeen('swipe-1')
       aimAt(k)
       headed.set(k === 0)
-      if (k > 0 && (pager.current?.into() ?? 0) === 0) open(k - 1)
+      // The project's page opens two frames later, once the turn is playing: drawing a whole page the moment you
+      // let go held up the turn's first frames, and Safari showed it as a stutter (Keller, Dec 6).
+      if (k > 0 && (pager.current?.into() ?? 0) === 0)
+        requestAnimationFrame(() => requestAnimationFrame(() => open(k - 1)))
     },
     [open, aimAt]
   )
@@ -378,9 +388,10 @@ export function ActiveNav() {
         host={navEl?.closest<HTMLElement>('[data-slot=sidebar-wrapper]') ?? null}
         projects={projects}
         navW={navW}
+        examples={firstVisit}
         onClose={close}
       />
-      <OverviewIntro />
+      <OverviewIntro on={firstVisit} nav={navEl} board={boardRef} />
     </Sidebar>
   )
 }
@@ -414,6 +425,7 @@ type NavLayout = {
     mark: HTMLElement
     stroke: HTMLElement
     dab: HTMLElement | null
+    icon: HTMLElement | null
     ink: HTMLElement | null
     rest: number
     full: number
@@ -503,6 +515,7 @@ function measureLayout(
         mark,
         stroke,
         dab,
+        icon: button.querySelector<HTMLElement>('[data-dot-icon]'),
         dabWide: dab?.offsetWidth ?? 0,
         ink: button.querySelector<HTMLElement>('[data-dot-ink]'),
         rest: (Number(button.dataset.rest) * full) / DOT_FULL,
@@ -655,7 +668,20 @@ function drawNav(at: NavLayout, pos: number, into: number, free: number): Frame 
     const v = wide[k]
     f.push([d.button, { transform: `translateX(${x + (v + DOT_GAP - at.dotButton) / 2}px)` }])
     f.push([d.mark, { transform: `translateX(${(at.dotButton - v) / 2}px)` }])
-    f.push([d.stroke, { transform: `scaleX(${v / d.full})`, opacity: d.dab ? String(on) : '' }])
+    f.push([
+      d.stroke,
+      { transform: `scaleX(${v / d.full})`, opacity: d.dab || d.icon ? String(on) : '' }
+    ])
+    // A project's icon grows in the middle of its place, and comes up from a little faded.
+    if (d.icon) {
+      f.push([
+        d.icon,
+        {
+          transform: `translateX(${(v - d.full) / 2}px) scale(${v / d.full})`,
+          opacity: String(ICON_DIM + (1 - ICON_DIM) * on)
+        }
+      ])
+    }
     if (d.dab) {
       f.push([
         d.dab,
@@ -972,8 +998,33 @@ const GLIDE_STEPS = 6
 const GLIDE_FROM_PX = 4
 const TRAIL_GAP_MS = 600
 const TRAIL_MAX_MS = 2000
+// Safari (Keller, Dec 6) sends its moves in whole px, so a glide there repeats sizes (18 18 17 16 16 16 15) and
+// never shows the even steps above. There, a glide is GLIDE_STEPS_COARSE moves in a row, a frame or so apart,
+// that only ever shrink or hold, and lose between COARSE_LOSS_MIN and COARSE_LOSS_MAX of their size on the way.
+// Fingers in Safari jitter from move to move, and fingers that hold their pace don't lose any.
+const COARSE_WHEEL =
+  typeof navigator !== 'undefined' &&
+  /AppleWebKit/.test(navigator.userAgent) &&
+  !/Chrome|Chromium|Electron|CriOS/.test(navigator.userAgent)
+const GLIDE_STEPS_COARSE = 6
+const COARSE_LOSS_MIN = 0.07
+const COARSE_LOSS_MAX = 0.5
+function coarseGlideIn(moves: { t: number; d: number }[]): number {
+  const n = moves.length
+  if (n < GLIDE_STEPS_COARSE) return 0
+  const run = moves.slice(n - GLIDE_STEPS_COARSE)
+  if (Math.abs(run[0].d) < GLIDE_FROM_PX) return 0
+  for (let i = 1; i < run.length; i++) {
+    const gap = run[i].t - run[i - 1].t
+    if (gap < 3 || gap > 50) return 0
+    if (run[i].d * run[0].d <= 0 || Math.abs(run[i].d) > Math.abs(run[i - 1].d)) return 0
+  }
+  const kept = Math.abs(run[run.length - 1].d) / Math.abs(run[0].d)
+  return kept >= 1 - COARSE_LOSS_MAX && kept <= 1 - COARSE_LOSS_MIN ? GLIDE_STEPS_COARSE : 0
+}
 // How many of the last moves are a glide, or 0.
 function glideIn(moves: { t: number; d: number }[]): number {
+  if (COARSE_WHEEL) return coarseGlideIn(moves)
   const n = moves.length
   if (n < GLIDE_STEPS + 1) return 0
   const run = moves.slice(n - GLIDE_STEPS - 1)
@@ -1039,7 +1090,11 @@ const CARD_SLIDE = 24
 const TITLE_IN = 200
 // A page dot at its fullest is this many spacing steps wide, with this many px between dots.
 const DOT_FULL = 5
-const DOT_GAP = 8
+const DOT_GAP = 6
+// A project's dot is its icon (Keller, Dec 6): this many px wide away from its page, growing to ICON_FULL on it.
+const ICON_REST = 16
+const ICON_FULL = 22
+const ICON_DIM = 0.8
 // The hairline between your pinned projects' dots and the rest (Keller, Dec 5) has the same gap on each side as
 // between two dots, so the spacing reads even.
 const DIVIDER_LINE = 1
@@ -1480,9 +1535,12 @@ function runPager(
     const glide = (e as WheelEvent & { momentum?: boolean }).momentum === true
     const dt = Math.max(4, e.timeStamp - prevAt)
     const size = Math.abs(e.deltaX)
-    const rate = size / dt
+    // Safari's moves come a frame apart, but their times jitter (6 ms, then 14), so its speeds go by a whole frame.
+    const rate = size / (COARSE_WHEEL ? Math.max(8, dt) : dt)
     if (trail) {
       // A glide only ever slows down. Moves that pick up again, hold their pace or go the other way are fingers.
+      // In Safari a glide holds its size for many moves in a row, and a dropped frame doubles one, so there only a
+      // clear jump in speed over the glide's recent best is fingers.
       const fresh =
         !glide &&
         (dt > TRAIL_GAP_MS ||
@@ -1490,11 +1548,13 @@ function runPager(
           Math.abs(e.deltaY) > size + 3 ||
           (size >= 2 &&
             (Math.sign(e.deltaX) !== trail.sign ||
-              (rate > trail.rate * 1.15 && size > trail.size * 1.15 + 0.5) ||
-              (size >= trail.size && trail.flat >= 2))))
+              (COARSE_WHEEL
+                ? rate > trail.rate * 1.5 + 0.25
+                : (rate > trail.rate * 1.15 && size > trail.size * 1.15 + 0.5) ||
+                  (size >= trail.size && trail.flat >= 2)))))
       if (!fresh) {
         trail.flat = size >= trail.size ? trail.flat + 1 : 0
-        trail.rate = rate
+        trail.rate = COARSE_WHEEL ? Math.max(rate, trail.rate * 0.85) : rate
         trail.size = size
         prevAt = e.timeStamp
         if (axis === 'x') e.preventDefault()
@@ -1529,8 +1589,9 @@ function runPager(
       soFarX = soFarY = 0
     }
     if (axis !== 'x') {
-      // Up and down scrolls the list on the page, but a sideways move in it still never reaches the browser.
-      if (sideways) e.preventDefault()
+      // Up and down scrolls the list on the page, but a sideways move in it still never reaches the browser, nor
+      // one with no move in it: that may be the first event of a new sideways swipe while the list still glides.
+      if (sideways || still) e.preventDefault()
       return
     }
     e.preventDefault()
@@ -1601,6 +1662,20 @@ function runPager(
   // finger on a touch screen swipes the pages themselves.
   const surface = view.closest<HTMLElement>('nav') ?? view
   surface.addEventListener('wheel', onWheel, { passive: false })
+  // And while the pointer is over the nav, the page itself has no sideways overscroll, which is what a Chromium
+  // browser (Chrome, Dia, Arc) swipes back a page with. Stopping the swipe's wheel events alone isn't always enough
+  // there (Keller, Dec 6). Everywhere else on the page, the browser's swipe back still works.
+  const noSwipeBack = (on: boolean): void => {
+    for (const el of [document.documentElement, document.body])
+      el.style.overscrollBehaviorX = on ? 'none' : ''
+  }
+  const onEnter = (e: PointerEvent): void => {
+    if (e.pointerType !== 'touch') noSwipeBack(true)
+  }
+  const onLeave = (): void => noSwipeBack(false)
+  surface.addEventListener('pointerenter', onEnter)
+  surface.addEventListener('pointerleave', onLeave)
+  if (surface.matches(':hover')) noSwipeBack(true)
   view.addEventListener('pointerdown', onDown)
   view.addEventListener('pointermove', onMove)
   view.addEventListener('pointerup', onUp)
@@ -1637,6 +1712,9 @@ function runPager(
       if (held) platform.watchWheel(false)
       resize.disconnect()
       surface.removeEventListener('wheel', onWheel)
+      surface.removeEventListener('pointerenter', onEnter)
+      surface.removeEventListener('pointerleave', onLeave)
+      noSwipeBack(false)
       view.removeEventListener('pointerdown', onDown)
       view.removeEventListener('pointermove', onMove)
       view.removeEventListener('pointerup', onUp)
@@ -1671,8 +1749,9 @@ function ProjectColumn({
         aria-hidden
         className="pointer-events-none absolute inset-0 -z-10 rounded-sheet bg-nav-tray inset-ring inset-ring-foreground/12 mask-b-from-30% mask-b-to-85%"
       />
+      {/* The name alone: the project's icon is in the row below the pages, which says which page this is
+          (Keller, Dec 6). */}
       <div className="group/project flex h-9 shrink-0 items-center gap-2.5 pr-1 pl-2.5">
-        <ProjectMark project={project.id} look="tile" className="size-5" />
         <a
           href={`#/p/${project.id}/home`}
           className="min-w-0 flex-1 truncate text-sm font-medium outline-none focus-ring"
@@ -2043,7 +2122,7 @@ function PageDots({
                     type="button"
                     data-dot
                     data-dot-id={p.id || undefined}
-                    data-rest={p.id ? 2 : 3}
+                    data-rest={p.id ? (DOT_FULL * ICON_REST) / ICON_FULL : 3}
                     aria-label={p.name}
                     aria-keyshortcuts={pin ? 'Alt+ArrowLeft Alt+ArrowRight' : undefined}
                     onClick={() => {
@@ -2356,10 +2435,10 @@ function CardsDot() {
   )
 }
 
-// A page dot, painted with the watercolor kit (Keller picked it, Dec 4): a small gray dab that grows into a longer
-// stroke in its project's color as you come to its page. Both are painted once; the swipe moves, stretches and fades
-// them.
-// While you drag the pinned dots, each one's icon takes its place (`hidden`).
+// A project's page dot is its icon (Keller picked it, Dec 6): small and a little faded away from its page, growing
+// as you come to it, with a stroke of its paint under it, the watercolor kit's (Keller, Dec 4). Both are drawn
+// once at full size; the swipe moves, scales and fades them. A project only visiting has its stroke outlined.
+// While you drag the pinned dots, each one's lifted icon takes its place (`hidden`).
 function Dot({ project, hollow, hidden }: { project: string; hollow?: boolean; hidden?: boolean }) {
   const { color } = useProjectIcon(project)
   const id = `page-dot-${project}`
@@ -2369,53 +2448,41 @@ function Dot({ project, hollow, hidden }: { project: string; hollow?: boolean; h
       aria-hidden
       data-dot-mark
       className={cn(
-        'absolute top-1/2 left-0 h-2 w-5 -translate-y-1/2 transition-opacity duration-150 will-change-transform',
+        'absolute top-1/2 left-0 size-5.5 -translate-y-1/2 transition-opacity duration-150 will-change-transform',
         hidden && 'opacity-0'
       )}
     >
       <span
-        data-dot-dab
-        className="absolute top-0 left-0 size-2 text-foreground/25 will-change-transform group-hover/dot:text-foreground/40"
+        data-dot-icon
+        className="absolute inset-0 flex items-center justify-center will-change-transform"
       >
-        <svg viewBox="0 0 16 16" className="size-2 overflow-visible">
+        <ProjectMark project={project} look="tile" className="size-5.5" />
+      </span>
+      <span
+        data-dot-stroke
+        className="absolute inset-x-0.5 -bottom-2 h-1 origin-left opacity-0 will-change-transform"
+      >
+        <svg
+          viewBox="0 0 40 8"
+          preserveAspectRatio="none"
+          className="absolute inset-0 size-full overflow-visible"
+        >
           <defs>
             <Paint id={id} level="soft" seed={seed} />
           </defs>
           <path
             d={handPath(
               [
-                [2, 2],
-                [14, 2],
-                [14, 14],
-                [2, 14]
+                [2, 1],
+                [38, 1],
+                [38, 7],
+                [2, 7]
               ],
-              { seed, radius: 6, wobble: 0.8 }
-            )}
-            fill={hollow ? 'none' : 'currentColor'}
-            stroke={hollow ? 'currentColor' : undefined}
-            strokeWidth={hollow ? 2.5 : undefined}
-            filter={`url(#${id})`}
-          />
-        </svg>
-      </span>
-      <span
-        data-dot-stroke
-        className="absolute inset-0 origin-left opacity-0 will-change-transform"
-      >
-        <svg viewBox="0 0 40 16" preserveAspectRatio="none" className="absolute inset-0 size-full">
-          <path
-            d={handPath(
-              [
-                [2, 2],
-                [38, 2],
-                [38, 14],
-                [2, 14]
-              ],
-              { seed, radius: 6, wobble: 1.2 }
+              { seed, radius: 3, wobble: 0.8 }
             )}
             fill={hollow ? 'none' : projectHex(color)}
             stroke={hollow ? projectHex(color) : undefined}
-            strokeWidth={hollow ? 2.5 : undefined}
+            strokeWidth={hollow ? 1.5 : undefined}
             vectorEffect={hollow ? 'non-scaling-stroke' : undefined}
             filter={`url(#${id})`}
           />
@@ -2432,6 +2499,7 @@ function Board({
   host,
   projects,
   navW,
+  examples,
   onClose
 }: {
   ref: Ref<HTMLDivElement>
@@ -2440,12 +2508,13 @@ function Board({
   host: HTMLElement | null
   projects: Project[]
   navW: string
+  /** The first visit: made-up projects in place of yours (app/overview-examples.tsx). */
+  examples: boolean
   onClose: () => void
 }) {
   useEffect(() => {
-    // Esc over the overview's splash closes only the splash.
-    const onKey = (e: KeyboardEvent) =>
-      e.key === 'Escape' && !document.querySelector('[data-overview-splash]') && onClose()
+    // An Esc that put away the first visit's tip leaves the overview open.
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && onClose()
     window.addEventListener('keydown', onKey)
     window.addEventListener('hashchange', onClose)
     return () => {
@@ -2458,7 +2527,7 @@ function Board({
   const groups = [
     { label: 'Pinned projects', quiet: true, projects: projects.filter((p) => p.pinned) },
     { label: 'Active projects', quiet: false, projects: projects.filter((p) => !p.pinned) }
-  ].filter((g) => g.projects.length)
+  ].filter((g) => !examples && g.projects.length)
   // The row runs the window's whole width, under the nav (Keller, Dec 6): a card scrolled left slides in behind the
   // nav and fades away there, and on the right it bleeds to the window's edge.
   return createPortal(
@@ -2512,10 +2581,19 @@ function Board({
             </div>
           </div>
         ))}
-        {!projects.length && (
+        {examples && <OverviewExamples />}
+        {!projects.length && !examples && (
           <p className="p-4 text-sm text-muted-foreground">Pin a project to see it here.</p>
         )}
       </div>
+      {/* What the first visit's tip keeps lit: the whole board, right of the nav. */}
+      {examples && (
+        <span
+          data-overview-lit
+          aria-hidden
+          className="pointer-events-none absolute inset-y-0 right-0 left-(--nav-w)"
+        />
+      )}
     </div>,
     host ?? document.body
   )
@@ -2554,8 +2632,13 @@ function SwipeTips({ row, count }: { row: RefObject<HTMLDivElement | null>; coun
       span={els.pages}
       side="top"
       step="1 of 2"
+      // Pressing elsewhere means you're on to something else, so the second tip doesn't follow it.
+      onDismiss={() => {
+        markSeen('swipe-1')
+        markSeen('swipe-2')
+      }}
       actions={
-        <Button size="xs" variant="secondary" onClick={() => markSeen('swipe-1')}>
+        <Button size="sm" variant="secondary" onClick={() => markSeen('swipe-1')}>
           Next
         </Button>
       }
@@ -2567,12 +2650,12 @@ function SwipeTips({ row, count }: { row: RefObject<HTMLDivElement | null>; coun
       anchor={els.row}
       span={els.pages}
       nubTo={els.cards}
-      ring
       side="top"
       step="2 of 2"
+      onDismiss={() => markSeen('swipe-2')}
       actions={
         <Button
-          size="xs"
+          size="sm"
           variant="ghost"
           className="text-muted-foreground"
           onClick={() => markSeen('swipe-2')}
@@ -2586,11 +2669,54 @@ function SwipeTips({ row, count }: { row: RefObject<HTMLDivElement | null>; coun
   )
 }
 
-// The overview's splash, the first time you land in it (Keller, Dec 6, app/overview-splash.tsx).
-function OverviewIntro() {
+// The overview's first visit (Keller, Dec 6, app/overview-examples.tsx): made-up projects fill the board, lit, and this
+// tip sits beside them in the nav's column. Got it, a press anywhere else or Esc brings in your own projects.
+function OverviewIntro({
+  on,
+  nav,
+  board
+}: {
+  on: boolean
+  nav: HTMLElement | null
+  board: RefObject<HTMLDivElement | null>
+}) {
   const there = useSyncExternalStore(landed.sub, landed.get)
-  const show = useTipTurn('overview', there, RANK.overview)
-  return <OverviewSplash open={show} onDone={() => markSeen('overview')} />
+  const show = useTipTurn('overview', on && there, RANK.overview)
+  // The examples, the board they light up, and the nav's column the tip lines up with, once they're on the page.
+  const [els, setEls] = useState<{
+    examples: HTMLElement | null
+    lit: HTMLElement | null
+    pages: HTMLElement | null
+  }>()
+  useEffect(() => {
+    if (!show) return
+    const frame = requestAnimationFrame(() =>
+      setEls({
+        examples: board.current?.querySelector<HTMLElement>('[data-overview-examples]') ?? null,
+        lit: board.current?.querySelector<HTMLElement>('[data-overview-lit]') ?? null,
+        pages: nav?.querySelector<HTMLElement>('[data-pages]') ?? null
+      })
+    )
+    return () => cancelAnimationFrame(frame)
+  }, [show, nav, board])
+  if (!show || !els?.examples) return null
+  const done = () => markSeen('overview')
+  return (
+    <Hint
+      anchor={els.examples}
+      nubTo={els.lit}
+      span={els.pages}
+      side="left"
+      onDismiss={done}
+      actions={
+        <Button size="sm" variant="secondary" onClick={done}>
+          Got it
+        </Button>
+      }
+    >
+      See what’s happening across the projects you’re actively working on.
+    </Hint>
+  )
 }
 
 // One project (Keller, Dec 6): its name and the arrow into it, then what changed since you looked, what needs you,

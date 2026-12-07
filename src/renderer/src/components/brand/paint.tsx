@@ -8,7 +8,7 @@ import {
   type StrandSpec
 } from '@/components/brand/hand'
 import { PaintedFill } from '@/components/brand/painted-fill'
-import { LEVELS, type PaintLevel } from '@/components/brand/paint-filter'
+import { LEVELS, SAFARI, type PaintLevel } from '@/components/brand/paint-filter'
 
 /* Whyspace hand-made shape kit.
    Everything decorative is cut and painted by hand, never ruled:
@@ -49,7 +49,12 @@ export function Paint({
         yChannelSelector="G"
         result="cut"
       />
-      <feGaussianBlur in="cut" stdDeviation="0.45" result="shape" />
+      {/* softening the edge, except in Safari, which blurs the whole picture for it (paint-filter.ts) */}
+      {SAFARI ? (
+        <feOffset in="cut" dx="0" dy="0" result="shape" />
+      ) : (
+        <feGaussianBlur in="cut" stdDeviation="0.45" result="shape" />
+      )}
       {/* blooms: pigment pools deeper in its own hue, and lifts lighter where the water spread */}
       <feTurbulence
         type="fractalNoise"

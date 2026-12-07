@@ -7,6 +7,10 @@
     <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Whyspace is light only. Browsers that darken light pages on their own (Opera GX's Force Dark
+         Pages, Chrome and Edge's auto dark mode) left the watercolor washes light and turned the text on
+         them white; "only light" tells them to leave the page as it is. -->
+    <meta name="color-scheme" content="only light" />
     <title>Whyspace</title>
     <!-- https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP
          The app talks only to Supabase (the database, sign-in and file storage). The web app gets

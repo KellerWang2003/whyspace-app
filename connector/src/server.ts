@@ -1,7 +1,7 @@
 // The connector's tools: list, create and archive projects; create and archive threads; find, get
-// and log decisions; answer a
-// clash Whyspace found; and find, get, save and update docs. There is no tool that confirms or
-// deletes, and the database turns an AI tool away from everything else too.
+// and log decisions; answer a clash Whyspace found; find, get, create and update tasks; and find,
+// get, save and update docs. There is no tool that confirms or deletes, and the database turns an
+// AI tool away from everything else too.
 import type { AuthInfo, CallToolResult } from '@modelcontextprotocol/server'
 import { createMcpHandler } from 'mcp-handler'
 import { z } from 'zod'
@@ -17,11 +17,14 @@ import {
   docSteps,
   nextSteps,
   pictureSteps,
+  taskSteps,
+  taskUpdateSteps,
   threadArchiveSteps,
   threadSteps,
   type Answered,
   type ArtifactSaid,
   type ProjectSaid,
+  type TaskSaid,
   type ThreadSaid
 } from './words.js'
 import { Refusal, call, checkClash, forget, workedIn, type ClashFound } from './whyspace.js'
@@ -92,6 +95,39 @@ const withThreadLink = (thread: Thread): Thread & { url: string } => ({
   ...thread,
   url: `${APP_URL}/#/p/${thread.project_id}/t/${thread.id}`
 })
+
+// A task goes out with the link to where it shows in Whyspace: its thread's page, or the
+// project's Tasks page when it's on the project itself.
+type Task = { id: string; project_id: string; thread_id?: string } & TaskSaid &
+  Record<string, unknown>
+const withTaskLink = (task: Task): Task & { url: string } => ({
+  ...task,
+  url: task.thread_id
+    ? `${APP_URL}/#/p/${task.project_id}/t/${task.thread_id}`
+    : `${APP_URL}/#/p/${task.project_id}/tasks`
+})
+
+// A day as YYYY-MM-DD, and a real one: 2026-02-30 is turned away here, before the database.
+const isDay = (value: string): boolean => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const day = new Date(`${value}T00:00:00Z`)
+  return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === value
+}
+const day = z.string(PROBLEMS.day).trim().refine(isDay, PROBLEMS.day)
+
+// People on a task, by name: the database finds each one in the project, and says who is in it
+// when a name fits nobody.
+const person = z.string(PROBLEMS.person).trim().min(1, PROBLEMS.person).max(120, PROBLEMS.person)
+const people = z.array(person, PROBLEMS.person).max(10, PROBLEMS.people)
+
+const TASK_CHANGES = {
+  readOnlyHint: false,
+  // Nothing about a task is lost: a done task can be opened again, and nothing deletes one.
+  destructiveHint: false,
+  // The same task sent again finds the one already there; the same change again changes nothing.
+  idempotentHint: true,
+  openWorldHint: false
+}
 
 // A clash as the tool reads it: how the two clash, the confirmed decision with its link, and
 // whether the person still has to answer.
@@ -531,6 +567,172 @@ export const mcp = createMcpHandler(
               teammate: typeof teammate === 'string' ? teammate.split(' ')[0] : undefined,
               clash
             })
+          }
+        })
+    )
+
+    server.registerTool(
+      'find_tasks',
+      {
+        ...TOOLS.find_tasks,
+        inputSchema: z.object({
+          query: z.string().max(500, PROBLEMS.query).nullish().describe(FIELDS.task.query),
+          project_id: id.nullish().describe(FIELDS.task.project_id),
+          thread_id: id.nullish().describe(FIELDS.task.thread_id),
+          assignee: person.nullish().describe(FIELDS.task.assignee),
+          status: z
+            .enum(['open', 'to_do', 'in_progress', 'done', 'all'], PROBLEMS.findStatus)
+            .nullish()
+            .describe(FIELDS.task.status),
+          due_by: day.nullish().describe(FIELDS.task.due_by),
+          limit: z
+            .number(PROBLEMS.taskLimit)
+            .int(PROBLEMS.taskLimit)
+            .min(1, PROBLEMS.taskLimit)
+            .max(50, PROBLEMS.taskLimit)
+            .nullish()
+            .describe(FIELDS.task.limit)
+        }),
+        annotations: { readOnlyHint: true, openWorldHint: false }
+      },
+      (args, ctx) =>
+        run(ctx.http?.authInfo, async (token) => {
+          const found = await call<{ tasks: Task[] }>(token, 'connector_find_tasks', {
+            p_query: args.query ?? null,
+            p_project_id: args.project_id ?? null,
+            p_thread_id: args.thread_id ?? null,
+            p_assignee: args.assignee ?? null,
+            p_status: args.status ?? null,
+            p_due_by: args.due_by ?? null,
+            p_limit: args.limit ?? 15
+          })
+          await workedIn(token, args.project_id)
+          return { tasks: found.tasks.map(withTaskLink) }
+        })
+    )
+
+    server.registerTool(
+      'get_task',
+      {
+        ...TOOLS.get_task,
+        inputSchema: z.object({ task_id: id.describe(FIELDS.task.task_id) }),
+        annotations: { readOnlyHint: true, openWorldHint: false }
+      },
+      (args, ctx) =>
+        run(ctx.http?.authInfo, async (token) => {
+          const got = await call<Task>(token, 'connector_task', { p_task_id: args.task_id })
+          await workedIn(token, got.project_id)
+          return withTaskLink(got)
+        })
+    )
+
+    server.registerTool(
+      'create_task',
+      {
+        ...TOOLS.create_task,
+        inputSchema: z.object({
+          project_id: id.describe(FIELDS.task.new_project_id),
+          title: z
+            .string(PROBLEMS.noTaskTitle)
+            .trim()
+            .min(1, PROBLEMS.noTaskTitle)
+            .max(200, PROBLEMS.taskTitle)
+            .describe(FIELDS.task.title),
+          thread_id: id.nullish().describe(FIELDS.task.new_thread_id),
+          description: z
+            .string()
+            .max(1000, PROBLEMS.taskDescription)
+            .nullish()
+            .describe(FIELDS.task.description),
+          assignees: people.nullish().describe(FIELDS.task.assignees),
+          due_on: day.nullish().describe(FIELDS.task.due_on),
+          decision_id: id.nullish().describe(FIELDS.task.decision_id)
+        }),
+        annotations: TASK_CHANGES
+      },
+      (args, ctx) =>
+        run(ctx.http?.authInfo, async (token) => {
+          const made = await call<{ saved: 'new' | 'exists'; task: Task }>(
+            token,
+            'connector_create_task',
+            {
+              p_project_id: args.project_id,
+              p_title: args.title,
+              p_thread_id: args.thread_id ?? null,
+              p_description: args.description ?? null,
+              // Left out, it's on the person; an empty list leaves it on nobody.
+              p_assignees: args.assignees ?? null,
+              p_due_on: args.due_on ?? null,
+              p_decision_id: args.decision_id ?? null
+            }
+          )
+          await workedIn(token, made.task.project_id)
+          return {
+            saved: made.saved,
+            task: withTaskLink(made.task),
+            next: taskSteps(made.saved, made.task)
+          }
+        })
+    )
+
+    server.registerTool(
+      'update_task',
+      {
+        ...TOOLS.update_task,
+        inputSchema: z.object({
+          task_id: id.describe(FIELDS.task.task_id),
+          status: z
+            .enum(['to_do', 'in_progress', 'done'], PROBLEMS.taskStatus)
+            .nullish()
+            .describe(FIELDS.task.new_status),
+          assign: people.nullish().describe(FIELDS.task.assign),
+          unassign: people.nullish().describe(FIELDS.task.unassign),
+          title: z
+            .string(PROBLEMS.noTaskTitle)
+            .trim()
+            .min(1, PROBLEMS.noTaskTitle)
+            .max(200, PROBLEMS.taskTitle)
+            .nullish()
+            .describe(FIELDS.task.title),
+          description: z
+            .string()
+            .max(1000, PROBLEMS.taskDescription)
+            .nullish()
+            .describe(FIELDS.task.description),
+          due_on: z
+            .string(PROBLEMS.dueOn)
+            .trim()
+            .refine((v) => v === '' || v.toLowerCase() === 'none' || isDay(v), PROBLEMS.dueOn)
+            .nullish()
+            .describe(FIELDS.task.new_due_on),
+          thread_id: id.nullish().describe(FIELDS.task.move_thread_id),
+          comment: z.string().max(2000, PROBLEMS.comment).nullish().describe(FIELDS.task.comment)
+        }),
+        annotations: TASK_CHANGES
+      },
+      (args, ctx) =>
+        run(ctx.http?.authInfo, async (token) => {
+          const done = await call<{
+            did: 'updated' | 'unchanged'
+            changed: string[]
+            task: Task
+          }>(token, 'connector_update_task', {
+            p_task_id: args.task_id,
+            p_title: args.title ?? null,
+            p_description: args.description ?? null,
+            p_status: args.status ?? null,
+            p_due_on: args.due_on ?? null,
+            p_assign: args.assign?.length ? args.assign : null,
+            p_unassign: args.unassign?.length ? args.unassign : null,
+            p_thread_id: args.thread_id ?? null,
+            p_comment: args.comment?.trim() || null
+          })
+          await workedIn(token, done.task.project_id)
+          return {
+            did: done.did,
+            changed: done.changed,
+            task: withTaskLink(done.task),
+            next: taskUpdateSteps(done.did, done.changed, done.task)
           }
         })
     )

@@ -14,7 +14,7 @@ import {
 import { Hint } from './onboarding-hint'
 
 // The one-time tips that sit beside the page (Keller, Dec 6, app/onboarding.ts). The nav's swipe tips and the
-// overview's splash are in app/active-nav.tsx.
+// overview's first visit are in app/active-nav.tsx.
 
 /** Under Decisions and artifacts, right after Start here is over: where a project's decisions and artifacts live,
  * and that working in your AI tools fills it. It goes on Got it, or once the panel opens. */
@@ -41,8 +41,9 @@ export function DecisionsHint({
       anchor={anchor}
       align="end"
       className="w-72"
+      onDismiss={() => markSeen('decisions')}
       actions={
-        <Button size="xs" variant="secondary" onClick={() => markSeen('decisions')}>
+        <Button size="sm" variant="secondary" onClick={() => markSeen('decisions')}>
           Got it
         </Button>
       }
@@ -62,8 +63,9 @@ export function PinTip({ anchor }: { anchor: HTMLElement | null }) {
     <Hint
       anchor={anchor}
       align="end"
+      onDismiss={() => markSeen('pin')}
       actions={
-        <Button size="xs" variant="secondary" onClick={() => markSeen('pin')}>
+        <Button size="sm" variant="secondary" onClick={() => markSeen('pin')}>
           Got it
         </Button>
       }

@@ -18,6 +18,15 @@ if (platform.isOverlayWindow) document.documentElement.dataset.overlayWindow = '
 // The page makes room for its own title bar (styles/globals.css, :root[data-titlebar]).
 else if (platform.titleBar) document.documentElement.dataset.titlebar = ''
 if (!platform.isOverlayWindow && savedSession()) coverUp()
+// Scrollbars that always take room, like Windows' (or a Mac set to always show them), are drawn slim and quiet
+// (styles/globals.css, :root[data-scrollbars]). Where they only show while scrolling, the browser's own stay.
+{
+  const probe = document.createElement('div')
+  probe.style.cssText = 'position:absolute;top:-999px;width:100px;height:100px;overflow:scroll'
+  document.documentElement.append(probe)
+  if (probe.offsetWidth - probe.clientWidth > 0) document.documentElement.dataset.scrollbars = ''
+  probe.remove()
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

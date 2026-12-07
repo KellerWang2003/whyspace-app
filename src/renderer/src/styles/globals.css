@@ -121,6 +121,8 @@
   /* How much of a card shows once it has scrolled in under the nav, and how quickly it fades to that past the edge. */
   --active-under-nav: 10%;
   --active-under-ramp: 0.75rem;
+  /* How dark the page goes around a one-time tip while it shows (app/onboarding-hint.tsx, Keller, Dec 6). */
+  --tip-dim: color-mix(in oklab, var(--foreground) 40%, transparent);
   --event-when-w: 4.5rem;
   /* Library, docked at the page's right (app/library.tsx). It takes room from the page and never covers it. */
   --library-w: 380px;
@@ -478,6 +480,11 @@
     black var(--nav-w)
   );
 }
+/* The page dimmed around a one-time tip (app/onboarding-hint.tsx, Keller, Dec 6): the box is the lit space around
+   what the tip is about, and the dim is its spread, out past every edge of the window. */
+@utility tip-dim {
+  box-shadow: 0 0 0 200vmax var(--tip-dim);
+}
 
 @utility type-display {
   font-family: var(--font-serif);
@@ -569,6 +576,12 @@
   }
   :is(input, textarea, [contenteditable]:not([contenteditable="false"])) {
     @apply select-text;
+  }
+  /* Scrollbars that always take room (Windows, a Mac set to always show them: main.tsx) are slim and quiet, a soft
+     thumb on no track, instead of a gray bar with arrows through the page (Keller, Dec 7). */
+  :root[data-scrollbars] * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--foreground) 18%, transparent) transparent;
   }
 }
 
@@ -1002,37 +1015,6 @@ html[data-resizing] * {
 .hifi-fade-out { animation: hifi-fade-out 120ms ease-in forwards; }
 .hifi-rise, .hifi-rise-out, .hifi-fade, .hifi-fade-out { will-change: transform, opacity; }
 @media (prefers-reduced-motion: reduce) { .hifi-rise, .hifi-rise-out, .hifi-fade, .hifi-fade-out { animation: none; } }
-
-/* The Projects overview's splash (Keller, Dec 6, app/overview-splash.tsx): a small copy of the page, moving the way it
-   does, over and over every 7 s. The cards come in, a decision lands at the top of Today, a teammate starts on
-   something, and the row scrolls to the projects past the edge and back. Reduced motion: it stands still. */
-.onb-card { animation: onb-enter 7s cubic-bezier(0.22, 1, 0.36, 1) infinite both; }
-.onb-fresh { animation: onb-fresh 7s ease-out infinite both; overflow: hidden; }
-.onb-join { animation: onb-join 7s cubic-bezier(0.22, 1, 0.36, 1) infinite both; }
-.onb-track { animation: onb-scroll 7s cubic-bezier(0.65, 0, 0.35, 1) infinite both; }
-.onb-mini .breathe-dot { animation-duration: 1.75s; }
-@keyframes onb-enter {
-  0% { transform: translateX(-90px); opacity: 0; }
-  9%, 86% { transform: none; opacity: 1; }
-  95%, 100% { transform: translateX(-90px); opacity: 0; }
-}
-@keyframes onb-fresh {
-  0%, 17% { max-height: 0; opacity: 0; background: transparent; }
-  23% { max-height: 2.25rem; opacity: 1; background: color-mix(in oklch, var(--foreground) 8%, transparent); }
-  42%, 100% { max-height: 2.25rem; opacity: 1; background: transparent; }
-}
-@keyframes onb-join {
-  0%, 27% { transform: scale(0.85); opacity: 0; }
-  33%, 100% { transform: none; opacity: 1; }
-}
-@keyframes onb-scroll {
-  0%, 44% { transform: none; }
-  57%, 68% { transform: translateX(-380px); }
-  80%, 100% { transform: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .onb-card, .onb-fresh, .onb-join, .onb-track, .onb-mini .breathe-dot { animation: none; }
-}
 
 /* One primary button under High-fi: every filled button with a label has the same height, padding and type, whatever
    size the page asked for. Row actions (xs), icon-only buttons and the floating pill's small buttons keep their own size. */

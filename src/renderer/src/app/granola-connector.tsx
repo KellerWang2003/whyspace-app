@@ -89,7 +89,7 @@ export function GranolaConnector() {
     <>
       <Item variant="outline">
         <ItemMedia variant="icon">
-          <ToolLogo tool="Granola" className="size-4" />
+          <ToolLogo tool="Granola" className="size-5" />
         </ItemMedia>
         <ItemContent>
           <ItemTitle>Granola</ItemTitle>

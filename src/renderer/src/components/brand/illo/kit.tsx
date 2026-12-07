@@ -218,14 +218,39 @@ const unit = (a: P, b: P): P => {
 
 export type End = 'cut' | 'notch' | 'torn' | 'none'
 
-// The end of a ribbon past point e, heading along t.
-function endShape(e: P, t: P, w: number, kind: End, flip = false) {
+/** The point and heading `k` (0 to 1) of the way along the chunk, by length, which is how its
+    dash measures it (pathLength), and how long the line is up to there. */
+function along(segs: Seg[], k: number): { at: P; dir: P; len: number } {
+  const bez = (s: Seg, u: number): P => {
+    const v = 1 - u
+    return [
+      v * v * v * s.p1[0] + 3 * v * v * u * s.c1[0] + 3 * v * u * u * s.c2[0] + u * u * u * s.p2[0],
+      v * v * v * s.p1[1] + 3 * v * v * u * s.c1[1] + 3 * v * u * u * s.c2[1] + u * u * u * s.p2[1]
+    ]
+  }
+  const pts: P[] = [segs[0].p1]
+  for (const s of segs) for (let i = 1; i <= 24; i++) pts.push(bez(s, i / 24))
+  const lens = [0]
+  for (let i = 1; i < pts.length; i++)
+    lens.push(lens[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]))
+  const want = k * lens[lens.length - 1]
+  let i = 1
+  while (i < pts.length - 1 && lens[i] < want) i++
+  const a = pts[i - 1],
+    b = pts[i],
+    u = (want - lens[i - 1]) / (lens[i] - lens[i - 1] || 1)
+  return { at: [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u], dir: unit(a, b), len: want }
+}
+
+// The end of a ribbon past point e, heading along t. `s` (0 to 1) shortens how far it reaches
+// past e, so the tip of a ribbon still drawing on can grow in instead of popping.
+function endShape(e: P, t: P, w: number, kind: End, flip = false, s = 1) {
   if (kind === 'none') return ''
   const n: P = [-t[1], t[0]],
     h = w / 2
   const a: P = [e[0] + n[0] * h, e[1] + n[1] * h],
     b: P = [e[0] - n[0] * h, e[1] - n[1] * h]
-  const out = (p: P, k: number): P => [p[0] + t[0] * k, p[1] + t[1] * k]
+  const out = (p: P, k: number): P => [p[0] + t[0] * k * s, p[1] + t[1] * k * s]
   if (kind === 'torn') {
     // A ragged edge: fibers pulled out to uneven lengths across the width.
     const jag = [0.15, 0.7, 0.25, 0.95, 0.35, 0.8, 0.2, 0.55, 0.1]
@@ -330,6 +355,15 @@ export function Ribbon({
             {i === chunks.length - 1 && hi >= 1 && (
               <path d={endShape(last.p2, e1, w, end)} fill={color} />
             )}
+            {hi < 1 &&
+              end !== 'none' &&
+              (() => {
+                // Still drawing on: the end rides the tip, growing in over the first stretch, so
+                // it's already there when the ribbon lands instead of snapping on at the end.
+                const tip = along(c, hi)
+                const grow = Math.min(1, (a > 0 ? Infinity : tip.len) / (w * 1.5))
+                return <path d={endShape(tip.at, tip.dir, w, end, false, grow)} fill={color} />
+              })()}
           </Layer>
         )
       })}

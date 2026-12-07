@@ -33,9 +33,11 @@ Projects. Start a project with create_project only when the person asks for one,
 
 Threads. A thread is a part of a project, like Research or Launch. Add one with create_thread when the person asks for one, or says yes when you offer, after checking list_projects for a thread that already fits. Archive one with archive_thread only when the person asks, naming it. Archiving takes it out of the project's sidebar and keeps its page and everything in it, and archive_thread with restore brings it back. Anyone in a project can add, archive and restore its threads.
 
+Tasks. A task is work someone in the project has to do, like "Write the press note". When the person asks what's on their plate or what's left in a project, call find_tasks: open tasks come by default, soonest due first, and assignee me finds theirs. Add a task with create_task when the person asks for one, or says yes when you offer: it's on them unless they name who it's on. When they say a task is started or done, call update_task with its status. Change who it's on, its title, description, thread or due date, or add a comment, with update_task too. Name people as the person does, like Kelly, or me for them. Anyone in a project can add and change its tasks. Nothing deletes a task: mark one done instead.
+
 Marks. Confirmed: the team agreed. From precedent: a guess that builds on a confirmed decision. Guess: not confirmed yet. Open: a question nobody has answered. Clash: it goes against a confirmed decision, and stays open until the two people settle it in Whyspace. Treat only Confirmed as settled.
 
-Words. Say "decisions", never "calls". A thread is a part of a project. An artifact is a doc, a design, a repo or a file the team keeps in Whyspace or links to from there.`
+Words. Say "decisions", never "calls". Say "tasks". A thread is a part of a project. An artifact is a doc, a design, a repo or a file the team keeps in Whyspace or links to from there.`
 
 export const TOOLS = {
   list_projects: {
@@ -62,6 +64,26 @@ export const TOOLS = {
     title: 'Archive a thread',
     description:
       "Archives a thread in one of the person's projects: it leaves the project's sidebar and Home, and its page and everything in it are kept. Send restore to bring an archived one back instead. Call it only when the person asks, naming the thread. Anyone in the project can archive or restore its threads. It never deletes."
+  },
+  find_tasks: {
+    title: 'Find tasks',
+    description:
+      "Lists the team's tasks, across every project the person is in, or in one project or thread. Open tasks (to_do and in_progress) come by default, in progress first, then soonest due. Send assignee me for the person's own tasks, a name for a teammate's, or nobody for tasks no one is on. Send words to find tasks by their title and description, status to see done ones, and due_by for what's due by a day. Call it when the person asks what's on their plate, what's left, or who is doing something, and before you add a task that may already exist."
+  },
+  get_task: {
+    title: 'Get a task',
+    description:
+      "Gets one task in full: its description, who it's on, its due date, its comments, the decisions and docs it came from, and its ready prompt when it has one."
+  },
+  create_task: {
+    title: 'Create a task',
+    description:
+      "Adds a task to one of the person's projects, like New task in Whyspace, and everyone in the project sees it. It's on the person unless you name who it's on, and in a thread when you send one. Call it when the person asks for a task, or says yes when you offer. The same title still open in the same place comes back instead of a second one. Anyone in the project can add one."
+  },
+  update_task: {
+    title: 'Update a task',
+    description:
+      "Changes a task the way the task window in Whyspace does: status (to_do, in_progress or done), who it's on (assign and unassign), title, description, thread, due date, and a comment. Send only what changes: what you leave out stays as it is. Call it when the person says a task is started, done or open again, or asks to change it. Taking off the person it's on moves it to the next person on it. Anyone in the project can change its tasks. It never deletes: mark a task done instead."
   },
   find_decisions: {
     title: 'Find decisions',
@@ -132,6 +154,36 @@ export const FIELDS = {
       "The thread, from that project's threads in list_projects, or its archived_threads to restore one.",
     restore: 'True to restore an archived thread instead of archiving it.'
   },
+  task: {
+    task_id: 'The task, from find_tasks or create_task.',
+    query: 'Words in its title or description, like "press note". Leave it out to list them all.',
+    project_id: 'The project, from list_projects. Leave it out for every project.',
+    thread_id: "The thread, from that project's threads in list_projects.",
+    assignee:
+      "Whose tasks: me for the person you're chatting with, a teammate's name like Kelly, or nobody for tasks no one is on. Leave it out for everyone's.",
+    status: 'open (to_do and in_progress, the default), to_do, in_progress, done or all.',
+    due_by: 'Only tasks due on or before this day, as YYYY-MM-DD.',
+    limit: 'How many to return, 15 by default and 50 at most.',
+    new_project_id: 'The project it goes in, from list_projects.',
+    title: 'What needs doing, in a few words, like "Write the press note". Up to 200 characters.',
+    description:
+      'More on what to do, in a sentence or two. Up to 1,000 characters. On update_task, an empty string clears it.',
+    new_thread_id:
+      "The thread it goes in, from that project's threads in list_projects. Leave it out to keep it on the project.",
+    move_thread_id: "Another thread in the task's project to move it to, from list_projects.",
+    assignees:
+      'Who it\'s on, by name, like ["Kelly", "Trevor"]: the first one owns it. me is the person you\'re chatting with. Leave it out to put it on them, or send [] for nobody.',
+    due_on: "The day it's due, as YYYY-MM-DD.",
+    new_due_on: "The day it's due, as YYYY-MM-DD, or none to clear it.",
+    decision_id:
+      'The decision this task follows from, from find_decisions or log_decision, when there is one.',
+    new_status: 'to_do, in_progress or done. done marks it done, and to_do opens it again.',
+    assign:
+      'People to put on it, by name, like ["Kelly"], or me for the person you\'re chatting with.',
+    unassign: 'People to take off it, by name.',
+    comment:
+      'A comment to add, in the person\'s name, like "Sent to Christine for review." Up to 2,000 characters.'
+  },
   log: {
     project_id:
       'The project it belongs to, from list_projects. Leave it out only when you send decision_id.',
@@ -183,7 +235,7 @@ export const FIELDS = {
 
 /** What a tool reads when it sends something Whyspace can't take, so it can put it right itself. */
 export const PROBLEMS = {
-  id: "That isn't an id from Whyspace. Use the ids list_projects, create_project, create_thread, find_decisions, log_decision, find_artifacts and save_artifact gave you.",
+  id: "That isn't an id from Whyspace. Use the ids list_projects, create_project, create_thread, find_decisions, log_decision, find_tasks, create_task, find_artifacts and save_artifact gave you.",
   noProjectName: 'A project needs a name.',
   projectName: 'Keep the name under 80 characters.',
   brief: 'Keep the brief under 280 characters.',
@@ -193,6 +245,17 @@ export const PROBLEMS = {
   threadName: 'Keep the name under 60 characters.',
   about: "Keep what it's about under 280 characters.",
   restore: 'Send restore as true or false.',
+  noTaskTitle: 'A task needs a title.',
+  taskTitle: 'Keep the title under 200 characters, and put the rest in the description.',
+  taskDescription: 'Keep the description under 1,000 characters.',
+  comment: 'Keep the comment under 2,000 characters.',
+  findStatus: 'Send status as open, to_do, in_progress, done or all.',
+  taskStatus: 'Send status as to_do, in_progress or done.',
+  day: 'Send the day as YYYY-MM-DD, like 2026-12-18.',
+  dueOn: 'Send the due date as YYYY-MM-DD, like 2026-12-18, or none to clear it.',
+  person: "Name each person, like Kelly, or send me for the person you're chatting with.",
+  people: 'Put ten people on a task at most.',
+  taskLimit: 'Ask for 50 tasks at most.',
   query: 'Keep the search under 500 characters.',
   noTitle: 'A decision needs a title.',
   title: 'Keep the title under 200 characters, and put the reasons in the why.',
@@ -510,4 +573,48 @@ export function threadArchiveSteps(
           : `${thread.name} was already archived, so nothing changed.`
       ]
   }
+}
+
+/** A task as the database sends it (private.task_for_tools). */
+export type TaskSaid = {
+  title: string
+  status: 'to_do' | 'in_progress' | 'done'
+  project?: string
+  assignees?: string[]
+}
+
+const onWhom = (task: TaskSaid): string =>
+  task.assignees?.length ? `, on ${task.assignees.join(' and ')}` : ', on nobody yet'
+
+/** What to do next, sent back with every task create_task adds or finds. */
+export function taskSteps(saved: 'new' | 'exists', task: TaskSaid): string[] {
+  const where = task.project ? ` in ${task.project}` : ''
+  if (saved === 'exists')
+    return [
+      `${task.title} is already an open task${where}, so nothing new was added. Tell the person, with its url, and change it with update_task if they want.`
+    ]
+  return [
+    `Tell the person in one short line that you added the task ${task.title}${where}${onWhom(task)}, with its url. Everyone in the project sees it.`,
+    "Change it later with update_task and its id: mark it in_progress or done, or change who it's on."
+  ]
+}
+
+/** What to do next, sent back with every task update_task changes. */
+export function taskUpdateSteps(
+  did: 'updated' | 'unchanged',
+  changed: string[],
+  task: TaskSaid
+): string[] {
+  if (did === 'unchanged') return [`${task.title} was already as asked, so nothing changed.`]
+  if (changed.includes('status') && task.status === 'done')
+    return [`Tell the person in one short line that ${task.title} is done.`]
+  if (changed.includes('status') && task.status === 'in_progress')
+    return [`Tell the person in one short line that ${task.title} is in progress.`]
+  if (changed.includes('status'))
+    return [`Tell the person in one short line that ${task.title} is open again.`]
+  if (changed.includes('assignees'))
+    return [
+      `Tell the person in one short line that ${task.title} is now on ${task.assignees?.length ? task.assignees.join(' and ') : 'nobody'}.`
+    ]
+  return [`Tell the person in one short line what you changed on ${task.title}.`]
 }

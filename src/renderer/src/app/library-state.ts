@@ -4,7 +4,8 @@ export type LibraryTab = 'decisions' | 'artifacts'
 
 // Whether the Library is open, whether it fills the page (its expand button, Keller, Nov 23), and on which tab. It
 // stays open as you move between pages. Kept per browser.
-const KEY = 'whyspace.library'
+// v2 (Dec 7): Artifacts became the first tab and the default, so everyone starts on it once.
+const KEY = 'whyspace.library.v2'
 let state: { open: boolean; full: boolean; tab: LibraryTab } = (() => {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') as typeof state | null
@@ -12,7 +13,7 @@ let state: { open: boolean; full: boolean; tab: LibraryTab } = (() => {
   } catch {
     /* storage blocked */
   }
-  return { open: false, full: false, tab: 'decisions' }
+  return { open: false, full: false, tab: 'artifacts' }
 })()
 const listeners = new Set<() => void>()
 export function setLibrary(next: Partial<typeof state>) {
