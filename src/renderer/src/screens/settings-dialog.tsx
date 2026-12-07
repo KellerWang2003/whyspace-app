@@ -1,14 +1,25 @@
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
-import { X } from 'lucide-react'
-import { useRef, useState } from 'react'
+import {
+  Bell,
+  CircleUserRound,
+  CreditCard,
+  PanelLeft,
+  PictureInPicture2,
+  Plug,
+  Settings,
+  Users,
+  X
+} from 'lucide-react'
+import { useRef, useState, type ReactNode } from 'react'
 import { PageHeader } from '@/components/app/app-shell'
 import { Dialog, DialogClose, DialogContent } from '@/components/ui/dialog'
+import { DuetAvatar } from '@/app/duet-avatar'
 import { DuetSettingsPage } from '@/app/duet-settings'
 import { platform } from '@/lib/platform'
 import { closeSettings, showInstead, useSettingsRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
-import { useDataVersion } from '@/lib/workspace'
+import { ME, useDataVersion } from '@/lib/workspace'
 import { AiTools, Notifications, Profile } from '@/screens/account'
 import { NavSettings } from '@/screens/nav-settings'
 import { OverlaySettings } from '@/screens/overlay-settings'
@@ -23,17 +34,38 @@ import { General, Members } from '@/screens/settings'
 // lib/router.ts), like the ones in Whyspace's emails. Closing it goes back to the page under it.
 // Navigation picks between the two versions of the nav, for this computer (screens/nav-settings.tsx).
 // Overlay is only in the desktop app: the web app has no overlay (screens/overlay-settings.tsx).
-const SECTIONS: { group: 'account' | 'workspace'; id: string; label: string }[] = [
-  { group: 'account', id: 'profile', label: 'Profile' },
-  { group: 'account', id: 'connectors', label: 'Connectors' },
-  { group: 'account', id: 'duet', label: 'Bobbin' },
-  { group: 'account', id: 'notifications', label: 'Notifications' },
-  { group: 'account', id: 'navigation', label: 'Navigation' },
-  ...(platform.hasOverlay ? [{ group: 'account' as const, id: 'overlay', label: 'Overlay' }] : []),
-  { group: 'workspace', id: 'workspace', label: 'General' },
-  { group: 'workspace', id: 'members', label: 'Members' },
-  { group: 'workspace', id: 'plan', label: 'Plan' }
+// Each section has an icon, on the nav's column (Keller, Dec 6): a 20px box with a 16px icon, gray until it's the
+// open one, and Bobbin wears its own face, as in the nav. Connectors' plug is the account menu's.
+const SECTIONS: { group: 'account' | 'workspace'; id: string; label: string; icon: ReactNode }[] = [
+  { group: 'account', id: 'profile', label: 'Profile', icon: <CircleUserRound /> },
+  { group: 'account', id: 'connectors', label: 'Connectors', icon: <Plug /> },
+  {
+    group: 'account',
+    id: 'duet',
+    label: 'Bobbin',
+    icon: <BobbinIcon />
+  },
+  { group: 'account', id: 'notifications', label: 'Notifications', icon: <Bell /> },
+  { group: 'account', id: 'navigation', label: 'Navigation', icon: <PanelLeft /> },
+  ...(platform.hasOverlay
+    ? [
+        {
+          group: 'account' as const,
+          id: 'overlay',
+          label: 'Overlay',
+          icon: <PictureInPicture2 />
+        }
+      ]
+    : []),
+  { group: 'workspace', id: 'workspace', label: 'General', icon: <Settings /> },
+  { group: 'workspace', id: 'members', label: 'Members', icon: <Users /> },
+  { group: 'workspace', id: 'plan', label: 'Plan', icon: <CreditCard /> }
 ]
+
+// Your Bobbin, read when it draws: who you are isn't known yet when this file loads.
+function BobbinIcon() {
+  return <DuetAvatar owner={ME.id} className="size-5" />
+}
 
 // Older names for two sections (/settings/ai-tools, /settings/general) land on them.
 const ALIAS: Record<string, string> = { 'ai-tools': 'connectors', general: 'workspace' }
@@ -106,10 +138,19 @@ export function SettingsDialog() {
                             aria-current={on ? 'page' : undefined}
                             onClick={() => showInstead(`/settings/${s.id}`)}
                             className={cn(
-                              'flex h-9 w-full items-center rounded-md px-3 text-left text-sm whitespace-nowrap outline-none focus-ring',
+                              'group/row flex h-9 w-full items-center gap-2.5 rounded-md px-3 text-left text-sm whitespace-nowrap outline-none focus-ring',
                               on ? 'bg-muted' : 'hover:bg-muted'
                             )}
                           >
+                            <span
+                              aria-hidden
+                              className={cn(
+                                'flex size-5 shrink-0 items-center justify-center [&>svg]:size-4',
+                                !on && 'text-muted-foreground group-hover/row:text-foreground'
+                              )}
+                            >
+                              {s.icon}
+                            </span>
                             {s.label}
                           </button>
                         </li>

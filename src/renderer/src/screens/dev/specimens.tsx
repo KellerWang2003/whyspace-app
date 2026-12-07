@@ -140,7 +140,7 @@ import { StartCard } from '@/app/project-start'
 import { StartHereCard } from '@/app/start-here'
 import type { Step } from '@/app/onboarding'
 import { Hint } from '@/app/onboarding-hint'
-import { OverviewSplash } from '@/app/overview-splash'
+import { OverviewExamples } from '@/app/overview-examples'
 import { pigmentOf } from '@/app/hifi-model'
 import { Count } from '@/app/home'
 import { NeedsFocus, Skipped } from '@/app/needs-focus'
@@ -2672,7 +2672,8 @@ const START_STEPS: Step[] = [
 
 function HintSpecimen() {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
-  const [open, setOpen] = useState(true)
+  // Closed until pressed: an open tip dims the whole page.
+  const [open, setOpen] = useState(false)
   return (
     <>
       <Button ref={setAnchor} variant="outline" size="sm" onClick={() => setOpen(true)}>
@@ -2682,8 +2683,9 @@ function HintSpecimen() {
         <Hint
           anchor={anchor}
           align="start"
+          onDismiss={() => setOpen(false)}
           actions={
-            <Button size="xs" variant="secondary" onClick={() => setOpen(false)}>
+            <Button size="sm" variant="secondary" onClick={() => setOpen(false)}>
               Got it
             </Button>
           }
@@ -2691,18 +2693,6 @@ function HintSpecimen() {
           This project’s decisions and artifacts live here.
         </Hint>
       )}
-    </>
-  )
-}
-
-function SplashSpecimen() {
-  const [open, setOpen] = useState(false)
-  return (
-    <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-        Show it
-      </Button>
-      <OverviewSplash open={open} onDone={() => setOpen(false)} />
     </>
   )
 }
@@ -2761,10 +2751,16 @@ export function EmptySection() {
         <Specimen name="Hint" note="A one-time tip beside what it's about" className="pb-32">
           <HintSpecimen />
         </Specimen>
-        <Specimen name="OverviewSplash" note="The first time the Projects overview opens">
-          <SplashSpecimen />
-        </Specimen>
       </Row>
+      <Specimen
+        name="OverviewExamples"
+        note="The Projects overview's first visit, in place of your projects"
+        className="block w-full"
+      >
+        <div className="flex h-192 w-full overflow-x-auto rounded-sheet bg-layer pr-2 pb-2">
+          <OverviewExamples />
+        </div>
+      </Specimen>
       <Specimen name="EmptyStart" note="A project's artifacts" className="block w-full max-w-xl">
         <EmptyStart
           icon={Shapes}

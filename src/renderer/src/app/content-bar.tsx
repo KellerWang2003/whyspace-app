@@ -102,7 +102,7 @@ export function LibraryButton() {
       open={open}
       onOpenChange={(open) => setLibrary({ open })}
       icon={<PanelRight />}
-      label="Decisions and artifacts"
+      label="Artifacts and decisions"
     />
   )
 }

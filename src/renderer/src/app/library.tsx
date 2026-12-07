@@ -40,8 +40,8 @@ import { setLibrary, useLibrary, type LibraryTab } from './library-state'
 // Under it, the Thread filter chip says which thread the lists show and picks another (app/thread-filter.tsx).
 
 const LIBRARY_TABS: { value: LibraryTab; label: string }[] = [
-  { value: 'decisions', label: 'Decisions' },
-  { value: 'artifacts', label: 'Artifacts' }
+  { value: 'artifacts', label: 'Artifacts' },
+  { value: 'decisions', label: 'Decisions' }
 ]
 
 // What the Library holds for a project, or for one thread of it: newest first, matching the search.
@@ -76,7 +76,7 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
   const add = useAddMenu(project, thread)
   const repo = useRepoOverlay()
   return (
-    <DockedPanel id="library" label="Decisions and artifacts" className="w-(--panel-w)">
+    <DockedPanel id="library" label="Artifacts and decisions" className="w-(--panel-w)">
       {/* Its tabs are its header, like Chat's Context panel (Keller, Nov 21). The page's top bar says where you are,
           so there's no title. Search opens a field in the row below. */}
       <PanelTabsHeader
@@ -84,14 +84,14 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
         value={tab}
         onValue={(t) => setLibrary({ tab: t })}
         onClose={() => setLibrary({ open: false })}
-        closeLabel="Close decisions and artifacts"
+        closeLabel="Close artifacts and decisions"
         actions={
           <>
             <Button
               variant="ghost"
               size="icon-sm"
               className={cn('text-muted-foreground', searching && 'text-foreground')}
-              aria-label="Search decisions and artifacts"
+              aria-label="Search artifacts and decisions"
               aria-pressed={searching}
               onClick={() => {
                 setSearching(!searching)
@@ -101,7 +101,7 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
               <Search />
             </Button>
             <PanelExpandButton
-              label="decisions and artifacts"
+              label="artifacts and decisions"
               onClick={() => setLibrary({ full: true })}
             />
           </>
@@ -260,14 +260,14 @@ export function LibraryFull({ project, thread }: { project: Project; thread?: Th
           <>
             <PanelExpandButton
               expanded
-              label="decisions and artifacts"
+              label="artifacts and decisions"
               onClick={() => setLibrary({ full: false })}
             />
             <Button
               variant="ghost"
               size="icon-sm"
               className="text-muted-foreground"
-              aria-label="Close decisions and artifacts"
+              aria-label="Close artifacts and decisions"
               onClick={close}
             >
               <X />
@@ -283,7 +283,7 @@ export function LibraryFull({ project, thread }: { project: Project; thread?: Th
           <div className="flex min-w-0 flex-1 flex-col gap-5">
             {/* The top bar already names the page, so the tabs are its heading, in the serif heading
                 size (Keller, Dec 2, picked C). The h1 stays for screen readers. */}
-            <h1 className="sr-only">Decisions and artifacts</h1>
+            <h1 className="sr-only">Artifacts and decisions</h1>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <Tabs value={tab} onValueChange={(t) => setLibrary({ tab: t as LibraryTab })}>
                 <TabsList variant="line" className="-ml-2 h-auto! gap-2">

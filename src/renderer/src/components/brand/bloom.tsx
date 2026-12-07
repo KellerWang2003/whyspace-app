@@ -7,6 +7,7 @@ import {
   type ReactEventHandler
 } from 'react'
 import { cn } from '@/lib/utils'
+import { softenEdge } from '@/components/brand/paint-filter'
 
 /* Loading, painted (Keller, Dec 2). Whole pages and the parts of a page that wait show a skeleton: placeholders where
    the content will land, the same for every project, painted in a gray-green wash. A drop lands in each one and spreads
@@ -61,7 +62,7 @@ const filterFor = (w: number, h: number): string =>
   `<filter id="p" filterUnits="userSpaceOnUse" x="-20" y="-20" width="${Math.ceil(w) + 40}" height="${Math.ceil(h) + 40}" color-interpolation-filters="sRGB">
 <feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves="3" seed="3" result="en"/>
 <feDisplacementMap in="SourceGraphic" in2="en" scale="2.4" xChannelSelector="R" yChannelSelector="G" result="cut"/>
-<feGaussianBlur in="cut" stdDeviation="0.4" result="shape"/>
+${softenEdge(0.4)}
 <feTurbulence type="fractalNoise" baseFrequency="0.006 0.01" numOctaves="4" seed="14" result="ln"/>
 <feColorMatrix in="ln" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.7 0.87" result="poolMask"/>
 <feComposite in="shape" in2="poolMask" operator="in" result="pool"/>

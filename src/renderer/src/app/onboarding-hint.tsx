@@ -1,10 +1,12 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '@/lib/utils'
 
 // A one-time tip (Keller, Dec 6, app/onboarding.ts): Quick start's look, the gray tray's edge around a paper card, with
 // a small nub toward what it's about, and one main action. It floats over the page beside the thing it points at,
-// never over it, and takes no focus, so typing and clicking go on as before. It follows the thing as the page moves,
+// never over it. While it shows, the page dims and that thing stays lit, so the tip is hard to miss (Keller, Dec 6).
+// It takes no focus and the dim lets everything through, so swiping, scrolling and clicking go on as before, but a
+// press anywhere else, or Esc, puts it away for good, as its own button does. It follows the thing as the page moves,
 // and steps aside while something covers it (a dialog, a panel, the Projects overview) or it's off the screen.
 
 // Space between the tip and what it points at, the least space to the window's edges, and how close the nub comes
@@ -13,38 +15,38 @@ const GAP = 10
 const EDGE = 8
 const NUB_EDGE = 18
 
-type Place = { left: number; top: number; nub: number; wide?: number; ring?: DOMRect }
-// How far the ring around what a tip points at stands off it.
-const RING_X = 6
-const RING_Y = 5
+type Place = { left: number; top: number; nub: number; wide?: number; lit: DOMRect }
+// How far the lit space around what a tip points at stands off it.
+const LIT_X = 6
+const LIT_Y = 5
 
 export function Hint({
   anchor,
   nubTo,
   span,
-  ring,
   side = 'bottom',
   align = 'center',
   className,
   step,
   actions,
+  onDismiss,
   children
 }: {
-  /** What the tip is about. It sits below it (`side` bottom) or above it (top). */
+  /** What the tip is about. It sits below it (`side` bottom), above it (top) or beside it (left, right). */
   anchor: HTMLElement | null
-  /** Where the nub points, when that isn't the middle of `anchor`. */
+  /** Where the nub points and what stays lit, when that isn't `anchor`. */
   nubTo?: HTMLElement | null
   /** A column the tip lines up with and takes the width of, like the nav's, instead of `align`. */
   span?: HTMLElement | null
-  /** Draws a ring around where the nub points, for the one thing to press or swipe to. */
-  ring?: boolean
-  side?: 'top' | 'bottom'
+  side?: 'top' | 'bottom' | 'left' | 'right'
   align?: 'start' | 'center' | 'end'
   /** Its width, w-60 when nothing says. */
   className?: string
   /** "1 of 2", for a moment with steps. */
   step?: string
   actions: ReactNode
+  /** A press outside the tip and what's lit, or Esc: the tip goes, as with its own button. */
+  onDismiss: () => void
   children: ReactNode
 }) {
   const box = useRef<HTMLDivElement>(null)
@@ -57,8 +59,12 @@ export function Hint({
     const read = (): void => {
       const el = box.current
       const a = anchor.getBoundingClientRect()
+      // Looked for in the middle of the part of it that's on the screen, for something wider than the window.
       const hit = anchor.isConnected
-        ? document.elementFromPoint(a.left + a.width / 2, a.top + a.height / 2)
+        ? document.elementFromPoint(
+            (Math.max(a.left, 0) + Math.min(a.right, window.innerWidth)) / 2,
+            (Math.max(a.top, 0) + Math.min(a.bottom, window.innerHeight)) / 2
+          )
         : null
       if (!hit || !anchor.contains(hit)) {
         if (was !== 'covered') {
@@ -69,22 +75,37 @@ export function Hint({
         const n = (nubTo ?? anchor).getBoundingClientRect()
         const s = span?.getBoundingClientRect()
         const wide = s ? s.width : el.offsetWidth
+        const beside = side === 'left' || side === 'right'
+        const tall = el.offsetHeight
         const left = s
           ? s.left
-          : Math.max(
+          : side === 'right'
+            ? a.right + GAP
+            : side === 'left'
+              ? a.left - GAP - wide
+              : Math.max(
+                  EDGE,
+                  Math.min(
+                    window.innerWidth - EDGE - wide,
+                    align === 'start'
+                      ? a.left
+                      : align === 'end'
+                        ? a.right - wide
+                        : a.left + (a.width - wide) / 2
+                  )
+                )
+        const top = beside
+          ? Math.max(
               EDGE,
-              Math.min(
-                window.innerWidth - EDGE - wide,
-                align === 'start'
-                  ? a.left
-                  : align === 'end'
-                    ? a.right - wide
-                    : a.left + (a.width - wide) / 2
-              )
+              Math.min(window.innerHeight - EDGE - tall, n.top + n.height / 2 - tall / 2)
             )
-        const top = side === 'bottom' ? a.bottom + GAP : a.top - GAP - el.offsetHeight
-        const nub = Math.max(NUB_EDGE, Math.min(wide - NUB_EDGE, n.left + n.width / 2 - left))
-        const now = [left, top, nub, s?.width, ring && n.left, ring && n.top, ring && n.width]
+          : side === 'bottom'
+            ? a.bottom + GAP
+            : a.top - GAP - tall
+        const nub = beside
+          ? Math.max(NUB_EDGE, Math.min(tall - NUB_EDGE, n.top + n.height / 2 - top))
+          : Math.max(NUB_EDGE, Math.min(wide - NUB_EDGE, n.left + n.width / 2 - left))
+        const now = [left, top, nub, s?.width, n.left, n.top, n.width, n.height]
           .map((v) => Math.round(Number(v) || 0))
           .join(' ')
         if (now !== was) {
@@ -94,7 +115,7 @@ export function Hint({
             top: Math.round(top),
             nub: Math.round(nub),
             wide: s ? Math.round(s.width) : undefined,
-            ring: ring ? n : undefined
+            lit: n
           })
         }
       }
@@ -102,20 +123,50 @@ export function Hint({
     }
     read()
     return () => cancelAnimationFrame(frame)
-  }, [anchor, nubTo, span, ring, side, align])
+  }, [anchor, nubTo, span, side, align])
+  // While it shows, a press outside it and what's lit, or Esc, puts it away. The press still goes on to what it's on.
+  const outside = useEffectEvent((e: PointerEvent) => {
+    const lit = place?.lit
+    if (!lit || (e.target instanceof Node && box.current?.contains(e.target))) return
+    const inLit =
+      e.clientX >= lit.left - LIT_X &&
+      e.clientX <= lit.right + LIT_X &&
+      e.clientY >= lit.top - LIT_Y &&
+      e.clientY <= lit.bottom + LIT_Y
+    if (!inLit) onDismiss()
+  })
+  // The Esc is taken, so it doesn't also close what's under the tip, like the Projects overview.
+  const escape = useEffectEvent((e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || e.defaultPrevented) return
+    e.preventDefault()
+    onDismiss()
+  })
+  const showing = !!place
+  useEffect(() => {
+    if (!showing) return
+    const press = (e: PointerEvent): void => outside(e)
+    const key = (e: KeyboardEvent): void => escape(e)
+    document.addEventListener('pointerdown', press, true)
+    document.addEventListener('keydown', key)
+    return () => {
+      document.removeEventListener('pointerdown', press, true)
+      document.removeEventListener('keydown', key)
+    }
+  }, [showing])
   if (!anchor) return null
   return createPortal(
     <>
-      {place?.ring && (
+      {/* The dim: this box is the lit space around what the tip is about, and the dim is its spread. */}
+      {place && (
         <span
           aria-hidden
           style={{
-            left: place.ring.left - RING_X,
-            top: place.ring.top - RING_Y,
-            width: place.ring.width + RING_X * 2,
-            height: place.ring.height + RING_Y * 2
+            left: place.lit.left - LIT_X,
+            top: place.lit.top - LIT_Y,
+            width: place.lit.width + LIT_X * 2,
+            height: place.lit.height + LIT_Y * 2
           }}
-          className="pointer-events-none fixed z-40 hifi-fade rounded-md ring-2 ring-foreground/25"
+          className="pointer-events-none fixed z-40 hifi-fade rounded-md tip-dim"
         />
       )}
       <div
@@ -134,10 +185,14 @@ export function Hint({
       >
         <span
           aria-hidden
-          style={{ left: place?.nub }}
+          style={side === 'left' || side === 'right' ? { top: place?.nub } : { left: place?.nub }}
           className={cn(
-            'absolute size-3 -translate-x-1/2 rotate-45 rounded-xs border-foreground/10 bg-tray',
-            side === 'bottom' ? '-top-1.5 border-t border-l' : '-bottom-1.5 border-r border-b'
+            'absolute size-3 rotate-45 rounded-xs border-foreground/10 bg-tray',
+            side === 'left' || side === 'right' ? '-translate-y-1/2' : '-translate-x-1/2',
+            side === 'right' && '-left-1.5 border-b border-l',
+            side === 'left' && '-right-1.5 border-t border-r',
+            side === 'bottom' && '-top-1.5 border-t border-l',
+            side === 'top' && '-bottom-1.5 border-r border-b'
           )}
         />
         <div className="relative flex flex-col gap-3 rounded-tray-inner bg-background p-4">

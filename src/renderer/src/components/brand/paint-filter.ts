@@ -1,5 +1,19 @@
 // The watercolor filter's levels, shared by <Paint> (paint.tsx) and the pictures painted once (painted-fill.tsx).
 
+// Safari blurs a filter's whole picture when it softens an edge by a fraction of a px (feGaussianBlur with
+// stdDeviation 0.45 comes out like a blur of several px: Keller, Dec 6), so every watercolor looked out of focus
+// there. In Safari the paint's edge goes unsoftened instead; at 2x it looks the same.
+export const SAFARI =
+  typeof navigator !== 'undefined' &&
+  /AppleWebKit/.test(navigator.userAgent) &&
+  !/Chrome|Chromium|Electron/.test(navigator.userAgent)
+/** The step that softens the paint's rough edge, as markup: none in Safari (SAFARI). */
+export function softenEdge(stdDeviation: number): string {
+  return SAFARI
+    ? '<feOffset in="cut" dx="0" dy="0" result="shape"/>'
+    : `<feGaussianBlur in="cut" stdDeviation="${stdDeviation}" result="shape"/>`
+}
+
 export type PaintLevel = 'soft' | 'ribbon' | 'painted' | 'torn'
 export const LEVELS: Record<
   PaintLevel,
@@ -18,7 +32,7 @@ export function paintFilterMarkup(id: string, level: PaintLevel = 'painted', see
   return `<filter id="${id}" x="-8%" y="-8%" width="116%" height="116%" color-interpolation-filters="sRGB">
 <feTurbulence type="fractalNoise" baseFrequency="${L.edgeFreq}" numOctaves="3" seed="${seed}" result="en"/>
 <feDisplacementMap in="SourceGraphic" in2="en" scale="${L.rough}" xChannelSelector="R" yChannelSelector="G" result="cut"/>
-<feGaussianBlur in="cut" stdDeviation="0.45" result="shape"/>
+${softenEdge(0.45)}
 <feTurbulence type="fractalNoise" baseFrequency="0.006 0.01" numOctaves="4" seed="${seed + 11}" result="ln"/>
 <feColorMatrix in="ln" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 ${-2 * L.bloom} ${1.02 * L.bloom}" result="poolMask"/>
 <feComposite in="shape" in2="poolMask" operator="in" result="pool"/>
