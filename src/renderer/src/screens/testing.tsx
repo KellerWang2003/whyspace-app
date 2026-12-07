@@ -32,6 +32,7 @@ import { ClashPairs } from '@/screens/test-clashes'
 import { ContextChecks } from '@/screens/test-context'
 import { DuetQuestions } from '@/screens/test-duet'
 import { LogChats } from '@/screens/test-log'
+import { MeetingTests } from '@/screens/test-meetings'
 import { ReplyChats } from '@/screens/test-replies'
 import {
   CLASHES,
@@ -141,6 +142,7 @@ export default function Testing() {
         <DuetQuestions />
         <ReplyChats />
         <LogChats />
+        <MeetingTests />
         <ClashPairs />
         <ContextChecks />
       </div>

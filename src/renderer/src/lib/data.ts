@@ -836,6 +836,41 @@ export async function lookAtMeetings(workspaceId: string): Promise<MeetingLook> 
   }
 }
 
+export type DryMeetings =
+  | {
+      meetings: 'read'
+      // Counted from 1, as the test sent them. 0: no project (or thread), so the person picks.
+      decisions: { title: string; why: string; project: number; thread: number }[]
+      version: string
+    }
+  | { meetings: 'failed'; reason?: string; version?: string }
+  | { meetings: 'off'; version?: string }
+
+/** The testing page: one made-up meeting through the real meetings job, saving nothing. */
+export async function dryMeetings(input: {
+  workspaceId: string
+  test: {
+    person: string
+    title: string
+    people: string[]
+    summary: string
+    notes?: string
+    projects: { name: string; threads: string[] }[]
+  }
+}): Promise<DryMeetings> {
+  try {
+    return await callFunction<DryMeetings>('duet', {
+      job: 'meetings',
+      dry: true,
+      workspace_id: input.workspaceId,
+      test: input.test
+    })
+  } catch (e) {
+    if (isGone(e)) throw new Error('The duet function isn’t deployed here yet.', { cause: e })
+    throw e
+  }
+}
+
 export type MeetingAskRow = Pick<
   Tables<'meeting_asks'>,
   | 'id'
