@@ -36,6 +36,8 @@ import {
 import { Where } from './hifi-kit'
 import { pigmentOf, threadOfRow } from './hifi-model'
 import { ToolsPreview } from './needs-tools'
+import { MeetingPreview } from './needs-meetings'
+import { meetingPeople } from './granola-model'
 import { Illo } from '@/components/brand/illo/pieces'
 
 // Needs you, one at a time: the faces of what's left with the current one ringed, the item's sentence,
@@ -326,7 +328,28 @@ export function NeedsFocus({
           />
           {/* The project and thread on the left, who raised it on the right; Skip sits at the bottom right, beside the suggestions.
               From your AI tools has neither: each of its decisions shows the tool it came from. */}
-          {!it.sessions && (
+          {/* From your meetings: Granola and the meeting on the left, who was there on the right. */}
+          {it.meeting && (
+            <div
+              className={cn(
+                'flex items-center gap-x-3 text-muted-foreground',
+                hifi ? 'mb-3 min-h-8 text-sm' : 'mb-2 min-h-7 text-xs'
+              )}
+            >
+              <span className="flex min-w-0 items-center gap-1.5">
+                <ToolLogo tool="Granola" className="size-4 shrink-0" />
+                <span className="shrink-0">Granola</span>
+                <span aria-hidden>·</span>
+                <span className="truncate">{it.source.what}</span>
+              </span>
+              {!compact && it.meeting.people.length > 0 && (
+                <span className="ml-auto shrink-0 truncate">
+                  {meetingPeople(it.meeting.people)}
+                </span>
+              )}
+            </div>
+          )}
+          {!it.sessions && !it.meeting && (
             <div
               className={cn(
                 'flex items-center gap-x-3 gap-y-1',
@@ -354,6 +377,8 @@ export function NeedsFocus({
 
           {it.sessions ? (
             <ToolsPreview sessions={it.sessions} />
+          ) : it.meeting ? (
+            <MeetingPreview card={it.meeting} />
           ) : (
             <div
               className={cn(
@@ -529,6 +554,8 @@ export function Skipped({ queue, compact }: { queue: NeedsQueue; compact?: boole
                 {/* From your AI tools spans projects, so it shows the tool it came from first. */}
                 {it.sessions ? (
                   <ToolLogo tool={it.sessions[0].tool} className="mt-0.5 size-4 shrink-0" />
+                ) : it.meeting ? (
+                  <ToolLogo tool="Granola" className="mt-0.5 size-4 shrink-0" />
                 ) : (
                   <ProjectMark project={it.row.project} className="mt-0.5 size-4 shrink-0" />
                 )}

@@ -22,6 +22,7 @@ import { Today } from '@/app/today'
 import { useWorkHere } from '@/app/work-here'
 import { checkSavedDecisions } from '@/lib/clash-check'
 import { followContextDocs } from '@/app/context-docs'
+import { startMeetingLooks } from '@/app/granola-model'
 import { errorText } from '@/lib/data'
 import { OPENED } from '@/lib/links'
 import { platform } from '@/lib/platform'
@@ -30,6 +31,7 @@ import { StoreProvider } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { configProblem, supabase } from '@/lib/supabase'
 import { githubAppLink, githubReturn } from '@/lib/github-return'
+import { granolaAppLink, granolaReturn } from '@/lib/granola-return'
 import { followAppLinks } from '@/app/app-links'
 import { allowRequest } from '@/lib/tools'
 import { useWorkspaceNews } from '@/lib/use-workspace-news'
@@ -47,6 +49,7 @@ import {
 } from '@/lib/workspace'
 import { AllowTool, SignInToConnect } from '@/screens/allow-tool'
 import { GitHubReturn } from '@/screens/github-return'
+import { GranolaReturn } from '@/screens/granola-return'
 import { OpenInApp } from '@/screens/open-in-app'
 import { Join, NewPassword, ResetPassword, SignIn, SignUp } from '@/screens/auth'
 import { OverlayPage } from '@/screens/desktop-overlay'
@@ -73,10 +76,16 @@ const allowing = allowRequest()
 // GitHub sent this browser back after signing in there or adding Whyspace's GitHub App
 // (screens/github-return.tsx). Signed out, they sign in first, then it finishes.
 const returning = githubReturn()
+// Granola sent this browser back after signing in there (screens/granola-return.tsx).
+const granolaBack = granolaReturn()
 
 // Started in the desktop app, GitHub's answer or an account email's link goes back there instead,
 // with nobody signing in here (screens/open-in-app.tsx). Read once, as the page opens.
-const handingOver = returning ? githubAppLink(returning) : (OPENED.handoff?.appLink ?? null)
+const handingOver = returning
+  ? githubAppLink(returning)
+  : granolaBack
+    ? granolaAppLink(granolaBack)
+    : (OPENED.handoff?.appLink ?? null)
 
 // Every page has a link you can paste (lib/router.ts). Today is the page after signing in.
 // Settings has a link too, but opens over the page instead (SettingsDialog, below).
@@ -230,13 +239,21 @@ function SessionGate(): React.JSX.Element {
   }
 
   // Anything but the workspace, like signing in, takes the opening cover down (app/opening.tsx).
-  const workspace = !!session && !choosing && !allowing && !returning && !askedReset && !handing
+  const workspace =
+    !!session && !choosing && !allowing && !returning && !granolaBack && !askedReset && !handing
   useLayoutEffect(() => {
     if (handing || (session !== undefined && !workspace)) dropCover()
   }, [session, workspace, handing])
 
   if (handing)
-    return <OpenInApp appLink={handing} github={!!returning} onWeb={() => setHanding(null)} />
+    return (
+      <OpenInApp
+        appLink={handing}
+        github={!!returning}
+        granola={!!granolaBack}
+        onWeb={() => setHanding(null)}
+      />
+    )
   if (session === undefined) return <div className="h-svh bg-sidebar" aria-busy="true" />
   if (session && choosing)
     return <NewPassword email={session.user.email} onDone={() => setChoosing(false)} />
@@ -253,6 +270,7 @@ function SessionGate(): React.JSX.Element {
       />
     )
   if (session && returning) return <GitHubReturn key={session.user.id} returned={returning} />
+  if (session && granolaBack) return <GranolaReturn key={session.user.id} returned={granolaBack} />
   if (session && askedReset)
     return (
       <ResetPassword
@@ -342,12 +360,15 @@ function Workspace(): React.JSX.Element {
       void loadFaces(ME.id)
     })
     const deaf = listenToChats()
+    // Your Bobbin reads your new Granola meetings while Whyspace is open (app/granola-model.ts).
+    const unlook = overlayWindow ? () => undefined : startMeetingLooks()
     const unhear = hearChanges()
     void loadDuetChats()
     return () => {
       unfollow()
       stop()
       deaf()
+      unlook()
       unhear()
       resetChats()
       resetDuetChats()

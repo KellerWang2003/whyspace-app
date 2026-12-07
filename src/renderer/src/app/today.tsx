@@ -1,3 +1,4 @@
+import { platform } from '@/lib/platform'
 import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import {
@@ -107,6 +108,9 @@ export function Today() {
   // What an item's sentence opens: the update behind it, the decision, the conversation or the task.
   const openItem = ({ row: r }: NeedsItem) => {
     if (r.kind === 'tools') return openToolsPanel()
+    // A meeting's card opens its notes in Granola.
+    if (r.kind === 'meeting')
+      return platform.openExternal(`https://notes.granola.ai/d/${encodeURIComponent(r.meeting.id)}`)
     if (r.kind === 'asked') return r.line.decision ? openDecision(r.line.decision) : undefined
     if (r.kind === 'decide') return r.item ? peek(r.item) : openDecision(r.decision.id)
     if (r.kind === 'invite') return peek(r.item)

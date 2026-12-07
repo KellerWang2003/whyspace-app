@@ -13,6 +13,7 @@ import {
 import { toast } from 'sonner'
 import { changeLater } from '@/app/undo'
 import { GitHubConnector } from '@/app/github-connector'
+import { GranolaConnector } from '@/app/granola-connector'
 import { PersonAvatar } from '@/components/app/person'
 import { StandingInstructions, StandingLine } from '@/components/app/standing-instructions'
 import { ToolLogo } from '@/components/app/tool-logo'
@@ -407,6 +408,7 @@ export function AiTools() {
           )
         )}
         <GitHubConnector />
+        <GranolaConnector />
         <ComingSoon except={rows.map((r) => r.name)} />
       </ItemGroup>
       {tools.length > 0 && <StandingInstructions className="pt-4" />}
