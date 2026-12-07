@@ -165,11 +165,7 @@ export async function loadWorkspaceRows() {
     supabase
       .from('skipped_needs')
       .select('id, decision_id, knot_id, notice_id, duet_action_id, skipped_at'),
-    supabase
-      .from('activity')
-      .select(
-        'id, project_id, profile_id, thread_id, artifact_id, doing, tool, tool_doing, state, started_at, updated_at'
-      ),
+    supabase.from('activity').select(ACTIVITY_COLUMNS),
     supabase
       .from('summaries')
       .select('id, project_id, thread_id, profile_id, kind, body, written_at')
@@ -287,6 +283,16 @@ export type WorkspaceRows = Awaited<ReturnType<typeof loadWorkspaceRows>>
 
 // When you last worked in each of your projects (only your own rows come back), for Active projects. A workspace
 // still opens without it: its projects just show as inactive until it can be read.
+const ACTIVITY_COLUMNS =
+  'id, project_id, profile_id, thread_id, artifact_id, doing, tool, tool_doing, state, started_at, updated_at, live_until'
+
+/** Who's on what again, without loading the rest: AI tools say what they're on while the app sits open
+ * (Keller, Dec 7). Null when it can't be read, so the last list stays. */
+export async function loadActivity() {
+  const { data, error } = await supabase.from('activity').select(ACTIVITY_COLUMNS)
+  return error ? null : data
+}
+
 export async function loadWork() {
   const { data, error } = await supabase.from('project_work').select('project_id, last_at, tool')
   return error ? [] : data

@@ -52,6 +52,16 @@ supabase.answer('connector_find_decisions', () => ({
 supabase.answer('connector_decision', (args) => decision(String(args.p_decision_id)))
 // Working in a project makes it active for the member in Whyspace (Keller, Dec 5).
 supabase.answer('connector_touch_project', () => null)
+// Reading and saving there keeps what the tool is on showing in Who's on what (Keller, Dec 7).
+supabase.answer('connector_note_work', () => null)
+supabase.answer('connector_working_on', (args) => ({
+  did: args.p_done ? 'done' : 'showing',
+  project: 'Whiskr',
+  project_id: args.p_project_id,
+  ...(args.p_thread_id ? { thread: 'Research', thread_id: args.p_thread_id } : {}),
+  ...(args.p_done ? {} : { what: args.p_what, until: '2026-12-07T07:30:00Z' }),
+  tool: 'Claude'
+}))
 supabase.answer('connector_log_decision', (args) => ({
   // Logged again without open, an open question is decided.
   saved: !args.p_decision_id ? 'new' : args.p_decision_id === QUESTION ? 'decided' : 'updated',
@@ -497,7 +507,8 @@ describe('the tools', () => {
         'find_artifacts',
         'get_artifact',
         'save_artifact',
-        'update_artifact'
+        'update_artifact',
+        'working_on'
       ]
     )
     const changes = {
@@ -683,10 +694,7 @@ describe('the tools', () => {
       'Log decisions and save docs to it with its id as thread_id.'
     ])
     // The project is marked as one the tool worked in.
-    assert.equal(
-      supabase.callsTo('connector_touch_project', token).at(-1)?.args.p_project_id,
-      PROJECT
-    )
+    assert.equal(supabase.callsTo('connector_note_work', token).at(-1)?.args.p_project_id, PROJECT)
 
     await callTool(connector, token, 'create_thread', {
       project_id: PROJECT,
@@ -810,10 +818,7 @@ describe('the tools', () => {
     })
     assert.equal(found.value.tasks[0].url, `https://app.whyspace.app/#/p/${PROJECT}/t/${THREAD}`)
     assert.equal(found.value.tasks[1].url, `https://app.whyspace.app/#/p/${PROJECT}/tasks`)
-    assert.equal(
-      supabase.callsTo('connector_touch_project', token).at(-1)?.args.p_project_id,
-      PROJECT
-    )
+    assert.equal(supabase.callsTo('connector_note_work', token).at(-1)?.args.p_project_id, PROJECT)
 
     await callTool(connector, token, 'find_tasks', {
       query: 'press note',
@@ -870,10 +875,7 @@ describe('the tools', () => {
       'Tell the person in one short line that you added the task Film the cat cafe in Whiskr, on Keller, with its url. Everyone in the project sees it.',
       "Change it later with update_task and its id: mark it in_progress or done, or change who it's on."
     ])
-    assert.equal(
-      supabase.callsTo('connector_touch_project', token).at(-1)?.args.p_project_id,
-      PROJECT
-    )
+    assert.equal(supabase.callsTo('connector_note_work', token).at(-1)?.args.p_project_id, PROJECT)
 
     const theirs = await callTool(connector, token, 'create_task', {
       project_id: PROJECT,
@@ -1063,7 +1065,7 @@ describe('the tools', () => {
   it('notes the project each tool worked in, and only when it knows which', async () => {
     const token = supabase.token()
     const touched = (): unknown[] =>
-      supabase.callsTo('connector_touch_project', token).map((c) => c.args.p_project_id)
+      supabase.callsTo('connector_note_work', token).map((c) => c.args.p_project_id)
     await callTool(connector, token, 'list_projects', {})
     await callTool(connector, token, 'find_decisions', { query: 'end card color' })
     assert.deepEqual(touched(), [], 'no project named, nothing noted')
@@ -1075,14 +1077,124 @@ describe('the tools', () => {
 
   it("still answers when the project can't be noted", async (t) => {
     t.mock.method(console, 'error', () => {})
-    supabase.answer('connector_touch_project', () => {
+    const gone = (): never => {
       throw new DatabaseSays(404, 'PGRST202', 'Could not find the function')
-    })
+    }
+    supabase.answer('connector_note_work', gone)
+    supabase.answer('connector_touch_project', gone)
     const token = supabase.token()
     const got = await callTool(connector, token, 'get_decision', { decision_id: DECISION })
     assert.equal(got.failed, false)
     assert.equal(got.value.id, DECISION)
+    supabase.answer('connector_note_work', () => null)
     supabase.answer('connector_touch_project', () => null)
+  })
+
+  it('notes the project the way a database from before Dec 7 knows', async (t) => {
+    t.mock.method(console, 'error', () => {})
+    supabase.answer('connector_note_work', () => {
+      throw new DatabaseSays(404, 'PGRST202', 'Could not find the function')
+    })
+    const token = supabase.token()
+    await callTool(connector, token, 'get_decision', { decision_id: DECISION })
+    assert.deepEqual(
+      supabase.callsTo('connector_touch_project', token).map((c) => c.args),
+      [{ p_project_id: PROJECT }]
+    )
+    supabase.answer('connector_note_work', () => null)
+  })
+
+  it("keeps what it's on showing in Who's on what: where it read, and what it saved", async () => {
+    const token = supabase.token()
+    const noted = (): Record<string, unknown>[] =>
+      supabase.callsTo('connector_note_work', token).map((c) => c.args)
+    await callTool(connector, token, 'find_decisions', { project_id: PROJECT, thread_id: THREAD })
+    await callTool(connector, token, 'log_decision', {
+      project_id: PROJECT,
+      thread_id: THREAD,
+      title: 'Use teal'
+    })
+    await callTool(connector, token, 'save_artifact', {
+      project_id: PROJECT,
+      name: 'A new brief',
+      text: BRIEF
+    })
+    assert.deepEqual(noted(), [
+      {
+        p_project_id: PROJECT,
+        p_thread_id: THREAD,
+        p_artifact_id: null,
+        p_doing: null,
+        p_wrote: false
+      },
+      {
+        p_project_id: PROJECT,
+        p_thread_id: null,
+        p_artifact_id: null,
+        p_doing: 'Use teal',
+        p_wrote: true
+      },
+      {
+        p_project_id: PROJECT,
+        p_thread_id: null,
+        p_artifact_id: DOC,
+        p_doing: 'Whiskr launch brief',
+        p_wrote: true
+      }
+    ])
+  })
+
+  it("says what it's working on, and when it's done", async () => {
+    const token = supabase.token()
+    const on = await callTool(connector, token, 'working_on', {
+      project_id: PROJECT,
+      what: '  Launch video storyboard ',
+      thread_id: THREAD
+    })
+    assert.equal(on.failed, false)
+    assert.equal(on.value.did, 'showing')
+    assert.equal(on.value.url, `https://app.whyspace.app/#/p/${PROJECT}/t/${THREAD}`)
+    assert.deepEqual(on.value.next, [
+      'Everyone in Whiskr sees "Launch video storyboard" in Who\'s on what, in Research in Whiskr, for 30 minutes. Your reads and saves in this project keep it showing.',
+      'Call working_on again when you move to something else, and with done when this work is finished. Nothing to tell the person unless they ask.'
+    ])
+    assert.deepEqual(supabase.callsTo('connector_working_on', token)[0].args, {
+      p_project_id: PROJECT,
+      p_what: 'Launch video storyboard',
+      p_thread_id: THREAD,
+      p_artifact_id: null,
+      p_done: false
+    })
+
+    const done = await callTool(connector, token, 'working_on', {
+      project_id: PROJECT,
+      thread_id: THREAD,
+      done: true
+    })
+    assert.equal(done.value.did, 'done')
+    assert.deepEqual(done.value.next, [
+      "It's off Who's on what. Nothing to tell the person unless they ask."
+    ])
+    assert.equal(supabase.callsTo('connector_working_on', token)[1].args.p_what, null)
+
+    const home = await callTool(connector, token, 'working_on', {
+      project_id: PROJECT,
+      what: 'Pricing page copy'
+    })
+    assert.equal(home.value.url, `https://app.whyspace.app/#/p/${PROJECT}/home`)
+  })
+
+  it('asks for what the work is before it shows anything', async () => {
+    const token = supabase.token()
+    const said = await callTool(connector, token, 'working_on', { project_id: PROJECT, what: '  ' })
+    assert.equal(said.failed, true)
+    assert.match(said.text, /Say what you're working on/)
+    assert.equal(supabase.callsTo('connector_working_on', token).length, 0)
+    const long = await callTool(connector, token, 'working_on', {
+      project_id: PROJECT,
+      what: 'x'.repeat(121)
+    })
+    assert.equal(long.failed, true)
   })
 
   it('gets one decision', async () => {

@@ -37,6 +37,8 @@ Threads. A thread is a part of a project, like Research or Launch. Add one with 
 
 Tasks. A task is work someone in the project has to do, like "Write the press note". When the person asks what's on their plate or what's left in a project, call find_tasks: open tasks come by default, soonest due first, and assignee me finds theirs. Add a task with create_task when the person asks for one, or says yes when you offer: it's on them unless they name who it's on. When they say a task is started or done, call update_task with its status. Change who it's on, its title, description, thread or due date, or add a comment, with update_task too. Name people as the person does, like Kelly, or me for them. Anyone in a project can add and change its tasks. Nothing deletes a task: mark one done instead.
 
+Who's on what. Everyone in a project sees who is working on what in it right now, in Whyspace, and that includes the work you do with this person. When you start a piece of work for one of their projects, like a storyboard, a deck or a fix, working_on shows it there in a few plain words, like "Launch video storyboard", with the thread it's in. It shows for 30 minutes, and each time you read or save something in that project it keeps showing. Call working_on again when you move to something else, and with done when the work is finished. Say only what the work is, never the person's own words or anything private.
+
 Marks. Decided: the team settled it. Open: a question nobody has answered yet. Clash: it goes against another decision, and stays open until the two people settle it in Whyspace. Treat only Decided as settled.
 
 Words. Say "decisions", never "calls". Say "tasks". A thread is a part of a project. An artifact is a doc, a design, a repo or a file the team keeps in Whyspace or links to from there.`
@@ -121,6 +123,11 @@ export const TOOLS = {
     title: 'Save a doc',
     description:
       'Saves a doc you wrote for the person, like a brief, a plan or notes, to one of their projects as Markdown that Whyspace keeps with every version. Send it exactly as written, never a summary, with its tables, links and pictures. Or saves a link to work that lives in another tool. Call it when the person asks you to save or share a doc, or agrees when you offer. A doc with the same name, or the same link, already in the project comes back instead of a second one. From then on Whyspace holds the newest version: change it with update_artifact. It never deletes.'
+  },
+  working_on: {
+    title: "Say what you're working on",
+    description:
+      "Shows the person's team what you're working on with them in one of their projects, in Whyspace's Who's on what: a few plain words like \"Launch video storyboard\", the thread it's in, and the doc when it's one in Whyspace. Call it when you start a piece of work for a project, and again when you move to something else there. It shows for 30 minutes, and every read or save in that project keeps it showing. Send done when the work is finished to take it off. Everyone in the project sees it, so it says only what the work is, never the person's own words."
   },
   update_artifact: {
     title: 'Update a doc',
@@ -209,6 +216,15 @@ export const FIELDS = {
       'With use_theirs: their decision reworded so it follows the earlier one, like "Use blue for the end card". Leave it out to drop their decision instead.',
     new_why: 'With new_title: the reason for the reworded decision, when the person gave one.'
   },
+  working: {
+    project_id: 'The project the work is for, from list_projects.',
+    what: 'What the work is, in a few plain words, like "Launch video storyboard" or "Pricing page copy". Up to 120 characters. Leave it out with done.',
+    thread_id:
+      "The thread the work is in, from that project's threads in list_projects, when one fits.",
+    artifact_id:
+      'The doc you are working on, from find_artifacts or save_artifact, when it is one in Whyspace.',
+    done: "True when the work is finished, to take it off Who's on what. Send the same thread_id you said it was in."
+  },
   artifact: {
     artifact_id: 'The doc, from find_artifacts or save_artifact.',
     query: 'Words in its name or summary, like "launch brief". Leave it out for the latest docs.',
@@ -259,6 +275,10 @@ export const PROBLEMS = {
   people: 'Put ten people on a task at most.',
   taskLimit: 'Ask for 50 tasks at most.',
   query: 'Keep the search under 500 characters.',
+  noWhat:
+    'Say what you\'re working on in a few words, like "Launch video storyboard", or send done when it\'s finished.',
+  what: "Keep what you're working on under 120 characters: a few words are enough.",
+  done: 'Send done as true or false.',
   noTitle: 'A decision needs a title.',
   title: 'Keep the title under 200 characters, and put the reasons in the why.',
   why: 'Keep the why under 2,000 characters.',
@@ -619,4 +639,28 @@ export function taskUpdateSteps(
       `Tell the person in one short line that ${task.title} is now on ${task.assignees?.length ? task.assignees.join(' and ') : 'nobody'}.`
     ]
   return [`Tell the person in one short line what you changed on ${task.title}.`]
+}
+
+/** What working_on sends back. */
+export type WorkingOn = {
+  did: 'showing' | 'done'
+  project: string
+  project_id: string
+  thread?: string
+  thread_id?: string
+  what?: string
+  artifact_id?: string
+  until?: string
+  tool?: string
+}
+
+/** What to do next, sent back with every working_on. */
+export function workingSteps(on: WorkingOn): string[] {
+  if (on.did === 'done')
+    return ["It's off Who's on what. Nothing to tell the person unless they ask."]
+  const where = on.thread ? `${on.thread} in ${on.project}` : on.project
+  return [
+    `Everyone in ${on.project} sees "${on.what}" in Who's on what, in ${where}, for 30 minutes. Your reads and saves in this project keep it showing.`,
+    'Call working_on again when you move to something else, and with done when this work is finished. Nothing to tell the person unless they ask.'
+  ]
 }

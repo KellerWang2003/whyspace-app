@@ -23,6 +23,7 @@ export type Database = {
           artifact_id: string | null
           doing: string
           id: string
+          live_until: string | null
           profile_id: string
           project_id: string
           started_at: string
@@ -36,6 +37,7 @@ export type Database = {
           artifact_id?: string | null
           doing: string
           id?: string
+          live_until?: string | null
           profile_id?: string
           project_id: string
           started_at?: string
@@ -49,6 +51,7 @@ export type Database = {
           artifact_id?: string | null
           doing?: string
           id?: string
+          live_until?: string | null
           profile_id?: string
           project_id?: string
           started_at?: string

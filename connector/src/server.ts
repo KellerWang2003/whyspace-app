@@ -1,6 +1,6 @@
 // The connector's tools: list, create and archive projects; create and archive threads; find, get
-// and log decisions; answer a clash Whyspace found; find, get, create and update tasks; and find,
-// get, save and update docs. There is no tool that confirms or deletes, and the database turns an
+// and log decisions; answer a clash Whyspace found; find, get, create and update tasks; find,
+// get, save and update docs; and say what the tool is working on, for Who's on what. There is no tool that confirms or deletes, and the database turns an
 // AI tool away from everything else too.
 import type { AuthInfo, CallToolResult } from '@modelcontextprotocol/server'
 import { createMcpHandler } from 'mcp-handler'
@@ -21,11 +21,13 @@ import {
   taskUpdateSteps,
   threadArchiveSteps,
   threadSteps,
+  workingSteps,
   type Answered,
   type ArtifactSaid,
   type ProjectSaid,
   type TaskSaid,
-  type ThreadSaid
+  type ThreadSaid,
+  type WorkingOn
 } from './words.js'
 import { Refusal, call, checkClash, forget, workedIn, type ClashFound } from './whyspace.js'
 import { MAX_PICTURES, needsStoring, storePictures, type Pictured } from './pictures.js'
@@ -294,7 +296,7 @@ export const mcp = createMcpHandler(
               p_icon: args.icon ?? null
             }
           )
-          if (made.saved !== 'archived') await workedIn(token, made.project.id)
+          if (made.saved !== 'archived') await workedIn(token, made.project.id, { wrote: true })
           return {
             saved: made.saved,
             project: withProjectLink(made.project),
@@ -437,7 +439,7 @@ export const mcp = createMcpHandler(
             p_thread_id: args.thread_id ?? null,
             p_limit: args.limit ?? 8
           })
-          await workedIn(token, args.project_id)
+          await workedIn(token, args.project_id, { thread: args.thread_id })
           return { decisions: found.decisions.map(withLink) }
         })
     )
@@ -528,7 +530,11 @@ export const mcp = createMcpHandler(
           // remember to ask for. A question can't go against anything until it's decided.
           const [found] = await Promise.all([
             open ? null : checkClash(token, logged.decision.id, startedAt),
-            workedIn(token, logged.decision.project_id)
+            workedIn(token, logged.decision.project_id, {
+              thread: logged.decision.thread_id,
+              doing: logged.decision.title,
+              wrote: true
+            })
           ])
           const clash = found ? clashFor(logged.decision.project_id, found) : undefined
           return {
@@ -587,7 +593,11 @@ export const mcp = createMcpHandler(
           // A reworded decision is a new one to check: it may go against something else.
           const [found] = await Promise.all([
             answered.did === 'changed' ? checkClash(token, answered.decision.id, startedAt) : null,
-            workedIn(token, answered.decision.project_id)
+            workedIn(token, answered.decision.project_id, {
+              thread: answered.decision.thread_id,
+              doing: answered.decision.title,
+              wrote: true
+            })
           ])
           const clash = found ? clashFor(answered.decision.project_id, found) : undefined
           const teammate = answered.same_person ? undefined : answered.with.decided_by
@@ -641,7 +651,7 @@ export const mcp = createMcpHandler(
             p_due_by: args.due_by ?? null,
             p_limit: args.limit ?? 15
           })
-          await workedIn(token, args.project_id)
+          await workedIn(token, args.project_id, { thread: args.thread_id })
           return { tasks: found.tasks.map(withTaskLink) }
         })
     )
@@ -701,7 +711,11 @@ export const mcp = createMcpHandler(
               p_decision_id: args.decision_id ?? null
             }
           )
-          await workedIn(token, made.task.project_id)
+          await workedIn(token, made.task.project_id, {
+            thread: made.task.thread_id,
+            doing: made.task.title,
+            wrote: true
+          })
           return {
             saved: made.saved,
             task: withTaskLink(made.task),
@@ -762,7 +776,11 @@ export const mcp = createMcpHandler(
             p_thread_id: args.thread_id ?? null,
             p_comment: args.comment?.trim() || null
           })
-          await workedIn(token, done.task.project_id)
+          await workedIn(token, done.task.project_id, {
+            thread: done.task.thread_id,
+            doing: done.task.title,
+            wrote: true
+          })
           return {
             did: done.did,
             changed: done.changed,
@@ -883,7 +901,11 @@ export const mcp = createMcpHandler(
               p_chat_id: args.chat_id ?? null
             }
           )
-          await workedIn(token, saved.artifact.project_id)
+          await workedIn(token, saved.artifact.project_id, {
+            artifact: saved.artifact.id,
+            doing: saved.artifact.name,
+            wrote: true
+          })
           return {
             saved: saved.saved,
             artifact: withDocLink(saved.artifact),
@@ -941,7 +963,11 @@ export const mcp = createMcpHandler(
             p_note: args.note ?? null,
             p_chat_id: args.chat_id ?? null
           })
-          await workedIn(token, saved.artifact.project_id)
+          await workedIn(token, saved.artifact.project_id, {
+            artifact: saved.artifact.id,
+            doing: saved.artifact.name,
+            wrote: true
+          })
           // Whyspace's copy wins: a stale update comes back with the newest text to start again from.
           return {
             saved: saved.saved,
@@ -951,6 +977,50 @@ export const mcp = createMcpHandler(
               ...docSteps(saved.saved, saved.artifact),
               ...(saved.saved === 'updated' ? pictureSteps(pictured?.left_out ?? []) : [])
             ]
+          }
+        })
+    )
+
+    // What the tool is working on, for Who's on what (Keller, Dec 7). Its reads and saves keep it
+    // showing (workedIn); this says what it is before anything is saved, and ends it when done.
+    server.registerTool(
+      'working_on',
+      {
+        ...TOOLS.working_on,
+        inputSchema: z.object({
+          project_id: id.describe(FIELDS.working.project_id),
+          what: z.string().max(120, PROBLEMS.what).nullish().describe(FIELDS.working.what),
+          thread_id: id.nullish().describe(FIELDS.working.thread_id),
+          artifact_id: id.nullish().describe(FIELDS.working.artifact_id),
+          done: z.boolean(PROBLEMS.done).nullish().describe(FIELDS.working.done)
+        }),
+        annotations: {
+          title: TOOLS.working_on.title,
+          readOnlyHint: false,
+          destructiveHint: false,
+          // Saying the same thing again only keeps it showing.
+          idempotentHint: true,
+          openWorldHint: false
+        }
+      },
+      (args, ctx) =>
+        run(ctx.http?.authInfo, async (token) => {
+          const done = args.done === true
+          const what = args.what?.trim() ?? ''
+          if (!done && !what) throw new Refusal('refused', PROBLEMS.noWhat)
+          const on = await call<WorkingOn>(token, 'connector_working_on', {
+            p_project_id: args.project_id,
+            p_what: done ? null : what,
+            p_thread_id: args.thread_id ?? null,
+            p_artifact_id: args.artifact_id ?? null,
+            p_done: done
+          })
+          return {
+            ...on,
+            url: on.thread_id
+              ? `${APP_URL}/#/p/${on.project_id}/t/${on.thread_id}`
+              : `${APP_URL}/#/p/${on.project_id}/home`,
+            next: workingSteps(on)
           }
         })
     )

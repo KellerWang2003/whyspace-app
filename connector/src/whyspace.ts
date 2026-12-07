@@ -74,17 +74,51 @@ export async function call<T>(
 
 // Working in a project ---------------------------------------------------------------------------
 
+/** Where in a project a tool worked, for Who's on what. */
+export type WorkedOn = {
+  thread?: unknown
+  artifact?: unknown
+  /** What it wrote, like a decision's title or a doc's name: the line Who's on what shows when nothing was showing. */
+  doing?: unknown
+  /** It saved something there, not only read. */
+  wrote?: boolean
+}
+
+const idOrNull = (value: unknown): string | null =>
+  typeof value === 'string' && value ? value : null
+
 /**
  * Notes that the member worked in a project through this tool, so it shows as active for them in
- * Whyspace for 2 hours (Keller, Dec 5). It never holds up or changes the tool's answer: when it
- * can't be noted, only the mark is lost.
+ * Whyspace for 2 hours (Keller, Dec 5), and what the tool is on keeps showing in Who's on what
+ * (Keller, Dec 7): a save starts it there when nothing was showing. It never holds up or changes
+ * the tool's answer: when it can't be noted, only the mark is lost. A database from before Dec 7
+ * only knows connector_touch_project, so that's the way back.
  */
-export async function workedIn(token: string, projectId: unknown): Promise<void> {
+export async function workedIn(
+  token: string,
+  projectId: unknown,
+  on: WorkedOn = {}
+): Promise<void> {
   if (typeof projectId !== 'string' || !projectId) return
   try {
-    await call(token, 'connector_touch_project', { p_project_id: projectId }, 3_000)
+    await call(
+      token,
+      'connector_note_work',
+      {
+        p_project_id: projectId,
+        p_thread_id: idOrNull(on.thread),
+        p_artifact_id: idOrNull(on.artifact),
+        p_doing: typeof on.doing === 'string' && on.doing.trim() ? on.doing.slice(0, 120) : null,
+        p_wrote: on.wrote === true
+      },
+      3_000
+    )
   } catch {
-    // Only the mark is lost.
+    try {
+      await call(token, 'connector_touch_project', { p_project_id: projectId }, 3_000)
+    } catch {
+      // Only the mark is lost.
+    }
   }
 }
 
