@@ -6,7 +6,8 @@
   "outputDirectory": "out/web",
   "rewrites": [
     { "source": "/oauth/consent", "destination": "/index.html" },
-    { "source": "/github", "destination": "/index.html" }
+    { "source": "/github", "destination": "/index.html" },
+    { "source": "/granola", "destination": "/index.html" }
   ],
   "headers": [
     {

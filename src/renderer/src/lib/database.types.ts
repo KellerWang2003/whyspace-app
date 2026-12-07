@@ -2408,6 +2408,116 @@ export type Database = {
           },
         ]
       }
+      meeting_asks: {
+        Row: {
+          answer: string | null
+          answered_at: string | null
+          created_at: string
+          decision_id: string | null
+          id: string
+          meeting_at: string | null
+          meeting_id: string
+          meeting_title: string
+          owner_id: string
+          people: string | null
+          position: number
+          project_id: string | null
+          thread_id: string | null
+          title: string
+          usage_id: string | null
+          why: string | null
+          workspace_id: string
+        }
+        Insert: {
+          answer?: string | null
+          answered_at?: string | null
+          created_at?: string
+          decision_id?: string | null
+          id?: string
+          meeting_at?: string | null
+          meeting_id: string
+          meeting_title: string
+          owner_id: string
+          people?: string | null
+          position?: number
+          project_id?: string | null
+          thread_id?: string | null
+          title: string
+          usage_id?: string | null
+          why?: string | null
+          workspace_id: string
+        }
+        Update: {
+          answer?: string | null
+          answered_at?: string | null
+          created_at?: string
+          decision_id?: string | null
+          id?: string
+          meeting_at?: string | null
+          meeting_id?: string
+          meeting_title?: string
+          owner_id?: string
+          people?: string | null
+          position?: number
+          project_id?: string | null
+          thread_id?: string | null
+          title?: string
+          usage_id?: string | null
+          why?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "meeting_asks_decision_id_fkey"
+            columns: ["decision_id"]
+            isOneToOne: false
+            referencedRelation: "decisions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "meeting_asks_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "meeting_asks_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "meeting_asks_read_fkey"
+            columns: ["owner_id", "meeting_id"]
+            isOneToOne: false
+            referencedRelation: "meeting_reads"
+            referencedColumns: ["profile_id", "meeting_id"]
+          },
+          {
+            foreignKeyName: "meeting_asks_thread_id_fkey"
+            columns: ["thread_id"]
+            isOneToOne: false
+            referencedRelation: "threads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "meeting_asks_usage_id_fkey"
+            columns: ["usage_id"]
+            isOneToOne: false
+            referencedRelation: "ai_usage"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "meeting_asks_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       meeting_attendees: {
         Row: {
           meeting_id: string
@@ -2445,6 +2555,61 @@ export type Database = {
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
+        ]
+      }
+      meeting_reads: {
+        Row: {
+          asks: number
+          meeting_at: string | null
+          meeting_id: string
+          profile_id: string
+          read_at: string
+          title: string
+          usage_id: string | null
+          workspace_id: string | null
+        }
+        Insert: {
+          asks?: number
+          meeting_at?: string | null
+          meeting_id: string
+          profile_id: string
+          read_at?: string
+          title: string
+          usage_id?: string | null
+          workspace_id?: string | null
+        }
+        Update: {
+          asks?: number
+          meeting_at?: string | null
+          meeting_id?: string
+          profile_id?: string
+          read_at?: string
+          title?: string
+          usage_id?: string | null
+          workspace_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "meeting_reads_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "meeting_reads_usage_id_fkey"
+            columns: ["usage_id"]
+            isOneToOne: false
+            referencedRelation: "ai_usage"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "meeting_reads_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          }
         ]
       }
       meetings: {
@@ -3404,6 +3569,58 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      disconnect_granola: { Args: never; Returns: undefined }
+      duet_meetings_saved: {
+        Args: {
+          p_asks?: Json
+          p_meeting_at?: string
+          p_meeting_id: string
+          p_people?: string
+          p_title: string
+          p_usage_id?: string
+          p_workspace_id: string
+        }
+        Returns: Json
+      }
+      duet_meetings_start: { Args: { p_workspace_id: string }; Returns: Json }
+      granola_broken: { Args: { p_profile: string }; Returns: undefined }
+      granola_client: { Args: never; Returns: Json }
+      granola_client_saved: {
+        Args: { p_client_id: string; p_redirect_uri: string }
+        Returns: undefined
+      }
+      granola_connect: {
+        Args: {
+          p_access_token: string
+          p_account: string
+          p_client_id: string
+          p_expires_at: string
+          p_profile: string
+          p_refresh_token: string
+        }
+        Returns: undefined
+      }
+      granola_tokens: { Args: { p_profile: string }; Returns: Json }
+      granola_tokens_saved: {
+        Args: {
+          p_access_token: string
+          p_expires_at: string
+          p_profile: string
+          p_refresh_token: string
+        }
+        Returns: undefined
+      }
+      log_meeting_ask: {
+        Args: {
+          p_ask_id: string
+          p_project_id: string
+          p_thread_id?: string
+          p_title: string
+          p_why: string
+        }
+        Returns: string
+      }
+      my_granola: { Args: never; Returns: Json }
       accept_invite: {
         Args: { p_code: string; p_name: string; p_user_id: string }
         Returns: string

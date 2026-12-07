@@ -270,7 +270,7 @@ export class NoCredits extends AiOff {
 
 // The jobs that keep the team's record whole: they go on past the month's credits, up to 25% over.
 // Every other job answers someone, and pauses once the credits are used.
-const RECORD_JOBS = new Set(['clash', 'log', 'context'])
+const RECORD_JOBS = new Set(['clash', 'log', 'context', 'meetings'])
 
 /** The request to Claude didn't go through, after the SDK's own retries. */
 export class ClaudeFailed extends Error {

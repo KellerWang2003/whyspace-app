@@ -762,6 +762,174 @@ export async function answerLogAsk(id: string, answer: 'dismissed' | null): Prom
   if (!data?.length) throw new Error('That isn’t yours to answer anymore.')
 }
 
+// ---- Granola ------------------------------------------------------------------
+// Your Bobbin reads your Granola meetings (Keller, Dec 7). You connect Granola in Settings ›
+// Connectors: the granola Edge Function signs in there for you and keeps that sign-in, which the app
+// never sees. While Whyspace is open, the duet function's meetings job reads your new meetings and
+// puts what was decided in each on one card in Needs you, only for you (meeting_asks). Nothing is
+// logged until you say.
+
+export type GranolaLink = {
+  account: string | null
+  connectedAt: string
+  broken: boolean
+  read: number
+}
+
+/** Your Granola connection, or null when you haven't connected. */
+export async function myGranola(): Promise<GranolaLink | null> {
+  const { data, error } = await supabase.rpc('my_granola')
+  fail(error)
+  const d = data as {
+    account?: string | null
+    connected_at?: string
+    broken?: boolean
+    read?: number
+  } | null
+  if (!d?.connected_at) return null
+  return {
+    account: d.account ?? null,
+    connectedAt: d.connected_at,
+    broken: !!d.broken,
+    read: d.read ?? 0
+  }
+}
+
+/** Granola's page to sign in and allow Whyspace. It comes back to app.whyspace.app/granola. */
+export async function startGranola(back: string): Promise<string> {
+  const { url } = await callFunction<{ url: string }>('granola', { action: 'start', back })
+  return url
+}
+
+export type GranolaFinish = {
+  result: 'connected' | 'wrong' | 'expired'
+  account?: string | null
+  back?: string
+}
+
+export function finishGranola(input: { code: string; state: string }): Promise<GranolaFinish> {
+  return callFunction<GranolaFinish>('granola', {
+    action: 'finish',
+    code: input.code,
+    state: input.state
+  })
+}
+
+export async function disconnectGranola(): Promise<void> {
+  const { error } = await supabase.rpc('disconnect_granola')
+  fail(error)
+}
+
+export type MeetingLook =
+  | { meetings: 'read'; read: number; asks: number; waiting: number }
+  | { meetings: 'skip'; why: string }
+  // AI is off, the credits are used, or the look failed: try again at the next one.
+  | { meetings: 'off' | 'failed' }
+
+/** Asks your Bobbin to look at your new meetings, for the workspace that's showing. */
+export async function lookAtMeetings(workspaceId: string): Promise<MeetingLook> {
+  try {
+    return await callFunction<MeetingLook>('duet', { job: 'meetings', workspace_id: workspaceId })
+  } catch (e) {
+    if (e instanceof Refused && e.status === 403) return { meetings: 'off' }
+    return { meetings: 'failed' }
+  }
+}
+
+export type DryMeetings =
+  | {
+      meetings: 'read'
+      // Counted from 1, as the test sent them. 0: no project (or thread), so the person picks.
+      decisions: { title: string; why: string; project: number; thread: number }[]
+      version: string
+    }
+  | { meetings: 'failed'; reason?: string; version?: string }
+  | { meetings: 'off'; version?: string }
+
+/** The testing page: one made-up meeting through the real meetings job, saving nothing. */
+export async function dryMeetings(input: {
+  workspaceId: string
+  test: {
+    person: string
+    title: string
+    people: string[]
+    summary: string
+    notes?: string
+    projects: { name: string; threads: string[] }[]
+  }
+}): Promise<DryMeetings> {
+  try {
+    return await callFunction<DryMeetings>('duet', {
+      job: 'meetings',
+      dry: true,
+      workspace_id: input.workspaceId,
+      test: input.test
+    })
+  } catch (e) {
+    if (isGone(e)) throw new Error('The duet function isn’t deployed here yet.', { cause: e })
+    throw e
+  }
+}
+
+export type MeetingAskRow = Pick<
+  Tables<'meeting_asks'>,
+  | 'id'
+  | 'workspace_id'
+  | 'meeting_id'
+  | 'meeting_title'
+  | 'meeting_at'
+  | 'people'
+  | 'position'
+  | 'project_id'
+  | 'thread_id'
+  | 'title'
+  | 'why'
+  | 'created_at'
+>
+
+/** The decisions from your meetings still waiting for you, in every workspace. */
+export async function loadMeetingAsks(): Promise<MeetingAskRow[]> {
+  const { data, error } = await supabase
+    .from('meeting_asks')
+    .select(
+      'id, workspace_id, meeting_id, meeting_title, meeting_at, people, position, project_id, thread_id, title, why, created_at'
+    )
+    .is('answer', null)
+    .order('meeting_at', { ascending: true, nullsFirst: true })
+    .order('position')
+  fail(error)
+  return data ?? []
+}
+
+// Log it: one decision from a meeting, with the words, project and thread you chose. Resolves to the
+// decision's id.
+export async function logMeetingAsk(
+  id: string,
+  input: { title: string; why: string; projectId: string; threadId: string | null }
+): Promise<string> {
+  const { data, error } = await supabase.rpc('log_meeting_ask', {
+    p_ask_id: id,
+    p_title: input.title.trim(),
+    p_why: input.why.trim(),
+    p_project_id: input.projectId,
+    ...(input.threadId && { p_thread_id: input.threadId })
+  })
+  fail(error)
+  decisionSaved(data!)
+  return data!
+}
+
+// Not a decision, or Undo.
+export async function answerMeetingAsk(id: string, answer: 'dismissed' | null): Promise<void> {
+  const { data, error } = await supabase
+    .from('meeting_asks')
+    .update({ answer })
+    .eq('id', id)
+    .select('id')
+  fail(error)
+  if (!data?.length) throw new Error('That isn’t yours to answer anymore.')
+}
+
 // One made-up chat, read by the same reads and saved nowhere (the testing page).
 export type DryReply =
   // The workspace's owner switched AI off.
@@ -2431,7 +2599,7 @@ export const isTheirAnswer = (e: unknown): boolean =>
 // sends email (workspace) and the key to Claude (duet). The app asks them, and when they refuse
 // they answer with a sentence.
 async function callFunction<T>(
-  name: 'join' | 'workspace' | 'duet' | 'github',
+  name: 'join' | 'workspace' | 'duet' | 'github' | 'granola',
   body: Record<string, unknown>
 ): Promise<T> {
   const { data, error } = await supabase.functions.invoke(name, { body })

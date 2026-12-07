@@ -25,6 +25,7 @@ import { first, type Row } from './today-model'
 import { skipNeeds, unskipNeeds, useSkipped } from './needs-skip'
 import { TOOLS_PREVIEW, lookedOver, openToolsPanel, type ToolSession } from './tools-model'
 import { toastUndo } from './undo'
+import { logMeeting, meetingWhen, type MeetingCard } from './granola-model'
 
 // Needs you, one at a time. Each row becomes one item: a plain sentence of what needs you, its two
 // sides (yours and the other person's, or what you said and who is waiting), and the answers.
@@ -56,7 +57,8 @@ export type Answer = {
 export type Source = { face: string; agent?: boolean; who: string; what: string; tool?: string }
 // Each card names its kind in a small label on top (Keller, Nov 13). Only a possible misalignment is in color.
 // What your AI tools logged is to review too: it's decided, and the card is for looking it over.
-export type CardKind = 'misalign' | 'open' | 'question' | 'review' | 'asked' | 'invite' | 'task'
+export type CardKind =
+  'misalign' | 'open' | 'question' | 'review' | 'asked' | 'invite' | 'task' | 'meeting'
 export const CARD_KIND_LABEL: Record<CardKind, string> = {
   misalign: 'Possible misalignment',
   open: 'Open decision',
@@ -64,7 +66,8 @@ export const CARD_KIND_LABEL: Record<CardKind, string> = {
   review: 'To review',
   asked: 'Question for you',
   invite: 'Meeting invite',
-  task: 'Task'
+  task: 'Task',
+  meeting: 'From your meetings'
 }
 export const kindOfRow = (r: Row): CardKind =>
   r.kind === 'decide'
@@ -92,6 +95,8 @@ export type NeedsItem = {
   answers: Answer[]
   // From your AI tools: the decisions it holds, by session, in place of sides.
   sessions?: ToolSession[]
+  // From your meetings: the meeting and the decisions found in it, in place of sides.
+  meeting?: MeetingCard
   // A way out that isn't a suggestion, beside Skip: "Not a clash" on a clash.
   quiet?: { label: string; run: () => void }
 }
@@ -238,6 +243,35 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
                     run: () => lookedOver(r.sessions)
                   }
                 ]
+        }
+      ]
+    }
+
+    // From your meetings: one card per meeting. Each line has its own answers; Log all logs every
+    // line that has a project, as your Bobbin wrote it.
+    if (r.kind === 'meeting') {
+      const m = r.meeting
+      const n = m.asks.length
+      const ready = m.asks.filter((a) => a.project).length
+      return [
+        {
+          id: r.id,
+          row: r,
+          face: ME.id,
+          source: { face: ME.id, who: 'Granola', what: meetingWhen(m), tool: 'Granola' },
+          title: `${n} ${n === 1 ? 'decision' : 'decisions'} from ${m.title}`,
+          sides: [],
+          meeting: m,
+          answers: ready
+            ? [
+                {
+                  label: ready === 1 && n === 1 ? 'Log it' : `Log all ${ready}`,
+                  primary: true,
+                  icon: 'done',
+                  run: () => void logMeeting(m)
+                }
+              ]
+            : []
         }
       ]
     }

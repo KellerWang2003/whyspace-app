@@ -21,6 +21,7 @@ import type { DuetLine, Sure } from './duet'
 import { useDuetActivity } from './duet-state'
 import { dueDay, useAllTasks } from './work'
 import { useCameIn, type ToolSession } from './tools-model'
+import { useMeetingCards, type MeetingCard } from './granola-model'
 
 // Today's lists, from the same rules the rest of the app uses. Needs you is one queue across every
 // project: the clashes and open questions waiting on you, decisions a teammate asked you to look at,
@@ -44,6 +45,9 @@ export type Row =
   // From your AI tools: what your AI tools logged since you last looked, by session.
   // parts: the cards it stands for, one a decision, so Skip and Put back act on each of them.
   | { kind: 'tools'; id: string; project: string; sessions: ToolSession[]; parts: string[] }
+  // From your meetings: what your Bobbin found decided in one of your Granola meetings, waiting for
+  // you to log it (Keller, Dec 7, A). `project`: where its first decision would go, if anywhere.
+  | { kind: 'meeting'; id: string; project: string; meeting: MeetingCard }
 
 export type Day = 'today' | 'yesterday' | 'earlier'
 // `sure`: how sure your Duet was, on what it did for you.
@@ -83,6 +87,7 @@ const isClash = (r: Row) => r.kind === 'decide' && (r.ask === 'clash' || r.ask =
 export function useNeedsRows(): Row[] {
   const { inboxState, current, clashes, closedClashes } = useStore()
   const { asked } = useDuetActivity()
+  const meetings = useMeetingCards()
   const tasks = useAllTasks()
   const isDone = useInboxDone()
   if (!current) return []
@@ -140,6 +145,14 @@ export function useNeedsRows(): Row[] {
         rows.push({ kind: 'invite', id: `i-${i.id}`, project: p.id, item: i })
   }
   for (const l of asked) rows.push({ kind: 'asked', id: `q-${l.id}`, project: l.project, line: l })
+  // One card per meeting, with the decisions to review: they go with the other decisions.
+  for (const m of meetings)
+    rows.push({
+      kind: 'meeting',
+      id: `m-${m.id}`,
+      project: m.asks.find((a) => a.project)?.project ?? '',
+      meeting: m
+    })
   // Clashes, then whoever is waiting on you, then work due today, decisions, invitations, and the rest of the work.
   const order = (r: Row) =>
     isClash(r)
@@ -148,7 +161,7 @@ export function useNeedsRows(): Row[] {
         ? 1
         : r.kind === 'do' && dueDay(r.task) <= today
           ? 2
-          : r.kind === 'decide'
+          : r.kind === 'decide' || r.kind === 'meeting'
             ? 3
             : r.kind === 'invite'
               ? 4

@@ -1,11 +1,13 @@
 import { toast } from 'sonner'
-import { errorText, finishGitHub, startGitHub } from '@/lib/data'
+import { errorText, finishGitHub, finishGranola, startGitHub } from '@/lib/data'
 import { describeGitHub, nextOf } from '@/lib/github-return'
+import { describeGranola } from '@/lib/granola-return'
 import { platform } from '@/lib/platform'
 import { navigate } from '@/lib/router'
 import { supabase } from '@/lib/supabase'
 import { WORKSPACE } from '@/lib/workspace'
 import { GITHUB_FINISHED, forgetLinkAfterGitHub, reloadGitHub } from './github-model'
+import { reloadGranola } from './granola-model'
 
 // The desktop app's end of a whyspace:// link (src/main/app-links.ts). Some things the desktop app
 // starts can only finish in the browser, which comes back to the web app. The web app sees they
@@ -14,6 +16,8 @@ import { GITHUB_FINISHED, forgetLinkAfterGitHub, reloadGitHub } from './github-m
 // - whyspace://github?code&state…: what GitHub sent after signing in there (Settings › Connectors)
 //   or adding Whyspace's GitHub App (Project settings › GitHub). It finishes here, as the person
 //   signed in here, which the github Edge Function checks against who started it.
+// - whyspace://granola?code&state: what Granola sent after signing in there (Settings › Connectors).
+//   It finishes here the same way, as the person signed in here.
 // - whyspace://auth?kind&state&code&flow_id: a link from an account email asked for here (confirm
 //   your email, reset your password, change your email). The code only signs in together with the
 //   secret this app kept when it asked (PKCE, lib/supabase.ts).
@@ -90,6 +94,30 @@ async function finishGitHubHere(q: URLSearchParams): Promise<void> {
   }
 }
 
+// When Granola last finished here, so Settings › Connectors doesn't say "Granola connected" twice.
+let granolaFinishedAt = 0
+export const granolaJustFinished = (): boolean => Date.now() - granolaFinishedAt < 15_000
+
+async function finishGranolaHere(q: URLSearchParams): Promise<void> {
+  const code = q.get('code')
+  const state = q.get('state')
+  if (q.get('cancelled') || !code || !state) {
+    toast('Granola wasn’t connected')
+    return
+  }
+  try {
+    const finish = await finishGranola({ code, state })
+    granolaFinishedAt = Date.now()
+    await reloadGranola()
+    navigate('/settings/connectors')
+    const { title, text, done } = describeGranola(finish.result)
+    if (done) toast(title)
+    else toast(title, text ? { description: text } : undefined)
+  } catch (e) {
+    toast.error('Granola wasn’t connected', { description: errorText(e) })
+  }
+}
+
 async function finishEmailLink(q: URLSearchParams): Promise<void> {
   const kind = q.get('kind')
   const state = q.get('state')
@@ -139,6 +167,7 @@ function follow(url: string): void {
   // whyspace://github?… reads as host github; some systems pass whyspace:github.
   const what = parsed.host || parsed.pathname.replace(/^\/+/, '')
   if (what === 'github') void finishGitHubHere(parsed.searchParams)
+  else if (what === 'granola') void finishGranolaHere(parsed.searchParams)
   else if (what === 'auth') void finishEmailLink(parsed.searchParams)
 }
 

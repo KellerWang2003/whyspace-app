@@ -1586,7 +1586,7 @@ export function AskToLog({
 }
 
 // Where a decision goes: a project you're in, then one of its threads or none.
-function WherePicker({
+export function WherePicker({
   project,
   part,
   onPick
