@@ -29,6 +29,7 @@ import {
 } from './words.js'
 import { Refusal, call, checkClash, forget, workedIn, type ClashFound } from './whyspace.js'
 import { MAX_PICTURES, needsStoring, storePictures, type Pictured } from './pictures.js'
+import { INLINE_ICON } from './icon.js'
 
 // An id Whyspace handed out. The database has the last word on whether it is a real one.
 const id = z.guid(PROBLEMS.id)
@@ -120,16 +121,26 @@ const day = z.string(PROBLEMS.day).trim().refine(isDay, PROBLEMS.day)
 const person = z.string(PROBLEMS.person).trim().min(1, PROBLEMS.person).max(120, PROBLEMS.person)
 const people = z.array(person, PROBLEMS.person).max(10, PROBLEMS.people)
 
-const TASK_CHANGES = {
+const TASK_ADDS = {
   readOnlyHint: false,
-  // Nothing about a task is lost: a done task can be opened again, and nothing deletes one.
+  // Adding a task loses nothing.
   destructiveHint: false,
-  // The same task sent again finds the one already there; the same change again changes nothing.
+  // The same task sent again finds the one already there.
   idempotentHint: true,
   openWorldHint: false
 }
 
-// A clash as the tool reads it: how the two clash, the confirmed decision with its link, and
+const TASK_CHANGES = {
+  readOnlyHint: false,
+  // A task keeps no earlier versions, so a new title, description or due date replaces the old
+  // one for good. Nothing deletes a task, and a done one can be opened again.
+  destructiveHint: true,
+  // The same change sent again changes nothing.
+  idempotentHint: true,
+  openWorldHint: false
+}
+
+// A clash as the tool reads it: how the two clash, the earlier decision with its link, and
 // whether the person still has to answer.
 const clashFor = (
   projectId: string,
@@ -148,7 +159,7 @@ const clashFor = (
     ...(found.with.why && { why: found.with.why }),
     ...(found.with.thread && { thread: found.with.thread }),
     ...(found.with.by && { decided_by: found.with.by }),
-    ...(found.with.on && { confirmed_on: found.with.on })
+    ...(found.with.on && { decided_on: found.with.on })
   }),
   same_person: found.same_person,
   waiting: found.held
@@ -163,8 +174,23 @@ const DOC_CHANGES = {
   openWorldHint: false
 }
 
+// A decision is decided the moment it's logged (Dec 2). The database still calls that mark
+// Confirmed and still sends who confirmed it, so a tool reads Decided, and nothing on who confirmed.
+const MARKS: Record<string, string> = { Confirmed: 'Decided' }
+export function inToolWords(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(inToolWords)
+  if (!value || typeof value !== 'object') return value
+  const out: Record<string, unknown> = {}
+  for (const [key, item] of Object.entries(value)) {
+    if (key === 'confirmed_by') continue
+    out[key] =
+      key === 'mark' && typeof item === 'string' ? (MARKS[item] ?? item) : inToolWords(item)
+  }
+  return out
+}
+
 const answer = (result: unknown): CallToolResult => ({
-  content: [{ type: 'text', text: JSON.stringify(result) }]
+  content: [{ type: 'text', text: JSON.stringify(inToolWords(result)) }]
 })
 
 const refuse = (message: string): CallToolResult => ({
@@ -204,13 +230,16 @@ async function run(
 
 // Some tools send null for what they leave out, so every optional field takes null too.
 // Who the connector says it is when a tool connects. The title and icons are what a tool shows
-// beside it (MCP's Implementation: title, websiteUrl, icons), the painted w from public/.
+// beside it (MCP's Implementation: title, websiteUrl, icons), the painted w from public/. The
+// first icon is inline, a 128px PNG under 10 KB (public/icon-128.png), for tools that only take
+// an icon written into the answer itself; the whole answer must stay under 16,000 characters.
 const SERVER_INFO = {
   name: 'whyspace',
   title: 'Whyspace',
   version: '1.0.0',
   websiteUrl: 'https://whyspace.app',
   icons: [
+    { src: INLINE_ICON, mimeType: 'image/png', sizes: ['128x128'] },
     { src: `${CONNECTOR_URL}/favicon.svg`, mimeType: 'image/svg+xml', sizes: ['any'] },
     { src: `${CONNECTOR_URL}/icon-512.png`, mimeType: 'image/png', sizes: ['512x512'] },
     { src: `${CONNECTOR_URL}/icon-192.png`, mimeType: 'image/png', sizes: ['192x192'] }
@@ -648,7 +677,7 @@ export const mcp = createMcpHandler(
           due_on: day.nullish().describe(FIELDS.task.due_on),
           decision_id: id.nullish().describe(FIELDS.task.decision_id)
         }),
-        annotations: TASK_CHANGES
+        annotations: TASK_ADDS
       },
       (args, ctx) =>
         run(ctx.http?.authInfo, async (token) => {

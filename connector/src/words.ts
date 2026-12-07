@@ -1,6 +1,8 @@
 // What an AI tool reads about Whyspace: when to log, when to ask, and what each tool is for. This is
-// the capture model, so change it with care: decisions are logged as the person chats, and the tool
-// asks only when Whyspace says one clashes with a confirmed decision. The why is only what the
+// the capture model, so change it with care: decisions are logged as the person chats, decided the
+// moment they're logged (Dec 2), and the tool asks only when Whyspace says one goes against a
+// decision the team made. Every line says what a tool does and when it fits, never orders a tool
+// around: the Claude and ChatGPT directories turn away descriptions that do (Dec 7). The why is only what the
 // person said, and nothing asks for one (Keller, Dec 3). An open question is logged only when the
 // person asks for one. Whyspace is the one judge of clashes: it checks each decision as it's logged,
 // and the tool passes its answer on. Docs work the same way: Whyspace holds the newest version, so a
@@ -9,7 +11,7 @@
 
 // Some tools only keep the start of this, so the first paragraph (under 512 characters) has to
 // stand without the rest.
-export const INSTRUCTIONS = `Whyspace remembers what this person's team decided and why, and keeps the newest version of their docs. Use it as you chat, without being asked. When they decide something about a project, call log_decision right away, then say in one short line what you logged. Ask only when log_decision says it clashes with a confirmed decision. Call find_decisions before you advise on a project, and follow what the team confirmed. Call get_artifact before you use one of their docs.
+export const INSTRUCTIONS = `Whyspace remembers what this person's team decided and why, and keeps the newest version of their docs and their tasks. When the person decides something about one of their projects, log_decision saves it in their name, and a short line says what was logged. find_decisions shows what the team already decided, which matters before advice on a project. get_artifact has the newest version of a doc. Ask the person only when log_decision says the decision goes against one the team made.
 
 More on each part:
 
@@ -19,9 +21,9 @@ How to log one. The title states the choice in one short sentence, like "Use blu
 
 Open questions. Log one only when the person asks you to log something they haven't decided yet: call log_decision with open, the question as the title, like "Should the end card say Download or Get the app?", and no why. When they decide it in this conversation, call log_decision again with its decision_id and the answer as the title, with their reason if they gave one. That decides it.
 
-What logging does. The decision is saved as a guess, "Decided by" the person, and their teammates can see it. Only the person confirms it, in Whyspace. You can't confirm or delete anything.
+What logging does. The decision is saved as decided, "Decided by" the person, and everyone in the project sees it. Anyone in the project can edit or archive it in Whyspace, and every change is kept. Nothing here deletes a decision.
 
-When it clashes with a confirmed decision. Whyspace checks every decision you log against everything the team confirmed, and log_decision returns a clash when it goes against one. Whyspace is the judge: don't raise a clash yourself, and don't wave one away. When it returns one, stop and tell the person what the team confirmed, who decided it and why, and how the two clash. Then ask what they want and call answer_clash: use_theirs (follow the confirmed decision), use_mine (keep theirs, and both teammates see the clash in Whyspace), ask_why (ask the teammate first: Whyspace brings the two of them into a chat) or not_a_clash (the two don't really conflict). Don't pick for them.
+When it goes against another decision. Whyspace checks every decision you log against the ones the team already made, and log_decision returns a clash when it goes against one. Whyspace is the judge: don't raise a clash yourself, and don't wave one away. When it returns one, tell the person what the team decided, who decided it and why, and how the two clash. Then ask what they want and call answer_clash: use_theirs (follow the earlier decision), use_mine (keep theirs, and both teammates see the clash in Whyspace), ask_why (ask the teammate first: Whyspace brings the two of them into a chat) or not_a_clash (the two don't really conflict). Don't pick for them.
 
 One chat, one summary. Keep the chat_id that log_decision returns and send it with every later log_decision, save_artifact and update_artifact in this conversation.
 
@@ -35,7 +37,7 @@ Threads. A thread is a part of a project, like Research or Launch. Add one with 
 
 Tasks. A task is work someone in the project has to do, like "Write the press note". When the person asks what's on their plate or what's left in a project, call find_tasks: open tasks come by default, soonest due first, and assignee me finds theirs. Add a task with create_task when the person asks for one, or says yes when you offer: it's on them unless they name who it's on. When they say a task is started or done, call update_task with its status. Change who it's on, its title, description, thread or due date, or add a comment, with update_task too. Name people as the person does, like Kelly, or me for them. Anyone in a project can add and change its tasks. Nothing deletes a task: mark one done instead.
 
-Marks. Confirmed: the team agreed. From precedent: a guess that builds on a confirmed decision. Guess: not confirmed yet. Open: a question nobody has answered. Clash: it goes against a confirmed decision, and stays open until the two people settle it in Whyspace. Treat only Confirmed as settled.
+Marks. Decided: the team settled it. Open: a question nobody has answered yet. Clash: it goes against another decision, and stays open until the two people settle it in Whyspace. Treat only Decided as settled.
 
 Words. Say "decisions", never "calls". Say "tasks". A thread is a part of a project. An artifact is a doc, a design, a repo or a file the team keeps in Whyspace or links to from there.`
 
@@ -88,7 +90,7 @@ export const TOOLS = {
   find_decisions: {
     title: 'Find decisions',
     description:
-      "Searches the team's decisions by the words in their title and why. Call it before you advise on a project, and when the person asks what was decided or why. Confirmed decisions come first. Every result has a mark: Confirmed, From precedent, Guess, Open or Clash, and only Confirmed is settled. A decision that a newer one replaced says so in replaced_by. Leave query out for the latest decisions."
+      "Searches the team's decisions by the words in their title and why. Use it when the person asks what was decided or why, and before advice on one of their projects. Decided ones come first. Every result has a mark: Decided, Open or Clash, and only Decided is settled. A decision that a newer one replaced says so in replaced_by. Leave query out for the latest decisions."
   },
   get_decision: {
     title: 'Get a decision',
@@ -98,12 +100,12 @@ export const TOOLS = {
   log_decision: {
     title: 'Log a decision',
     description:
-      'Saves a decision the person just made in this chat, as a guess "Decided by" them. Call it right away when they decide something about one of their projects, without asking first. Whyspace checks it against every decision the team confirmed. When it goes against one, the answer has a clash: stop, tell the person, and call answer_clash with what they choose. Call it again with decision_id to change the wording, add a why they gave or say what it builds on. With open, it saves a question they asked you to log before deciding it, and logging it again with its decision_id and the answer decides it. It never deletes.'
+      'Saves a decision the person made in this chat about one of their projects, as decided, "Decided by" them, where everyone in the project sees it. Use it when they decide something: they chose between options, settled a question or changed an earlier decision. Whyspace checks it against the decisions the team already made. When it goes against one, the answer has a clash: tell the person, and call answer_clash with what they choose. Call it again with decision_id to change the wording, add a why they gave or say what it builds on. With open, it saves a question they asked you to log before deciding it, and logging it again with its decision_id and the answer decides it. It never deletes.'
   },
   answer_clash: {
     title: 'Answer a clash',
     description:
-      "Saves what the person chose after log_decision returned a clash. Ask them first, and never choose for them. use_theirs: they follow the confirmed decision. Send new_title to reword their decision so it follows it, or leave it out to drop their decision, which they can bring back in Whyspace. Nothing shows as a clash. use_mine: they keep theirs. Send their reason. Both teammates see the clash in Whyspace until they settle it there. ask_why: they want to ask the teammate first. Whyspace brings the two of them into a chat with both decisions, and both see the clash. not_a_clash: the two decisions don't really conflict. Nothing shows as a clash."
+      "Saves what the person chose after log_decision returned a clash. Ask them first, and never choose for them. use_theirs: they follow the earlier decision. Send new_title to reword their decision so it follows it, or leave it out to drop their decision, which they can bring back in Whyspace. Nothing shows as a clash. use_mine: they keep theirs. Send their reason. Both teammates see the clash in Whyspace until they settle it there. ask_why: they want to ask the teammate first. Whyspace brings the two of them into a chat with both decisions, and both see the clash. not_a_clash: the two decisions don't really conflict. Nothing shows as a clash."
   },
   find_artifacts: {
     title: 'Find docs',
@@ -204,7 +206,7 @@ export const FIELDS = {
     reason:
       "With use_mine: the person's own reason for keeping theirs, in a sentence. Never make one up.",
     new_title:
-      'With use_theirs: their decision reworded so it follows the confirmed one, like "Use blue for the end card". Leave it out to drop their decision instead.',
+      'With use_theirs: their decision reworded so it follows the earlier one, like "Use blue for the end card". Leave it out to drop their decision instead.',
     new_why: 'With new_title: the reason for the reworded decision, when the person gave one.'
   },
   artifact: {
@@ -316,12 +318,12 @@ function clashSteps(clash: ClashSaid): string[] {
     ]
   if (clash.same_person)
     return [
-      'Stop. Whyspace found that this goes against a decision this person confirmed themselves (clash.with). Tell them now, with how the two clash (clash.why).',
+      "Whyspace found that this goes against an earlier decision of this person's own (clash.with). Tell them now, with how the two clash (clash.why).",
       "Then ask which one stands, and call answer_clash with this decision_id: use_mine when the new one replaces the earlier one, use_theirs when the earlier one stands, or not_a_clash when the two don't really conflict. Don't pick for them."
     ]
   return [
-    'Stop. Whyspace found that this goes against a decision the team confirmed (clash.with). Tell the person now: what the team confirmed, who decided it and why, and how the two clash (clash.why).',
-    "Then ask what they want, and call answer_clash with this decision_id: use_theirs to follow the confirmed decision, use_mine to keep theirs, ask_why to ask the teammate first, or not_a_clash when the two don't really conflict. Don't pick for them."
+    'Whyspace found that this goes against a decision the team made (clash.with). Tell the person now: what the team decided, who decided it and why, and how the two clash (clash.why).',
+    "Then ask what they want, and call answer_clash with this decision_id: use_theirs to follow the earlier decision, use_mine to keep theirs, ask_why to ask the teammate first, or not_a_clash when the two don't really conflict. Don't pick for them."
   ]
 }
 
@@ -343,7 +345,7 @@ export function nextSteps(logged: {
     )
   else if (logged.saved === 'new')
     steps.push(
-      'Tell the person in one short line that you logged it. It is a guess until they confirm it in Whyspace.'
+      'Tell the person in one short line that you logged it. Everyone in the project sees it in Whyspace.'
     )
   else if (logged.saved === 'decided')
     steps.push(
@@ -360,9 +362,9 @@ export type Answered = 'changed' | 'withdrawn' | 'kept' | 'replaced' | 'asked' |
 /** What to do next, sent back with every answered clash. */
 export function answerSteps(answered: {
   did: Answered
-  /** The teammate whose confirmed decision it went against. */
+  /** The teammate whose decision it went against. */
   teammate?: string
-  /** The reworded decision goes against another confirmed one. */
+  /** The reworded decision goes against another one. */
   clash?: ClashSaid
 }): string[] {
   const them = answered.teammate || 'their teammate'
@@ -370,12 +372,12 @@ export function answerSteps(answered: {
   switch (answered.did) {
     case 'changed':
       steps.push(
-        'Tell the person in one short line that their decision now follows the confirmed one. Nothing shows as a clash.'
+        'Tell the person in one short line that their decision now follows the earlier one. Nothing shows as a clash.'
       )
       break
     case 'withdrawn':
       steps.push(
-        'Tell the person in one short line that you dropped their decision, so the confirmed one stands. Nothing shows as a clash, and they can bring it back in Whyspace.'
+        'Tell the person in one short line that you dropped their decision, so the earlier one stands. Nothing shows as a clash, and they can bring it back in Whyspace.'
       )
       break
     case 'kept':
@@ -385,7 +387,7 @@ export function answerSteps(answered: {
       break
     case 'replaced':
       steps.push(
-        'Tell the person in one short line that their new decision replaces the earlier one once they confirm it in Whyspace.'
+        'Tell the person in one short line that their new decision replaces the earlier one.'
       )
       break
     case 'asked':

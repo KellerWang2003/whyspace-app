@@ -11,6 +11,7 @@
   "rewrites": [
     { "source": "/.well-known/oauth-protected-resource", "destination": "/api/resource" },
     { "source": "/.well-known/oauth-protected-resource/:path*", "destination": "/api/resource" },
+    { "source": "/.well-known/openai-apps-challenge", "destination": "/api/challenge" },
     { "source": "/", "destination": "/api/mcp" },
     { "source": "/mcp", "destination": "/api/mcp" }
   ],

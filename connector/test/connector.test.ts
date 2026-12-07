@@ -18,6 +18,7 @@ const supabase = await startSupabase()
 configure(supabase)
 const { default: connector } = await import('../api/mcp.js')
 const { default: resource } = await import('../api/resource.js')
+const { default: challenge } = await import('../api/challenge.js')
 const { INSTRUCTIONS, PROBLEMS, TOOLS } = await import('../src/words.js')
 
 const PROJECT = randomUUID()
@@ -40,7 +41,13 @@ const decision = (id: string, more: Record<string, unknown> = {}): Record<string
 supabase.answer('connector_hello', () => ({ tool: 'Claude', name: 'Keller', email_owed: false }))
 supabase.answer('connector_projects', (_args, claims) => ({ member: claims.sub, projects: [] }))
 supabase.answer('connector_find_decisions', () => ({
-  decisions: [decision(CONFIRMED, { mark: 'Confirmed' })]
+  decisions: [
+    decision(CONFIRMED, {
+      mark: 'Confirmed',
+      confirmed_by: 'Keller',
+      builds_on: [{ id: QUESTION, title: 'Pick a color', mark: 'Confirmed' }]
+    })
+  ]
 }))
 supabase.answer('connector_decision', (args) => decision(String(args.p_decision_id)))
 // Working in a project makes it active for the member in Whyspace (Keller, Dec 5).
@@ -324,6 +331,17 @@ describe('who gets in', () => {
     assert.equal(other.body.resource, ADDRESS)
   })
 
+  it("shows OpenAI's domain token as plain text once it's set, and nothing before", async () => {
+    delete process.env.OPENAI_APPS_CHALLENGE
+    assert.equal(challenge.fetch().status, 404)
+    process.env.OPENAI_APPS_CHALLENGE = ' token-from-openai \n'
+    const shown = challenge.fetch()
+    assert.equal(shown.status, 200)
+    assert.match(shown.headers.get('Content-Type') ?? '', /^text\/plain/)
+    assert.equal(await shown.text(), 'token-from-openai')
+    delete process.env.OPENAI_APPS_CHALLENGE
+  })
+
   it('answers for whichever of its addresses the request came to', async () => {
     const preview = 'https://whyspace-connector-git-a-branch.vercel.app'
     const refused = await connector.fetch(new Request(`${preview}/mcp`, { method: 'POST' }))
@@ -347,9 +365,14 @@ describe('who gets in', () => {
     assert.equal(info.name, 'whyspace')
     assert.equal(info.title, 'Whyspace')
     assert.equal(info.version, '1.0.0')
-    // The painted w, so a tool shows Whyspace's logo beside it.
+    // The painted w, so a tool shows Whyspace's logo beside it: inline first, small enough for
+    // tools that only take an inline icon, then the files.
+    const icons: string[] = info.icons.map((icon: { src: string }) => icon.src)
+    assert.match(icons[0], /^data:image\/png;base64,/)
+    assert.ok(icons[0].length < 10_000)
+    assert.ok(JSON.stringify(info).length < 16_000)
     assert.deepEqual(
-      info.icons.map((icon: { src: string }) => icon.src),
+      icons.slice(1),
       ['favicon.svg', 'icon-512.png', 'icon-192.png'].map(
         (file) => `https://mcp.whyspace.app/${file}`
       )
@@ -453,7 +476,8 @@ describe('who gets in', () => {
 describe('the tools', () => {
   it('offers projects, threads, decisions, tasks and docs: list, create and archive projects, create and archive threads, find, get, log and answering a clash, find, get, create and update tasks, the same for docs, and nothing that confirms or deletes', async () => {
     const listed = await ask(connector, supabase.token(), 'tools/list')
-    const tools: { name: string; annotations: Record<string, boolean> }[] = listed.body.result.tools
+    const tools: { name: string; title?: string; annotations: Record<string, boolean> }[] =
+      listed.body.result.tools
     assert.deepEqual(
       tools.map((tool) => tool.name),
       [
@@ -483,7 +507,11 @@ describe('the tools', () => {
       openWorldHint: false
     }
     for (const tool of tools) {
+      assert.ok(tool.title, tool.name)
       if (/^(list|find|get)_/.test(tool.name)) assert.equal(tool.annotations.readOnlyHint, true)
+      // A task keeps no earlier versions, so a change to one replaces what was there.
+      else if (tool.name === 'update_task')
+        assert.deepEqual(tool.annotations, { ...changes, destructiveHint: true }, tool.name)
       else assert.deepEqual(tool.annotations, changes, tool.name)
     }
     for (const name of [
@@ -1004,6 +1032,10 @@ describe('the tools', () => {
       found.value.decisions[0].url,
       `https://app.whyspace.app/#/p/${PROJECT}/decisions/${CONFIRMED}`
     )
+    // A decision is decided the moment it's logged: tools read Decided, never who confirmed it.
+    assert.equal(found.value.decisions[0].mark, 'Decided')
+    assert.equal(found.value.decisions[0].builds_on[0].mark, 'Decided')
+    assert.equal('confirmed_by' in found.value.decisions[0], false)
     assert.deepEqual(supabase.callsTo('connector_find_decisions', token)[0].args, {
       p_query: 'end card color',
       p_project_id: null,
@@ -1095,7 +1127,7 @@ describe('the tools', () => {
     assert.equal('needs_why' in logged.value, false)
     const next: string[] = logged.value.next
     assert.equal(next.length, 2)
-    assert.match(next[0], /guess until they confirm it in Whyspace/)
+    assert.match(next[0], /Everyone in the project sees it/)
     assert.match(next[1], /chat_id/)
     assert.equal(supabase.callsTo('connector_log_question', token).length, 0)
   })
@@ -1119,20 +1151,20 @@ describe('the tools', () => {
         why: "Cats can't see red.",
         thread: 'Brand',
         decided_by: 'Trevor Lee',
-        confirmed_on: '2026-11-13',
+        decided_on: '2026-11-13',
         url: `https://app.whyspace.app/#/p/${PROJECT}/decisions/${CONFIRMED}`
       },
       same_person: false,
       waiting: true
     })
     const next: string[] = logged.value.next
-    assert.match(next[0], /^Stop\. Whyspace found .*Tell the person now/)
+    assert.match(next[0], /^Whyspace found .*Tell the person now/)
     for (const answer of ['use_theirs', 'use_mine', 'ask_why', 'not_a_clash'])
       assert.ok(next[1].includes(answer), answer)
     assert.match(next[1], /Don't pick for them\.$/)
     // The clash is the only thing it asks about: never for a why.
     assert.equal(next.length, 4)
-    assert.match(next[2], /guess until they confirm it in Whyspace/)
+    assert.match(next[2], /Everyone in the project sees it/)
     assert.match(next[3], /chat_id/)
   })
 
@@ -1147,7 +1179,7 @@ describe('the tools', () => {
     supabase.check = clear
     assert.equal(logged.value.clash.same_person, true)
     const next: string[] = logged.value.next
-    assert.match(next[0], /confirmed themselves/)
+    assert.match(next[0], /earlier decision of this person's own/)
     assert.match(next[1], /use_mine when the new one replaces the earlier one/)
     assert.equal(next[1].includes('ask_why'), false)
   })
@@ -1460,8 +1492,8 @@ describe('the tools', () => {
       body: { job: 'clash', decision_id: DECISION }
     })
     assert.equal(changed.value.clash.waiting, true)
-    assert.match(changed.value.next[0], /now follows the confirmed one/)
-    assert.match(changed.value.next[1], /^Stop\. Whyspace found/)
+    assert.match(changed.value.next[0], /now follows the earlier one/)
+    assert.match(changed.value.next[1], /^Whyspace found/)
 
     // Whyspace's own words come back when there is nothing to answer.
     supabase.answer('connector_answer_clash', () => {
