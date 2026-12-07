@@ -1,6 +1,6 @@
 {
   "name": "whyspace-app",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Whyspace remembers what your team decided and why.",
   "main": "./out/main/index.js",
   "author": "Whyspace",
