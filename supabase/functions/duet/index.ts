@@ -20,6 +20,9 @@
 //   log    Your Bobbin logs decisions from chats. Asked with @Bobbin, it logs what was decided in
 //          your name; otherwise it asks, only for you, whether to log a decision your message says
 //          you made. See log/job.ts.
+//   meetings  Your Bobbin reads your Granola meetings. While Whyspace is open it reads the meetings
+//          you had since you connected Granola and puts what was decided in each on one card in
+//          Needs you, only for you, to log or not. See meetings/job.ts.
 //
 // Everything a job reads and writes goes through the caller's own sign-in, so the database's access
 // rules decide what Claude is given. The function has no secret key for the database.
@@ -49,6 +52,7 @@ import { ask } from './ask/job.ts'
 import { clash } from './clash/index.ts'
 import { context } from './context/job.ts'
 import { logJob } from './log/job.ts'
+import { meetingsJob } from './meetings/job.ts'
 import { replyJob } from './reply/job.ts'
 import { updates } from './updates/job.ts'
 import type { Job } from './job.ts'
@@ -60,7 +64,8 @@ const JOBS: Record<string, Job> = {
   context,
   updates,
   reply: replyJob,
-  log: logJob
+  log: logJob,
+  meetings: meetingsJob
 }
 
 const AI_FAILED = "Whyspace's AI couldn't be reached. Try again in a moment."
