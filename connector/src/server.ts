@@ -29,6 +29,7 @@ import {
 } from './words.js'
 import { Refusal, call, checkClash, forget, workedIn, type ClashFound } from './whyspace.js'
 import { MAX_PICTURES, needsStoring, storePictures, type Pictured } from './pictures.js'
+import { INLINE_ICON } from './icon.js'
 
 // An id Whyspace handed out. The database has the last word on whether it is a real one.
 const id = z.guid(PROBLEMS.id)
@@ -120,16 +121,26 @@ const day = z.string(PROBLEMS.day).trim().refine(isDay, PROBLEMS.day)
 const person = z.string(PROBLEMS.person).trim().min(1, PROBLEMS.person).max(120, PROBLEMS.person)
 const people = z.array(person, PROBLEMS.person).max(10, PROBLEMS.people)
 
-const TASK_CHANGES = {
+const TASK_ADDS = {
   readOnlyHint: false,
-  // Nothing about a task is lost: a done task can be opened again, and nothing deletes one.
+  // Adding a task loses nothing.
   destructiveHint: false,
-  // The same task sent again finds the one already there; the same change again changes nothing.
+  // The same task sent again finds the one already there.
   idempotentHint: true,
   openWorldHint: false
 }
 
-// A clash as the tool reads it: how the two clash, the confirmed decision with its link, and
+const TASK_CHANGES = {
+  readOnlyHint: false,
+  // A task keeps no earlier versions, so a new title, description or due date replaces the old
+  // one for good. Nothing deletes a task, and a done one can be opened again.
+  destructiveHint: true,
+  // The same change sent again changes nothing.
+  idempotentHint: true,
+  openWorldHint: false
+}
+
+// A clash as the tool reads it: how the two clash, the earlier decision with its link, and
 // whether the person still has to answer.
 const clashFor = (
   projectId: string,
@@ -148,7 +159,7 @@ const clashFor = (
     ...(found.with.why && { why: found.with.why }),
     ...(found.with.thread && { thread: found.with.thread }),
     ...(found.with.by && { decided_by: found.with.by }),
-    ...(found.with.on && { confirmed_on: found.with.on })
+    ...(found.with.on && { decided_on: found.with.on })
   }),
   same_person: found.same_person,
   waiting: found.held
@@ -163,8 +174,23 @@ const DOC_CHANGES = {
   openWorldHint: false
 }
 
+// A decision is decided the moment it's logged (Dec 2). The database still calls that mark
+// Confirmed and still sends who confirmed it, so a tool reads Decided, and nothing on who confirmed.
+const MARKS: Record<string, string> = { Confirmed: 'Decided' }
+export function inToolWords(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(inToolWords)
+  if (!value || typeof value !== 'object') return value
+  const out: Record<string, unknown> = {}
+  for (const [key, item] of Object.entries(value)) {
+    if (key === 'confirmed_by') continue
+    out[key] =
+      key === 'mark' && typeof item === 'string' ? (MARKS[item] ?? item) : inToolWords(item)
+  }
+  return out
+}
+
 const answer = (result: unknown): CallToolResult => ({
-  content: [{ type: 'text', text: JSON.stringify(result) }]
+  content: [{ type: 'text', text: JSON.stringify(inToolWords(result)) }]
 })
 
 const refuse = (message: string): CallToolResult => ({
@@ -204,13 +230,16 @@ async function run(
 
 // Some tools send null for what they leave out, so every optional field takes null too.
 // Who the connector says it is when a tool connects. The title and icons are what a tool shows
-// beside it (MCP's Implementation: title, websiteUrl, icons), the painted w from public/.
+// beside it (MCP's Implementation: title, websiteUrl, icons), the painted w from public/. The
+// first icon is inline, a 128px PNG under 10 KB (public/icon-128.png), for tools that only take
+// an icon written into the answer itself; the whole answer must stay under 16,000 characters.
 const SERVER_INFO = {
   name: 'whyspace',
   title: 'Whyspace',
   version: '1.0.0',
   websiteUrl: 'https://whyspace.app',
   icons: [
+    { src: INLINE_ICON, mimeType: 'image/png', sizes: ['128x128'] },
     { src: `${CONNECTOR_URL}/favicon.svg`, mimeType: 'image/svg+xml', sizes: ['any'] },
     { src: `${CONNECTOR_URL}/icon-512.png`, mimeType: 'image/png', sizes: ['512x512'] },
     { src: `${CONNECTOR_URL}/icon-192.png`, mimeType: 'image/png', sizes: ['192x192'] }
@@ -224,7 +253,7 @@ export const mcp = createMcpHandler(
       {
         ...TOOLS.list_projects,
         inputSchema: z.object({}),
-        annotations: { readOnlyHint: true, openWorldHint: false }
+        annotations: { title: TOOLS.list_projects.title, readOnlyHint: true, openWorldHint: false }
       },
       (_args, ctx) => run(ctx.http?.authInfo, (token) => call(token, 'connector_projects'))
     )
@@ -245,6 +274,7 @@ export const mcp = createMcpHandler(
           icon: z.string().max(40, PROBLEMS.icon).nullish().describe(FIELDS.project.icon)
         }),
         annotations: {
+          title: TOOLS.create_project.title,
           readOnlyHint: false,
           destructiveHint: false,
           // The same name sent again finds the project already there.
@@ -282,6 +312,7 @@ export const mcp = createMcpHandler(
           bring_back: z.boolean(PROBLEMS.bringBack).nullish().describe(FIELDS.project.bring_back)
         }),
         annotations: {
+          title: TOOLS.archive_project.title,
           readOnlyHint: false,
           // Everything in an archived project is kept, and it can be brought back.
           destructiveHint: false,
@@ -323,6 +354,7 @@ export const mcp = createMcpHandler(
           icon: z.string().max(40, PROBLEMS.icon).nullish().describe(FIELDS.thread.icon)
         }),
         annotations: {
+          title: TOOLS.create_thread.title,
           readOnlyHint: false,
           destructiveHint: false,
           // The same name sent again finds the thread already there.
@@ -360,6 +392,7 @@ export const mcp = createMcpHandler(
           restore: z.boolean(PROBLEMS.restore).nullish().describe(FIELDS.thread.restore)
         }),
         annotations: {
+          title: TOOLS.archive_thread.title,
           readOnlyHint: false,
           // An archived thread keeps its page and everything in it, and it can be restored.
           destructiveHint: false,
@@ -394,7 +427,7 @@ export const mcp = createMcpHandler(
           thread_id: id.nullish().describe(FIELDS.thread_id),
           limit: z.number().int().min(1).max(25).nullish().describe(FIELDS.limit)
         }),
-        annotations: { readOnlyHint: true, openWorldHint: false }
+        annotations: { title: TOOLS.find_decisions.title, readOnlyHint: true, openWorldHint: false }
       },
       (args, ctx) =>
         run(ctx.http?.authInfo, async (token) => {
@@ -414,7 +447,7 @@ export const mcp = createMcpHandler(
       {
         ...TOOLS.get_decision,
         inputSchema: z.object({ decision_id: id.describe(FIELDS.decision_id) }),
-        annotations: { readOnlyHint: true, openWorldHint: false }
+        annotations: { title: TOOLS.get_decision.title, readOnlyHint: true, openWorldHint: false }
       },
       (args, ctx) =>
         run(ctx.http?.authInfo, async (token) => {
@@ -451,6 +484,7 @@ export const mcp = createMcpHandler(
           open: z.boolean(PROBLEMS.open).nullish().describe(FIELDS.log.open)
         }),
         annotations: {
+          title: TOOLS.log_decision.title,
           readOnlyHint: false,
           destructiveHint: false,
           idempotentHint: true,
@@ -525,6 +559,7 @@ export const mcp = createMcpHandler(
           new_why: z.string().max(2000, PROBLEMS.why).nullish().describe(FIELDS.answer.new_why)
         }),
         annotations: {
+          title: TOOLS.answer_clash.title,
           readOnlyHint: false,
           // A dropped decision can be brought back in Whyspace, so nothing is lost.
           destructiveHint: false,
@@ -593,7 +628,7 @@ export const mcp = createMcpHandler(
             .nullish()
             .describe(FIELDS.task.limit)
         }),
-        annotations: { readOnlyHint: true, openWorldHint: false }
+        annotations: { title: TOOLS.find_tasks.title, readOnlyHint: true, openWorldHint: false }
       },
       (args, ctx) =>
         run(ctx.http?.authInfo, async (token) => {
@@ -616,7 +651,7 @@ export const mcp = createMcpHandler(
       {
         ...TOOLS.get_task,
         inputSchema: z.object({ task_id: id.describe(FIELDS.task.task_id) }),
-        annotations: { readOnlyHint: true, openWorldHint: false }
+        annotations: { title: TOOLS.get_task.title, readOnlyHint: true, openWorldHint: false }
       },
       (args, ctx) =>
         run(ctx.http?.authInfo, async (token) => {
@@ -648,7 +683,7 @@ export const mcp = createMcpHandler(
           due_on: day.nullish().describe(FIELDS.task.due_on),
           decision_id: id.nullish().describe(FIELDS.task.decision_id)
         }),
-        annotations: TASK_CHANGES
+        annotations: { title: TOOLS.create_task.title, ...TASK_ADDS }
       },
       (args, ctx) =>
         run(ctx.http?.authInfo, async (token) => {
@@ -708,7 +743,7 @@ export const mcp = createMcpHandler(
           thread_id: id.nullish().describe(FIELDS.task.move_thread_id),
           comment: z.string().max(2000, PROBLEMS.comment).nullish().describe(FIELDS.task.comment)
         }),
-        annotations: TASK_CHANGES
+        annotations: { title: TOOLS.update_task.title, ...TASK_CHANGES }
       },
       (args, ctx) =>
         run(ctx.http?.authInfo, async (token) => {
@@ -747,7 +782,7 @@ export const mcp = createMcpHandler(
           thread_id: id.nullish().describe(FIELDS.thread_id),
           limit: z.number().int().min(1).max(25).nullish().describe(FIELDS.artifact.limit)
         }),
-        annotations: { readOnlyHint: true, openWorldHint: false }
+        annotations: { title: TOOLS.find_artifacts.title, readOnlyHint: true, openWorldHint: false }
       },
       (args, ctx) =>
         run(ctx.http?.authInfo, async (token) => {
@@ -778,7 +813,7 @@ export const mcp = createMcpHandler(
             .nullish()
             .describe(FIELDS.artifact.version)
         }),
-        annotations: { readOnlyHint: true, openWorldHint: false }
+        annotations: { title: TOOLS.get_artifact.title, readOnlyHint: true, openWorldHint: false }
       },
       (args, ctx) =>
         run(ctx.http?.authInfo, async (token) => {
@@ -819,7 +854,7 @@ export const mcp = createMcpHandler(
           chat_id: id.nullish().describe(FIELDS.artifact.chat_id),
           pictures
         }),
-        annotations: DOC_CHANGES
+        annotations: { title: TOOLS.save_artifact.title, ...DOC_CHANGES }
       },
       (args, ctx) =>
         run(ctx.http?.authInfo, async (token) => {
@@ -881,7 +916,7 @@ export const mcp = createMcpHandler(
           chat_id: id.nullish().describe(FIELDS.artifact.chat_id),
           pictures
         }),
-        annotations: DOC_CHANGES
+        annotations: { title: TOOLS.update_artifact.title, ...DOC_CHANGES }
       },
       (args, ctx) =>
         run(ctx.http?.authInfo, async (token) => {
