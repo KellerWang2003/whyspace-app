@@ -1,13 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { summarizeUpdates } from '@/lib/data'
 import { ME, PEOPLE, WORKSPACE } from '@/lib/workspace'
 import type { Updates } from './latest-updates'
 
 // The sentence that leads Latest updates (Keller, Nov 24): your Duet's one or two lines on what changed since you were
 // last here. There's always one. With nothing new it says so, without asking Whyspace's AI. Otherwise your Duet writes
-// it (the `updates` job of the duet Edge Function), and it's kept until something else changes, on this computer too,
-// so opening Home again doesn't ask again. While AI is off, or when your Duet couldn't write it, the card says what
-// changed in a plain sentence of its own.
+// it (the `updates` job of the duet Edge Function) and keeps it, on this computer too. When it writes a new one is
+// below (Keller, Dec 7). While AI is off, or when your Duet couldn't write it, the card says what changed in a plain
+// sentence of its own.
 
 export const NOTHING_NEW = 'Nothing new since you were last here.'
 export const CAUGHT_UP = 'You’re all caught up.'
@@ -19,15 +19,6 @@ export type Said =
   | { state: 'duet'; text: string }
   // Whyspace's plain sentence: nothing new, AI off, or your Duet couldn't write it.
   | { state: 'plain'; text: string }
-
-/** What the sentences are about: when from, and every change in it. A new change asks again. */
-export function keyOf(u: Updates): string {
-  return [
-    u.since,
-    ...u.changes.map((c) => `${c.kind}:${c.id}:${c.at}`),
-    ...u.artifacts.map((a) => `artifact:${a.id}:${a.at ?? ''}`)
-  ].join('|')
-}
 
 // "You", "you and Kelly", "Kelly, Trevor and you", "Kelly and 3 others".
 function peopleWords(ids: string[]): string {
@@ -78,10 +69,20 @@ export function plainSummary(u: Updates): string {
   return `${joined.charAt(0).toUpperCase()}${joined.slice(1)}.`
 }
 
-// Your Duet's sentences, by project: what they were about and what it wrote. Kept on this computer, so a reload
-// doesn't ask again while nothing has changed.
-const KEY = 'whyspace.updates-said'
-type Kept = Record<string, { key: string; text: string }>
+// When your Bobbin writes it (Keller, Dec 7): not every time something lands, since AI tools log decisions all day.
+// It keeps its sentence, and writes a new one by itself only when you open the project and the one it kept is more
+// than 8 hours old. Otherwise it waits for Refresh on the card. Until then the card stays on the time that sentence
+// starts from, and the count of changes and the updated artifacts under it keep coming in.
+export const FRESH_FOR_MS = 8 * 60 * 60 * 1000
+
+// Home and the Active projects board each keep their own: the board's is about today, Home's about your last visit.
+export type Scope = 'home' | 'board'
+
+// Your Bobbin's sentences, by place and project: where they start, when they were written and what they say. Kept on
+// this computer, so opening the app again within 8 hours shows the same one without asking.
+const KEY = 'whyspace.updates-summary'
+type Summary = { since: string; at: string; text: string }
+type Kept = Record<string, Summary>
 function readKept(): Kept {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? '{}')
@@ -91,59 +92,98 @@ function readKept(): Kept {
   }
 }
 let kept = readKept()
-function keep(projectId: string, key: string, text: string) {
-  kept = { ...kept, [projectId]: { key, text } }
+const fresh = (k: Summary | undefined, now = Date.now()): k is Summary =>
+  !!k && now - new Date(k.at).getTime() < FRESH_FOR_MS
+const idOf = (scope: Scope, projectId: string) => `${scope}:${projectId}`
+
+// Every card showing the same sentence hears when it changes.
+let version = 0
+const listeners = new Set<() => void>()
+const subscribe = (l: () => void) => {
+  listeners.add(l)
+  return () => listeners.delete(l)
+}
+const told = () => {
+  version += 1
+  for (const l of listeners) l()
+}
+
+function keep(id: string, summary: Summary) {
+  kept = { ...kept, [id]: summary }
   try {
     localStorage.setItem(KEY, JSON.stringify(kept))
   } catch {
     /* storage blocked: it's asked again after a reload */
   }
 }
-// One question at a time for each set of changes, however many cards show it.
-const asking = new Map<string, Promise<string | null>>()
-function ask(projectId: string, key: string, since: string): Promise<string | null> {
-  const id = `${projectId}|${key}`
-  let p = asking.get(id)
-  if (!p) {
-    p = summarizeUpdates(projectId, since).then((text) => {
-      if (text) keep(projectId, key, text)
-      else asking.delete(id)
-      return text
-    })
-    asking.set(id, p)
-  }
-  return p
+
+// One question at a time for each sentence, however many cards show it. `missed`: your Bobbin couldn't write it, so
+// the card says it in plain words until Refresh.
+const asking = new Set<string>()
+const missed = new Set<string>()
+function ask(id: string, projectId: string, since: string) {
+  if (asking.has(id)) return
+  asking.add(id)
+  missed.delete(id)
+  told()
+  void summarizeUpdates(projectId, since).then((text) => {
+    asking.delete(id)
+    if (text) keep(id, { since, at: new Date().toISOString(), text })
+    else missed.add(id)
+    told()
+  })
 }
 
 /**
- * The sentence for a project's Latest updates. `caughtUp`: you dismissed it, so with nothing new since it says you're
- * caught up instead of "Nothing new".
+ * Where a card's news starts: from the sentence your Bobbin kept, while it's fresh, so the sentence and the news under
+ * it are about the same stretch. Otherwise from `visit`, your last visit. Settled once when the card opens, so a
+ * sentence that turns 8 hours old while you're looking stays until you open the project again or press Refresh.
  */
-export function useUpdatesSentence(projectId: string, updates: Updates, caughtUp: boolean): Said {
-  const key = keyOf(updates)
+export function useSummarySince(scope: Scope, projectId: string, visit: string): string {
+  const id = idOf(scope, projectId)
+  const pick = () => {
+    const k = kept[id]
+    return { id, since: fresh(k) ? k.since : visit }
+  }
+  const [settled, setSettled] = useState(pick)
+  if (settled.id !== id) {
+    const next = pick()
+    setSettled(next)
+    return next.since
+  }
+  return settled.since
+}
+
+/**
+ * The sentence for a project's Latest updates, and `refresh` to have your Bobbin write it again now (null while
+ * there's nothing for it to write: nothing new, or AI off).
+ */
+export function useUpdatesSentence(
+  scope: Scope,
+  projectId: string,
+  updates: Updates
+): { said: Said; refresh: (() => void) | null } {
+  useSyncExternalStore(subscribe, () => version)
+  const id = idOf(scope, projectId)
   const quiet = !updates.changes.length && !updates.artifacts.length
   // Off with AI, and once this month's AI credits are used: then the plain sentence.
   const aiOn = WORKSPACE.answersOn
-  const ready = kept[projectId]?.key === key ? kept[projectId].text : undefined
-  const [heard, setHeard] = useState<{ key: string; text: string | null } | null>(null)
+  const since = updates.since
 
+  // Opening the project: a sentence that's missing or more than 8 hours old is written again, once. Refresh is the
+  // only other way.
   useEffect(() => {
-    if (quiet || !aiOn || ready) return
-    let live = true
-    void ask(projectId, key, updates.since).then((text) => {
-      if (live) setHeard({ key, text })
-    })
-    return () => {
-      live = false
-    }
-  }, [projectId, key, quiet, aiOn, ready, updates.since])
+    const k = kept[id]
+    if (quiet || !aiOn || (fresh(k) && k.since === since) || missed.has(id)) return
+    ask(id, projectId, since)
+  }, [id, projectId, since, quiet, aiOn])
 
-  if (quiet) return { state: 'plain', text: caughtUp ? CAUGHT_UP : NOTHING_NEW }
-  if (!aiOn) return { state: 'plain', text: plainSummary(updates) }
-  if (ready) return { state: 'duet', text: ready }
-  if (heard?.key === key)
-    return heard.text
-      ? { state: 'duet', text: heard.text }
-      : { state: 'plain', text: plainSummary(updates) }
-  return { state: 'writing' }
+  if (quiet) return { said: { state: 'plain', text: NOTHING_NEW }, refresh: null }
+  if (!aiOn) return { said: { state: 'plain', text: plainSummary(updates) }, refresh: null }
+  const refresh = () => ask(id, projectId, since)
+  if (asking.has(id)) return { said: { state: 'writing' }, refresh }
+  const k = kept[id]
+  if (k?.since === since) return { said: { state: 'duet', text: k.text }, refresh }
+  if (missed.has(id)) return { said: { state: 'plain', text: plainSummary(updates) }, refresh }
+  return { said: { state: 'writing' }, refresh }
 }

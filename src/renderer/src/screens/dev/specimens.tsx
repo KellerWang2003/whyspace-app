@@ -1617,15 +1617,31 @@ function LatestUpdatesStates({ projectId }: { projectId: string }) {
   const week = updatesOf(projectId, since, artifacts, tasks)
   const noArtifacts = { ...week, artifacts: [] }
   const nothing = { ...week, artifacts: [], changes: [] }
-  const states: { name: string; updates: Updates; said: Said; open?: boolean }[] = [
-    { name: 'Your Bobbin’s sentence', updates: week, said: { state: 'duet', text: SAID_MORE } },
+  const states: {
+    name: string
+    updates: Updates
+    said: Said
+    open?: boolean
+    refresh?: boolean
+  }[] = [
+    {
+      name: 'Your Bobbin’s sentence, with Refresh',
+      updates: week,
+      said: { state: 'duet', text: SAID_MORE },
+      refresh: true
+    },
     {
       name: 'Decisions open',
       updates: week,
       said: { state: 'duet', text: SAID_MORE },
       open: true
     },
-    { name: 'Your Bobbin is writing', updates: week, said: { state: 'writing' } },
+    {
+      name: 'Your Bobbin is writing, or rewriting after Refresh',
+      updates: week,
+      said: { state: 'writing' },
+      refresh: true
+    },
     { name: 'No artifacts changed', updates: noArtifacts, said: { state: 'duet', text: SAID } },
     {
       name: 'AI off, or your Bobbin couldn’t write it',
@@ -1644,6 +1660,7 @@ function LatestUpdatesStates({ projectId }: { projectId: string }) {
             projectId={projectId}
             updates={state.updates}
             said={state.said}
+            onRefresh={state.refresh ? () => undefined : undefined}
             defaultOpen={state.open}
           />
         </Specimen>
