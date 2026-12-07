@@ -69,11 +69,9 @@ export type Place = {
 const GROK_BUILD_INSTALL = `https://cursor.com/en-US/install-mcp?name=Whyspace&config=${encodeURIComponent(
   btoa(JSON.stringify({ url: CONNECTOR_URL }))
 )}`
-// Claude's install link (Claude's connector docs, directory vs custom): it opens Add custom
-// connector with Whyspace's name and address filled in, and the person confirms.
-const CLAUDE_INSTALL = `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Whyspace&connectorUrl=${encodeURIComponent(
-  CONNECTOR_URL
-)}`
+// Whyspace's page in Claude's connector directory (listed Dec 7, 2026; the slug never changes),
+// where Connect adds it. The address still works as a custom connector, for "Copy the address instead".
+const CLAUDE_INSTALL = 'https://claude.ai/directory/connectors/whyspace'
 // VS Code's install link (VS Code's MCP guide): vscode:mcp/install opens Whyspace's details in VS
 // Code to add. The desktop app only opens web addresses (src/main/index.ts), so it goes through
 // vscode.dev/redirect, which hands it on to VS Code.
