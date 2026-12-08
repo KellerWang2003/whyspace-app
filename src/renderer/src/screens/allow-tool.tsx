@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { isAuthRetryableFetchError } from '@supabase/supabase-js'
-import { CircleUserRound, Eye, PenLine } from 'lucide-react'
+import { CircleUserRound, Eye, ListChecks, PenLine } from 'lucide-react'
 import { Rare } from '@/app/rare-states'
 import { Pair } from '@/components/app/tool-pair'
 import { LoadingRibbon, ThinkingLoop } from '@/components/brand/ribbons'
@@ -233,12 +233,15 @@ const NOT_ANSWERING = 'Whyspace isn’t answering. Check your internet connectio
 const REPLACE_MS = 4000
 
 // What a connected tool can do, in the order the page lists it. It matches the connector's tools
-// (connector/src/server.ts): it lists projects, finds and gets decisions, and logs them. A tool
-// also learns the name and email of whoever connects it.
+// (connector/src/server.ts), so a new kind of tool there gets its words here: it reads projects,
+// threads, decisions, docs and tasks, logs decisions, saves and changes docs, adds and changes
+// tasks, adds and archives threads and projects, and shows what it's working on. A tool also
+// learns the name and email of whoever connects it.
 const CAN = [
   [CircleUserRound, 'See your name and email'],
-  [Eye, 'Read your projects, threads and decisions'],
-  [PenLine, 'Log decisions as you work']
+  [Eye, 'Read your projects, decisions, docs and tasks'],
+  [PenLine, 'Log decisions and save docs as you work'],
+  [ListChecks, 'Add and change tasks, threads and projects']
 ] as const
 
 // The words that change with who is asking.
@@ -251,8 +254,8 @@ function wordsFor(asking: Known) {
     can: `${It} will be able to`,
     note:
       asking.from === 'maker'
-        ? `Decisions ${it} reads are sent to ${asking.maker}. Only allow this if you added Whyspace in ${it} yourself.`
-        : `${It} is an app on this computer, and Whyspace can’t check who makes it. Decisions it reads are sent to its maker. Only allow this if you added Whyspace in ${it} yourself.`
+        ? `What ${it} reads in Whyspace is sent to ${asking.maker}. Only allow this if you added Whyspace in ${it} yourself.`
+        : `${It} is an app on this computer, and Whyspace can’t check who makes it. What it reads in Whyspace is sent to its maker. Only allow this if you added Whyspace in ${it} yourself.`
   }
 }
 
