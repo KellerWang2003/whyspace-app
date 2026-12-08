@@ -61,6 +61,9 @@ const PLAY_OUT_MS = 600
 const HOVER_MS = 120
 const LEAVE_MS = 300
 const LOOK_MS = 50
+// With no pill on the screen (Menu bar, Off, signed out) there's nothing to hover, so the pointer is left alone
+// and this only checks, this often, whether the pill has come back.
+const IDLE_LOOK_MS = 1000
 
 type Options = {
   // Brings Whyspace's own window forward, on a page when given one.
@@ -286,7 +289,14 @@ export function setupOverlay({ showApp, mainWindow, load }: Options): void {
       open({ hold: false, focus: false })
     }
   }
-  setInterval(look, LOOK_MS)
+  // Twenty looks a second only while the pill is there to hover. Otherwise the app would wake the computer
+  // that often all day for nothing.
+  function watch(): void {
+    look()
+    const pillShows = alive() && pillUp() && pillWin.isVisible()
+    setTimeout(watch, pillShows ? LOOK_MS : IDLE_LOOK_MS)
+  }
+  watch()
 
   // Closing a window (⌘W while the card has the keyboard) only closes the card. Quitting closes them.
   for (const w of [win, pillWin])
