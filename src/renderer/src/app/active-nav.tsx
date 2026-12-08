@@ -2555,10 +2555,7 @@ function Board({
           <div key={g.label} className={cn('flex flex-none flex-col', n > 0 && 'relative ml-6')}>
             {n > 0 && (
               // The hairline between the two groups, in the gap, as far in from the window's top as the cards are from its bottom.
-              <span
-                aria-hidden
-                className="absolute top-2 bottom-0 -left-3 w-px bg-foreground/12"
-              />
+              <span aria-hidden className="absolute top-2 bottom-0 -left-3 w-px bg-foreground/12" />
             )}
             {/* The cards scroll; the group's label stays at the row's left edge while any of its cards show, until
                 the next group's label takes its place (Keller, Dec 6). */}

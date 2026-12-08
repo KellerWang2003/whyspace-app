@@ -19,7 +19,14 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { GitHubMark, MoveRepoItems, WorkRow } from '@/components/app/github'
 import { platform } from '@/lib/platform'
 import { PROJECTS } from '@/lib/workspace'
-import { isActive, unlinkLater, useGitHub, workOfRepo, type Repo, type Work } from '@/app/github-model'
+import {
+  isActive,
+  unlinkLater,
+  useGitHub,
+  workOfRepo,
+  type Repo,
+  type Work
+} from '@/app/github-model'
 
 // A repo, opened (Keller, Dec 6): like an artifact, an overlay in the middle of the window. Its pull requests and
 // branches still going, then the merged ones and the closed ones, each a row that opens on GitHub. The bar has
@@ -88,10 +95,13 @@ function RepoOverlayBody({ repo, onGone }: { repo: Repo; onGone: () => void }) {
             {!project?.archived && (
               <>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" onClick={() => {
+                <DropdownMenuItem
+                  variant="destructive"
+                  onClick={() => {
                     onGone()
                     unlinkLater(repo)
-                  }}>
+                  }}
+                >
                   <Trash2 />
                   Unlink
                 </DropdownMenuItem>
