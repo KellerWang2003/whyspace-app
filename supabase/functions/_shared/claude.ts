@@ -170,9 +170,11 @@ export interface UsageRow extends Usage {
 /**
  * How much of this month's AI credits the workspace has left (the migration ai_credits). fine: under
  * 90% used. low: 90% or more. out: all of it, so answers pause. stopped: 25% over, so the record
- * keeping pauses too.
+ * keeping pauses too. busy: nothing to do with the month's credits. Free workspaces have used the
+ * day's credits between them, or this person has made too many calls this hour (the migration
+ * free_ai_credits_per_owner), so the call waits like one Claude couldn't take.
  */
-export type Room = 'fine' | 'low' | 'out' | 'stopped'
+export type Room = 'fine' | 'low' | 'out' | 'stopped' | 'busy'
 
 /**
  * Where a call checks the workspace's AI switch and its credits, and logs what it used. `log`
@@ -185,8 +187,8 @@ export interface Ledger {
 }
 
 /**
- * Reads the room left from one of the database's functions. A database that doesn't answer, or
- * doesn't have the credits yet, lets the call go ahead: the key's own spend cap still holds.
+ * Reads the room left from one of the database's functions. When the database doesn't answer, the
+ * call doesn't go ahead: nothing is spent that couldn't be counted.
  */
 export async function roomFrom(
   db: SupabaseClient,
@@ -196,9 +198,9 @@ export async function roomFrom(
   const { data, error } = await db.rpc(fn, { p_workspace_id: workspaceId })
   if (error) {
     console.error('claude: the AI credits could not be read', error)
-    return 'fine'
+    throw new ClaudeFailed('The AI credits could not be read.')
   }
-  return data === 'low' || data === 'out' || data === 'stopped' ? data : 'fine'
+  return data === 'low' || data === 'out' || data === 'stopped' || data === 'busy' ? data : 'fine'
 }
 
 /** The ledger for a person signed in to Whyspace: `db` carries their own token. */
@@ -349,6 +351,7 @@ export async function claude<T = unknown>(
   if (room === 'stopped' || (room === 'out' && !RECORD_JOBS.has(request.job))) {
     throw new NoCredits()
   }
+  if (room === 'busy') throw new ClaudeFailed('Whyspace has made too many AI calls for now.', 429)
 
   const model = MODELS[request.model]
   const effort = request.effort ?? (request.model === 'writer' ? 'low' : undefined)

@@ -23,7 +23,11 @@ import {
 // no limit.
 const PLANS: { value: Credits['plan']; label: string; detail: string }[] = [
   { value: 'pilot', label: 'Pilot', detail: 'No limit while Whyspace is in testing' },
-  { value: 'free', label: 'Free', detail: '300 AI credits a month for the workspace' },
+  {
+    value: 'free',
+    label: 'Free',
+    detail: '300 AI credits a month, shared by its owner’s Free workspaces'
+  },
   { value: 'pro', label: 'Pro', detail: '600 AI credits a month for each member' }
 ]
 

@@ -75,18 +75,16 @@ const JOBS: Record<string, Job> = {
 const AI_FAILED = "Whyspace's AI couldn't be reached. Try again in a moment."
 
 // The proof that what this call saves comes from here, for the person whose sign-in was just
-// checked. Without one the job still runs and reads, and the database turns its saves away, which
-// the job answers as it answers any other refusal.
+// checked. A database that doesn't have duet_proof yet (the function went live before the
+// migration only_bobbin_saves_bobbins_work) needs none, so the call goes on without. Any other
+// failure stops the call: with the migration in, nothing it did could be saved or counted.
 async function proofFor(url: string, userId: string): Promise<string | null> {
-  try {
-    const admin = createClient(url, secretKey(), noSession)
-    const { data, error } = await admin.rpc('duet_proof', { p_user_id: userId })
-    if (error) throw error
-    return typeof data === 'string' && data ? data : null
-  } catch (e) {
-    console.error('duet: no proof', e)
-    return null
-  }
+  const admin = createClient(url, secretKey(), noSession)
+  const { data, error } = await admin.rpc('duet_proof', { p_user_id: userId })
+  if (error?.code === 'PGRST202') return null
+  if (error) throw error
+  if (typeof data !== 'string' || !data) throw new Error('duet_proof gave no proof')
+  return data
 }
 
 export async function handle(req: Request): Promise<Response> {
@@ -103,7 +101,13 @@ export async function handle(req: Request): Promise<Response> {
   }).auth.getUser(token)
   if (!who.user) return reply(401, { error: 'Sign in first.' })
 
-  const proof = await proofFor(url, who.user.id)
+  let proof: string | null
+  try {
+    proof = await proofFor(url, who.user.id)
+  } catch (e) {
+    console.error('duet: no proof', e)
+    return reply(500, { error: SOMETHING_WRONG })
+  }
   const db = createClient(url, publishableKey(), {
     ...noSession,
     global: { headers: proof ? { ...signedIn, 'x-whyspace-proof': proof } : signedIn }
