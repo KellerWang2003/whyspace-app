@@ -45,7 +45,7 @@
 }
 
 /* The brand colors, by their design system names. Forest only on primary actions, checked controls and
-   the ● mark; rose ink only on deleting and a possible misalignment's label; leaf marks focus. Everything
+   the ● mark; rose ink only on deleting, menu items like Archive, and a possible misalignment's label; leaf marks focus. Everything
    else is gray. */
 @theme {
   --color-paper: #fdfdfc;

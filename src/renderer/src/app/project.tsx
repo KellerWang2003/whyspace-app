@@ -46,7 +46,6 @@ export function ProjectPage() {
           project={project}
           thread={thread}
           crumb={tab === 'tasks' ? undefined : tab === 'decisions' ? 'Decisions' : 'Artifacts'}
-          library={tab === 'tasks'}
         >
           <ThreadPage key={`${project.id}/${a}`} project={project} threadId={a ?? ''} tab={tab} />
         </ProjectFrame>
@@ -74,7 +73,6 @@ export function ProjectPage() {
       <ProjectFrame
         project={project}
         crumb={tab === 'home' ? undefined : PAGE_NAME[tab]}
-        library={tab === 'home'}
       >
         <ProjectHome key={project.id} project={project} tab={tab} />
       </ProjectFrame>

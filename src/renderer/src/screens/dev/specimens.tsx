@@ -890,7 +890,7 @@ function Overlays({ project }: { project: Project }) {
                   Move down
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem>
+                <DropdownMenuItem variant="destructive">
                   <Archive />
                   Archive
                 </DropdownMenuItem>
@@ -1508,14 +1508,14 @@ function Places({ project }: { project: Project }) {
           </Specimen>
           <Specimen
             name="Project card"
-            note="All projects. Its cover 6px inside a bordered card, then its name, when it changed and Pin (Pinned when on); hover shows Change cover on the art."
+            note="All projects. Its cover 6px inside a bordered card, then its name, when it changed and the pin (ink when pinned); hover shows Change cover on the art."
             className="block w-full max-w-sm"
           >
             <ProjectCard project={project} />
           </Specimen>
           <Specimen
             name="Project row"
-            note="All projects in list mode: its cover, name, when it changed and Pin."
+            note="All projects in list mode: its cover, name, when it changed and the pin."
             className="block w-full max-w-2xl"
           >
             <ProjectRow project={project} />

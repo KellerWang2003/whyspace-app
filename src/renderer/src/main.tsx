@@ -17,7 +17,15 @@ const WebAnalytics = lazy(() =>
 if (platform.isOverlayWindow) document.documentElement.dataset.overlayWindow = ''
 // The page makes room for its own title bar (styles/globals.css, :root[data-titlebar]).
 else if (platform.titleBar) document.documentElement.dataset.titlebar = ''
-if (!platform.isOverlayWindow && savedSession()) coverUp()
+// Sign out on whyspace.app opens app.whyspace.app/sign-out (lib/site-note.ts), which signs out and
+// goes back to the site without drawing the app.
+const signingOut = platform.kind === 'web' && location.pathname.replace(/\/+$/, '') === '/sign-out'
+if (signingOut)
+  void import('./lib/site-note').then(
+    (m) => m.signOutForSite(),
+    () => location.replace('https://www.whyspace.app/')
+  )
+if (!signingOut && !platform.isOverlayWindow && savedSession()) coverUp()
 // Scrollbars that always take room, like Windows' (or a Mac set to always show them), are drawn slim and quiet
 // (styles/globals.css, :root[data-scrollbars]). Where they only show while scrolling, the browser's own stay.
 {
@@ -28,16 +36,17 @@ if (!platform.isOverlayWindow && savedSession()) coverUp()
   probe.remove()
 }
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <Suspense fallback={null}>
-      <App />
-    </Suspense>
-    {platform.kind === 'web' && import.meta.env.PROD && (
+if (!signingOut)
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
       <Suspense fallback={null}>
-        <WebAnalytics />
+        <App />
       </Suspense>
-    )}
-    <OpeningCover />
-  </StrictMode>
-)
+      {platform.kind === 'web' && import.meta.env.PROD && (
+        <Suspense fallback={null}>
+          <WebAnalytics />
+        </Suspense>
+      )}
+      <OpeningCover />
+    </StrictMode>
+  )

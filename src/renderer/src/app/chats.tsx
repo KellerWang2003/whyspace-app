@@ -880,7 +880,7 @@ function GroupMenu({
           Add people
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => leaveChat(chat)}>
+        <DropdownMenuItem variant="destructive" onClick={() => leaveChat(chat)}>
           <LogOut />
           Leave group
         </DropdownMenuItem>
