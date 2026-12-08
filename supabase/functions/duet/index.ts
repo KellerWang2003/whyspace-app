@@ -25,7 +25,10 @@
 //          Needs you, only for you, to log or not. See meetings/job.ts.
 //
 // Everything a job reads and writes goes through the caller's own sign-in, so the database's access
-// rules decide what Claude is given. The function has no secret key for the database.
+// rules decide what Claude is given. The secret key is used for one thing: asking the database for
+// a proof (duet_proof) once the sign-in is checked. The proof goes along with everything the job
+// does, as the header x-whyspace-proof, and the steps that save Bobbin's work only run with it, so
+// nobody can call them straight with words of their own. It never leaves this function.
 //
 // An AI tool connected to Whyspace signs in with a token of its own, which names the tool. It is
 // turned away here, so a connected tool can't spend the key, unless the job says `tools`: such a
@@ -46,7 +49,8 @@ import {
   noSession,
   publishableKey,
   readBody,
-  reply
+  reply,
+  secretKey
 } from '../_shared/http.ts'
 import { ask } from './ask/job.ts'
 import { clash } from './clash/index.ts'
@@ -70,18 +74,40 @@ const JOBS: Record<string, Job> = {
 
 const AI_FAILED = "Whyspace's AI couldn't be reached. Try again in a moment."
 
+// The proof that what this call saves comes from here, for the person whose sign-in was just
+// checked. Without one the job still runs and reads, and the database turns its saves away, which
+// the job answers as it answers any other refusal.
+async function proofFor(url: string, userId: string): Promise<string | null> {
+  try {
+    const admin = createClient(url, secretKey(), noSession)
+    const { data, error } = await admin.rpc('duet_proof', { p_user_id: userId })
+    if (error) throw error
+    return typeof data === 'string' && data ? data : null
+  } catch (e) {
+    console.error('duet: no proof', e)
+    return null
+  }
+}
+
 export async function handle(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   if (req.method !== 'POST') return reply(405, { error: 'Use POST.' })
 
   const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '').trim()
   if (!token) return reply(401, { error: 'Sign in first.' })
-  const db = createClient(Deno.env.get('SUPABASE_URL')!, publishableKey(), {
+  const url = Deno.env.get('SUPABASE_URL')!
+  const signedIn = { Authorization: `Bearer ${token}` }
+  const { data: who } = await createClient(url, publishableKey(), {
     ...noSession,
-    global: { headers: { Authorization: `Bearer ${token}` } }
-  })
-  const { data: who } = await db.auth.getUser(token)
+    global: { headers: signedIn }
+  }).auth.getUser(token)
   if (!who.user) return reply(401, { error: 'Sign in first.' })
+
+  const proof = await proofFor(url, who.user.id)
+  const db = createClient(url, publishableKey(), {
+    ...noSession,
+    global: { headers: proof ? { ...signedIn, 'x-whyspace-proof': proof } : signedIn }
+  })
 
   const body = await readBody(req)
   if (!body) return reply(400, { error: 'Send JSON.' })

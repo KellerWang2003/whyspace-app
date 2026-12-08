@@ -3,7 +3,7 @@
 // Whyspace is the one judge of clashes. The app asks after a decision is made, confirmed or
 // changed in Whyspace. The connector asks right after an AI tool logs one, with the tool's own
 // token, so the tool can tell its person in the same breath. Either way the check runs as
-// whoever asked: the database's access rules decide what it reads, and no secret key is used.
+// whoever asked: the database's access rules decide what it reads.
 //
 //   -> { check: 'clear' }    it goes against nothing
 //   -> { check: 'clash', fresh, clash: { id, why, held, answer?, with, same_person } }
