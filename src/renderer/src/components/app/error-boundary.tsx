@@ -1,11 +1,12 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Rare } from '@/app/rare-states'
+import { reportError } from '@/lib/errors'
 
 // When a screen throws while it draws, React empties the whole window. This catches it instead and shows
 // "Something went wrong" (docs/states.md) with Reload and Back to Today. In `npm run dev` it also shows what broke,
 // so it can be fixed. Around the page it keeps the nav; around the app it catches anything else. `resetKey` (the
-// page's link) clears it when you go somewhere else.
+// page's link) clears it when you go somewhere else. The built apps also tell Whyspace what broke (lib/errors.ts).
 type Props = { children: ReactNode; resetKey?: string; fullWindow?: boolean }
 type State = { error: Error | null; key?: string }
 
@@ -22,6 +23,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('Whyspace: a screen broke while drawing', error, info.componentStack)
+    reportError('screen', error, info.componentStack ?? undefined)
   }
 
   render() {

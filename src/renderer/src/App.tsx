@@ -24,6 +24,7 @@ import { checkSavedDecisions } from '@/lib/clash-check'
 import { followContextDocs } from '@/app/context-docs'
 import { startMeetingLooks } from '@/app/granola-model'
 import { errorText } from '@/lib/data'
+import { watchErrors } from '@/lib/errors'
 import { OPENED } from '@/lib/links'
 import { platform } from '@/lib/platform'
 import { navigate, useRoute } from '@/lib/router'
@@ -118,6 +119,8 @@ function Screen(): React.JSX.Element {
 const overlayWindow = platform.isOverlayWindow
 
 export default function App(): React.JSX.Element {
+  // What nothing else caught is told to Whyspace (lib/errors.ts), in the overlay's window too.
+  useEffect(() => watchErrors(), [])
   // A notification or the overlay opens a page in this window. What made it open (a teammate's new decision)
   // can be newer than what this window loaded, so it loads again first and the page finds it.
   // The desktop app finishes what came back from the browser (app/app-links.ts).
