@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { ChevronDown, CircleCheck, RotateCw } from 'lucide-react'
+import { CheckCheck, ChevronDown, CircleCheck, RotateCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -275,6 +275,7 @@ export function LatestUpdatesCard({
         )}
         {onMarkSeen && (
           <Button variant="outline" size="sm" onClick={onMarkSeen} className="ml-auto">
+            <CheckCheck className="stroke-[1.5]" />
             Mark as seen
           </Button>
         )}
