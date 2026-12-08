@@ -51,7 +51,8 @@ export function GlobalDialogs() {
   )
 }
 
-// A new project in your workspace. Every member of the workspace is in it from the start.
+// A new project in your workspace. Every member of the workspace is in it from the start. It speaks to the one person
+// making it, with examples any team would know (Keller, Dec 8).
 function NewProjectDialog() {
   const { newProjectOpen, setNewProjectOpen, current } = useStore()
   const [name, setName] = useState('')
@@ -90,7 +91,7 @@ function NewProjectDialog() {
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>New project</DialogTitle>
-          <DialogDescription>Your team’s AI tools read the brief.</DialogDescription>
+          <DialogDescription>Your AI tools read the brief.</DialogDescription>
         </DialogHeader>
         <form
           onSubmit={(e) => {
@@ -103,14 +104,14 @@ function NewProjectDialog() {
               <FieldLabel htmlFor="np-name">Project name</FieldLabel>
               <div className="flex items-center gap-2">
                 <NewProjectIconButton
-                  name={name || 'Whiskr'}
+                  name={name || 'Website redesign'}
                   value={icon}
                   onChange={setIcon}
                   className="size-9"
                 />
                 <Input
                   id="np-name"
-                  placeholder="Whiskr"
+                  placeholder="Website redesign"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   autoFocus
@@ -124,7 +125,7 @@ function NewProjectDialog() {
                 rows={3}
                 value={brief}
                 onChange={(e) => setBrief(e.target.value)}
-                placeholder="A swipe app where cats find playdate matches."
+                placeholder="What it’s for, in a sentence."
               />
             </Field>
           </FieldGroup>
@@ -249,7 +250,7 @@ function InviteDialog() {
                   rows={3}
                   value={emails}
                   onChange={(e) => setEmails(e.target.value)}
-                  placeholder="trevor@whiskr.example, kelly@whiskr.example"
+                  placeholder="alex@example.com, sam@example.com"
                   autoFocus
                 />
               </Field>
