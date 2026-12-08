@@ -82,28 +82,34 @@ function CoverButton({ project }: { project: Project }) {
   )
 }
 
-// Pinned projects sit in the nav. A labeled toggle, so it's easy to find (Keller, Dec 6): Pin, or Pinned when it's on.
+// Pinned projects sit in the nav. An icon toggle on its own (Keller, Dec 8): ink when pinned, paper when not.
 // The first project's carries the one-time tip about pinning (`tip`), which pinning or unpinning anything ends.
 function PinButton({ id, name, tip }: { id: string; name: string; tip?: boolean }) {
   const pinned = usePinned(id)
   const [el, setEl] = useState<HTMLButtonElement | null>(null)
   return (
     <>
-      <Toggle
-        ref={setEl}
-        variant="outline"
-        size="sm"
-        pressed={pinned}
-        onPressedChange={(on) => {
-          markSeen('pin')
-          setPinned(id, on)
-        }}
-        aria-label={pinned ? `Unpin ${name} from the sidebar` : `Pin ${name} to the sidebar`}
-        className="shrink-0 gap-1.5 px-2.5 data-pressed:border-transparent"
-      >
-        <Pin className={cn(pinned && 'fill-current')} />
-        {pinned ? 'Pinned' : 'Pin'}
-      </Toggle>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Toggle
+              ref={setEl}
+              variant="outline"
+              size="sm"
+              pressed={pinned}
+              onPressedChange={(on) => {
+                markSeen('pin')
+                setPinned(id, on)
+              }}
+              aria-label={pinned ? `Unpin ${name} from sidebar` : `Pin ${name} to sidebar`}
+              className="shrink-0 bg-background px-0 data-pressed:border-foreground data-pressed:bg-foreground data-pressed:text-background data-pressed:hover:bg-foreground/90 data-pressed:hover:text-background"
+            />
+          }
+        >
+          <Pin className={cn(pinned && 'fill-current')} />
+        </TooltipTrigger>
+        <TooltipContent>{pinned ? 'Unpin from sidebar' : 'Pin to sidebar'}</TooltipContent>
+      </Tooltip>
       {tip && <PinTip anchor={el} />}
     </>
   )

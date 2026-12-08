@@ -709,7 +709,7 @@ export function ThreadMenu({
               Restore
             </DropdownMenuItem>
           ) : (
-            <DropdownMenuItem onClick={archive}>
+            <DropdownMenuItem variant="destructive" onClick={archive}>
               <Archive />
               Archive
             </DropdownMenuItem>

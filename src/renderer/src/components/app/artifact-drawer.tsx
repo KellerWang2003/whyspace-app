@@ -320,7 +320,7 @@ export function ArtifactDrawerBody({
               onArchive && (
                 <>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={onArchive}>
+                  <DropdownMenuItem variant="destructive" onClick={onArchive}>
                     <Archive />
                     Archive
                   </DropdownMenuItem>
