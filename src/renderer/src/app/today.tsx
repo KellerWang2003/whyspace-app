@@ -163,6 +163,7 @@ export function Today() {
                 title="Needs you"
                 count={queue.current ? `${queue.pos} of ${queue.total}` : undefined}
                 aside={<Skipped queue={queue} />}
+                className={queue.current ? undefined : 'gap-3'}
               >
                 <NeedsFocus queue={queue} onOpen={openItem} />
               </Lane>
