@@ -1,7 +1,8 @@
-import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
+import { useState, type ComponentType, type ReactNode } from 'react'
 import {
   Check,
   ChevronDown,
+  MoreHorizontal,
   Sparkles,
   Copy,
   ExternalLink,
@@ -16,15 +17,20 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { PersonAvatar } from '@/components/app/person'
-import { DecisionCard } from '@/components/decisions/decision-card'
 import { useStore } from '@/lib/store'
 import { ProjectMark } from '@/components/app/project-mark'
 import { AI_TOOLS, ToolLogo } from '@/components/app/tool-logo'
-import { PaintSurface } from '@/components/brand/paint'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import {
   CARD_KIND_LABEL,
   kindOfRow,
+  NEEDS_VERB,
   useSeeClash,
   type Answer,
   type AnswerIcon,
@@ -34,30 +40,10 @@ import {
   type Source
 } from './needs-model'
 import { Where } from './hifi-kit'
-import { pigmentOf, threadOfRow } from './hifi-model'
+import { threadOfRow } from './hifi-model'
 import { ToolsPreview } from './needs-tools'
 import { MeetingPreview } from './needs-meetings'
 import { meetingPeople } from './granola-model'
-import { Illo } from '@/components/brand/illo/pieces'
-
-// Needs you, one at a time: the faces of what's left with the current one ringed, the item's sentence,
-// its two sides, and the answers. Skip takes it out of the stack, into the skipped list (Skipped). Clicking the sentence opens the detail.
-// Compact is the thread page's side panel: smaller, the sides stacked, the reasons left to the detail.
-// How the painted pieces behind sit: their rough edges stay under the card, only a little shows on the right and below.
-// They sit on the bottom and follow the card's height only once it has settled, so the motion never waits on a repaint.
-// The number is how much shorter than the card each piece is.
-const TUCK: Record<'two' | 'one' | 'tilt', [string, number][]> = {
-  two: [
-    ['left-4 -right-2.5 -bottom-2 rotate-[0.6deg]', 8],
-    ['left-8 -right-1 -bottom-4 -rotate-[0.6deg]', 8]
-  ],
-  one: [['left-4 -right-2.5 -bottom-2.5 rotate-[0.8deg]', 6]],
-  tilt: [
-    ['left-8 -right-2 -bottom-1.5 rotate-[1.4deg]', 18],
-    ['left-8 -right-0.5 -bottom-3 rotate-[0.4deg]', 8]
-  ]
-}
-const LEAVE_MS = { rise: 160, fade: 120, none: 0 } as const
 
 const ICONS: Record<AnswerIcon, ComponentType<{ className?: string }>> = {
   done: Check,
@@ -186,193 +172,148 @@ export function Suggestions({
   )
 }
 
-// The painted pieces are heavy to draw, so they take their new colors only once the next card has arrived.
-function useSettled<T>(value: T, ms: number) {
-  const [settled, setSettled] = useState(value)
-  useEffect(() => {
-    const t = setTimeout(() => setSettled(value), ms)
-    return () => clearTimeout(t)
-  }, [value, ms])
-  return settled
+// Needs you, a short list (Keller, Dec 8, picked B): every item is a row with one verb, like the Projects overview,
+// and one is open, answered in place. The top one is open until you open another; answering or skipping it opens the
+// next. Skip takes it out of the list, into the skipped list (Skipped). Clicking the sentence opens the detail.
+const LEAVE_MS = 120
+const SHOWN_ROWS = 4
+
+// Who or what an item comes from, at the start of its row: the tools' logos, Granola, or the person's face.
+function Lead({ it, open }: { it: NeedsItem; open?: boolean }) {
+  const label = [it.source.who, it.source.what, it.source.tool].filter(Boolean).join(' ')
+  if (it.sessions) {
+    const tools = [...new Set(it.sessions.map((s) => s.tool))].slice(0, 3)
+    return (
+      <span title={label} className="flex items-center -space-x-1">
+        {tools.map((t) => (
+          <ToolLogo key={t} tool={t} className="size-4 rounded-full bg-card ring-2 ring-card" />
+        ))}
+      </span>
+    )
+  }
+  if (it.meeting)
+    return (
+      <span title={label}>
+        <ToolLogo tool="Granola" className="size-5" />
+      </span>
+    )
+  return (
+    <span title={label}>
+      <PersonAvatar
+        id={it.source.face}
+        agent={it.source.agent}
+        className={open ? 'size-7' : 'size-5'}
+      />
+    </span>
+  )
 }
 
-export function NeedsFocus({
+// Where an item lives: the project, and the thread when it's open. What your tools logged spans projects.
+function Place({ it, open }: { it: NeedsItem; open?: boolean }) {
+  if (it.sessions) {
+    const n = new Set(it.sessions.flatMap((s) => s.decisions.map((d) => d.project))).size
+    if (n > 1) return <span className="text-muted-foreground">{n} projects</span>
+    const one = it.sessions[0]?.decisions[0]?.project
+    return one ? <Where project={one} /> : null
+  }
+  if (it.meeting)
+    return (
+      <span className="truncate text-muted-foreground">
+        {open && it.meeting.people.length > 0 ? meetingPeople(it.meeting.people) : it.source.what}
+      </span>
+    )
+  return <Where project={it.row.project} part={open ? threadOfRow(it.row)?.part : undefined} />
+}
+
+export function NeedsList({
   queue,
-  onOpen,
-  compact
+  onOpen
 }: {
   queue: NeedsQueue
   onOpen: (item: NeedsItem) => void
-  compact?: boolean
 }) {
-  const { queue: list, current: it, skip } = queue
+  const { queue: list, skip } = queue
   const { openDecision } = useStore()
-  // A clash on top of the stack has been seen, so the overlay doesn't show it again.
+  const [openId, setOpenId] = useState<string | null>(null)
+  const [all, setAll] = useState(false)
+  const it = list.find((x) => x.id === openId) ?? list[0]
+  // A clash that's open has been seen, so the overlay doesn't show it again.
   useSeeClash(it?.row)
   const [typing, setTyping] = useState<{ id: string; answer: number } | null>(null)
   const [text, setText] = useState('')
-  const hifiLook = true
-  // Picked Nov 11: two painted pieces peek out below and on the right, and the next card rises from behind.
-  const look = { behind: 'two', motion: 'rise' } as const
   const [leaving, setLeaving] = useState<string | null>(null)
-  const [cardH, setCardH] = useState(0)
-  const pieceH = useSettled(cardH, 340) || cardH
-  const measure = (el: HTMLElement | null) => {
-    if (!el) return
-    const ro = new ResizeObserver(() => setCardH(el.offsetHeight))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }
-  const pieceColors = useSettled(
-    list
-      .slice(1, 3)
-      .map((x) => {
-        const t = threadOfRow(x.row)
-        return t ? pigmentOf(t) : '#d9d9d6'
-      })
-      .join(' '),
-    340
-  ).split(' ')
-  // All caught up: the person leaning back (High-fi only, Illo draws nothing in the wireframe), in a dashed card
-  // as tall as a real one (--needs-card-h), so the section keeps its place on the page.
+
   if (!it)
     return (
-      <div
-        className={cn(
-          'flex w-full flex-col items-center justify-center gap-3 border border-dashed text-center',
-          hifiLook ? 'rounded-card border-foreground/15' : 'rounded-xl',
-          compact ? 'min-h-36 p-4' : hifiLook ? 'min-h-(--needs-card-h) px-8 py-8' : 'min-h-56 p-6'
-        )}
-      >
-        <Illo name="caught-up" className={compact ? 'h-16' : 'h-28'} />
-        <p className={cn('text-foreground', compact ? 'text-sm' : 'type-heading')}>
-          You’re all caught up.
-        </p>
+      <div className="flex h-14 items-center gap-3 rounded-card bg-card px-5 text-sm text-muted-foreground shadow-[0_0_0_1px_oklch(0_0_0/0.05)]">
+        <Check className="size-4" />
+        You’re all caught up.
       </div>
     )
 
+  const rest = list.filter((x) => x.id !== it.id)
+  const shown = all ? rest : rest.slice(0, SHOWN_ROWS)
+  const more = rest.length - shown.length
   const writing = typing?.id === it.id ? it.answers[typing.answer]?.input : undefined
   const stop = () => {
     setTyping(null)
     setText('')
   }
-  const size = compact ? 'xs' : 'sm'
-  // High-fi: the queue is a stack of cards, the next ones painted pieces tucked behind, each in its thread's pigment.
-  const hifi = hifiLook && !compact
-  const thread = threadOfRow(it.row)
-  const behind = list.slice(1, 3)
-  // Finishing or skipping a card: it lifts away first, then the next one comes up from behind.
+  // Answering or skipping: the open item fades, then the next one opens.
   const finish = (done: () => void) => {
-    const ms = hifi ? LEAVE_MS[look.motion] : 0
-    if (!ms || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return done()
-    setLeaving(it.id)
-    setTimeout(() => {
+    const next = () => {
       done()
+      stop()
+      setOpenId(null)
       setLeaving(null)
-    }, ms)
+    }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return next()
+    setLeaving(it.id)
+    setTimeout(next, LEAVE_MS)
   }
+  // Up to three answers show; making a task, what doesn't fit and "Not a clash" wait under ⋯.
+  const answers = it.answers.map((a, i) => ({ a, i }))
+  const shownAnswers = answers.filter(({ a }) => a.icon !== 'task').slice(0, 3)
+  const menu = answers.filter((x) => !shownAnswers.includes(x))
+  const pick = (a: Answer, i: number) =>
+    a.input ? (setTyping({ id: it.id, answer: i }), setText('')) : finish(() => a.run?.())
+  const kind = kindOfRow(it.row)
 
   return (
-    <div className={cn('flex flex-col', hifi ? 'gap-5' : 'gap-3')}>
-      <div
+    <div className="flex flex-col overflow-hidden rounded-card bg-card shadow-[0_0_0_1px_oklch(0_0_0/0.05)]">
+      <article
+        key={it.id}
+        aria-label={it.title}
         className={cn(
-          'relative isolate',
-          hifi && behind.length > 0 && (behind.length > 1 ? 'mb-4' : 'mb-2')
+          'flex gap-3 px-5 pt-5 pb-6',
+          rest.length > 0 && 'border-b',
+          leaving === it.id ? 'hifi-fade-out' : 'hifi-fade'
         )}
       >
-        {hifi &&
-          pieceH > 0 &&
-          behind.map((_, i) => {
-            const [place, shorter] = TUCK[look.behind][i] ?? TUCK.two[i]
-            return (
-              <PaintSurface
-                key={i}
-                color={pieceColors[i] ?? '#d9d9d6'}
-                seed={7 + i * 5}
-                level="soft"
-                radius={26}
-                opacity={i === 0 ? 0.6 : 0.38}
-                style={{ height: pieceH - shorter }}
-                className={cn(
-                  'absolute! will-change-transform',
-                  i === 0 ? 'z-[-1]' : 'z-[-2]',
-                  place
-                )}
-              />
-            )
-          })}
-        <article
-          ref={hifi ? measure : undefined}
-          key={hifi ? it.id : undefined}
-          aria-label={it.title}
-          className={cn(
-            'bg-card',
-            // Every card on Today is one height (--needs-card-h), so nothing below the stack moves when the
-            // next one comes up; long words are cut short to fit, and the answers sit at the bottom.
-            hifi
-              ? cn(
-                  'flex min-h-(--needs-card-h) flex-col rounded-card px-8 pt-6 pb-8 shadow-[0_0_0_1px_oklch(0_0_0/0.05)]',
-                  leaving === it.id ? `hifi-${look.motion}-out` : `hifi-${look.motion}`
-                )
-              : 'rounded-xl border',
-            !hifi && (compact ? 'p-4' : 'px-6 pt-5 pb-6')
-          )}
-        >
-          <CardBand
-            kind={kindOfRow(it.row)}
-            className={
-              compact
-                ? '-mx-4 -mt-4 mb-3 rounded-t-[calc(var(--radius-xl)-1px)] px-4 py-1.5'
-                : '-mx-8 -mt-6 mb-5 rounded-t-card px-8 py-2.5'
-            }
-          />
-          {/* The project and thread on the left, who raised it on the right; Skip sits at the bottom right, beside the suggestions.
-              From your AI tools has neither: each of its decisions shows the tool it came from. */}
-          {/* From your meetings: Granola and the meeting on the left, who was there on the right. */}
-          {it.meeting && (
-            <div
+        <span className="flex w-7 shrink-0 items-start justify-center pt-0.5">
+          <Lead it={it} open />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex min-h-6 items-center gap-3 text-sm">
+            <span
+              data-card-kind={kind}
               className={cn(
-                'flex items-center gap-x-3 text-muted-foreground',
-                hifi ? 'mb-3 min-h-8 text-sm' : 'mb-2 min-h-7 text-xs'
+                'shrink-0 font-semibold',
+                kind === 'misalign' ? 'text-rose-ink' : 'text-muted-foreground'
               )}
             >
-              <span className="flex min-w-0 items-center gap-1.5">
-                <ToolLogo tool="Granola" className="size-4 shrink-0" />
-                <span className="shrink-0">Granola</span>
-                <span aria-hidden>·</span>
-                <span className="truncate">{it.source.what}</span>
-              </span>
-              {!compact && it.meeting.people.length > 0 && (
-                <span className="ml-auto shrink-0 truncate">
-                  {meetingPeople(it.meeting.people)}
-                </span>
-              )}
-            </div>
-          )}
-          {!it.sessions && !it.meeting && (
-            <div
-              className={cn(
-                'flex items-center gap-x-3 gap-y-1',
-                compact ? 'mb-2' : !hifi && 'flex-wrap',
-                hifi ? 'mb-3 min-h-8 text-sm' : 'mb-2 min-h-7 text-xs',
-                'text-muted-foreground'
-              )}
-            >
-              {!compact && <Where project={it.row.project} part={thread?.part} />}
-              <span className={cn('min-w-0', !compact && 'ml-auto')}>
-                <SourceLine source={it.source} small oneLine={hifi} />
-              </span>
-            </div>
-          )}
+              {CARD_KIND_LABEL[kind]}
+            </span>
+            <span className="ml-auto flex min-w-0 justify-end">
+              <Place it={it} open />
+            </span>
+          </div>
           <button
             type="button"
             onClick={() => onOpen(it)}
-            className={cn(
-              'block text-left hover:underline',
-              compact ? 'font-serif text-lg leading-6' : 'type-heading text-balance'
-            )}
+            className="mt-1 block text-left type-heading text-balance hover:underline"
           >
-            <span className={cn(hifi && 'line-clamp-2')}>{it.title}</span>
+            {it.title}
           </button>
 
           {it.sessions ? (
@@ -380,60 +321,42 @@ export function NeedsFocus({
           ) : it.meeting ? (
             <MeetingPreview card={it.meeting} />
           ) : (
-            <div
-              className={cn(
-                'grid gap-2.5',
-                hifi ? 'mt-5' : 'mt-4',
-                !compact && it.sides.length > 1 && 'sm:grid-cols-2'
-              )}
-            >
-              {it.sides.map((s, i) =>
-                s.decision ? (
-                  <DecisionCard
-                    key={i}
-                    decision={s.decision}
-                    status={s.status}
-                    size="sm"
-                    clamp={hifi}
-                    note={
-                      s.under && !compact ? (
-                        <span className={cn(hifi && 'line-clamp-2')}>{s.under}</span>
-                      ) : undefined
-                    }
-                    onOpen={() => openDecision(s.decision!.id)}
-                  />
-                ) : (
-                  <div
-                    key={i}
-                    className={cn(
-                      'min-w-0 bg-muted',
-                      hifi ? 'rounded-2xl px-4 py-3.5' : 'rounded-lg px-3.5 py-3'
-                    )}
-                  >
-                    <p className={cn('text-xs text-muted-foreground', hifi && 'truncate')}>
-                      {s.label}
-                    </p>
-                    <p className={cn('mt-1 text-sm font-medium', hifi && 'line-clamp-2')}>
-                      {s.text}
-                    </p>
-                    {s.note && !compact && (
-                      <p
-                        className={cn(
-                          'mt-1 text-xs leading-relaxed text-muted-foreground',
-                          hifi && 'line-clamp-2'
-                        )}
-                      >
-                        {s.note}
-                      </p>
-                    )}
-                  </div>
-                )
-              )}
-            </div>
+            it.sides.length > 0 && (
+              <div
+                className={cn(
+                  'mt-5 grid border-t',
+                  it.sides.length > 1 && 'sm:grid-cols-2 sm:divide-x'
+                )}
+              >
+                {it.sides.map((s, i) => {
+                  const inner = (
+                    <>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {s.label}
+                      </span>
+                      <span className="mt-1 line-clamp-2 block text-sm font-medium">{s.text}</span>
+                    </>
+                  )
+                  const place = cn('min-w-0 pt-3.5 text-left', i === 0 ? 'sm:pr-5' : 'sm:pl-5')
+                  return s.decision ? (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => openDecision(s.decision!.id)}
+                      className={cn(place, 'hover:[&>span:last-child]:underline')}
+                    >
+                      {inner}
+                    </button>
+                  ) : (
+                    <div key={i} className={place}>
+                      {inner}
+                    </div>
+                  )
+                })}
+              </div>
+            )
           )}
 
-          {/* On Today the answers sit at the card's foot, in the same place on every card. */}
-          {hifi && <div className="flex-1" />}
           {writing ? (
             <form
               className="mt-5 flex flex-wrap gap-2"
@@ -441,10 +364,7 @@ export function NeedsFocus({
                 e.preventDefault()
                 if (!text.trim() && !writing.optional) return
                 const value = text
-                finish(() => {
-                  writing.run(value)
-                  stop()
-                })
+                finish(() => writing.run(value))
               }}
             >
               <Input
@@ -453,14 +373,14 @@ export function NeedsFocus({
                 onChange={(e) => setText(e.target.value)}
                 placeholder={writing.placeholder}
                 aria-label={writing.placeholder}
-                className={cn('min-w-0 flex-1 basis-56 text-sm', compact ? 'h-7' : 'h-8')}
+                className="h-8 min-w-0 flex-1 basis-56 text-sm"
               />
-              <Button type="submit" size={size} disabled={!text.trim() && !writing.optional}>
+              <Button type="submit" size="sm" disabled={!text.trim() && !writing.optional}>
                 {writing.save}
               </Button>
               <Button
                 type="button"
-                size={size}
+                size="sm"
                 variant="ghost"
                 className="text-muted-foreground"
                 onClick={stop}
@@ -469,51 +389,101 @@ export function NeedsFocus({
               </Button>
             </form>
           ) : (
-            <Suggestions
-              answers={it.answers}
-              compact={compact}
-              note={
-                <span className="flex items-center gap-1">
-                  {it.quiet && (
-                    <Button
-                      variant="ghost"
-                      size={size}
-                      className="text-muted-foreground"
-                      onClick={() => {
-                        const quiet = it.quiet
-                        finish(() => {
-                          quiet?.run()
-                          stop()
-                        })
-                      }}
-                    >
-                      {it.quiet.label}
-                    </Button>
-                  )}
-                  <Button
-                    variant="ghost"
-                    size={size}
-                    className="text-muted-foreground"
-                    onClick={() =>
-                      finish(() => {
-                        skip(it)
-                        stop()
-                      })
+            <div className="mt-5 flex flex-wrap items-center gap-2">
+              {shownAnswers.map(({ a, i }) => (
+                <Button
+                  key={a.label}
+                  size="sm"
+                  variant={a.primary ? 'default' : 'outline'}
+                  className="h-auto min-h-8 max-w-full py-1 text-left whitespace-normal"
+                  onClick={() => pick(a, i)}
+                >
+                  {a.label}
+                </Button>
+              ))}
+              {(menu.length > 0 || it.quiet) && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label="More answers"
+                        className="text-muted-foreground"
+                      />
                     }
                   >
-                    Skip
-                  </Button>
-                </span>
-              }
-              pick={(a, i) =>
-                a.input
-                  ? (setTyping({ id: it.id, answer: i }), setText(''))
-                  : finish(() => a.run?.())
-              }
-            />
+                    <MoreHorizontal />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-56">
+                    {menu.map(({ a, i }) => (
+                      <DropdownMenuItem key={a.label} onClick={() => pick(a, i)}>
+                        {a.label}
+                      </DropdownMenuItem>
+                    ))}
+                    {it.quiet && (
+                      <DropdownMenuItem
+                        onClick={() => {
+                          const quiet = it.quiet
+                          finish(() => quiet?.run())
+                        }}
+                      >
+                        {it.quiet.label}
+                      </DropdownMenuItem>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+              <Button
+                size="sm"
+                variant="ghost"
+                className="ml-auto text-muted-foreground"
+                onClick={() => finish(() => skip(it))}
+              >
+                Skip
+              </Button>
+            </div>
           )}
-        </article>
-      </div>
+        </div>
+      </article>
+
+      {shown.map((x, n) => (
+        <button
+          key={x.id}
+          type="button"
+          onClick={() => {
+            stop()
+            setOpenId(x.id)
+          }}
+          className={cn(
+            'group flex h-13 items-center gap-3 px-5 text-left outline-none hover:bg-muted/50 focus-ring',
+            (n < shown.length - 1 || more > 0) && 'border-b'
+          )}
+        >
+          <span className="flex w-7 shrink-0 justify-center">
+            <Lead it={x} />
+          </span>
+          <span className="min-w-0 flex-1 truncate">{x.title}</span>
+          <span className="hidden max-w-48 shrink-0 text-sm @2xl/page:flex">
+            <Place it={x} />
+          </span>
+          <span className="flex w-24 shrink-0 justify-end">
+            <span className="inline-flex h-8 items-center rounded-[var(--hifi-button-radius,0.5rem)] border bg-card px-3 text-sm group-hover:bg-muted">
+              {NEEDS_VERB[kindOfRow(x.row)]}
+            </span>
+          </span>
+        </button>
+      ))}
+      {more > 0 && (
+        <button
+          type="button"
+          onClick={() => setAll(true)}
+          className="flex h-11 items-center gap-1 pl-15 text-left text-sm text-muted-foreground outline-none hover:text-foreground focus-ring"
+        >
+          {more} more
+          <ChevronDown className="size-3.5" />
+        </button>
+      )}
     </div>
   )
 }

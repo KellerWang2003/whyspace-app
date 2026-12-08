@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { ToolLogo } from '@/components/app/tool-logo'
 import { Pair, ProviderTile } from '@/components/app/tool-pair'
-import { NeedsFocus } from '@/app/needs-focus'
+import { NeedsList } from '@/app/needs-focus'
 import { useNeedsItems, useNeedsQueue } from '@/app/needs-model'
 import { ToolsList } from '@/app/needs-tools'
 import { TOOLS_CARD, type Row as NeedsRow } from '@/app/today-model'
@@ -333,12 +333,12 @@ function ToolsCards() {
   return (
     <div className="flex max-w-3xl flex-col gap-10">
       {n > TOOLS_PREVIEW && (
-        <Specimen name="NeedsFocus" note={`${n} came in: Review all`} className="block w-full">
+        <Specimen name="NeedsList" note={`${n} came in: Review all`} className="block w-full">
           <ToolsCard sessions={sessions} />
         </Specimen>
       )}
       <Specimen
-        name="NeedsFocus"
+        name="NeedsList"
         note={`${Math.min(n, TOOLS_PREVIEW)} came in: Looks right, on the card`}
         className="block w-full"
       >
@@ -370,5 +370,5 @@ function ToolsCard({ sessions }: { sessions: ToolSession[] }) {
     parts: sessions.flatMap((s) => s.decisions.map((d) => `d-${d.id}`))
   }
   const queue = useNeedsQueue(useNeedsItems([row]))
-  return <NeedsFocus queue={queue} onOpen={nothing} />
+  return <NeedsList queue={queue} onOpen={nothing} />
 }

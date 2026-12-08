@@ -143,7 +143,7 @@ import { Hint } from '@/app/onboarding-hint'
 import { OverviewExamples } from '@/app/overview-examples'
 import { pigmentOf } from '@/app/hifi-model'
 import { Count } from '@/app/home'
-import { NeedsFocus, Skipped } from '@/app/needs-focus'
+import { NeedsList, Skipped } from '@/app/needs-focus'
 import { useNeedsItems, useNeedsQueue } from '@/app/needs-model'
 import { ProjectSearch } from '@/app/project-search'
 import { LatestUpdatesCard, updatesOf, type Updates } from '@/app/latest-updates'
@@ -164,7 +164,7 @@ import { intentOf, summaryOf, useThreads, type Thread } from '@/app/threads'
 import { ProjectBar } from '@/app/project-header'
 import { PanelTabsHeader } from '@/components/app/panel-tabs-header'
 import { PanelToggle } from '@/components/app/panel-toggle'
-import { useNeedsRows, useTodayRows, useTodayStack } from '@/app/today-model'
+import { useNeedsRows, useTodayStack } from '@/app/today-model'
 import { ViewPills } from '@/app/view-pills'
 import { sentence } from '@/lib/format'
 import { navigate } from '@/lib/router'
@@ -1974,46 +1974,23 @@ export const CardSection = () => <WithPilot body={Card} />
 /* ---------- Needs you ---------- */
 
 export function NeedsSection() {
-  // Today's stack, with From your AI tools; beside a thread, one card a decision.
+  // Today's list, with From your AI tools first in its place.
   const queue = useNeedsQueue(useNeedsItems(useTodayStack()))
-  const besideThread = useNeedsQueue(useNeedsItems(useTodayRows()))
-  // The count above the stack, as the section header shows it: where you are, and how many you skipped.
-  const head = (q: typeof queue, compact?: boolean) => (
-    <div
-      className={
-        compact
-          ? 'mb-2 flex h-6 items-center gap-2 text-xs'
-          : 'mb-4 flex h-8 items-center gap-2 text-sm'
-      }
-    >
-      {q.current && (
-        <span className="text-muted-foreground tabular-nums">
-          {q.pos} of {q.total}
-        </span>
-      )}
-      <div className="ml-auto">
-        <Skipped queue={q} compact={compact} />
-      </div>
-    </div>
-  )
   return (
-    <>
-      <Group
-        title="On Today"
-        note="One at a time, with its source and the answers as chips; the next ones wait behind, and skipped ones wait in the list above. Every card is one height, with long words cut short"
-      >
-        <div className="max-w-3xl">
-          {head(queue)}
-          <NeedsFocus queue={queue} onOpen={() => {}} />
+    <Group
+      title="On Today"
+      note="A short list: every item a row with one verb, the top one open and answered in place. Skipped ones wait in the list above"
+    >
+      <div className="max-w-3xl">
+        <div className="mb-4 flex h-8 items-center gap-2 text-sm">
+          <span className="text-muted-foreground tabular-nums">{queue.queue.length}</span>
+          <div className="ml-auto">
+            <Skipped queue={queue} />
+          </div>
         </div>
-      </Group>
-      <Group title="Compact" note="Beside a thread">
-        <div className="max-w-sm">
-          {head(besideThread, true)}
-          <NeedsFocus queue={besideThread} onOpen={() => {}} compact />
-        </div>
-      </Group>
-    </>
+        <NeedsList queue={queue} onOpen={() => {}} />
+      </div>
+    </Group>
   )
 }
 
