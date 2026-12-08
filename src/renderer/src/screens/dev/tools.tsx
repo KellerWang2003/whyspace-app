@@ -19,6 +19,7 @@ import {
 } from '@/lib/tools'
 import { ME } from '@/lib/workspace'
 import { ConnectDialog, ManageDialog, PlacesRow } from '@/screens/account'
+import { openConnectTools } from '@/components/app/connect-tools-dialog'
 import { AllowRequest, LoadingRequest, SignInToConnect } from '@/screens/allow-tool'
 import { Group, Row, Specimen } from './kit'
 
@@ -275,6 +276,11 @@ function Dialogs() {
             </Button>
           </Specimen>
         ))}
+        <Specimen name="ConnectToolsDialog" note="Your first project opens it">
+          <Button variant="outline" size="sm" onClick={openConnectTools}>
+            Connect your AI tools
+          </Button>
+        </Specimen>
         <Specimen
           name="ManageDialog"
           note={tool === SAMPLE_TOOL ? 'A sample connection' : undefined}

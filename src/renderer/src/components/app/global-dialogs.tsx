@@ -14,7 +14,15 @@ import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { createProject, errorText, sendInvites, type InviteResult } from '@/lib/data'
-import { MY_PROJECTS, change, loadWorkspace, madeProject, projectName } from '@/lib/workspace'
+import {
+  ME,
+  MY_PROJECTS,
+  PROJECTS,
+  change,
+  loadWorkspace,
+  madeProject,
+  projectName
+} from '@/lib/workspace'
 import { navigate } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
@@ -25,6 +33,8 @@ import { AccessField } from '@/components/app/access-field'
 import { NewProjectIconButton } from '@/components/app/project-icon-picker'
 import { defaultIcon, type ProjectIcon } from '@/components/app/project-icon'
 import { WorkspaceDialog } from '@/screens/welcome'
+import { hasSeen, markSeen } from '@/app/onboarding'
+import { ConnectToolsDialog, openConnectTools } from './connect-tools-dialog'
 
 // Everything the nav opens on top of the current screen lives here, so Search, New project, Invite,
 // a new workspace and replying to a teammate work from any page.
@@ -36,6 +46,7 @@ export function GlobalDialogs() {
       <NewProjectDialog />
       <InviteDialog />
       <WorkspaceDialog />
+      <ConnectToolsDialog />
     </>
   )
 }
@@ -56,6 +67,8 @@ function NewProjectDialog() {
 
   const create = async () => {
     if (!current || !name.trim()) return
+    // Your first project opens Connect your AI tools over its Home, once (Keller, Dec 8).
+    const first = !PROJECTS.some((p) => p.createdBy === ME.id)
     setBusy(true)
     let id = ''
     const ok = await change(async () => {
@@ -66,6 +79,10 @@ function NewProjectDialog() {
     if (!ok) return
     close()
     navigate(`/p/${id}/home`)
+    if (first && !hasSeen('connect')) {
+      markSeen('connect')
+      openConnectTools()
+    }
   }
 
   return (

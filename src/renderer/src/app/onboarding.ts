@@ -20,8 +20,10 @@ import {
 // onboarding in the Debug tab starts it all over, and from then on only what you do counts, so every moment can be
 // seen again.
 
-/** The one-time tips. */
-export type Tip = 'decisions' | 'first-decision' | 'pin' | 'swipe-1' | 'swipe-2' | 'overview'
+/** The one-time tips. `connect` is the Connect your AI tools pop-up your first project opens
+ * (components/app/connect-tools-dialog.tsx). */
+export type Tip =
+  'decisions' | 'first-decision' | 'pin' | 'swipe-1' | 'swipe-2' | 'overview' | 'connect'
 
 /** What was already there when onboarding was reset. */
 type Since = {
@@ -150,8 +152,9 @@ export function useTipTurn(tip: Tip, want: boolean, rank: number): boolean {
   return best === tip
 }
 /** How much each tip matters when two are due: the overview's first visit first, then the swipe tips, the decisions
- * hint and pinning. */
+ * hint and pinning. The Connect pop-up waits for no turn: it opens the moment your first project is made. */
 export const RANK: Record<Tip, number> = {
+  connect: 0,
   overview: 100,
   'swipe-2': 90,
   'swipe-1': 80,
