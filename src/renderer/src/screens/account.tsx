@@ -552,13 +552,14 @@ export function ComingSoon({ except = [] }: { except?: string[] }) {
   )
 }
 
-// Connect, in two steps. 1: add Whyspace in the tool as a custom connector, in one click where the
-// tool has an install link (`adds`) and by pasting the address where it doesn't, then allow it on
-// Whyspace's allow page (screens/allow-tool.tsx), which the tool opens by itself. While Whyspace's
-// sign-in for AI tools is switched off, the tool can't get that far, so the dialog says so. It still
-// shows the way, because the app only knows what Supabase's own page told it a moment ago. 2: once
-// the tool is connected (`connected`), paste the standing line in its instructions, so it uses
-// Whyspace in every chat. Until then step 2 shows only its title.
+// Connect, in two steps, one open at a time (Keller, Dec 8). 1: add Whyspace in the tool as a custom connector, in one
+// click where the tool has an install link (`adds`) and by pasting the address where it doesn't, then allow it on
+// Whyspace's allow page (screens/allow-tool.tsx), which the tool opens by itself. While Whyspace's sign-in for AI
+// tools is switched off, the tool can't get that far, so the dialog says so. It still shows the way, because the app
+// only knows what Supabase's own page told it a moment ago. 2: a prompt to say to the tool, which has it add the
+// standing line to its own instructions, so it uses Whyspace in every chat. Step 2 stays folded to its title until the
+// tool is connected (`connected`); then step 1 gets a tick and folds ("Added in ChatGPT"), and step 2 opens. Either
+// folded step opens with its chevron. There's no step to test it.
 export function ConnectDialog({
   provider,
   place,
@@ -574,11 +575,16 @@ export function ConnectDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const [copied, setCopied] = useState(false)
+  // A folded step opened with its chevron: step 1 once it's done, step 2 before it's time.
+  const [openDone, setOpenDone] = useState(false)
+  const [openNext, setOpenNext] = useState(false)
   const p = provider && place ? atPlace(provider, place) : provider
   // The app it adds Whyspace in: VS Code for GitHub Copilot, the tool itself for the rest.
   const app = p?.app ?? p?.name
   // What the dialog is about: one of the company's apps (`place`), or the tool.
   const named = place?.title ?? p?.name
+  // Who step 2's prompt is said to: GitHub Copilot in VS Code, Grok Build in its app.
+  const talkTo = place?.app ?? p?.name
   // An app added from a terminal (Codex) runs a command where the others open a page.
   const command = place?.command
   const copy = () => {
@@ -608,11 +614,81 @@ export function ConnectDialog({
       Connecting isn’t switched on for Whyspace yet, so {named} can’t finish.
     </FieldError>
   )
+  // Step 1's title and what it holds, for while it's to do and, once it's done, for its unfolding.
+  const addTitle = !p
+    ? ''
+    : command
+      ? `Run this in ${p.where}`
+      : p.adds
+        ? `Add Whyspace to ${app}`
+        : `Paste this address in ${app} under ${p.where}`
+  const addIt = !p ? null : command ? (
+    // Codex adds Whyspace from a terminal, then opens the allow page to sign in.
+    <>
+      <div className="flex items-center gap-1.5 rounded-lg border bg-muted/40 py-1 pr-1 pl-3">
+        <code className="min-w-0 flex-1 font-mono text-xs break-all select-all">{command}</code>
+        <Button
+          size="icon"
+          variant="ghost"
+          className="size-7 shrink-0"
+          aria-label="Copy command"
+          onClick={copy}
+        >
+          {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+        </Button>
+      </div>
+      {signInOff}
+    </>
+  ) : p.adds ? (
+    // One click adds Whyspace, with its address filled in. The address waits behind "Copy the address instead", for
+    // anyone who'd rather paste it (Keller picked this, Dec 5).
+    <>
+      <Button className="w-full" onClick={() => platform.openExternal(p.page)}>
+        Add to {app}
+        <ExternalLink className="size-3.5" />
+      </Button>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="justify-self-center text-muted-foreground"
+        onClick={copy}
+      >
+        {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+        {copied ? 'Address copied' : 'Copy the address instead'}
+      </Button>
+      {signInOff}
+    </>
+  ) : (
+    <>
+      <div className="flex items-center gap-1.5 rounded-lg border bg-muted/40 py-1 pr-1 pl-3">
+        <code className="min-w-0 flex-1 truncate font-mono text-xs select-all">
+          {CONNECTOR_URL}
+        </code>
+        <Button
+          size="icon"
+          variant="ghost"
+          className="size-7"
+          aria-label="Copy address"
+          onClick={copy}
+        >
+          {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+        </Button>
+      </div>
+      <Button className="w-full" onClick={() => platform.openExternal(p.page)}>
+        Continue in {app}
+      </Button>
+      {signInOff}
+    </>
+  )
   return (
     <Dialog
       open={!!p}
       onOpenChange={(o) => {
-        if (!o) setCopied(false)
+        if (!o) {
+          setCopied(false)
+          setOpenDone(false)
+          setOpenNext(false)
+        }
         onOpenChange(o)
       }}
     >
@@ -623,93 +699,31 @@ export function ConnectDialog({
               <Pair name={place?.app ?? p.name} />
               <DialogTitle className="type-heading">Connect {named}</DialogTitle>
               <DialogDescription className="sr-only">
-                Add Whyspace in {app}, then paste a line in {app}’s settings.
+                Add Whyspace in {app}, then say a line to {talkTo}.
               </DialogDescription>
             </DialogHeader>
             <ol className="grid gap-5">
               {connected ? (
-                <Step mark="done" title={`${named} is connected`} muted />
-              ) : command ? (
-                // Codex adds Whyspace from a terminal, then opens the allow page to sign in.
-                <Step mark="1" title={`Run this in ${p.where}`}>
-                  <div className="flex items-center gap-1.5 rounded-lg border bg-muted/40 py-1 pr-1 pl-3">
-                    <code className="min-w-0 flex-1 font-mono text-xs break-all select-all">
-                      {command}
-                    </code>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="size-7 shrink-0"
-                      aria-label="Copy command"
-                      onClick={copy}
-                    >
-                      {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-                    </Button>
-                  </div>
-                  {signInOff}
-                </Step>
-              ) : p.adds ? (
-                // One click adds Whyspace, with its address filled in. The address waits behind
-                // "Copy the address instead", for anyone who'd rather paste it (Keller picked this, Dec 5).
-                <Step mark="1" title={`Add Whyspace to ${app}`}>
-                  <Button className="w-full" onClick={() => platform.openExternal(p.page)}>
-                    Add to {app}
-                    <ExternalLink className="size-3.5" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="justify-self-center text-muted-foreground"
-                    onClick={copy}
-                  >
-                    {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-                    {copied ? 'Address copied' : 'Copy the address instead'}
-                  </Button>
-                  {signInOff}
+                <Step
+                  mark="done"
+                  title={`Added in ${app}`}
+                  fold={{ open: openDone, onOpenChange: setOpenDone }}
+                >
+                  {addIt}
                 </Step>
               ) : (
-                <Step mark="1" title={`Paste this address in ${app} under ${p.where}`}>
-                  <div className="flex items-center gap-1.5 rounded-lg border bg-muted/40 py-1 pr-1 pl-3">
-                    <code className="min-w-0 flex-1 truncate font-mono text-xs select-all">
-                      {CONNECTOR_URL}
-                    </code>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="size-7"
-                      aria-label="Copy address"
-                      onClick={copy}
-                    >
-                      {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-                    </Button>
-                  </div>
-                  <Button className="w-full" onClick={() => platform.openExternal(p.page)}>
-                    Continue in {app}
-                  </Button>
-                  {signInOff}
+                <Step mark="1" title={addTitle}>
+                  {addIt}
                 </Step>
               )}
-              {connected ? (
-                <Step mark="2" title={`Paste this in ${p.instructions}`}>
-                  <StandingLine />
-                  {p.projectsReplace && (
-                    <p className="text-sm text-muted-foreground">
-                      A {p.name} project with its own instructions needs it there too.
-                    </p>
-                  )}
-                  {p.instructionsPage && (
-                    <Button
-                      className="w-full"
-                      onClick={() => platform.openExternal(p.instructionsPage!)}
-                    >
-                      Open {p.name}’s settings
-                      <ExternalLink className="size-3.5" />
-                    </Button>
-                  )}
-                </Step>
-              ) : (
-                <Step mark="2" title={`Paste a line in ${app}’s settings`} muted />
-              )}
+              <Step
+                mark="2"
+                title={`Say this to ${talkTo}`}
+                muted={!connected}
+                fold={connected ? undefined : { open: openNext, onOpenChange: setOpenNext }}
+              >
+                <StandingLine say />
+              </Step>
             </ol>
           </>
         )}
@@ -719,32 +733,61 @@ export function ConnectDialog({
 }
 
 // A step of Connect: its number in a ring, or a check on Forest once it's done, then its title and
-// what it holds. A step that's done or still to come shows only its title, muted.
+// what it holds. A step that's done or still to come is folded to its title, muted, and opens with
+// its chevron (`fold`).
 function Step({
   mark,
   title,
   muted = false,
+  fold,
   children
 }: {
   mark: string
   title: string
   muted?: boolean
+  fold?: { open: boolean; onOpenChange: (open: boolean) => void }
   children?: ReactNode
 }) {
   const done = mark === 'done'
+  const quiet = muted || done
+  const ring = (
+    <span
+      className={cn(
+        'flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-medium',
+        done && 'border-primary bg-primary text-primary-foreground',
+        muted && !done && 'text-muted-foreground'
+      )}
+    >
+      {done ? <Check className="size-3.5" aria-label="Done" /> : mark}
+    </span>
+  )
+  if (fold)
+    return (
+      <li>
+        <Collapsible open={fold.open} onOpenChange={fold.onOpenChange} className="flex gap-3">
+          {ring}
+          <div className="grid min-w-0 flex-1 gap-3 pt-0.5">
+            <CollapsibleTrigger className="group flex items-center gap-2 rounded-sm text-left outline-none focus-ring">
+              <span
+                className={cn(
+                  'min-w-0 flex-1 text-sm',
+                  quiet ? 'text-muted-foreground' : 'font-medium'
+                )}
+              >
+                {title}
+              </span>
+              <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-data-panel-open:rotate-180" />
+            </CollapsibleTrigger>
+            <CollapsibleContent className="grid gap-3">{children}</CollapsibleContent>
+          </div>
+        </Collapsible>
+      </li>
+    )
   return (
     <li className="flex gap-3">
-      <span
-        className={cn(
-          'flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-medium',
-          done && 'border-primary bg-primary text-primary-foreground',
-          muted && !done && 'text-muted-foreground'
-        )}
-      >
-        {done ? <Check className="size-3.5" aria-label="Done" /> : mark}
-      </span>
+      {ring}
       <div className="grid min-w-0 flex-1 gap-3 pt-0.5">
-        <p className={cn('text-sm', muted ? 'text-muted-foreground' : 'font-medium')}>{title}</p>
+        <p className={cn('text-sm', quiet ? 'text-muted-foreground' : 'font-medium')}>{title}</p>
         {children}
       </div>
     </li>

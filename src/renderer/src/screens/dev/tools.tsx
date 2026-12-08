@@ -269,7 +269,7 @@ function Dialogs() {
           </Button>
         </Specimen>
         {PROVIDERS.map((p) => (
-          <Specimen key={p.name} name="ConnectDialog" note="Connected: paste the line">
+          <Specimen key={p.name} name="ConnectDialog" note="Connected: say this to the tool">
             <Button variant="outline" size="sm" onClick={() => open(p, { connected: true })}>
               Connect {p.name}
             </Button>
