@@ -82,7 +82,7 @@ export type Scope = 'home' | 'board'
 // this computer, so opening the app again within 8 hours shows the same one without asking.
 const KEY = 'whyspace.updates-summary'
 type Summary = { since: string; at: string; text: string }
-type Kept = Record<string, Summary>
+export type Kept = Record<string, Summary>
 function readKept(): Kept {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? '{}')
@@ -117,6 +117,27 @@ function keep(id: string, summary: Summary) {
   }
 }
 
+/** Puts away a project's sentences, Home's and the board's, when you mark it as seen. Returns them for Undo. */
+export function forgetSummaries(projectId: string): Kept {
+  const gone: Kept = {}
+  const rest: Kept = {}
+  for (const [id, s] of Object.entries(kept)) (id.endsWith(`:${projectId}`) ? gone : rest)[id] = s
+  if (!Object.keys(gone).length) return gone
+  kept = rest
+  try {
+    localStorage.setItem(KEY, JSON.stringify(kept))
+  } catch {
+    /* storage blocked */
+  }
+  told()
+  return gone
+}
+/** Brings back sentences forgetSummaries put away. */
+export function keepSummaries(sentences: Kept): void {
+  for (const [id, s] of Object.entries(sentences)) keep(id, s)
+  if (Object.keys(sentences).length) told()
+}
+
 // One question at a time for each sentence, however many cards show it. `missed`: your Bobbin couldn't write it, so
 // the card says it in plain words until Refresh.
 const asking = new Set<string>()
@@ -137,16 +158,18 @@ function ask(id: string, projectId: string, since: string) {
 /**
  * Where a card's news starts: from the sentence your Bobbin kept, while it's fresh, so the sentence and the news under
  * it are about the same stretch. Otherwise from `visit`, your last visit. Settled once when the card opens, so a
- * sentence that turns 8 hours old while you're looking stays until you open the project again or press Refresh.
+ * sentence that turns 8 hours old while you're looking stays until you open the project again or press Refresh. Mark as
+ * seen moves `visit` and puts the sentence away, so it starts again from then.
  */
 export function useSummarySince(scope: Scope, projectId: string, visit: string): string {
   const id = idOf(scope, projectId)
   const pick = () => {
     const k = kept[id]
-    return { id, since: fresh(k) ? k.since : visit }
+    return { id, visit, since: fresh(k) ? k.since : visit }
   }
   const [settled, setSettled] = useState(pick)
-  if (settled.id !== id) {
+  // Again when your last visit moves: you marked the project as seen, or undid it.
+  if (settled.id !== id || settled.visit !== visit) {
     const next = pick()
     setSettled(next)
     return next.since
