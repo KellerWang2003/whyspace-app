@@ -21,6 +21,7 @@ test('a page’s link keeps its shape and loses its ids and what follows a ?', (
   )
   assert.equal(routeOf('#/join?code=abc123&email=sam@example.com'), '#/join')
   assert.equal(routeOf('#/today'), '#/today')
+  assert.equal(routeOf(''), '#/')
   assert.equal(routeOf('#access_token=abc&refresh_token=def'), '')
   assert.equal(routeOf('#/allow&token=abc'), '#/allow')
   assert.equal(routeOf('#/' + 'x'.repeat(400)).length, 200)

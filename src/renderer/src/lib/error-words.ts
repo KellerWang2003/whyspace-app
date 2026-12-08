@@ -8,9 +8,10 @@ export function plain(text: string): string {
   return text.replace(IDS, ':id').replace(EMAILS, ':email')
 }
 
-// The page's link without ids and without what's after a ? (an invite's or an account email's code). Anything
+// The page's link (#/ is where the app opens) without ids and without what's after a ? (an invite's or an account email's code). Anything
 // that isn't a page's link says nothing: a sign-in coming back puts its tokens where the link goes.
 export function routeOf(hash: string): string {
+  if (!hash) return '#/'
   if (!hash.startsWith('#/')) return ''
   return plain(hash.split(/[?&=]/)[0]).slice(0, 200)
 }
