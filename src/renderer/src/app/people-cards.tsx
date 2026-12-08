@@ -128,11 +128,18 @@ function OnItRow({ row: { activity: a, artifact } }: { row: OnRow }) {
 }
 
 // The side column's card: its title, like Events', then who's on what.
-export function WhosOnWhatSection(props: { projects: string[]; part?: string }) {
+export function WhosOnWhatSection({
+  className,
+  ...props
+}: {
+  projects: string[]
+  part?: string
+  className?: string
+}) {
   return (
     <section
       aria-label="Who’s on what"
-      className={cn('flex flex-col', SIDE_CARD, 'p-(--side-inner-pad)')}
+      className={cn('flex flex-col', SIDE_CARD, 'p-(--side-inner-pad)', className)}
     >
       <h2 className="mx-3.5 mt-3.5 mb-3 flex h-8 items-center type-section">Who’s on what</h2>
       <WhosOnWhat {...props} />

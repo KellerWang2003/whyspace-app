@@ -49,15 +49,29 @@ export function SideCard({
 }
 
 // The column itself: full height at the right of a wide page with its own scroll, under the page on a narrow one.
-export function SideColumn({ children }: { children: ReactNode }) {
+// `paired`: a project's Home keeps its shape on a narrow page, as when the Decisions and artifacts panel is open
+// (Keller, Dec 8): its cards sit straight under the page's content, lined up with it, in two columns, the groups it's
+// given (SideGroup) side by side.
+export function SideColumn({ children, paired }: { children: ReactNode; paired?: boolean }) {
   return (
     <aside
       aria-label="Events and people"
-      className="flex shrink-0 flex-col gap-3 border-t p-6 sm:px-5 sm:py-12 @5xl/page:w-84 @5xl/page:overflow-y-auto @5xl/page:border-t-0"
+      className={cn(
+        'flex shrink-0 flex-col gap-3 @5xl/page:w-84 @5xl/page:overflow-y-auto',
+        paired
+          ? 'px-6 pb-6 sm:-mt-8 sm:flex-row sm:items-start sm:px-12 sm:pb-16 @5xl/page:mt-0 @5xl/page:flex-col @5xl/page:items-stretch @5xl/page:px-5 @5xl/page:py-12'
+          : 'border-t p-6 sm:px-5 sm:py-12 @5xl/page:border-t-0'
+      )}
     >
       {children}
     </aside>
   )
+}
+
+// One of a paired column's two groups: a column of its own on a narrow page, and nothing of its own beside the page,
+// where its cards join the column in the order they ask for (`@5xl/page:order-*` on each card).
+export function SideGroup({ children }: { children: ReactNode }) {
+  return <div className="flex min-w-0 flex-col gap-3 sm:flex-1 @5xl/page:contents">{children}</div>
 }
 
 // A project or thread page with the side column. `children` is the page's main content, filling the width on the left.
@@ -67,10 +81,13 @@ export function SideColumn({ children }: { children: ReactNode }) {
 export function PageWithSide({
   side,
   corner,
+  paired,
   children
 }: {
   side: ReactNode
   corner?: ReactNode
+  // Its side is two SideGroups, side by side under the page when it's narrow.
+  paired?: boolean
   children: ReactNode
 }) {
   // The room to leave for the card: its height, or 0 while it shows nothing.
@@ -88,10 +105,14 @@ export function PageWithSide({
           {/* The thread cards and knots size themselves to this column, not the window. */}
           <div className={cn('@container gap-8', PROJECT_COLUMN)}>{children}</div>
         </div>
-        <SideColumn>
+        <SideColumn paired={paired}>
           {side}
           {room > 0 && (
-            <div aria-hidden className="hidden shrink-0 @5xl/page:block" style={{ height: room }} />
+            <div
+              aria-hidden
+              className="order-last hidden shrink-0 @5xl/page:block"
+              style={{ height: room }}
+            />
           )}
         </SideColumn>
         {room > 0 && (

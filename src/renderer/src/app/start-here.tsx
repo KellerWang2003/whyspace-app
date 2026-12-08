@@ -12,7 +12,8 @@ import { Illo } from '@/components/brand/illo/pieces'
 import { navigate } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
-import { useDataVersion, type Project } from '@/lib/workspace'
+import { ME, WORKSPACE, useDataVersion, type Project } from '@/lib/workspace'
+import { isNewToMe, useSeen as useMarkedSeen } from './caught-model'
 import {
   endStartHere,
   pressedConnect,
@@ -22,35 +23,50 @@ import {
   useOnboarding,
   type Step
 } from './onboarding'
-import { ProjectStart, closeStart, useConnected, useToastsAbove } from './project-start'
+import { ProjectStart, closeStart, useConnected } from './project-start'
 import { NewThreadDialog } from './thread-ui'
+import { usePutAway } from './where-it-stands'
 
-// Start here (Keller, Dec 6, app/onboarding.ts): one checklist for the whole app, at the bottom right of a project's
-// Home, in Quick start's place while it's open. Create a project starts ticked, then Connect your AI tools first
-// (the connect flow shows the prompt to copy, so Start here doesn't), Add a thread, and Invite your team, which
-// someone working alone can skip. Each step ticks itself off as you do it, wherever you do it. It goes once every
-// step is done or you close it, and the decisions hint follows. Quick start shows on new projects after that, as before.
+// Start here (Keller, Dec 6, app/onboarding.ts): one checklist for the whole app, at the top of the side column on a
+// project's Home, above Events (Keller, Dec 8: it sat at the bottom right and covered Who's on what). Create a project
+// starts ticked, then Connect your AI tools first (the connect flow shows the prompt to copy, so Start here doesn't),
+// Add a thread, and Invite your team, which someone working alone can skip. Someone who joined the workspace gets
+// their own steps instead: Connect your AI tools, Catch up on the project and Pin your projects. Each step ticks itself
+// off as you do it, wherever you do it. It goes once every step is done or you close it, and the decisions hint
+// follows. Quick start shows on new projects after that, at the bottom right, as before.
 
-/** The card at the bottom right of a project's Home: Start here while it's open, otherwise Quick start. */
+/** The card at the bottom right of a project's Home: Quick start, once Start here is over. */
 export function ProjectCorner({ project }: { project: Project }) {
   useOnboarding()
-  if (startHereOpen() && !project.archived) return <StartHere project={project} />
+  if (startHereOpen() && !project.archived) return null
   return <ProjectStart project={project} />
 }
 
-function StartHere({ project }: { project: Project }) {
+/** Start here, at the top of a project's side column while it's open. */
+export function StartHereSide({ project, className }: { project: Project; className?: string }) {
+  useOnboarding()
+  if (!startHereOpen() || project.archived) return null
+  return <StartHere project={project} className={className} />
+}
+
+function StartHere({ project, className }: { project: Project; className?: string }) {
   useDataVersion()
+  useMarkedSeen()
+  const away = usePutAway()
   const { current, setInviteOpen } = useStore()
   const connected = useConnected()
-  const place = useRef<HTMLDivElement>(null)
   const [adding, setAdding] = useState(false)
   const [leaving, setLeaving] = useState(false)
   // Whether it showed with a step still to do, so finishing it here closes this project's Quick start too.
   const showed = useRef(false)
-  const steps = connected === null ? null : startSteps(connected, !current?.limited)
+  // Someone who joined the workspace, rather than the one who made it.
+  const joined =
+    !!WORKSPACE.ownerId && WORKSPACE.ownerId !== ME.id
+      ? { project: project.name, caughtUp: !isNewToMe(project.id) || project.id in away }
+      : undefined
+  const steps = connected === null ? null : startSteps(connected, !current?.limited, joined)
   const done = !!steps && steps.every((s) => s.done)
   const showing = !!steps && !done
-  useToastsAbove(place, showing)
   useEffect(() => {
     if (showing) showed.current = true
     if (!done) return
@@ -70,15 +86,20 @@ function StartHere({ project }: { project: Project }) {
       navigate('/settings/connectors')
     } else if (step.id === 'thread') setAdding(true)
     else if (step.id === 'invite') setInviteOpen(true)
+    else if (step.id === 'catch-up')
+      document
+        .getElementById('where-it-stands')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    else if (step.id === 'pin') navigate('/projects')
   }
   return (
-    <div ref={place}>
+    <div className={className}>
       <StartHereCard
         steps={steps}
         onAct={act}
         onSkip={skipInvite}
         onClose={close}
-        className={leaving ? 'hifi-fade-out' : 'hifi-rise'}
+        className={cn('w-full', leaving ? 'hifi-fade-out' : 'hifi-rise')}
       />
       <NewThreadDialog projectId={project.id} open={adding} onOpenChange={setAdding} />
     </div>
@@ -88,7 +109,9 @@ function StartHere({ project }: { project: Project }) {
 const ACTION: Partial<Record<Step['id'], string>> = {
   connect: 'Connect',
   thread: 'Add',
-  invite: 'Invite'
+  invite: 'Invite',
+  'catch-up': 'Open',
+  pin: 'Pin'
 }
 
 /** The checklist itself, in Quick start's look: the gray tray's edge around a paper card. Only the next step to do has

@@ -63,7 +63,10 @@ export function putAway(projectId: string, docNumber: number): void {
   watchers.forEach((w) => w())
 }
 
-const usePutAway = (): Record<string, number> => {
+/** Whether you put a project's Where it stands away, at any version of its doc. */
+export const wasPutAway = (projectId: string): boolean => projectId in awayOf()
+
+export const usePutAway = (): Record<string, number> => {
   useSyncExternalStore(subscribe, () => version)
   return awayOf()
 }
@@ -169,7 +172,8 @@ function NewestDecisions({ project }: { project: Project }) {
             <li
               key={d.id}
               className={cn(
-                i > 0 && 'relative before:absolute before:inset-x-3 before:top-0 before:border-t'
+                i > 0 &&
+                  'relative before:absolute before:inset-x-3 before:top-0 before:border-t before:border-border'
               )}
             >
               <DecisionLine

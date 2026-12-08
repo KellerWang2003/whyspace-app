@@ -2705,6 +2705,12 @@ export const BoardSection = () => <WithPilot body={KnotBoard} />
 
 /* ---------- Empty states ---------- */
 
+// A joiner's own steps (Keller, Dec 8), with Connect done.
+const JOINED_STEPS: Step[] = [
+  { id: 'connect', label: 'Connect your AI tools', done: true },
+  { id: 'catch-up', label: 'Catch up on Whiskr', done: false },
+  { id: 'pin', label: 'Pin your projects', done: false }
+]
 const START_STEPS: Step[] = [
   { id: 'project', label: 'Create a project', done: true },
   { id: 'connect', label: 'Connect your AI tools', done: false },
@@ -2775,7 +2781,8 @@ export function EmptySection() {
           <StartCard name="Whiskr" look={{ kind: 'copy' }} whole />
         </Specimen>
       </Row>
-      {/* Start here (Keller, Dec 6): in Quick start's place until every step is done or it's closed. */}
+      {/* Start here (Keller, Dec 6): at the top of the side column (Keller, Dec 8) until every step is done or it's
+          closed. */}
       <Row>
         <Specimen name="StartHereCard" note="Just made a project">
           <StartHereCard steps={START_STEPS} />
@@ -2787,6 +2794,9 @@ export function EmptySection() {
           <StartHereCard
             steps={START_STEPS.map((step) => ({ ...step, done: step.id !== 'invite' }))}
           />
+        </Specimen>
+        <Specimen name="StartHereCard" note="Someone who joined the workspace">
+          <StartHereCard steps={JOINED_STEPS} />
         </Specimen>
       </Row>
       <Row>
