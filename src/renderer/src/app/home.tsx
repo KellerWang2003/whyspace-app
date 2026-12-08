@@ -6,7 +6,6 @@ import { DecisionList, DecisionsFooter, decisionMatches } from './decision-list'
 import { ArchivedProjectNote } from './archived-project-note'
 import { PageWithSide, SIDE_CARD } from './project-side'
 import { ComingUp } from './coming-up'
-import { LatestUpdates } from './latest-updates'
 import { WhosOnWhatSection } from './people-cards'
 import { ProjectSearch } from './project-search'
 import { FirstThread, ProjectCorner } from './start-here'
@@ -15,6 +14,7 @@ import { ArchivedThreadNote } from './thread-ui'
 import { ThreadToolbarSlot } from './thread-toolbar'
 import { threadOf, useThreads, type Thread } from './threads'
 import { useAllTasks, useArtifacts } from './work'
+import { HomeLead } from './where-it-stands'
 
 // Home: the project's landing page (Keller, Nov 21, IA refresh): what changed since your last visit (Latest updates),
 // and Events and Who's on what in the side column at the far right, as on Today. Its tasks are a page of their own,
@@ -74,8 +74,9 @@ export function ProjectHome({
         <ArchivedProjectNote project={project} />
         {thread && <ArchivedThreadNote projectId={project.id} thread={thread} />}
         {firstThread && <FirstThread project={project} />}
-        {/* What changed since you were last here, first (Keller, Nov 23). */}
-        {!quiet && <LatestUpdates project={project} part={thread?.part} />}
+        {/* What changed since you were last here, first (Keller, Nov 23), or where the project stands when it's new to
+            you or nothing is new (Keller, Dec 8, app/where-it-stands.tsx). */}
+        {!quiet && <HomeLead project={project} part={thread?.part} />}
         {thread && (
           <section aria-labelledby="knots" className="flex flex-col gap-3">
             <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2">

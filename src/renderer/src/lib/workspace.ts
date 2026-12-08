@@ -221,6 +221,8 @@ export type Project = {
   archivedTool?: string
   lastSeenAt?: string
   createdAt: string
+  // Who started it. Nobody for a project whose starter's account is gone.
+  createdBy?: string
 }
 
 // Knots: Open, In progress, Tied.
@@ -1125,7 +1127,8 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
       archivedBy: p.archived_by ?? undefined,
       archivedTool: p.archived_tool ?? undefined,
       lastSeenAt: mine?.last_seen_at ?? undefined,
-      createdAt: p.created_at
+      createdAt: p.created_at,
+      createdBy: p.created_by ?? undefined
     }
   })
   MY_PROJECTS = PROJECTS.filter((p) => !p.archived)

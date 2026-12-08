@@ -147,6 +147,7 @@ import { NeedsFocus, Skipped } from '@/app/needs-focus'
 import { useNeedsItems, useNeedsQueue } from '@/app/needs-model'
 import { ProjectSearch } from '@/app/project-search'
 import { LatestUpdatesCard, updatesOf, type Updates } from '@/app/latest-updates'
+import { WhereItStands } from '@/app/where-it-stands'
 import { CAUGHT_UP, NOTHING_NEW, plainSummary, type Said } from '@/app/updates-summary'
 import { accentOf } from '@/app/artifact-parts'
 import { ArtifactPicture } from '@/components/app/artifact-picture'
@@ -1713,6 +1714,23 @@ function Rows({ project }: { project: Project }) {
         note="The top of a project's Home: your Bobbin's sentence on what changed since your last visit, the artifacts that changed, and one line that counts the decisions and opens them. There's always a sentence: with nothing new, or after the X, it says so."
       >
         <LatestUpdatesStates projectId={project.id} />
+      </Group>
+      <Group
+        title="Where it stands"
+        note="Latest updates' place on a project's Home when the project is new to you, or when nothing is new since you marked it as seen: the context doc in full, then the five newest decisions with their why. The X puts it away until the doc is written again."
+      >
+        <div className="flex max-w-3xl flex-col gap-8 @container [&_figure]:items-stretch">
+          <Specimen name="A project new to you" className="block w-full">
+            <div className="flex flex-col gap-8">
+              <WhereItStands project={project} quiet={false} onDismiss={() => undefined} />
+            </div>
+          </Specimen>
+          <Specimen name="Nothing new since you were last here" className="block w-full">
+            <div className="flex flex-col gap-8">
+              <WhereItStands project={project} quiet onDismiss={() => undefined} />
+            </div>
+          </Specimen>
+        </div>
       </Group>
       <Group
         title="Artifact pictures"

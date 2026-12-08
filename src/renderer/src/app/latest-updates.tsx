@@ -33,7 +33,8 @@ import { useAllTasks, useArtifacts, type Item } from './work'
 // them, the artifacts that changed, as chips (Keller, Dec 5). The single changes (decisions
 // added, open questions decided, decisions edited, knots tied) fold into one quiet line that counts them, "5 decisions
 // added", and opens them in place, each saying who did it: "You decided", "Maya edited". Archiving tells nobody, so
-// it isn't here. It can't be dismissed (Keller, Dec 4): it always shows what's new since your last visit. Your last
+// it isn't here. It can't be dismissed (Keller, Dec 4): it always shows what's new since your last visit, except where Where
+// it stands takes its place (app/where-it-stands.tsx). Your last
 // visit is when you pressed Mark as seen (Keller, Dec 8), never just opening the project.
 
 // "Since 14:20", "Since yesterday", "Since Friday" or "Since Nov 12".

@@ -79,7 +79,7 @@ export async function loadWorkspaceRows() {
       supabase
         .from('projects')
         .select(
-          'id, workspace_id, name, brief, created_at, icon, color, cover_path, archived_at, archived_by, archived_tool'
+          'id, workspace_id, name, brief, created_at, created_by, icon, color, cover_path, archived_at, archived_by, archived_tool'
         )
         .order('created_at')
     ),
