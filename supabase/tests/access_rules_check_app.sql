@@ -275,7 +275,12 @@ begin
   insert into public.artifacts (project_id, name, body) values (whiskr, 'Pasted note', 'Some pasted text.') returning id into my_artifact2;
   delete from public.artifacts where id = my_artifact2;
   get diagnostics n = row_count;
-  r := r || format(E'\n%s Whiskr member: removes an artifact they added (%s row removed)', case when n = 1 then 'ok  ' else 'FAIL' end, n);
+  r := r || format(E'\n%s Whiskr member: can''t delete a doc they added, only archive it (%s rows removed)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
+  -- The one delete the app makes: taking back the artifact of an upload that just failed.
+  insert into public.artifacts (project_id, name, file_path) values (whiskr, 'Upload that failed', whiskr || '/x/failed.pdf') returning id into my_artifact2;
+  delete from public.artifacts where id = my_artifact2;
+  get diagnostics n = row_count;
+  r := r || format(E'\n%s Whiskr member: takes back the artifact of an upload that just failed (%s row removed)', case when n = 1 then 'ok  ' else 'FAIL' end, n);
 
   -- Meetings and milestones
   begin

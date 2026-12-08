@@ -62,6 +62,12 @@ begin
   as_keller := json_build_object('sub', k_uid, 'role', 'authenticated')::text;
   as_tool := json_build_object('sub', t_uid, 'role', 'authenticated', 'client_id', gen_random_uuid())::text;
 
+  -- These checks save Bobbin's work, so the request carries the proof the duet Edge Function sends
+  -- (only_bobbin_saves_bobbins_work). only_bobbin_saves_check.sql tries the steps without one.
+  insert into private.duet_proofs (id, user_id)
+    select '0b0bb1e5-0000-4000-8000-000000000001', u.id from auth.users u;
+  perform set_config('request.headers', '{"x-whyspace-proof":"0b0bb1e5-0000-4000-8000-000000000001"}', true);
+
   perform set_config('role', 'authenticated', true);
 
   -- People write it ------------------------------------------------------------------------

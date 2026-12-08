@@ -32,6 +32,7 @@ import {
 } from '../_shared/http.ts'
 import { Granola, type Listed, type Meeting, SignedOut, listed, meetings } from './mcp.ts'
 import { authorizeUrl, readState, renew, trade } from './oauth.ts'
+import { open, seal } from './sealed.ts'
 
 type Call = {
   admin: SupabaseClient
@@ -84,8 +85,9 @@ async function finish({ admin, profile, body }: Call): Promise<Response> {
     p_profile: profile,
     p_account: account,
     p_client_id: tokens.client,
-    p_access_token: tokens.access,
-    p_refresh_token: tokens.refresh,
+    // Sealed: the database never keeps a token it could be read from (sealed.ts).
+    p_access_token: await seal(tokens.access, secretKey()),
+    p_refresh_token: tokens.refresh ? await seal(tokens.refresh, secretKey()) : null,
     p_expires_at: tokens.expires
   })
   if (error) return refusal(error, 'granola_connect')
@@ -131,8 +133,8 @@ async function renewNow(
   if (tokens === 'refused') return 'broken'
   const { error } = await admin.rpc('granola_tokens_saved', {
     p_profile: profile,
-    p_access_token: tokens.access,
-    p_refresh_token: tokens.refresh,
+    p_access_token: await seal(tokens.access, secretKey()),
+    p_refresh_token: tokens.refresh ? await seal(tokens.refresh, secretKey()) : null,
     p_expires_at: tokens.expires
   })
   if (error) throw new Error(`Saving the renewed sign-in failed: ${error.message}`)
@@ -188,6 +190,13 @@ async function meetingsAction({ admin, profile }: Call): Promise<Response> {
   const link = data as Link | null
   if (!link) return reply(200, { meetings: [], why: 'not-connected' })
   if (link.broken) return reply(200, { meetings: [], why: 'broken' })
+  // The tokens come sealed. One that won't open was sealed with a key the project no longer has,
+  // so the sign-in is as good as ended: Settings asks them to reconnect.
+  const access = await open(link.access_token, secretKey())
+  const refresh = link.refresh_token ? await open(link.refresh_token, secretKey()) : null
+  if (access === null || (link.refresh_token && refresh === null)) return broken(admin, profile)
+  link.access_token = access
+  link.refresh_token = refresh
 
   let token = await freshToken(admin, profile, link)
   if (token === 'broken') return broken(admin, profile)

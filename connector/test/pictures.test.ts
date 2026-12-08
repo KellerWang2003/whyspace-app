@@ -8,7 +8,7 @@ const supabase = await startSupabase()
 configure(supabase)
 const { default: connector } = await import('../api/mcp.js')
 const { PROBLEMS } = await import('../src/words.js')
-const { web, safeSvg, kindOf } = await import('../src/pictures.js')
+const { web, safeSvg, kindOf, isPublicAddress, publicLookup } = await import('../src/pictures.js')
 
 const PROJECT = randomUUID()
 const DOC = randomUUID()
@@ -254,5 +254,89 @@ describe('what counts as a picture Whyspace keeps', () => {
     ])
       assert.equal(safeSvg(bad), null, bad)
     assert.ok(safeSvg('<svg><use href="#a"/></svg>'))
+  })
+})
+
+describe('where a picture link really leads', () => {
+  it('knows the public web from this machine, private networks and set-aside ranges', () => {
+    for (const address of ['93.184.216.34', '1.1.1.1', '2606:4700:4700::1111', '::ffff:1.1.1.1'])
+      assert.equal(isPublicAddress(address), true, address)
+    for (const address of [
+      '127.0.0.1',
+      '10.1.2.3',
+      '172.16.0.1',
+      '172.31.255.255',
+      '192.168.1.1',
+      '169.254.169.254',
+      '100.64.0.1',
+      '0.0.0.0',
+      '224.0.0.1',
+      '255.255.255.255',
+      '::1',
+      '::',
+      'fd00::1',
+      'fe80::1',
+      '::ffff:127.0.0.1',
+      '::ffff:169.254.169.254',
+      '::ffff:7f00:1',
+      '64:ff9b::7f00:1',
+      'not an address'
+    ])
+      assert.equal(isPublicAddress(address), false, address)
+  })
+
+  // A name's addresses, as a stand-in for DNS.
+  const dns =
+    (...addresses: string[]) =>
+    (_: string, __: unknown, done: (e: Error | null, a: unknown[]) => void): void =>
+      done(
+        null,
+        addresses.map((address) => ({ address, family: address.includes(':') ? 6 : 4 }))
+      )
+  const look = (find: unknown, all = false): Promise<unknown> =>
+    new Promise((resolve, reject) =>
+      publicLookup(
+        'pictures.example',
+        { all },
+        (error: Error | null, address: unknown) => (error ? reject(error) : resolve(address)),
+        find as never
+      )
+    )
+
+  it('connects to a name that leads to the public web', async () => {
+    assert.equal(await look(dns('93.184.216.34')), '93.184.216.34')
+    assert.deepEqual(await look(dns('93.184.216.34', '2606:4700:4700::1111'), true), [
+      { address: '93.184.216.34', family: 4 },
+      { address: '2606:4700:4700::1111', family: 6 }
+    ])
+  })
+
+  it('turns away a public-looking name that leads somewhere private, even among public ones', async () => {
+    await assert.rejects(look(dns('127.0.0.1')), /isn't on the public web/)
+    await assert.rejects(look(dns('169.254.169.254')), /isn't on the public web/)
+    await assert.rejects(look(dns('93.184.216.34', '10.0.0.5')), /isn't on the public web/)
+    await assert.rejects(look(dns('::ffff:192.168.0.1'), true), /isn't on the public web/)
+    await assert.rejects(look(dns()), /isn't on the public web/)
+  })
+
+  it('really asks DNS when nothing stands in: localhost is this machine', async () => {
+    await assert.rejects(
+      new Promise((resolve, reject) =>
+        publicLookup('localhost', {}, (error: Error | null, address: unknown) =>
+          error ? reject(error) : resolve(address)
+        )
+      ),
+      /isn't on the public web/
+    )
+  })
+
+  it('never reaches this machine through the real way out', async () => {
+    await assert.rejects(
+      web.fetch('https://localhost:9/x.png', {
+        signal: AbortSignal.timeout(2000),
+        headers: { Accept: 'image/*' }
+      }),
+      /isn't on the public web/
+    )
   })
 })

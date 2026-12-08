@@ -84,8 +84,20 @@ export function ToolLogo({ tool, className }: { tool: string; className?: string
     const pad = w * 0.24
     const box = [x - pad, y - pad, w + pad * 2, h + pad * 2]
     return (
-      <svg viewBox={box.join(' ')} role="img" aria-label={tool} className={cn('size-4 shrink-0', className)}>
-        <rect x={box[0]} y={box[1]} width={box[2]} height={box[3]} rx={box[2] * 0.24} fill={logo.tile} />
+      <svg
+        viewBox={box.join(' ')}
+        role="img"
+        aria-label={tool}
+        className={cn('size-4 shrink-0', className)}
+      >
+        <rect
+          x={box[0]}
+          y={box[1]}
+          width={box[2]}
+          height={box[3]}
+          rx={box[2] * 0.24}
+          fill={logo.tile}
+        />
         <path d={logo.path} fill={logo.hex} fillRule={logo.evenodd ? 'evenodd' : undefined} />
       </svg>
     )

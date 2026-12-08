@@ -3,6 +3,13 @@
 // (the two notices have none), and says in the footer why it came. Replying goes to the person who did it.
 
 import { appLink, type Email } from '../_shared/email.ts'
+import { plainName } from '../_shared/names.ts'
+
+// The names in these emails are ones people typed, and the emails go to other people: each is
+// made plain first, and one with a link in it gives way to plain words.
+const person = (name: string): string => plainName(name, 'Someone')
+const workspaceName = (name: string): string => plainName(name, 'a workspace')
+const projectName = (name: string): string => plainName(name, 'a project')
 
 /** A long name doesn't fit on a button, so the button falls back to plain words. */
 const fits = (name: string): boolean => name.length <= 24
@@ -29,6 +36,13 @@ export function invitedEmail(o: {
   /** Who is already in the workspace, or in the project for an invite to one project. */
   already?: Already
 }): Email {
+  o = {
+    ...o,
+    workspace: workspaceName(o.workspace),
+    project: o.project === null ? null : projectName(o.project),
+    by: person(o.by),
+    already: o.already && { ...o.already, names: o.already.names.map(person) }
+  }
   const place = o.project ?? o.workspace
   const shown = o.already?.names.slice(0, 2) ?? []
   const people =
@@ -70,6 +84,7 @@ export function ownerEmail(o: {
   by: string
   byEmail: string | null
 }): Email {
+  o = { ...o, workspace: workspaceName(o.workspace), by: person(o.by) }
   return {
     to: o.to,
     subject: `${o.workspace} is yours now`,
@@ -96,6 +111,7 @@ export function deletedEmail(o: {
   /** The copy for whoever deleted it. */
   mine: boolean
 }): Email {
+  o = { ...o, workspace: workspaceName(o.workspace), by: person(o.by) }
   const replies = !o.mine && o.byEmail
   return {
     to: o.to,

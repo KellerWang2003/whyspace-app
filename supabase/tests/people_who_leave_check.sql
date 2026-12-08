@@ -272,7 +272,7 @@ begin
   select count(*) into n from public.knots where id = adas;
   r := r || format(E'\n%s Cy still can''t delete a knot Ada added', case when n = 1 then 'ok  ' else 'FAIL' end);
   select count(*) into n from public.artifacts where id = art1;
-  r := r || format(E'\n%s Cy can remove an artifact nobody here added or owns', case when n = 0 then 'ok  ' else 'FAIL' end);
+  r := r || format(E'\n%s nobody deletes an artifact, whoever added it: Cy archives it instead (nothing_deletes_a_decision)', case when n = 1 then 'ok  ' else 'FAIL' end);
   select count(*) into n from public.artifacts where id = art2;
   r := r || format(E'\n%s Cy still can''t remove an artifact Ada added', case when n = 1 then 'ok  ' else 'FAIL' end);
 

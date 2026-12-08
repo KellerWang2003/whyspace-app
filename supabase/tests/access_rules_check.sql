@@ -127,6 +127,9 @@ begin
   delete from public.decisions where id = trevor_decision;
   get diagnostics n = row_count;
   r := r || format(E'\n%s Whiskr member: can''t delete Trevor''s decision (%s rows deleted)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
+  delete from public.decisions where id = my_decision;
+  get diagnostics n = row_count;
+  r := r || format(E'\n%s Whiskr member: can''t delete their own decision either: nothing deletes a decision (%s rows deleted)', case when n = 0 then 'ok  ' else 'FAIL' end, n);
   update public.decisions set why = 'Checking the rules, edited.' where id = my_decision;
   get diagnostics n = row_count;
   r := r || format(E'\n%s Whiskr member: can edit their own decision (%s row changed)', case when n = 1 then 'ok  ' else 'FAIL' end, n);

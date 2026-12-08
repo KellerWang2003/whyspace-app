@@ -55,7 +55,7 @@ export function createOverlayWindow(
     ...(isMac ? { type: 'panel' } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
-      sandbox: false,
+      sandbox: true,
       // It keeps counting while it's hidden.
       backgroundThrottling: false
     }

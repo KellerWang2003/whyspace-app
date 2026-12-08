@@ -3966,6 +3966,16 @@ export type Database = {
         Args: { p_profile_id: string; p_project_id: string }
         Returns: undefined
       }
+      report_error: {
+        Args: {
+          p_app?: string
+          p_kind: string
+          p_message: string
+          p_route?: string
+          p_stack?: string
+        }
+        Returns: undefined
+      }
       restore_decision_version: {
         Args: { p_based_on: number; p_decision_id: string; p_number: number }
         Returns: number

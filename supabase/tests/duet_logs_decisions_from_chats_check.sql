@@ -88,6 +88,12 @@ begin
   select count(*) into n from pg_proc p join pg_namespace s on s.oid = p.pronamespace
   where s.nspname = 'public' and p.proname = 'connector_log_decision';
   r := r || format(E'\n%s connector_log_decision is still the one function the live connector calls (%s)', case when n = 1 then 'ok  ' else 'FAIL' end, n);
+  -- These checks save Bobbin's work, so the request carries the proof the duet Edge Function sends
+  -- (only_bobbin_saves_bobbins_work). only_bobbin_saves_check.sql tries the steps without one.
+  insert into private.duet_proofs (id, user_id)
+    select '0b0bb1e5-0000-4000-8000-000000000001', u.id from auth.users u;
+  perform set_config('request.headers', '{"x-whyspace-proof":"0b0bb1e5-0000-4000-8000-000000000001"}', true);
+
   perform set_config('role', 'authenticated', true);
   perform set_config('request.jwt.claims', as_claude, true);
   n := 0;

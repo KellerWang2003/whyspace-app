@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import {
   Archive,
@@ -49,7 +49,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { ArtifactPreview } from '@/components/app/artifact-card'
 import { BuiltFromLine, BuiltFromMenu, useBuiltFromOptions } from '@/components/app/built-from'
 import { DocReader, VersionFace } from '@/components/app/artifact-doc'
-import { DocEditor } from '@/components/app/doc-editor'
+import { Markdown } from '@/components/app/markdown'
 import { PersonAvatar } from '@/components/app/person'
 import { ProjectMark } from '@/components/app/project-mark'
 import { SourceLogos } from '@/components/app/source-logo'
@@ -79,6 +79,12 @@ import { ThreadIcon } from '@/app/thread-ui'
 import type { Thread } from '@/app/threads'
 import { archivedLine } from '@/app/card-model'
 import { projectNameOf, restoreArtifact, type Item } from '@/app/work'
+
+// The doc editor is the heaviest thing in the app (Tiptap), and only an open doc needs it. So it arrives
+// when the first doc opens, not with the app, and the doc shows as plain reading for the moment that takes.
+const DocEditor = lazy(() =>
+  import('@/components/app/doc-editor').then((m) => ({ default: m.DocEditor }))
+)
 
 // An artifact, opened (Keller, Nov 24): always an overlay in the middle of the window, never a drawer, or full screen
 // over the whole page beside the nav. The top row says where it is, like a page's bar (project › thread › the
@@ -387,7 +393,9 @@ export function ArtifactDrawerBody({
                   )}
                   {!/^\s*#\s/.test(draft.text) && <h1 className="mb-3 type-title">{a.name}</h1>}
                   <BuiltFromLine artifact={a} className="mb-4" />
-                  <DocEditor key={draft.key} text={draft.text} onText={draft.onText} />
+                  <Suspense fallback={<Markdown text={draft.text} />}>
+                    <DocEditor key={draft.key} text={draft.text} onText={draft.onText} />
+                  </Suspense>
                 </article>
               )}
             </SheetColumn>

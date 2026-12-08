@@ -276,7 +276,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>
 }
 
-// eslint-disable-next-line react-refresh/only-export-components
 export function useStore() {
   const store = useContext(StoreContext)
   if (!store) throw new Error('useStore must be used inside StoreProvider')

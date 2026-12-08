@@ -39,12 +39,13 @@ export default defineConfig(
   },
   // The screens are React components copied from the wireframe, which lets TypeScript infer what a
   // component or hook returns. Like the wireframe, a page keeps its small helpers in its own file, so
-  // fast refresh reloads those files whole: a warning, not an error.
+  // fast refresh reloads those files whole. That's how these files are meant to be, so the rule is
+  // off here: 49 standing warnings hid the ones worth reading.
   {
     files: ['src/renderer/**/*.{ts,tsx}'],
     rules: {
       '@typescript-eslint/explicit-function-return-type': 'off',
-      'react-refresh/only-export-components': ['warn', { allowConstantExport: true }]
+      'react-refresh/only-export-components': 'off'
     }
   },
   eslintConfigPrettier

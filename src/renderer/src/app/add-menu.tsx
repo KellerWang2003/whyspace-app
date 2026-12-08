@@ -336,7 +336,11 @@ function ConnectRepoDialog({
             {target && (
               <span className="inline-flex items-center gap-1.5 type-body text-muted-foreground">
                 to
-                <ThreadIcon thread={target} className="size-4" style={{ color: pigmentOf(target) }} />
+                <ThreadIcon
+                  thread={target}
+                  className="size-4"
+                  style={{ color: pigmentOf(target) }}
+                />
                 {target.name}
               </span>
             )}
@@ -374,7 +378,12 @@ function ConnectRepoDialog({
                 </span>
               ))
             : shown.map((r) => (
-                <button key={r.id} type="button" className={cn(ROW, 'h-9')} onClick={() => onPick(r)}>
+                <button
+                  key={r.id}
+                  type="button"
+                  className={cn(ROW, 'h-9')}
+                  onClick={() => onPick(r)}
+                >
                   {current?.mark ?? <GitHubMark />}
                   <span className="min-w-0 flex-1 truncate">
                     <span className="text-muted-foreground">{r.owner}/</span>

@@ -1,6 +1,7 @@
 // Everything the screens read and write. The database's access rules decide
 // what comes back, so these queries never filter by "is this person allowed".
 import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js'
+import { every } from './every'
 import { sentence, toDay } from './format'
 import { platform } from './platform'
 import { WEB_APP_URL } from './router'
@@ -53,142 +54,234 @@ export async function loadWorkspaceRows() {
   const creditsRead = loadAiCredits()
   const workRead = loadWork()
   const q = await Promise.all([
-    supabase.from('workspaces').select('id, name, owner_id, ai_on'),
-    supabase
-      .from('workspace_members')
-      .select('workspace_id, profile_id, joined_at, left_at, limited'),
+    every(() => supabase.from('workspaces').select('id, name, owner_id, ai_on')),
+    every(
+      () =>
+        supabase
+          .from('workspace_members')
+          .select('workspace_id, profile_id, joined_at, left_at, limited'),
+      'workspace_id',
+      'profile_id'
+    ),
     // Invites sent to your email, for workspaces you're not in yet.
     supabase.rpc('my_invites'),
     // Invites still waiting. Their codes only ever go out in the email, so they aren't here.
-    supabase
-      .from('invites')
-      .select('id, workspace_id, project_id, email, invited_by, expires_at, created_at')
-      .is('accepted_at', null)
-      .gt('expires_at', new Date().toISOString())
-      .order('created_at'),
-    supabase.from('profiles').select('id, user_id, name, email, title, avatar_path'),
-    supabase
-      .from('projects')
-      .select(
-        'id, workspace_id, name, brief, created_at, icon, color, cover_path, archived_at, archived_by, archived_tool'
-      )
-      .order('created_at'),
-    supabase
-      .from('project_members')
-      .select('project_id, profile_id, joined_at, pinned, pin_position, last_seen_at'),
-    supabase
-      .from('threads')
-      .select('id, project_id, name, position, color, icon, intent, archived_at')
-      .order('position'),
-    supabase.from('hidden_threads').select('thread_id'),
-    supabase
-      .from('decisions')
-      .select(
-        'id, project_id, thread_id, title, why, state, author_id, replaces_id, decided_at, created_at, updated_at, confirmed_by, confirmed_at, logged_by_tool, tool_chat_id, decide_by, withdrawn_at, withdrawn_by, version'
-      )
-      .order('decided_at'),
+    every(() =>
+      supabase
+        .from('invites')
+        .select('id, workspace_id, project_id, email, invited_by, expires_at, created_at')
+        .is('accepted_at', null)
+        .gt('expires_at', new Date().toISOString())
+        .order('created_at')
+    ),
+    every(() => supabase.from('profiles').select('id, user_id, name, email, title, avatar_path')),
+    every(() =>
+      supabase
+        .from('projects')
+        .select(
+          'id, workspace_id, name, brief, created_at, icon, color, cover_path, archived_at, archived_by, archived_tool'
+        )
+        .order('created_at')
+    ),
+    every(
+      () =>
+        supabase
+          .from('project_members')
+          .select('project_id, profile_id, joined_at, pinned, pin_position, last_seen_at'),
+      'project_id',
+      'profile_id'
+    ),
+    every(() =>
+      supabase
+        .from('threads')
+        .select('id, project_id, name, position, color, icon, intent, archived_at')
+        .order('position')
+    ),
+    every(() => supabase.from('hidden_threads').select('thread_id'), 'profile_id', 'thread_id'),
+    every(() =>
+      supabase
+        .from('decisions')
+        .select(
+          'id, project_id, thread_id, title, why, state, author_id, replaces_id, decided_at, created_at, updated_at, confirmed_by, confirmed_at, logged_by_tool, tool_chat_id, decide_by, withdrawn_at, withdrawn_by, version'
+        )
+        .order('decided_at')
+    ),
     // Every version of what each decision says, newest first, for its History and Latest updates.
-    supabase
-      .from('decision_versions')
-      .select(
-        'decision_id, number, title, why, state, kind, restored_from, was_guess, saved_by, tool, saved_at'
-      )
-      .order('number', { ascending: false }),
-    supabase
-      .from('decision_sources')
-      .select('id, decision_id, kind, label, tool, quote, url, artifact_id, created_at')
-      .order('created_at'),
-    supabase
-      .from('decision_options')
-      .select('id, decision_id, title, why_not, position')
-      .order('position'),
-    supabase
-      .from('decision_replies')
-      .select('id, decision_id, author_id, body, created_at')
-      .order('created_at'),
-    supabase.from('decision_links').select('decision_id, follows_id'),
-    supabase.from('decision_deciders').select('decision_id, profile_id'),
-    supabase.from('decision_artifacts').select('decision_id, artifact_id, knot_id'),
+    every(() =>
+      supabase
+        .from('decision_versions')
+        .select(
+          'decision_id, number, title, why, state, kind, restored_from, was_guess, saved_by, tool, saved_at'
+        )
+        .order('number', { ascending: false })
+    ),
+    every(() =>
+      supabase
+        .from('decision_sources')
+        .select('id, decision_id, kind, label, tool, quote, url, artifact_id, created_at')
+        .order('created_at')
+    ),
+    every(() =>
+      supabase
+        .from('decision_options')
+        .select('id, decision_id, title, why_not, position')
+        .order('position')
+    ),
+    every(() =>
+      supabase
+        .from('decision_replies')
+        .select('id, decision_id, author_id, body, created_at')
+        .order('created_at')
+    ),
+    every(
+      () => supabase.from('decision_links').select('decision_id, follows_id'),
+      'decision_id',
+      'follows_id'
+    ),
+    every(
+      () => supabase.from('decision_deciders').select('decision_id, profile_id'),
+      'decision_id',
+      'profile_id'
+    ),
+    every(
+      () => supabase.from('decision_artifacts').select('decision_id, artifact_id, knot_id'),
+      'decision_id',
+      'artifact_id'
+    ),
     // A clash an AI tool is still asking its person about only loads for that person.
-    supabase
-      .from('clashes')
-      .select(
-        'id, project_id, decision_id, clashes_with_id, note, state, raised_by, by_whyspace, held, asked_at, dismissed_by, dismissed_at, answer, answer_note, answered_by, answered_at, created_at'
-      ),
+    every(() =>
+      supabase
+        .from('clashes')
+        .select(
+          'id, project_id, decision_id, clashes_with_id, note, state, raised_by, by_whyspace, held, asked_at, dismissed_by, dismissed_at, answer, answer_note, answered_by, answered_at, created_at'
+        )
+    ),
     // The clashes you've seen, and the ones you're done with.
-    supabase.from('clash_views').select('clash_id, seen_at, done_at'),
-    supabase
-      .from('knots')
-      .select(
-        'id, project_id, thread_id, decision_id, title, description, state, priority, assignee_id, created_by, due_on, tied_at, prompt, tool, is_update, created_at, updated_at'
-      )
-      .order('created_at'),
-    supabase.from('knot_assignees').select('knot_id, profile_id'),
-    supabase
-      .from('knot_comments')
-      .select('id, knot_id, author_id, body, created_at')
-      .order('created_at'),
-    supabase.from('knot_links').select('knot_id, decision_id, meeting_id, artifact_id'),
-    supabase
-      .from('artifacts')
-      .select(
-        'id, project_id, thread_id, name, kind, source, location, url, file_path, body, summary, version, owner_id, added_by, archived_at, archived_by, created_at, updated_at'
-      )
-      .order('created_at'),
+    every(
+      () => supabase.from('clash_views').select('clash_id, seen_at, done_at'),
+      'clash_id',
+      'profile_id'
+    ),
+    every(() =>
+      supabase
+        .from('knots')
+        .select(
+          'id, project_id, thread_id, decision_id, title, description, state, priority, assignee_id, created_by, due_on, tied_at, prompt, tool, is_update, created_at, updated_at'
+        )
+        .order('created_at')
+    ),
+    every(
+      () => supabase.from('knot_assignees').select('knot_id, profile_id'),
+      'knot_id',
+      'profile_id'
+    ),
+    every(() =>
+      supabase
+        .from('knot_comments')
+        .select('id, knot_id, author_id, body, created_at')
+        .order('created_at')
+    ),
+    every(() =>
+      supabase.from('knot_links').select('knot_id, decision_id, meeting_id, artifact_id')
+    ),
+    every(() =>
+      supabase
+        .from('artifacts')
+        .select(
+          'id, project_id, thread_id, name, kind, source, location, url, file_path, body, summary, version, owner_id, added_by, archived_at, archived_by, created_at, updated_at'
+        )
+        .order('created_at')
+    ),
     // Who saved each version of a doc, from which AI tool and why. Not the text: an older version's loads when
     // someone opens it (versionText, below).
-    supabase
-      .from('artifact_versions')
-      .select('id, artifact_id, project_id, number, note, saved_by, tool, created_at')
-      .order('number', { ascending: false }),
+    every(() =>
+      supabase
+        .from('artifact_versions')
+        .select('id, artifact_id, project_id, number, note, saved_by, tool, created_at')
+        .order('number', { ascending: false })
+    ),
     // What each artifact was built from: other artifacts in its project, in the order they were added.
-    supabase
-      .from('artifact_sources')
-      .select('artifact_id, source_id, project_id, added_by, created_at')
-      .order('created_at'),
-    supabase
-      .from('meetings')
-      .select('id, project_id, title, agenda, starts_at, ends_at, repeats, host_id')
-      .order('starts_at'),
-    supabase.from('meeting_attendees').select('meeting_id, profile_id, response'),
-    supabase.from('milestones').select('id, project_id, name, due_on, done_at').order('due_on'),
-    supabase
-      .from('notices')
-      .select(
-        'id, project_id, recipient_id, sender_id, by_whyspace, kind, need, summary, body, source, touches, choices, decision_id, knot_id, meeting_id, read_at, done_at, created_at'
-      )
-      .order('created_at', { ascending: false }),
-    supabase
-      .from('notice_artifacts')
-      .select('notice_id, artifact_id, context, position')
-      .order('position'),
-    supabase
-      .from('skipped_needs')
-      .select('id, decision_id, knot_id, notice_id, duet_action_id, skipped_at'),
-    supabase.from('activity').select(ACTIVITY_COLUMNS),
-    supabase
-      .from('summaries')
-      .select('id, project_id, thread_id, profile_id, kind, body, written_at')
-      .order('written_at'),
+    every(
+      () =>
+        supabase
+          .from('artifact_sources')
+          .select('artifact_id, source_id, project_id, added_by, created_at')
+          .order('created_at'),
+      'artifact_id',
+      'source_id'
+    ),
+    every(() =>
+      supabase
+        .from('meetings')
+        .select('id, project_id, title, agenda, starts_at, ends_at, repeats, host_id')
+        .order('starts_at')
+    ),
+    every(
+      () => supabase.from('meeting_attendees').select('meeting_id, profile_id, response'),
+      'meeting_id',
+      'profile_id'
+    ),
+    every(() =>
+      supabase.from('milestones').select('id, project_id, name, due_on, done_at').order('due_on')
+    ),
+    every(() =>
+      supabase
+        .from('notices')
+        .select(
+          'id, project_id, recipient_id, sender_id, by_whyspace, kind, need, summary, body, source, touches, choices, decision_id, knot_id, meeting_id, read_at, done_at, created_at'
+        )
+        .order('created_at', { ascending: false })
+    ),
+    every(
+      () =>
+        supabase
+          .from('notice_artifacts')
+          .select('notice_id, artifact_id, context, position')
+          .order('position'),
+      'notice_id',
+      'artifact_id'
+    ),
+    every(() =>
+      supabase
+        .from('skipped_needs')
+        .select('id, decision_id, knot_id, notice_id, duet_action_id, skipped_at')
+    ),
+    every(() => supabase.from('activity').select(ACTIVITY_COLUMNS)),
+    every(() =>
+      supabase
+        .from('summaries')
+        .select('id, project_id, thread_id, profile_id, kind, body, written_at')
+        .order('written_at')
+    ),
     // The context doc at the top of each thread and of each project's Home: its newest version. The older ones
     // load when someone opens its History (loadContextVersions, below).
-    supabase.from('context_docs').select(CONTEXT_DOC_COLUMNS),
-    supabase
-      .from('saved_views')
-      .select('id, project_id, page, name, filters, sort_key, sort_desc, locked, position')
-      .order('position'),
-    supabase
-      .from('member_settings')
-      .select(
-        'profile_id, duet_level, duet_answers_in_slack, duet_asks_to_log, email_decisions_to_confirm, email_updates_to_make, email_clashes, email_meeting_invites, email_mentions'
-      ),
-    supabase.from('tool_chats').select('id, tool, title, started_at, last_logged_at, reviewed_at'),
-    supabase
-      .from('duet_actions')
-      .select(
-        'id, project_id, owner_id, teammate_id, kind, summary, question, decision_id, thread_id, touches_decision_id, save_as, saved_decision_id, sure, where_said, answer, answered_at, happened_at, draft, draft_from'
-      )
-      .order('happened_at')
+    every(() => supabase.from('context_docs').select(CONTEXT_DOC_COLUMNS)),
+    every(() =>
+      supabase
+        .from('saved_views')
+        .select('id, project_id, page, name, filters, sort_key, sort_desc, locked, position')
+        .order('position')
+    ),
+    every(
+      () =>
+        supabase
+          .from('member_settings')
+          .select(
+            'profile_id, duet_level, duet_answers_in_slack, duet_asks_to_log, email_decisions_to_confirm, email_updates_to_make, email_clashes, email_meeting_invites, email_mentions'
+          ),
+      'profile_id'
+    ),
+    every(() =>
+      supabase.from('tool_chats').select('id, tool, title, started_at, last_logged_at, reviewed_at')
+    ),
+    every(() =>
+      supabase
+        .from('duet_actions')
+        .select(
+          'id, project_id, owner_id, teammate_id, kind, summary, question, decision_id, thread_id, touches_decision_id, save_as, saved_decision_id, sure, where_said, answer, answered_at, happened_at, draft, draft_from'
+        )
+        .order('happened_at')
+    )
   ])
   for (const r of q) fail(r.error)
   const [
@@ -289,13 +382,17 @@ const ACTIVITY_COLUMNS =
 /** Who's on what again, without loading the rest: AI tools say what they're on while the app sits open
  * (Keller, Dec 7). Null when it can't be read, so the last list stays. */
 export async function loadActivity() {
-  const { data, error } = await supabase.from('activity').select(ACTIVITY_COLUMNS)
+  const { data, error } = await every(() => supabase.from('activity').select(ACTIVITY_COLUMNS))
   return error ? null : data
 }
 
 export async function loadWork() {
-  const { data, error } = await supabase.from('project_work').select('project_id, last_at, tool')
-  return error ? [] : data
+  const { data, error } = await every(
+    () => supabase.from('project_work').select('project_id, last_at, tool'),
+    'project_id',
+    'profile_id'
+  )
+  return error || !data ? [] : data
 }
 
 // How much of this month's AI credits each of your workspaces has used (my_ai_credits), or null when
@@ -1099,7 +1196,9 @@ export async function dryClash(input: {
 
 // The context docs again, on their own: after Whyspace wrote one, nothing else needs loading (app/context-docs.ts).
 export async function loadContextDocs(): Promise<WorkspaceRows['contextDocs']> {
-  const { data, error } = await supabase.from('context_docs').select(CONTEXT_DOC_COLUMNS)
+  const { data, error } = await every(() =>
+    supabase.from('context_docs').select(CONTEXT_DOC_COLUMNS)
+  )
   fail(error)
   return data ?? []
 }
@@ -1794,30 +1893,50 @@ export async function markAnswerSaved(id: string, decisionId: string): Promise<v
 // to you. The screens show the chats of the workspace that's showing (app/chats-model.ts).
 export async function loadChatRows() {
   const q = await Promise.all([
-    supabase
-      .from('chats')
-      .select('id, workspace_id, kind, name, created_by, created_at')
-      .order('created_at'),
-    supabase.from('chat_members').select('chat_id, profile_id, joined_at, last_read_at'),
-    supabase.from('chat_threads').select('chat_id, thread_id, linked_at').order('linked_at'),
-    supabase
-      .from('chat_messages')
-      .select(
-        'id, chat_id, author_id, by_duet, body, quote_id, reply_to_id, answered_from_id, sure, caught_decision_id, clash_id, duet_action_id, only_for_author, created_at, edited_at'
-      )
-      .order('created_at'),
-    supabase
-      .from('chat_message_decisions')
-      .select('message_id, decision_id, position')
-      .order('position'),
+    every(() =>
+      supabase
+        .from('chats')
+        .select('id, workspace_id, kind, name, created_by, created_at')
+        .order('created_at')
+    ),
+    every(
+      () => supabase.from('chat_members').select('chat_id, profile_id, joined_at, last_read_at'),
+      'chat_id',
+      'profile_id'
+    ),
+    every(
+      () =>
+        supabase.from('chat_threads').select('chat_id, thread_id, linked_at').order('linked_at'),
+      'chat_id',
+      'thread_id'
+    ),
+    every(() =>
+      supabase
+        .from('chat_messages')
+        .select(
+          'id, chat_id, author_id, by_duet, body, quote_id, reply_to_id, answered_from_id, sure, caught_decision_id, clash_id, duet_action_id, only_for_author, created_at, edited_at'
+        )
+        .order('created_at')
+    ),
+    every(
+      () =>
+        supabase
+          .from('chat_message_decisions')
+          .select('message_id, decision_id, position')
+          .order('position'),
+      'message_id',
+      'decision_id'
+    ),
     // What your Bobbin asks you about messages of yours and you haven't answered. Only you see them.
-    supabase
-      .from('duet_log_asks')
-      .select(
-        'id, chat_id, message_id, mode, project_id, thread_id, title, why, decided, deciders, created_at'
-      )
-      .is('answer', null)
-      .order('created_at')
+    every(() =>
+      supabase
+        .from('duet_log_asks')
+        .select(
+          'id, chat_id, message_id, mode, project_id, thread_id, title, why, decided, deciders, created_at'
+        )
+        .is('answer', null)
+        .order('created_at')
+    )
   ])
   for (const r of q) fail(r.error)
   const [chats, members, threads, messages, cards, asks] = q
@@ -2061,18 +2180,24 @@ export async function deleteChatMessage(id: string): Promise<void> {
 // showing.
 export async function loadDuetRows() {
   const q = await Promise.all([
-    supabase
-      .from('duet_chats')
-      .select('id, workspace_id, title, created_at, updated_at')
-      .order('updated_at', { ascending: false }),
-    supabase
-      .from('duet_messages')
-      .select('id, chat_id, role, body, caught, caught_project_id, sure, created_at')
-      .order('created_at'),
-    supabase
-      .from('duet_message_refs')
-      .select('id, message_id, decision_id, artifact_id, version, position')
-      .order('position')
+    every(() =>
+      supabase
+        .from('duet_chats')
+        .select('id, workspace_id, title, created_at, updated_at')
+        .order('updated_at', { ascending: false })
+    ),
+    every(() =>
+      supabase
+        .from('duet_messages')
+        .select('id, chat_id, role, body, caught, caught_project_id, sure, created_at')
+        .order('created_at')
+    ),
+    every(() =>
+      supabase
+        .from('duet_message_refs')
+        .select('id, message_id, decision_id, artifact_id, version, position')
+        .order('position')
+    )
   ])
   for (const r of q) fail(r.error)
   const [chats, messages, refs] = q
@@ -2641,7 +2766,7 @@ export async function loadGitHubRows(): Promise<GitHubRows> {
   const [accounts, installs, repos, work] = await Promise.all([
     supabase.from('github_accounts').select('*'),
     supabase.from('github_installs').select('*'),
-    supabase.from('project_repos').select('*').order('linked_at'),
+    every(() => supabase.from('project_repos').select('*').order('linked_at')),
     // The newest 500 are plenty for every place that shows them.
     supabase.from('github_work').select('*').order('last_at', { ascending: false }).limit(500)
   ])
@@ -2785,7 +2910,9 @@ export async function putRepoOnThread(id: string, threadId: string | null): Prom
 export type StarRow = Pick<Tables<'stars'>, 'id' | 'artifact_id' | 'project_repo_id'>
 
 export async function loadStars(): Promise<StarRow[]> {
-  const { data, error } = await supabase.from('stars').select('id, artifact_id, project_repo_id')
+  const { data, error } = await every(() =>
+    supabase.from('stars').select('id, artifact_id, project_repo_id')
+  )
   if (error) {
     console.warn('Stars did not load', error.message)
     return []

@@ -1,5 +1,4 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import { electronAPI } from '@electron-toolkit/preload'
 import type { OverlayApi, OverlayState } from './overlay'
 import type { UpdatesApi, UpdateState } from './updates'
 
@@ -50,22 +49,9 @@ const updates: UpdatesApi = {
   install: () => ipcRenderer.send('updates:install')
 }
 
-// Custom APIs for renderer
-const api = { overlay, wheel, links, updates }
+// Everything the page can ask of the computer: these four, and which system it's on. Nothing general
+// (no ipcRenderer, no Node), so a page that went wrong can only do what Whyspace itself does.
+const api = { overlay, wheel, links, updates, platform: process.platform }
 
-// Use `contextBridge` APIs to expose Electron APIs to
-// renderer only if context isolation is enabled, otherwise
-// just add to the DOM global.
-if (process.contextIsolated) {
-  try {
-    contextBridge.exposeInMainWorld('electron', electronAPI)
-    contextBridge.exposeInMainWorld('api', api)
-  } catch (error) {
-    console.error(error)
-  }
-} else {
-  // @ts-ignore (define in dts)
-  window.electron = electronAPI
-  // @ts-ignore (define in dts)
-  window.api = api
-}
+// The page and this file run apart (context isolation, on by default), in a sandbox (src/main/index.ts).
+contextBridge.exposeInMainWorld('api', api)
