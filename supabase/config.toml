@@ -1,0 +1,21 @@
+# What the Supabase CLI needs to know about this project. Each function checks the sign-in itself
+# (join has none: the invite code is the proof), so Supabase's own check is off for all of them.
+project_id = "nxywpzqkxmfvqeidmuzy"
+
+[functions.join]
+verify_jwt = false
+
+[functions.workspace]
+verify_jwt = false
+
+[functions.tool-connected]
+verify_jwt = false
+
+[functions.duet]
+verify_jwt = false
+
+[functions.github]
+verify_jwt = false
+
+[functions.granola]
+verify_jwt = false
