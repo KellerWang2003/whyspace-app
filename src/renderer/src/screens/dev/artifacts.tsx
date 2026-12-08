@@ -32,7 +32,7 @@ import {
   type ArtifactSource,
   type DocVersion
 } from '@/lib/workspace'
-import { AddTile, ShelfAdd } from '@/app/add-menu'
+import { AddTile, DropFile, PasteLink, RepoRow, ShelfAdd } from '@/app/add-menu'
 import { ArchivedFoldView } from '@/app/archived-artifacts'
 import { logosOf } from '@/app/artifact-doc'
 import { lastChangeOf, type ArtifactStatus } from '@/app/artifact-model'
@@ -486,6 +486,31 @@ export function ArtifactsSection() {
             </Specimen>
             <Specimen name="A shelf's + beside its name">
               <ShelfAdd name="Marketing" onClick={() => toast('Opens Add artifact')} />
+            </Specimen>
+          </Row>
+          <Row className="gap-x-4">
+            <Specimen name="Add artifact: drop a file" className="w-96 [&>*]:w-full">
+              <DropFile onFile={(f) => toast(`Adds ${f.name}`)} />
+            </Specimen>
+            <Specimen
+              name="A GitHub repo, before GitHub is connected"
+              className="w-96 [&>*]:w-full"
+            >
+              <RepoRow
+                connected={false}
+                onPick={() => undefined}
+                onConnect={() => toast('Opens Settings › Connectors')}
+              />
+            </Specimen>
+            <Specimen name="A GitHub repo, once it is" className="w-96 [&>*]:w-full">
+              <RepoRow
+                connected
+                onPick={() => toast('Opens Connect a repo')}
+                onConnect={() => undefined}
+              />
+            </Specimen>
+            <Specimen name="Paste a link" className="w-96 [&>*]:w-full">
+              <PasteLink onAdd={(url) => toast(`Adds ${url}`)} />
             </Specimen>
           </Row>
           <Row className="gap-x-4">
