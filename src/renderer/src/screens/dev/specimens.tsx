@@ -2773,6 +2773,43 @@ function HintSpecimen() {
   )
 }
 
+// A tip that lights the whole of what it's about, edge to edge, like the swipe tips on the nav's pages (Keller, Dec 8).
+function HintWholeSpecimen() {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="flex items-center gap-4">
+      <div
+        ref={setAnchor}
+        className="flex h-48 w-40 flex-col gap-1 rounded-sheet bg-nav-tray p-3 text-sm inset-ring inset-ring-foreground/12"
+      >
+        <span className="font-medium">Whiskr</span>
+        <span className="text-muted-foreground">Home</span>
+        <span className="text-muted-foreground">Tasks</span>
+      </div>
+      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+        Show the tip
+      </Button>
+      {open && (
+        <Hint
+          anchor={anchor}
+          side="right"
+          lit="whole"
+          step="1 of 2"
+          onDismiss={() => setOpen(false)}
+          actions={
+            <Button size="sm" variant="secondary" onClick={() => setOpen(false)}>
+              Next
+            </Button>
+          }
+        >
+          Swipe left or right here to switch projects.
+        </Hint>
+      )}
+    </div>
+  )
+}
+
 export function EmptySection() {
   return (
     <Group title="A new project">
@@ -2830,6 +2867,9 @@ export function EmptySection() {
       <Row>
         <Specimen name="Hint" note="A one-time tip beside what it's about" className="pb-32">
           <HintSpecimen />
+        </Specimen>
+        <Specimen name="Hint" note="Lighting the whole of it, like the swipe tips">
+          <HintWholeSpecimen />
         </Specimen>
       </Row>
       <Specimen
