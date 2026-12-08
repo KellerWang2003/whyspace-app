@@ -39,7 +39,8 @@ export function useReach(decisionId: string) {
 }
 
 // What a decision goes against: the decision its open clash is with, until someone settles it or
-// says it isn't a clash. A clash doesn't change a decision's mark; it shows as a "Goes against" line.
+// says it isn't a clash. Lists show "Goes against" in its mark's place (Keller, Dec 8); a decision's card keeps its
+// mark and adds a "Goes against" line.
 export function useGoesAgainst() {
   const { clashes, closedClashes } = useStore()
   return (d: Decision): Decision | undefined =>

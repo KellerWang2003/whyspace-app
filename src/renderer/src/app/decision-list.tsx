@@ -26,7 +26,7 @@ import { FilterMenu, ViewActions, ViewSegments } from '@/components/app/view-tab
 import { ThreadToolbar } from './thread-toolbar'
 import { SortableHead } from '@/components/app/sortable-table'
 import { MarkIcon, StatusIcon, StatusLegend } from '@/components/app/status-badge'
-import { GoesAgainst, VersionTag } from '@/components/decisions/decision-card'
+import { VersionTag, againstWords } from '@/components/decisions/decision-card'
 import { archivedLine } from './card-model'
 import { PEOPLE, archivedDecisions, decisionDay, reachOf, type Decision } from '@/lib/workspace'
 import { restoreNow } from '@/lib/decision-actions'
@@ -36,7 +36,7 @@ import { MARKS, MARK_LABEL, markOf, stateLabel, type Mark } from '@/lib/marks'
 import { useSavedViews, type SavedView } from '@/lib/saved-views'
 import { useStore } from '@/lib/store'
 import { useSort, type Sort } from '@/lib/use-sort'
-import { useTasks, useWithdrawn } from '@/lib/work'
+import { useGoesAgainst, useTasks, useWithdrawn } from '@/lib/work'
 import { cn } from '@/lib/utils'
 import { todayNumber } from '@/lib/days'
 import { DecisionMap, type MapGroup } from './decision-map'
@@ -120,6 +120,7 @@ export function DecisionList({
   )
   const tasks = useTasks()
   const withdrawn = useWithdrawn()
+  const goesAgainst = useGoesAgainst()
   const { openDecision } = useStore()
   const [asked, setAsked] = useState<{ ids: string[]; question: string } | null>(null)
   useEffect(
@@ -401,6 +402,9 @@ export function DecisionList({
               const reach = reachOf(d.id, tasks)
               const pending = reach.filter((r) => r.needsUpdate).length
               const status = d.status
+              // A decision that goes against another says so in its mark's place, and names it under its title
+              // (Keller, Dec 8), the same as in the panel.
+              const other = showArchived ? undefined : goesAgainst(d)
               return (
                 <TableRow
                   key={d.id}
@@ -416,20 +420,27 @@ export function DecisionList({
                       <ThreadTag projectId={projectId} part={d.part} />
                     </TableCell>
                   )}
-                  <TableCell className={cn('min-w-64 py-3 whitespace-normal', thread && 'pl-4')}>
+                  <TableCell className={cn('min-w-64 py-2.5 whitespace-normal', thread && 'pl-4')}>
                     <span className="flex items-start gap-2">
                       <span className="min-w-0 font-medium">{d.title}</span>
                       <VersionTag d={d} />
                     </span>
-                    {!showArchived && (
-                      <GoesAgainst d={d} className="block text-xs text-muted-foreground" />
+                    {/* One gray line under the title: its why (Keller, Dec 8), or what it goes against. */}
+                    {(other || d.why) && (
+                      <span className="mt-0.5 block max-w-md truncate text-xs text-muted-foreground">
+                        {other ? againstWords(other) : d.why}
+                      </span>
                     )}
                   </TableCell>
                   <TableCell>
-                    <span className="flex items-center gap-1.5 text-xs">
-                      <StatusIcon status={status} className="size-3.5 text-muted-foreground" />
-                      {stateLabel(status)}
-                    </span>
+                    {other ? (
+                      <span className="text-xs text-rose-ink">Goes against</span>
+                    ) : (
+                      <span className="flex items-center gap-1.5 text-xs">
+                        <StatusIcon status={status} className="size-3.5 text-muted-foreground" />
+                        {stateLabel(status)}
+                      </span>
+                    )}
                   </TableCell>
                   <TableCell className="hidden text-xs text-muted-foreground @4xl:table-cell">
                     {d.by ?? PEOPLE[d.owner]?.name}
