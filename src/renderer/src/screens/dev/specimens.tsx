@@ -148,6 +148,7 @@ import { useNeedsItems, useNeedsQueue } from '@/app/needs-model'
 import { ProjectSearch } from '@/app/project-search'
 import { LatestUpdatesCard, updatesOf, type Updates } from '@/app/latest-updates'
 import { WhereItStands } from '@/app/where-it-stands'
+import { CatchUpRowView, YourProjectsFrame } from '@/app/your-projects'
 import { CAUGHT_UP, NOTHING_NEW, plainSummary, type Said } from '@/app/updates-summary'
 import { accentOf } from '@/app/artifact-parts'
 import { ArtifactPicture } from '@/components/app/artifact-picture'
@@ -1729,6 +1730,33 @@ function Rows({ project }: { project: Project }) {
             <div className="flex flex-col gap-8">
               <WhereItStands project={project} quiet onDismiss={() => undefined} />
             </div>
+          </Specimen>
+        </div>
+      </Group>
+      <Group
+        title="Your projects"
+        note="The top of Today for someone who just joined: the projects they haven't caught up on, stacked, each with where it stands and what's still open from its context doc. Catch up opens its Home on Where it stands."
+      >
+        <div className="flex max-w-3xl flex-col gap-8 [&_figure]:items-stretch">
+          <Specimen name="Two projects to catch up on" className="block w-full">
+            <YourProjectsFrame>
+              <CatchUpRowView
+                project={project.id}
+                name={project.name}
+                decisions={17}
+                body={
+                  'A swipe app for cat playdates.\n\nThe brand is blue, the swipe card fills the screen, and the launch is in Austin with a 15-second promo video.\n\nStill open: the posters and the promo’s end card are still red.'
+                }
+                onCatchUp={() => undefined}
+              />
+              <CatchUpRowView
+                project={project.id}
+                name="A project with nothing open"
+                decisions={1}
+                body="Course PDFs turned into cited practice questions."
+                onCatchUp={() => undefined}
+              />
+            </YourProjectsFrame>
           </Specimen>
         </div>
       </Group>
