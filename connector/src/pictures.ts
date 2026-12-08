@@ -9,6 +9,10 @@
 // and the project, and names the paths it may add for a few minutes (supabase/migrations:
 // doc_pictures). A file's name is its content, so the same picture saved twice is one file.
 import { createHash } from 'node:crypto'
+import { lookup, type LookupAddress } from 'node:dns'
+import { request, type RequestOptions } from 'node:https'
+import { BlockList, isIP } from 'node:net'
+import { Readable } from 'node:stream'
 import { SUPABASE_KEY, SUPABASE_URL } from './env.js'
 import { PROBLEMS } from './words.js'
 import { Refusal, call } from './whyspace.js'
@@ -37,9 +41,114 @@ export type PictureIn = { name: string; svg?: string | null; base64?: string | n
 
 type Picture = { bytes: Buffer; kind: Kind; sha: string }
 
+// Addresses that aren't the web as everyone can reach it: this machine, private networks, the
+// address a cloud keeps its own settings at (169.254.169.254), and the ranges set aside.
+const NOT_PUBLIC = new BlockList()
+for (const [net, bits] of [
+  ['0.0.0.0', 8],
+  ['10.0.0.0', 8],
+  ['100.64.0.0', 10],
+  ['127.0.0.0', 8],
+  ['169.254.0.0', 16],
+  ['172.16.0.0', 12],
+  ['192.0.0.0', 24],
+  ['192.168.0.0', 16],
+  ['198.18.0.0', 15],
+  ['224.0.0.0', 3]
+] as const)
+  NOT_PUBLIC.addSubnet(net, bits, 'ipv4')
+for (const [net, bits] of [
+  ['::', 127], // unspecified and loopback
+  ['64:ff9b::', 96], // an IPv4 address behind a translator
+  ['fc00::', 7], // private
+  ['fe80::', 10], // this link only
+  ['ff00::', 8] // many at once
+] as const)
+  NOT_PUBLIC.addSubnet(net, bits, 'ipv6')
+
+/** Whether an address is on the web as everyone can reach it. */
+export function isPublicAddress(address: string): boolean {
+  const kind = isIP(address)
+  if (kind === 4) return !NOT_PUBLIC.check(address, 'ipv4')
+  if (kind !== 6) return false
+  // An IPv4 address written as IPv6 (::ffff:10.0.0.1) is judged as the IPv4 address it is.
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address)
+  if (mapped) return !NOT_PUBLIC.check(mapped[1], 'ipv4')
+  if (/^::ffff:/i.test(address)) return false
+  return !NOT_PUBLIC.check(address, 'ipv6')
+}
+
+type Looked = (
+  error: NodeJS.ErrnoException | null,
+  address: string | LookupAddress[],
+  family?: number
+) => void
+
+/**
+ * Finds a name's addresses for the connection itself, and turns the name away when any of them
+ * isn't public. The check and the connection use the same answer, so a name can't point somewhere
+ * public for the check and at a private network a moment later.
+ */
+export function publicLookup(
+  host: string,
+  options: { all?: boolean },
+  done: Looked,
+  find: typeof lookup = lookup
+): void {
+  find(host, { all: true }, (error, addresses) => {
+    if (error) return done(error, [])
+    if (!addresses.length || addresses.some((a) => !isPublicAddress(a.address)))
+      return done(new Error(`${host} isn't on the public web.`), [])
+    if (options.all) done(null, addresses)
+    else done(null, addresses[0].address, addresses[0].family)
+  })
+}
+
+/**
+ * One GET over https, answered like fetch answers. It never follows a link on, and it connects
+ * only where publicLookup lets it. `how` is for the tests, which stand in for DNS.
+ */
+export function httpsGet(
+  url: string,
+  init: { signal: AbortSignal; headers: Record<string, string> },
+  how: RequestOptions = {}
+): Promise<Response> {
+  return new Promise<Response>((resolve, reject) => {
+    const asked = request(
+      url,
+      { lookup: publicLookup, ...how, method: 'GET', headers: init.headers, signal: init.signal },
+      (answer) => {
+        const status = answer.statusCode ?? 502
+        const headers = new Headers()
+        for (const [name, value] of Object.entries(answer.headers))
+          if (value !== undefined)
+            headers.set(name, Array.isArray(value) ? value.join(', ') : value)
+        // An answer that only points elsewhere is read for where it points. One with nothing
+        // in it, or a status fetch has no answer for, counts as no picture.
+        if (status >= 300 && status < 400) {
+          answer.resume()
+          return resolve(new Response(null, { status, headers }))
+        }
+        if (status < 200 || status === 204 || status === 205 || status > 599) {
+          answer.resume()
+          return resolve(new Response(null, { status: 502 }))
+        }
+        resolve(
+          new Response(Readable.toWeb(answer) as ReadableStream<Uint8Array>, { status, headers })
+        )
+      }
+    )
+    asked.on('error', reject)
+    asked.end()
+  })
+}
+
 /** The way out to the web, apart so the tests can stand in for it. */
 export const web = {
-  fetch: (url: string, init: RequestInit): Promise<Response> => fetch(url, init)
+  fetch: (
+    url: string,
+    init: { signal: AbortSignal; headers: Record<string, string> }
+  ): Promise<Response> => httpsGet(url, init)
 }
 
 // ![what it shows](target "title"). The target can sit in <...>.
@@ -130,7 +239,8 @@ function fromDataLink(link: string): Picture | null {
   return m ? fromBase64(m[2], 'A picture in the text') : null
 }
 
-// The web as everyone can reach it: never this machine or a private network.
+// The web as everyone can reach it: never this machine or a private network. This reads the
+// link as written; where its name really leads is checked when the connection is made (publicLookup).
 function publicHttps(link: string): URL | null {
   let url: URL
   try {
@@ -151,7 +261,8 @@ function publicHttps(link: string): URL | null {
     /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
     /^192\.168\./.test(host) ||
     /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host) ||
-    host.includes(':') // An IPv6 address: names only.
+    host.includes(':') || // An IPv6 address: names only.
+    (isIP(host) !== 0 && !isPublicAddress(host))
   )
     return null
   return url
@@ -162,8 +273,8 @@ async function fromWeb(link: string): Promise<Picture | null> {
   let url = publicHttps(link)
   try {
     for (let hop = 0; url && hop < 4; hop++) {
+      // web.fetch never follows a link on by itself: each next address is read here first.
       const response = await web.fetch(url.href, {
-        redirect: 'manual',
         signal: AbortSignal.timeout(FETCH_MS),
         headers: { Accept: 'image/*' }
       })
