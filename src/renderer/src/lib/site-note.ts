@@ -1,10 +1,11 @@
 import type { Session } from '@supabase/supabase-js'
+import { signOut } from './data'
 import { supabase } from './supabase'
 
 // whyspace.app shows Open Whyspace and your picture instead of Sign in once you're signed in to the
 // web app (Keller, Dec 6). The site is another address, so it can't see this sign-in. The web app
-// leaves it a note instead: a cookie every whyspace.app address can read, holding only your first
-// name and a link to your picture. It opens nothing, and signing out deletes it. The desktop app
+// leaves it a note instead: a cookie every whyspace.app address can read, holding only your name
+// and a link to your picture, for the menu under your picture there (Keller, Dec 8). It opens nothing, and signing out deletes it. The desktop app
 // isn't on whyspace.app, so it leaves no note.
 const NAME = 'whyspace_signed_in'
 const DAY = 86400
@@ -17,7 +18,8 @@ const onSite = (): boolean =>
   location.protocol === 'https:' &&
   (location.hostname === 'whyspace.app' || location.hostname.endsWith('.whyspace.app'))
 
-type Note = { u: string; n: string; p?: string; at: number }
+// n is your first name, f your whole name (notes from before Dec 8 have only n).
+type Note = { u: string; n: string; f?: string; p?: string; at: number }
 
 function read(): Note | null {
   const raw = document.cookie.split('; ').find((c) => c.startsWith(`${NAME}=`))
@@ -50,6 +52,7 @@ async function leave(userId: string): Promise<void> {
   const note: Note = {
     u: userId,
     n: me.name.trim().split(/\s+/)[0] ?? '',
+    f: me.name.trim().replace(/\s+/g, ' '),
     p: photo,
     at: Date.now()
   }
@@ -66,4 +69,16 @@ export function noteForSite(session: Session | null): void {
   }
   const userId = session.user.id
   setTimeout(() => void leave(userId).catch(() => {}), 0)
+}
+
+// Sign out on whyspace.app opens app.whyspace.app/sign-out (Keller, Dec 8): the site can't end the
+// web app's sign-in itself. This signs out of this browser only, like Log out in the account menu,
+// deletes the note and goes back to the site, which then shows Sign in again. It always goes back
+// to the site's home page, never to an address someone put in the link.
+const SITE = 'https://www.whyspace.app/'
+
+export async function signOutForSite(): Promise<void> {
+  await signOut().catch(() => {})
+  if (onSite()) write('', 0)
+  location.replace(SITE)
 }
