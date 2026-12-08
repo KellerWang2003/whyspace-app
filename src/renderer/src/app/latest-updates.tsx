@@ -68,7 +68,8 @@ export function shortAgo(iso: string, now = new Date()): string {
 }
 
 // added: logged since (a decision, or an open question). decided: an open question answered since. edited: someone
-// changed what it says since, or brought back an earlier version. `by` is who.
+// changed what it says since, or brought back an earlier version. `by` is who. `was`: what an edited one said when you
+// last looked, when its words changed (Keller, Dec 8).
 export type Change =
   | {
       kind: 'decision'
@@ -77,6 +78,7 @@ export type Change =
       decision: Decision
       how: 'added' | 'decided' | 'edited'
       by: string
+      was?: string
     }
   | { kind: 'tied'; id: string; at: string; task: Task }
 
@@ -113,16 +115,22 @@ export function updatesOf(
       })
       continue
     }
-    // Older and changed since, or changed by someone else since: its newest version is the news.
-    if (v && changed)
+    // Older and changed since, or changed by someone else since: its newest version is the news. An edited one keeps
+    // what it said when you last looked, or the version before when it's newer than that.
+    if (v && changed) {
+      const versions = DECISION_VERSIONS[d.id] ?? []
+      const before = versions.find((x) => !after(x.at, since)) ?? versions[1]
+      const how = v.kind === 'decided' ? 'decided' : 'edited'
       changes.push({
         kind: 'decision',
         id: d.id,
         at: v.at,
         decision: d,
-        how: v.kind === 'decided' ? 'decided' : 'edited',
-        by: v.by ?? ''
+        how,
+        by: v.by ?? '',
+        was: how === 'edited' && before && before.title !== d.title ? before.title : undefined
       })
+    }
   }
   for (const t of tasks) {
     if (t.project === projectId && t.status === 'done' && after(t.tiedAt, since))
@@ -394,7 +402,15 @@ function ChangeRow({
       </span>
       <span className="w-28 shrink-0 truncate">{didWhat(c)}</span>
       <span className="min-w-0 flex-1 truncate text-foreground/80">
-        {c.kind === 'decision' ? c.decision.title : c.task.title}
+        {c.kind === 'decision' ? (
+          c.was ? (
+            <Rewording was={c.was} now={c.decision.title} />
+          ) : (
+            c.decision.title
+          )
+        ) : (
+          c.task.title
+        )}
       </span>
       {part && (
         <span className="hidden shrink-0 items-center gap-1.5 @lg:flex">
@@ -405,4 +421,61 @@ function ChangeRow({
       <span className="w-12 shrink-0 text-right">{shortAgo(c.at, now)}</span>
     </button>
   )
+}
+
+// An edited decision's words with the old ones struck through where they changed (Keller, Dec 8): "Charge $12 $15 a
+// month", with $12 struck.
+export function Rewording({ was, now }: { was: string; now: string }) {
+  return (
+    <>
+      {rewording(was, now).map((p, i) =>
+        p.gone ? (
+          // The space after the old words stays out of the line through them.
+          <span key={i}>
+            <s className="text-muted-foreground">{p.text.trimEnd()}</s>
+            {p.text.endsWith(' ') && ' '}
+          </span>
+        ) : (
+          <span key={i}>{p.text}</span>
+        )
+      )}
+    </>
+  )
+}
+
+/** The words of `was` and `now` in order, each part kept, gone (only in `was`) or new (only in `now`), with the spaces
+ * between them; a word that changed reads as the old one, then the new one. */
+export function rewording(was: string, now: string): { text: string; gone?: boolean }[] {
+  const a = was.split(/\s+/).filter(Boolean)
+  const b = now.split(/\s+/).filter(Boolean)
+  // The longest run of words they share, from the end, so walking from the start picks it up.
+  const same: number[][] = Array.from({ length: a.length + 1 }, () => Array(b.length + 1).fill(0))
+  for (let i = a.length - 1; i >= 0; i--)
+    for (let j = b.length - 1; j >= 0; j--)
+      same[i][j] = a[i] === b[j] ? same[i + 1][j + 1] + 1 : Math.max(same[i + 1][j], same[i][j + 1])
+  const words: { text: string; gone?: boolean }[] = []
+  let i = 0
+  let j = 0
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && a[i] === b[j]) {
+      words.push({ text: a[i] })
+      i++
+      j++
+    } else if (i < a.length && (j >= b.length || same[i + 1][j] >= same[i][j + 1])) {
+      words.push({ text: a[i], gone: true })
+      i++
+    } else {
+      words.push({ text: b[j] })
+      j++
+    }
+  }
+  // One part per run, with the space after each word but the last.
+  const parts: { text: string; gone?: boolean }[] = []
+  words.forEach((w, k) => {
+    const text = k < words.length - 1 ? `${w.text} ` : w.text
+    const last = parts[parts.length - 1]
+    if (last && !!last.gone === !!w.gone) last.text += text
+    else parts.push(w.gone ? { text, gone: true } : { text })
+  })
+  return parts
 }
