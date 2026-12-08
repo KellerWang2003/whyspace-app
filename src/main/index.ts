@@ -44,7 +44,7 @@ function createWindow(path?: string): void {
     ...(process.platform === 'linux' ? { icon } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
-      sandbox: false
+      sandbox: true
     }
   })
   mainWindow = win
@@ -81,6 +81,16 @@ function createWindow(path?: string): void {
   })
 
   load(win, path)
+}
+
+// Whether two addresses are the same page, apart from the part after #.
+function samePage(a: string, b: string): boolean {
+  try {
+    const [one, other] = [new URL(a), new URL(b)]
+    return one.origin === other.origin && one.pathname === other.pathname
+  } catch {
+    return false
+  }
 }
 
 // The pages that asked to hear every wheel event (above).
@@ -124,6 +134,15 @@ app.whenReady().then(() => {
   // see https://github.com/alex8088/electron-toolkit/tree/master/packages/utils
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
+  })
+
+  // A window only ever shows Whyspace's own page. Its links move within that page (the part after #), so
+  // anything that would take it to another address is stopped, and no page gets to embed another.
+  app.on('web-contents-created', (_, contents) => {
+    contents.on('will-navigate', (event, url) => {
+      if (!samePage(url, contents.getURL())) event.preventDefault()
+    })
+    contents.on('will-attach-webview', (event) => event.preventDefault())
   })
 
   createWindow()

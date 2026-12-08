@@ -7,8 +7,8 @@ import type { UpdatesApi, UpdateState } from '../../../preload/updates'
 // when something new can only happen on the desktop (the overlay, desktop
 // notifications), it goes here with what the web app does instead.
 
-const isDesktop = typeof window !== 'undefined' && 'electron' in window
-const isMac = isDesktop && window.electron.process.platform === 'darwin'
+const isDesktop = typeof window !== 'undefined' && 'api' in window
+const isMac = isDesktop && window.api.platform === 'darwin'
 
 // The web app has no overlay: everything here does nothing, so the screens that use it still run there.
 const NO_OVERLAY: OverlayApi = {
