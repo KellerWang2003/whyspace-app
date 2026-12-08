@@ -461,7 +461,7 @@ export function ProjectMenu({
               Bring back
             </DropdownMenuItem>
           ) : (
-            <DropdownMenuItem onClick={() => archiveProject(id, name)}>
+            <DropdownMenuItem variant="destructive" onClick={() => archiveProject(id, name)}>
               <Archive />
               Archive
             </DropdownMenuItem>
@@ -487,7 +487,7 @@ function PinItem({ id }: { id: string }) {
   return (
     <DropdownMenuItem onClick={() => setPinned(id, !pinned)}>
       {pinned ? <PinOff /> : <Pin />}
-      {pinned ? 'Hide from the sidebar' : 'Show in the sidebar'}
+      {pinned ? 'Unpin from sidebar' : 'Pin to sidebar'}
     </DropdownMenuItem>
   )
 }

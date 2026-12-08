@@ -329,7 +329,7 @@ function ArtifactMenu({
             Restore
           </DropdownMenuItem>
         ) : (
-          <DropdownMenuItem onClick={() => void archiveArtifact(a)}>
+          <DropdownMenuItem variant="destructive" onClick={() => void archiveArtifact(a)}>
             <Archive />
             Archive
           </DropdownMenuItem>
