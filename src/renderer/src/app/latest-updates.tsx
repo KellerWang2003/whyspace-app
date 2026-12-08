@@ -21,7 +21,7 @@ import {
 } from '@/lib/workspace'
 import { ArtifactChip } from '@/components/app/artifact-card'
 import { openArtifact } from './artifact-open'
-import { sinceOf } from './caught-model'
+import { markSeen, sinceOf, useSeen } from './caught-model'
 import { pigmentOf } from './hifi-model'
 import { ThreadIcon } from './thread-ui'
 import { threadOf } from './threads'
@@ -33,7 +33,8 @@ import { useAllTasks, useArtifacts, type Item } from './work'
 // them, the artifacts that changed, as chips (Keller, Dec 5). The single changes (decisions
 // added, open questions decided, decisions edited, knots tied) fold into one quiet line that counts them, "5 decisions
 // added", and opens them in place, each saying who did it: "You decided", "Maya edited". Archiving tells nobody, so
-// it isn't here. It can't be dismissed (Keller, Dec 4): it always shows what's new since your last visit.
+// it isn't here. It can't be dismissed (Keller, Dec 4): it always shows what's new since your last visit. Your last
+// visit is when you pressed Mark as seen (Keller, Dec 8), never just opening the project.
 
 // "Since 14:20", "Since yesterday", "Since Friday" or "Since Nov 12".
 const timeFormat = new Intl.DateTimeFormat('en-US', {
@@ -167,6 +168,7 @@ function lastWeekOf(projectId: string, empty: Updates, artifacts: Item[], tasks:
 // sentences are about the whole project, so it isn't asked there.
 export function LatestUpdates({ project, part }: { project: Project; part?: string }) {
   useDataVersion()
+  useSeen()
   const demo = project.name === DEMO_PROJECT
   const since = useSummarySince('home', project.id, sinceOf(project.id))
   const artifacts = useArtifacts(project.id)
@@ -188,6 +190,7 @@ export function LatestUpdates({ project, part }: { project: Project; part?: stri
       updates={shown}
       said={shownSaid}
       onRefresh={part ? undefined : (refresh ?? undefined)}
+      onMarkSeen={hasUpdates(fresh) ? () => markSeen(project.id) : undefined}
     />
   )
 }
@@ -215,6 +218,7 @@ export function LatestUpdatesCard({
   updates,
   said,
   onRefresh,
+  onMarkSeen,
   defaultOpen = false,
   now
 }: {
@@ -224,6 +228,8 @@ export function LatestUpdatesCard({
   said: Said
   // Has your Bobbin write the sentence again now (Keller, Dec 7). Left out while there's nothing for it to write.
   onRefresh?: () => void
+  // Counts everything up to now as seen (Keller, Dec 8). Left out while there's nothing new.
+  onMarkSeen?: () => void
   // The decisions shown open, for the Components page.
   defaultOpen?: boolean
   // A fixed time for the Components page.
@@ -266,6 +272,11 @@ export function LatestUpdatesCard({
             </TooltipTrigger>
             <TooltipContent side="bottom">Refresh</TooltipContent>
           </Tooltip>
+        )}
+        {onMarkSeen && (
+          <Button variant="outline" size="sm" onClick={onMarkSeen} className="ml-auto">
+            Mark as seen
+          </Button>
         )}
       </div>
       {/* A plain tray like the others: the project's color is on the page itself now, behind its name (Keller, Dec 4,

@@ -1623,12 +1623,14 @@ function LatestUpdatesStates({ projectId }: { projectId: string }) {
     said: Said
     open?: boolean
     refresh?: boolean
+    seen?: boolean
   }[] = [
     {
-      name: 'Your Bobbin’s sentence, with Refresh',
+      name: 'Your Bobbin’s sentence, with Refresh and Mark as seen',
       updates: week,
       said: { state: 'duet', text: SAID_MORE },
-      refresh: true
+      refresh: true,
+      seen: true
     },
     {
       name: 'Decisions open',
@@ -1648,7 +1650,11 @@ function LatestUpdatesStates({ projectId }: { projectId: string }) {
       updates: week,
       said: { state: 'plain', text: plainSummary(week) }
     },
-    { name: 'Nothing new', updates: nothing, said: { state: 'plain', text: NOTHING_NEW } },
+    {
+      name: 'Nothing new, or after Mark as seen',
+      updates: nothing,
+      said: { state: 'plain', text: NOTHING_NEW }
+    },
     { name: 'Caught up, after the X', updates: nothing, said: { state: 'plain', text: CAUGHT_UP } }
   ]
   if (!week.artifacts.length && !week.changes.length) return <NoData />
@@ -1661,6 +1667,7 @@ function LatestUpdatesStates({ projectId }: { projectId: string }) {
             updates={state.updates}
             said={state.said}
             onRefresh={state.refresh ? () => undefined : undefined}
+            onMarkSeen={state.seen ? () => undefined : undefined}
             defaultOpen={state.open}
           />
         </Specimen>

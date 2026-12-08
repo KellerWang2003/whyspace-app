@@ -1705,10 +1705,14 @@ export async function setPinPositions(
   for (const r of results) fail(r.error)
 }
 
-export async function markProjectSeen(projectId: string, meId: string): Promise<void> {
+export async function markProjectSeen(
+  projectId: string,
+  meId: string,
+  at: string | null = new Date().toISOString()
+): Promise<void> {
   const { error } = await supabase
     .from('project_members')
-    .update({ last_seen_at: new Date().toISOString() })
+    .update({ last_seen_at: at })
     .eq('project_id', projectId)
     .eq('profile_id', meId)
   fail(error)

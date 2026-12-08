@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils'
 import { ARTIFACTS, DECISIONS, ME, WORKED_TOOL, firstName, type Project } from '@/lib/workspace'
 import { workState, workingNow, type Doing } from './active-model'
 import { openArtifact } from './artifact-open'
-import { peekSinceOf } from './caught-model'
+import { peekSinceOf, useSeen } from './caught-model'
 import { useGitHub, workOf } from './github-model'
 import { updatesOf } from './latest-updates'
 import { useNeedsRows, type Row } from './today-model'
@@ -50,6 +50,7 @@ function sinceToday(projectId: string): string {
 
 /** "Since you looked" and your Bobbin's sentence on today's news since then. */
 export function BoardSince({ project }: { project: Project }) {
+  useSeen()
   const artifacts = useArtifacts(project.id)
   const tasks = useAllTasks()
   const since = useSummarySince('board', project.id, sinceToday(project.id))

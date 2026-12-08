@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react'
 import { markProjectSeen } from '@/lib/data'
 import { dayLabel, formatWhen } from '@/lib/format'
 import {
@@ -11,31 +12,58 @@ import {
   type DuetLine
 } from '@/lib/workspace'
 import { useDuetActivity, type Handled } from './duet-state'
+import { toastUndo } from './undo'
+import { forgetSummaries, keepSummaries } from './updates-summary'
 
 // While you were away, on a project's Home: what your Duet caught since your last visit, from every
 // thread's decisions and the questions people asked it, wherever they were said.
 
-// Your last visit, read once per project each time the app opens, so the list stays put while you
-// work. Opening the project records this visit for next time.
+// When you last looked at a project's news (project_members.last_seen_at). Only Mark as seen on Latest updates moves it
+// (Keller, Dec 8): opening the project, or leaving the app open on it in the background, never counts as looking. A
+// week back for a project you've never marked.
 const WEEK_MS = 7 * 86_400_000
-const since = new Map<string, string>()
+const lastSeenOf = (projectId: string): string | undefined =>
+  marked.has(projectId)
+    ? marked.get(projectId)
+    : PROJECTS.find((p) => p.id === projectId)?.lastSeenAt
 export function sinceOf(projectId: string): string {
-  const known = since.get(projectId)
-  if (known) return known
-  const seen =
-    PROJECTS.find((p) => p.id === projectId)?.lastSeenAt ??
-    new Date(Date.now() - WEEK_MS).toISOString()
-  since.set(projectId, seen)
-  void markProjectSeen(projectId, ME.id).catch(() => undefined)
-  return seen
+  return lastSeenOf(projectId) ?? new Date(Date.now() - WEEK_MS).toISOString()
 }
 export const sinceLabel = (projectId: string) => formatWhen(sinceOf(projectId))
-// The same moment, read without recording a visit: for cards that show a project's artifacts outside it (search, a
-// chat, Library), which mustn't count as opening the project.
-export const peekSinceOf = (projectId: string): string =>
-  since.get(projectId) ??
-  PROJECTS.find((p) => p.id === projectId)?.lastSeenAt ??
-  new Date(Date.now() - WEEK_MS).toISOString()
+// Reading it never records anything now, so this is the same moment. Kept for the cards that show a project's
+// artifacts outside it (search, a chat, Library).
+export const peekSinceOf = sinceOf
+
+// What you marked on this computer since the app loaded, until the next load reads it back from the database.
+const marked = new Map<string, string | undefined>()
+let seenVersion = 0
+const seenListeners = new Set<() => void>()
+const subscribeSeen = (l: () => void) => {
+  seenListeners.add(l)
+  return () => seenListeners.delete(l)
+}
+function setSeen(projectId: string, at: string | undefined) {
+  marked.set(projectId, at)
+  seenVersion += 1
+  for (const l of seenListeners) l()
+  void markProjectSeen(projectId, ME.id, at ?? null).catch(() => undefined)
+}
+/** Draws again when you mark a project as seen, or undo it. */
+export const useSeen = (): number => useSyncExternalStore(subscribeSeen, () => seenVersion)
+
+/**
+ * Mark as seen: everything in the project up to now counts as looked at, on Home and on the Projects overview. Your
+ * Bobbin's sentences about it are put away with it. Undo on the toast puts both back.
+ */
+export function markSeen(projectId: string): void {
+  const before = lastSeenOf(projectId)
+  const sentences = forgetSummaries(projectId)
+  setSeen(projectId, new Date().toISOString())
+  toastUndo('Marked as seen.', () => {
+    keepSummaries(sentences)
+    setSeen(projectId, before)
+  })
+}
 
 // One of your decisions goes against a teammate's.
 export type CaughtClash = {
