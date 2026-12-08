@@ -2,6 +2,7 @@ import { useState, type ComponentType, type ReactNode } from 'react'
 import {
   Check,
   ChevronDown,
+  ChevronRight,
   MoreHorizontal,
   Sparkles,
   Copy,
@@ -30,7 +31,6 @@ import { cn } from '@/lib/utils'
 import {
   CARD_KIND_LABEL,
   kindOfRow,
-  NEEDS_VERB,
   useSeeClash,
   type Answer,
   type AnswerIcon,
@@ -172,11 +172,11 @@ export function Suggestions({
   )
 }
 
-// Needs you, a short list (Keller, Dec 8, picked B): every item is a row with one verb, like the Projects overview,
-// and one is open, answered in place. The top one is open until you open another; answering or skipping it opens the
-// next. Skip takes it out of the list, into the skipped list (Skipped). Clicking the sentence opens the detail.
+// Needs you, a short list (Keller, Dec 8, picked B): one item is open, the rest are rows with an arrow (three, then
+// See all), and the open one is answered in place. The top one is open until you open another; answering or
+// skipping it opens the next. Skip moves it to the skipped list (Skipped). Clicking the sentence opens the detail.
 const LEAVE_MS = 120
-const SHOWN_ROWS = 4
+const SHOWN_ROWS = 3
 
 // Who or what an item comes from, at the start of its row: the tools' logos, Granola, or the person's face.
 function Lead({ it, open }: { it: NeedsItem; open?: boolean }) {
@@ -253,7 +253,7 @@ export function NeedsList({
 
   const rest = list.filter((x) => x.id !== it.id)
   const shown = all ? rest : rest.slice(0, SHOWN_ROWS)
-  const more = rest.length - shown.length
+  const folds = rest.length > SHOWN_ROWS
   const writing = typing?.id === it.id ? it.answers[typing.answer]?.input : undefined
   const stop = () => {
     setTyping(null)
@@ -457,7 +457,7 @@ export function NeedsList({
           }}
           className={cn(
             'group flex h-13 items-center gap-3 px-5 text-left outline-none hover:bg-muted/50 focus-ring',
-            (n < shown.length - 1 || more > 0) && 'border-b'
+            (n < shown.length - 1 || folds) && 'border-b'
           )}
         >
           <span className="flex w-7 shrink-0 justify-center">
@@ -467,21 +467,17 @@ export function NeedsList({
           <span className="hidden max-w-48 shrink-0 text-sm @2xl/page:flex">
             <Place it={x} />
           </span>
-          <span className="flex w-24 shrink-0 justify-end">
-            <span className="inline-flex h-8 items-center rounded-[var(--hifi-button-radius,0.5rem)] border bg-card px-3 text-sm group-hover:bg-muted">
-              {NEEDS_VERB[kindOfRow(x.row)]}
-            </span>
-          </span>
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" />
         </button>
       ))}
-      {more > 0 && (
+      {folds && (
         <button
           type="button"
-          onClick={() => setAll(true)}
+          onClick={() => setAll(!all)}
           className="flex h-11 items-center gap-1 pl-15 text-left text-sm text-muted-foreground outline-none hover:text-foreground focus-ring"
         >
-          {more} more
-          <ChevronDown className="size-3.5" />
+          {all ? 'Show less' : `See all ${rest.length}`}
+          <ChevronDown className={cn('size-3.5 transition-transform', all && 'rotate-180')} />
         </button>
       )}
     </div>

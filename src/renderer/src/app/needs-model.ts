@@ -69,17 +69,6 @@ export const CARD_KIND_LABEL: Record<CardKind, string> = {
   task: 'Task',
   meeting: 'From your meetings'
 }
-// The one verb each row of Needs you shows, on Today and on the Projects overview (Keller, Dec 8).
-export const NEEDS_VERB: Record<CardKind, string> = {
-  misalign: 'Settle',
-  open: 'Answer',
-  question: 'Answer',
-  review: 'Look over',
-  asked: 'Answer',
-  invite: 'Reply',
-  task: 'Open',
-  meeting: 'Look over'
-}
 export const kindOfRow = (r: Row): CardKind =>
   r.kind === 'decide'
     ? (
