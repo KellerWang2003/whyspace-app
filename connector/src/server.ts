@@ -10,6 +10,7 @@ import {
   FIELDS,
   INSTRUCTIONS,
   PROBLEMS,
+  TEAMS_WORDS,
   TOOLS,
   answerSteps,
   archiveSteps,
@@ -440,7 +441,7 @@ export const mcp = createMcpHandler(
             p_limit: args.limit ?? 8
           })
           await workedIn(token, args.project_id, { thread: args.thread_id })
-          return { decisions: found.decisions.map(withLink) }
+          return { read_as: TEAMS_WORDS, decisions: found.decisions.map(withLink) }
         })
     )
 
@@ -457,7 +458,7 @@ export const mcp = createMcpHandler(
             p_decision_id: args.decision_id
           })
           await workedIn(token, got.project_id)
-          return withLink(got)
+          return { read_as: TEAMS_WORDS, ...withLink(got) }
         })
     )
 
@@ -652,7 +653,7 @@ export const mcp = createMcpHandler(
             p_limit: args.limit ?? 15
           })
           await workedIn(token, args.project_id, { thread: args.thread_id })
-          return { tasks: found.tasks.map(withTaskLink) }
+          return { read_as: TEAMS_WORDS, tasks: found.tasks.map(withTaskLink) }
         })
     )
 
@@ -667,7 +668,7 @@ export const mcp = createMcpHandler(
         run(ctx.http?.authInfo, async (token) => {
           const got = await call<Task>(token, 'connector_task', { p_task_id: args.task_id })
           await workedIn(token, got.project_id)
-          return withTaskLink(got)
+          return { read_as: TEAMS_WORDS, ...withTaskLink(got) }
         })
     )
 
@@ -812,6 +813,7 @@ export const mcp = createMcpHandler(
           })
           await workedIn(token, args.project_id)
           return {
+            read_as: TEAMS_WORDS,
             artifacts: found.artifacts.map(withDocLink),
             next: ["Call get_artifact for a doc's newest text before you read, quote or change it."]
           }
@@ -840,7 +842,7 @@ export const mcp = createMcpHandler(
             p_version: args.version ?? null
           })
           await workedIn(token, got.project_id)
-          return { ...withDocLink(got), next: docSteps('got', got) }
+          return { read_as: TEAMS_WORDS, ...withDocLink(got), next: docSteps('got', got) }
         })
     )
 
