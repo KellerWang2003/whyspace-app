@@ -46,6 +46,34 @@ export function errorText(e: unknown): string {
 const CONTEXT_DOC_COLUMNS =
   'id, project_id, thread_id, body, number, by_whyspace, written_by, written_at, covers_at, writing_until' as const
 
+// What each decision reaches: the artifacts it affects, with what a doc still says when Whyspace
+// found it out of date with the decision (`out_of_date`). A database that doesn't keep that yet
+// (its migration hasn't run) loads without it.
+type ReachRow = {
+  decision_id: string
+  artifact_id: string
+  knot_id: string | null
+  out_of_date: string | null
+}
+export async function loadReach(): Promise<{
+  data: ReachRow[] | null
+  error: { message: string; code?: string } | null
+}> {
+  const read = await every(
+    () =>
+      supabase.from('decision_artifacts').select('decision_id, artifact_id, knot_id, out_of_date'),
+    'decision_id',
+    'artifact_id'
+  )
+  if (read.error?.code !== '42703') return read
+  const old = await every(
+    () => supabase.from('decision_artifacts').select('decision_id, artifact_id, knot_id'),
+    'decision_id',
+    'artifact_id'
+  )
+  return { data: old.data?.map((r) => ({ ...r, out_of_date: null })) ?? null, error: old.error }
+}
+
 // Everything the app shows, in one go. Every query is scoped by the access rules:
 // the workspaces you're in and who else is in them, the projects you're in (every project,
 // for a member of the workspace) and what's in those projects. Chats and your chats with your
@@ -143,11 +171,7 @@ export async function loadWorkspaceRows() {
       'decision_id',
       'profile_id'
     ),
-    every(
-      () => supabase.from('decision_artifacts').select('decision_id, artifact_id, knot_id'),
-      'decision_id',
-      'artifact_id'
-    ),
+    loadReach(),
     // A clash an AI tool is still asking its person about only loads for that person.
     every(() =>
       supabase
@@ -863,6 +887,146 @@ export async function answerLogAsk(id: string, answer: 'dismissed' | null): Prom
     .select('id')
   fail(error)
   if (!data?.length) throw new Error('That isn’t yours to answer anymore.')
+}
+
+// ---- Docs that fall behind a decision -----------------------------------------
+// Docs follow decisions (Keller, Dec 8): after a decision is decided or changed, Whyspace reads it against
+// its project's docs kept in Whyspace (supabase/functions/duet/docs). A doc that talks about it reaches it,
+// and one that still says what it changed is out of date (decision_artifacts.out_of_date, "Still says $12 a
+// month"). Update with Bobbin makes that doc follow its decisions as its next version (duet/fix-doc).
+
+export type DocsDue = { decision: string; project: string; changedAt: string; heldUntil?: string }
+
+/** The decisions Whyspace should read against the docs, in the workspace that's showing, oldest change
+ *  first. Null where the database can't say yet (its migration hasn't run). */
+export async function docsBehind(workspaceId: string): Promise<DocsDue[] | null> {
+  const { data, error } = await supabase.rpc('docs_behind', { p_workspace_id: workspaceId })
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') return null
+    fail(error)
+  }
+  return (data ?? []).map((r) => ({
+    decision: r.decision_id,
+    project: r.project_id,
+    changedAt: r.changed_at,
+    heldUntil: r.held_until ?? undefined
+  }))
+}
+
+// What one read said. busy: another app is reading it. fresh: these words were read already. gone: it's
+// no longer a decision that stands. changed: its words changed during the read, so it's read again. off: AI
+// is off or the credits are used. missing: the duet function here can't read docs yet. failed: try later.
+export type DocCheck =
+  | { checked: true; reaches: number; outOfDate: number }
+  | { checked: false; why: 'busy' | 'fresh' | 'gone' | 'changed' | 'off' | 'missing' | 'failed' }
+
+/** Asks Whyspace to read one decision against its project's docs. It never throws. */
+export async function checkDocs(decisionId: string): Promise<DocCheck> {
+  try {
+    const said = await callFunction<{
+      checked?: boolean
+      reaches?: number
+      out_of_date?: number
+      why?: string
+    }>('duet', { job: 'docs', decision_id: decisionId })
+    if (said?.checked)
+      return { checked: true, reaches: said.reaches ?? 0, outOfDate: said.out_of_date ?? 0 }
+    const why = said?.why
+    return {
+      checked: false,
+      why: why === 'busy' || why === 'fresh' || why === 'gone' || why === 'changed' ? why : 'failed'
+    }
+  } catch (e) {
+    if (e instanceof Refused && e.status === 403) return { checked: false, why: 'off' }
+    if (e instanceof Refused && e.status === 400 && /unknown job/i.test(e.message))
+      return { checked: false, why: 'missing' }
+    if (isGone(e)) return { checked: false, why: 'gone' }
+    return { checked: false, why: 'failed' }
+  }
+}
+
+/** Update with Bobbin: your Bobbin makes a doc kept in Whyspace follow the decisions it was found out of
+ *  date with, and saves that as its next version, in your name through your Bobbin. Resolves to that
+ *  version's number, or null when the doc already followed them. Throws the sentence to show otherwise,
+ *  like when someone saved a newer version meanwhile. */
+export async function fixDoc(artifactId: string): Promise<number | null> {
+  const said = await callFunction<{ fixed?: boolean; number?: number }>('duet', {
+    job: 'fix-doc',
+    artifact_id: artifactId
+  })
+  return said?.fixed && typeof said.number === 'number' ? said.number : null
+}
+
+/** Undo on Update with Bobbin: the doc's words from before it, as its next version, and the card back.
+ *  Throws when someone saved a version since, since then there's nothing to take back. */
+export async function undoDocFix(artifactId: string, number: number): Promise<number> {
+  const { data, error } = await supabase.rpc('undo_doc_fix', {
+    p_artifact_id: artifactId,
+    p_number: number
+  })
+  fail(error)
+  if (data == null) throw new Error('Someone changed the doc since, so it can’t go back.')
+  return data
+}
+
+export type DryDocs =
+  | {
+      // Counted from 1, as the test sent them.
+      found: { doc: number; reaches: boolean; stillSays: string }[]
+      version: string
+    }
+  | { failed: string; version?: string }
+
+/** The testing page: one made-up decision read against made-up docs through the real docs job, saving
+ *  nothing. */
+export async function dryDocs(input: {
+  workspaceId: string
+  test: {
+    decision: { title: string; why?: string; thread?: string; was?: string }
+    docs: { name: string; body: string }[]
+  }
+}): Promise<DryDocs> {
+  try {
+    const said = await callFunction<{
+      found?: { doc: number; reaches: boolean; still_says: string }[]
+      version?: string
+    }>('duet', { job: 'docs', dry: true, workspace_id: input.workspaceId, test: input.test })
+    return {
+      found: (said?.found ?? []).map((f) => ({
+        doc: f.doc,
+        reaches: f.reaches,
+        stillSays: f.still_says
+      })),
+      version: said?.version ?? ''
+    }
+  } catch (e) {
+    if (isGone(e)) return { failed: 'The duet function isn’t deployed here yet.' }
+    return { failed: errorText(e) }
+  }
+}
+
+/** The testing page: Update with Bobbin on a made-up doc through the real fix-doc job, saving nothing. `text` is
+ *  the doc after Bobbin's edits, or null when they didn't fit it. */
+export async function dryFixDoc(input: {
+  workspaceId: string
+  test: {
+    name: string
+    body: string
+    decisions: { title: string; why?: string; was?: string; still_says: string }[]
+  }
+}): Promise<{ text: string | null; version: string } | { failed: string }> {
+  try {
+    const said = await callFunction<{ text?: string | null; version?: string }>('duet', {
+      job: 'fix-doc',
+      dry: true,
+      workspace_id: input.workspaceId,
+      test: input.test
+    })
+    return { text: typeof said?.text === 'string' ? said.text : null, version: said?.version ?? '' }
+  } catch (e) {
+    if (isGone(e)) return { failed: 'The duet function isn’t deployed here yet.' }
+    return { failed: errorText(e) }
+  }
 }
 
 // ---- Granola ------------------------------------------------------------------

@@ -22,6 +22,7 @@ import { Today } from '@/app/today'
 import { useWorkHere } from '@/app/work-here'
 import { checkSavedDecisions } from '@/lib/clash-check'
 import { followContextDocs } from '@/app/context-docs'
+import { followDocChecks } from '@/app/doc-checks'
 import { startMeetingLooks } from '@/app/granola-model'
 import { errorText } from '@/lib/data'
 import { watchErrors } from '@/lib/errors'
@@ -352,12 +353,14 @@ function Workspace(): React.JSX.Element {
   // arrives live. Your chats with your Duet change only when you write in them, so they load once.
   // Both hold every workspace you're in, and the screens show the chats of the one that's showing.
   // Both are dropped when someone else signs in, with what the overlay saved.
-  // From here on, Whyspace checks each decision you save for clashes, in the background, and writes the context docs
-  // of the workspace that's showing again once the work in them changes (app/context-docs.ts).
+  // From here on, Whyspace checks each decision you save for clashes, in the background, writes the context docs
+  // of the workspace that's showing again once the work in them changes (app/context-docs.ts), and reads changed
+  // decisions against its docs (app/doc-checks.ts).
   // What you answer in the overlay's window (desktop app) loads here too.
   useEffect(() => {
     checkSavedDecisions()
     const unfollow = followContextDocs()
+    const unread = overlayWindow ? () => undefined : followDocChecks()
     const stop = subscribeData(() => {
       void loadChats()
       void loadFaces(ME.id)
@@ -369,6 +372,7 @@ function Workspace(): React.JSX.Element {
     void loadDuetChats()
     return () => {
       unfollow()
+      unread()
       stop()
       deaf()
       unlook()

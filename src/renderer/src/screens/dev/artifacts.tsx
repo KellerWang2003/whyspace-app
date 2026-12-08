@@ -15,6 +15,7 @@ import { PaintedWash } from '@/components/brand/bloom'
 import { CATEGORY_LABEL, categoryOf } from '@/components/app/artifact-category'
 import { ArtifactDrawer, NewerBanner } from '@/components/app/artifact-drawer'
 import { BuiltFromLine } from '@/components/app/built-from'
+import { OutOfDateCardView } from '@/components/app/out-of-date-card'
 import { PersonAvatar } from '@/components/app/person'
 import { Face, Faces, TypingDots } from '@/components/app/presence'
 import { PersonCard } from '@/app/people-cards'
@@ -30,6 +31,7 @@ import {
   firstName,
   type Activity,
   type ArtifactSource,
+  type Decision,
   type DocVersion
 } from '@/lib/workspace'
 import { AddTile, DropFile, PasteLink, RepoRow, ShelfAdd } from '@/app/add-menu'
@@ -120,6 +122,18 @@ function Page({ children, className }: { children: ReactNode; className?: string
   )
 }
 
+// A made-up decision for the out-of-date card's specimens: changed today when it has a second version.
+const specDecision = (title: string, version: number): Decision => ({
+  id: `spec-${title}`,
+  project: '',
+  title,
+  part: '',
+  status: 'decided',
+  owner: ME.id,
+  at: new Date().toISOString(),
+  loggedAt: new Date().toISOString(),
+  version
+})
 export function ArtifactsSection() {
   const project = pilotProject()
   const all = useArtifactsOf(MY_PROJECTS.map((p) => p.id))
@@ -737,6 +751,51 @@ export function ArtifactsSection() {
                   onMine={() => toast('Saves yours on top')}
                 />
               </div>
+            </Page>
+          </Specimen>
+          <Specimen name="Out of date">
+            <Page className="w-120 px-5 pt-4">
+              <OutOfDateCardView
+                behind={[
+                  {
+                    decision: specDecision('Charge $15 a month, with no free plan', 2),
+                    says: 'Still says $12 a month'
+                  }
+                ]}
+                onFix={() => toast('Bobbin updates the doc')}
+                onOpen={() => toast('Opens the decision')}
+              />
+            </Page>
+          </Specimen>
+          <Specimen name="Out of date, Bobbin updating">
+            <Page className="w-120 px-5 pt-4">
+              <OutOfDateCardView
+                behind={[
+                  {
+                    decision: specDecision('Charge $15 a month, with no free plan', 2),
+                    says: 'Still says $12 a month'
+                  }
+                ]}
+                working
+                onFix={() => undefined}
+              />
+            </Page>
+          </Specimen>
+          <Specimen name="Out of date with two decisions, AI off">
+            <Page className="w-120 px-5 pt-4">
+              <OutOfDateCardView
+                behind={[
+                  {
+                    decision: specDecision('Send invoices on the 1st of each month', 2),
+                    says: 'Still says invoices go out by hand'
+                  },
+                  {
+                    decision: specDecision('Refund anyone who asks within 14 days', 1),
+                    says: 'Still says refunds are decided case by case'
+                  }
+                ]}
+                onOpen={() => toast('Opens the decision')}
+              />
             </Page>
           </Specimen>
           <Specimen name="Loading">

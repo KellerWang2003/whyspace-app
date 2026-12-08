@@ -1042,23 +1042,32 @@ export type Database = {
       decision_artifacts: {
         Row: {
           artifact_id: string
+          checked_at: string | null
           created_at: string
           decision_id: string
+          found_by: string | null
           knot_id: string | null
+          out_of_date: string | null
           project_id: string
         }
         Insert: {
           artifact_id: string
+          checked_at?: string | null
           created_at?: string
           decision_id: string
+          found_by?: string | null
           knot_id?: string | null
+          out_of_date?: string | null
           project_id: string
         }
         Update: {
           artifact_id?: string
+          checked_at?: string | null
           created_at?: string
           decision_id?: string
+          found_by?: string | null
           knot_id?: string | null
+          out_of_date?: string | null
           project_id?: string
         }
         Relationships: [
@@ -1081,6 +1090,41 @@ export type Database = {
             columns: ["knot_id", "project_id"]
             isOneToOne: false
             referencedRelation: "knots"
+            referencedColumns: ["id", "project_id"]
+          },
+        ]
+      }
+      decision_doc_checks: {
+        Row: {
+          again_at: string | null
+          checked_at: string | null
+          decision_id: string
+          held_until: string | null
+          project_id: string
+          said: string | null
+        }
+        Insert: {
+          again_at?: string | null
+          checked_at?: string | null
+          decision_id: string
+          held_until?: string | null
+          project_id: string
+          said?: string | null
+        }
+        Update: {
+          again_at?: string | null
+          checked_at?: string | null
+          decision_id?: string
+          held_until?: string | null
+          project_id?: string
+          said?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "decision_doc_checks_decision_fkey"
+            columns: ["decision_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "decisions"
             referencedColumns: ["id", "project_id"]
           },
         ]
@@ -3572,6 +3616,35 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      doc_check_claim: { Args: { p_decision_id: string }; Returns: Json }
+      doc_check_release: { Args: { p_decision_id: string }; Returns: undefined }
+      doc_fixed: {
+        Args: {
+          p_artifact_id: string
+          p_based_on: number
+          p_body: string
+          p_decisions: string[]
+          p_note: string
+        }
+        Returns: number
+      }
+      docs_behind: {
+        Args: { p_workspace_id: string }
+        Returns: {
+          changed_at: string
+          decision_id: string
+          held_until: string | null
+          project_id: string
+        }[]
+      }
+      docs_checked: {
+        Args: { p_decision_id: string; p_read: Json; p_said: string }
+        Returns: number
+      }
+      undo_doc_fix: {
+        Args: { p_artifact_id: string; p_number: number }
+        Returns: number
+      }
       disconnect_granola: { Args: never; Returns: undefined }
       duet_meetings_saved: {
         Args: {
