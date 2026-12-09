@@ -22,6 +22,7 @@ import { isUuid, refusal, reply } from '../../_shared/http.ts'
 import type { Call, Job } from '../job.ts'
 import { check, CHECK_MS, dryOf, dryRun, type Parts, type Rpc } from './check.ts'
 import { meaningOf } from './meaning.ts'
+import { writeQuestion, type QuestionRead } from './question.ts'
 
 const JOB = 'clash'
 
@@ -123,6 +124,30 @@ export const clash: Job = {
         .maybeSingle()
       if (!mine.data) return reply(403, { error: 'Only people in a workspace use its AI.' })
       return reply(200, await dryRun(dry, parts))
+    }
+
+    // A clash found before clashes had a question gets one, once (question.ts). Only the app asks.
+    if (call.body.question_for !== undefined) {
+      if (parts.tool) return reply(403, { error: 'An AI tool only checks a decision it logged.' })
+      if (!isUuid(call.body.question_for)) return reply(400, { error: 'Send the clash.' })
+      const clashId = call.body.question_for
+      const written = await writeQuestion(clashId, {
+        read: async (id) => {
+          const { data, error } = await call.db.rpc('clash_question_read', { p_clash_id: id })
+          return { data: (data ?? null) as QuestionRead | null, error }
+        },
+        save: async (id, question) => {
+          const { error } = await call.db.rpc('clash_question_saved', {
+            p_clash_id: id,
+            p_question: question
+          })
+          return { error }
+        },
+        asker: (workspaceId) => (q) =>
+          parts.asker({ workspaceId, run: crypto.randomUUID() })(q, 20_000),
+        isOff: parts.isOff
+      })
+      return reply(200, written)
     }
 
     if (!isUuid(call.body.decision_id)) return reply(400, { error: 'Send the decision to check.' })

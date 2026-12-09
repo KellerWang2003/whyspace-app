@@ -5,7 +5,9 @@ import {
   INBOX,
   ME,
   SESSIONS,
+  WORKSPACE,
   change,
+  changeQuietly,
   decisionById,
   inProjectNow,
   projectName,
@@ -16,7 +18,7 @@ import {
   type InboxItem,
   type Status
 } from '@/lib/workspace'
-import { addKnot, logDecision, seeClash } from '@/lib/data'
+import { addKnot, askClashQuestion, logDecision, seeClash } from '@/lib/data'
 import { decideOpenQuestion } from '@/lib/decision-actions'
 import { sentence, toDay } from '@/lib/format'
 import { useStore } from '@/lib/store'
@@ -183,6 +185,35 @@ export function useSeeClash(row: Row | undefined): void {
     // Only the clash on screen matters, not each new copy of it a reload brings.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
+}
+// A clash found before clashes had a short question gets one the first time its row shows (Keller, Dec 9:
+// "Let's apply it everywhere"): this app asks once per clash, one at a time, and loads again once any
+// came back, so the row's title turns into the question. Nothing is asked while AI's record keeping is off.
+const questionAsked = new Set<string>()
+let askingQuestions = false
+export function useClashQuestions(rows: (Row | undefined)[]): void {
+  const ids = rows
+    .map((row) =>
+      row?.kind === 'decide' && (row.ask === 'clash' || row.ask === 'clashed')
+        ? clashOf(row.decision)
+        : undefined
+    )
+    .filter((c): c is Clash => !!c && c.byWhyspace && !c.question && !questionAsked.has(c.id))
+    .map((c) => c.id)
+  const key = ids.join(' ')
+  useEffect(() => {
+    if (!key || askingQuestions || !WORKSPACE.recordOn) return
+    askingQuestions = true
+    void (async () => {
+      let wrote = false
+      for (const id of key.split(' ')) {
+        questionAsked.add(id)
+        if (await askClashQuestion(id)) wrote = true
+      }
+      askingQuestions = false
+      if (wrote) await changeQuietly(async () => undefined).catch(() => undefined)
+    })()
+  }, [key])
 }
 export const NOT_A_CLASH_DONE = 'Marked as not a clash'
 // "Create a knot" turns the clash into work: a knot to settle it with them, due today. While it's open,

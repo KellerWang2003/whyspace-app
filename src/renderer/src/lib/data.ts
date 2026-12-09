@@ -797,6 +797,20 @@ export async function checkClash(decisionId: string): Promise<ClashCheck> {
   }
 }
 
+// A clash found before clashes had a short question gets one (supabase/functions/duet/clash/question.ts,
+// Keller, Dec 9: "Let's apply it everywhere"). True when one was written and saved. It never throws.
+export async function askClashQuestion(clashId: string): Promise<boolean> {
+  try {
+    const said = await callFunction<{ question?: unknown }>('duet', {
+      job: 'clash',
+      question_for: clashId
+    })
+    return typeof said?.question === 'string' && !!said.question
+  } catch {
+    return false
+  }
+}
+
 // Latest updates on a project's Home (supabase/functions/duet/updates): your Duet's one or two
 // sentences on what changed there since `since`. Null when AI is off for the workspace or the
 // sentences couldn't be written, so the card writes its own plain one. It's only asked when this

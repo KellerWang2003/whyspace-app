@@ -27,6 +27,7 @@ declare
     $q$select public.connector_log_ai_usage(%L::uuid, 'clash', 'm', 'v', 0, 0, 0, 0, 1, 0, 'end', null)$q$,
     $q$select public.clash_judged(gen_random_uuid(), gen_random_uuid(), 'words', 'clear')$q$,
     $q$select public.connector_clash_judged(gen_random_uuid(), gen_random_uuid(), 'words', 'clear')$q$,
+    $q$select public.clash_question_saved(gen_random_uuid(), 'A question I wrote myself?')$q$,
     $q$select public.clash_meanings('[]'::jsonb)$q$,
     $q$select public.connector_clash_meanings('[]'::jsonb)$q$,
     $q$select public.context_claim(%L::uuid)$q$,
@@ -109,8 +110,8 @@ begin
       r := r || format(E'\nFAIL got past the proof (%s): %s', v, left(step, 60));
     end;
   end loop;
-  r := r || format(E'\n%s with no proof, every one of the 14 save steps turns a member away (%s)',
-    case when refused = 14 then 'ok  ' else 'FAIL' end, refused);
+  r := r || format(E'\n%s with no proof, every one of the 15 save steps turns a member away (%s)',
+    case when refused = 15 then 'ok  ' else 'FAIL' end, refused);
 
   -- Proofs that don't count --------------------------------------------------------------------
   perform set_config('request.headers', '', true);

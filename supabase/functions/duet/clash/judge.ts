@@ -160,7 +160,7 @@ function sentenceOf(why: unknown): string {
 
 // The short question a clash's card asks (Keller, Dec 9), tidied like the sentence and ending in a
 // question mark. One that runs long or isn't a question is left out: the card shows the why instead.
-function questionOf(question: unknown): string {
+export function questionOf(question: unknown): string {
   if (typeof question !== 'string') return ''
   const line = question
     .replace(/\s+/g, ' ')

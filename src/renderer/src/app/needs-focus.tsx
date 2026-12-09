@@ -24,6 +24,7 @@ import { cn } from '@/lib/utils'
 import {
   CARD_KIND_LABEL,
   kindOfRow,
+  useClashQuestions,
   useSeeClash,
   type Answer,
   type AnswerIcon,
@@ -331,6 +332,8 @@ export function NeedsList({
   const it = list.find((x) => x.id === openId) ?? list[0]
   // A clash that's open has been seen, so the overlay doesn't show it again.
   useSeeClash(it?.row)
+  // Older clashes get their short question once their row is on screen.
+  useClashQuestions(list.map((x) => x.row))
   const [typing, setTyping] = useState<{ id: string; answer: number } | null>(null)
   const [text, setText] = useState('')
   const [leaving, setLeaving] = useState<string | null>(null)
