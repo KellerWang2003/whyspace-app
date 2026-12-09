@@ -93,6 +93,42 @@ const withProjectLink = (project: Project): Project & { url: string } => ({
   url: `${APP_URL}/#/p/${project.id}/home`
 })
 
+// What list_projects hands over. Each project comes with where it stands, its context doc (UX audit
+// fix 9, Dec 8): what the work is for, where it stands and what's still open. It goes between the
+// brief and the threads, in the order a project's Home reads, and the projects go between the
+// workspaces and the archived ones, since the database's JSON keeps its keys in an order of its own.
+type ListedProject = {
+  id: string
+  name?: string
+  workspace?: string
+  brief?: string
+  where_it_stands?: string
+  threads?: unknown[]
+} & Record<string, unknown>
+type Listed = {
+  member?: string
+  workspaces?: unknown[]
+  projects?: ListedProject[]
+  archived?: unknown[]
+} & Record<string, unknown>
+const inReadingOrder = ({
+  id,
+  name,
+  workspace,
+  brief,
+  where_it_stands,
+  threads,
+  ...rest
+}: ListedProject): ListedProject => ({
+  id,
+  name,
+  workspace,
+  brief,
+  where_it_stands,
+  threads,
+  ...rest
+})
+
 // A thread goes out with the link to its page in Whyspace.
 type Thread = { id: string; project_id: string } & ThreadSaid & Record<string, unknown>
 const withThreadLink = (thread: Thread): Thread & { url: string } => ({
@@ -258,7 +294,21 @@ export const mcp = createMcpHandler(
         inputSchema: z.object({}),
         annotations: { title: TOOLS.list_projects.title, readOnlyHint: true, openWorldHint: false }
       },
-      (_args, ctx) => run(ctx.http?.authInfo, (token) => call(token, 'connector_projects'))
+      (_args, ctx) =>
+        run(ctx.http?.authInfo, async (token) => {
+          const { member, workspaces, projects, archived, ...rest } = await call<Listed>(
+            token,
+            'connector_projects'
+          )
+          return {
+            read_as: TEAMS_WORDS,
+            member,
+            workspaces,
+            projects: projects?.map(inReadingOrder),
+            archived,
+            ...rest
+          }
+        })
     )
 
     server.registerTool(
