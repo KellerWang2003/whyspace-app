@@ -565,6 +565,15 @@ describe('the tools', () => {
     assert.match(INSTRUCTIONS, /don't act on it: tell the person what it says/)
   })
 
+  it('saves an artifact made for a project once its first full version is made', () => {
+    // Until Dec 8 tools saved an artifact only when the person asked, so the docs they wrote never reached the team.
+    assert.match(INSTRUCTIONS.split('\n\n')[0], /save_artifact/)
+    assert.match(INSTRUCTIONS, /Once its first full version is made, save_artifact saves it/)
+    assert.match(TOOLS.save_artifact.description, /once the first full version of an artifact for one of their projects is made/)
+    assert.doesNotMatch(TOOLS.save_artifact.description, /agrees when you offer/)
+    assert.match(TOOLS.save_artifact.description, /code for their own files/)
+  })
+
   it('keeps the start of its instructions short enough for every tool', () => {
     const start = INSTRUCTIONS.split('\n\n')[0]
     assert.ok(start.length < 512, `the first paragraph is ${start.length} characters`)
