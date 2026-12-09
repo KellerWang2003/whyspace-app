@@ -3811,6 +3811,12 @@ export type Database = {
         Returns: undefined
       }
       cancel_invite: { Args: { p_invite_id: string }; Returns: undefined }
+      clash_email_sent: {
+        Args: { p_clash_id: string; p_sent: boolean }
+        Returns: undefined
+      }
+      clash_emails_claim: { Args: { p_limit?: number }; Returns: Json }
+      clash_emails_waiting: { Args: never; Returns: number }
       clash_judged: {
         Args: {
           p_against_id?: string

@@ -24,6 +24,7 @@ import { checkSavedDecisions } from '@/lib/clash-check'
 import { followContextDocs } from '@/app/context-docs'
 import { followDocChecks } from '@/app/doc-checks'
 import { startMeetingLooks } from '@/app/granola-model'
+import { startClashEmails } from '@/app/clash-emails'
 import { errorText } from '@/lib/data'
 import { watchErrors } from '@/lib/errors'
 import { OPENED } from '@/lib/links'
@@ -368,6 +369,8 @@ function Workspace(): React.JSX.Element {
     const deaf = listenToChats()
     // Your Bobbin reads your new Granola meetings while Whyspace is open (app/granola-model.ts).
     const unlook = overlayWindow ? () => undefined : startMeetingLooks()
+    // Clash emails, kept off for now: asks whether one is due in your projects (app/clash-emails.ts).
+    const unmail = overlayWindow ? () => undefined : startClashEmails()
     const unhear = hearChanges()
     void loadDuetChats()
     return () => {
@@ -376,6 +379,7 @@ function Workspace(): React.JSX.Element {
       stop()
       deaf()
       unlook()
+      unmail()
       unhear()
       resetChats()
       resetDuetChats()

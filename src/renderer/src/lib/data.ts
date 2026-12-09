@@ -2940,10 +2940,10 @@ export const isTheirAnswer = (e: unknown): boolean =>
   e instanceof Refused && (e.status === 400 || e.status === 401)
 
 // The Edge Functions hold what the app must never have: the secret key (join), the key that
-// sends email (workspace) and the key to Claude (duet). The app asks them, and when they refuse
+// sends email (workspace, clash-emails) and the key to Claude (duet). The app asks them, and when they refuse
 // they answer with a sentence.
 async function callFunction<T>(
-  name: 'join' | 'workspace' | 'duet' | 'github' | 'granola',
+  name: 'join' | 'workspace' | 'duet' | 'github' | 'granola' | 'clash-emails',
   body: Record<string, unknown>
 ): Promise<T> {
   const { data, error } = await supabase.functions.invoke(name, { body })
@@ -2957,6 +2957,24 @@ async function callFunction<T>(
   }
   if (error instanceof FunctionsFetchError) throw new Error(CANT_REACH)
   throw new Error(SOMETHING_WRONG)
+}
+
+// ---- Clash emails ---------------------------------------------------------------
+// Built and kept off (Keller, Dec 8, UX audit fix 8): the database owes the person whose decision a
+// clash goes against one email, and every open app asks whether one is due in its person's projects.
+// Only when one is does it ask the clash-emails function, which sends what's due (app/clash-emails.ts).
+
+/** How many clash emails are due in your projects: 0 while they're off, or when it can't be read. */
+export async function clashEmailsWaiting(): Promise<number> {
+  const { data, error } = await supabase.rpc('clash_emails_waiting')
+  if (error) return 0
+  return typeof data === 'number' ? data : 0
+}
+
+/** Asks the clash-emails function to send what's due, and answers how many went. */
+export async function sendClashEmails(): Promise<number> {
+  const { sent } = await callFunction<{ sent?: number }>('clash-emails', {})
+  return typeof sent === 'number' ? sent : 0
 }
 
 // ---- GitHub -------------------------------------------------------------------
