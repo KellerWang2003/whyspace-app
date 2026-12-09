@@ -1,4 +1,4 @@
-import { NeedsFocus } from '@/app/needs-focus'
+import { NeedsList } from '@/app/needs-focus'
 import { NOT_A_CLASH, useNeedsQueue, type NeedsItem } from '@/app/needs-model'
 import { OverlayStack, type OverlayItem } from '@/components/app/overlay-stack'
 import { ClashBlock } from '@/components/decisions/decision-sheet'
@@ -253,7 +253,7 @@ function Cases({
       >
         <div className="flex max-w-3xl flex-col gap-10">
           {cards.map((c) => (
-            <Specimen key={c.item.id} name="NeedsFocus" note={c.name} className="block w-full">
+            <Specimen key={c.item.id} name="NeedsList" note={c.name} className="block w-full">
               <NeedsCard item={c.item} />
             </Specimen>
           ))}
@@ -301,5 +301,5 @@ function Cases({
 
 function NeedsCard({ item }: { item: NeedsItem }) {
   const queue = useNeedsQueue([item])
-  return <NeedsFocus queue={queue} onOpen={nothing} />
+  return <NeedsList queue={queue} onOpen={nothing} />
 }

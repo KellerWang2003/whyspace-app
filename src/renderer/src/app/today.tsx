@@ -46,7 +46,7 @@ import { cn } from '@/lib/utils'
 import { ArtifactChip } from '@/components/app/artifact-card'
 import { fmtDay } from '@/components/app/calendar/events'
 import { ComingUp } from './coming-up'
-import { NeedsFocus, Skipped } from './needs-focus'
+import { NeedsList, Skipped } from './needs-focus'
 import { ToolsPanel } from './needs-tools'
 import { WhosOnWhatSection } from './people-cards'
 import { MAIN_COLUMN, SIDE_CARD, SideColumn } from './project-side'
@@ -166,11 +166,11 @@ export function Today() {
             {!quiet && (
               <Lane
                 title="Needs you"
-                count={queue.current ? `${queue.pos} of ${queue.total}` : undefined}
+                count={queue.queue.length ? String(queue.queue.length) : undefined}
                 aside={<Skipped queue={queue} />}
                 className={queue.current ? undefined : 'gap-3'}
               >
-                <NeedsFocus queue={queue} onOpen={openItem} />
+                <NeedsList queue={queue} onOpen={openItem} />
               </Lane>
             )}
 

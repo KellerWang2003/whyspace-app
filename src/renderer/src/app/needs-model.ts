@@ -41,6 +41,12 @@ export type Side = {
   decision?: Decision
   status?: Status
   under?: string
+  // The newer of a clash's two decisions shows "New" (Keller, Dec 9).
+  isNew?: boolean
+  // Pressing this side settles the item with that answer (its index in `answers`), so a clash is
+  // settled by pressing the decision you want (Keller, Dec 9). `pickLabel` shows under it on hover.
+  pick?: number
+  pickLabel?: string
 }
 // What the answer does, for its icon: finish it, talk it over, write your own, say no, copy, open,
 // make a knot, open the panel beside the page.
@@ -295,7 +301,8 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
             label: ['Yours', saidAt(d)].filter(Boolean).join(' · '),
             text: d.title,
             note: d.why,
-            decision: d
+            decision: d,
+            isNew: true
           },
           {
             label: `${other.owner === ME.id ? 'Yours' : `${first(other.owner)}’s`} · decided${other.when ? ` ${dayOf(other.when)}` : ''}`,
@@ -319,7 +326,10 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
               face: ME.id,
               source,
               title: clashTitle(d, other),
-              sides,
+              sides: [
+                { ...sides[0], pick: 0, pickLabel: 'Use the new one' },
+                { ...sides[1], pick: 1, pickLabel: 'Keep the earlier one' }
+              ],
               answers: [
                 {
                   label: 'Use the new one',
@@ -353,7 +363,10 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
             face: other.owner,
             source,
             title: clashTitle(d, other),
-            sides,
+            sides: [
+              { ...sides[0], pick: 1, pickLabel: 'Keep yours' },
+              { ...sides[1], pick: 0, pickLabel: `Go with ${name}’s` }
+            ],
             answers: [
               {
                 label: `Use ${name}’s`,
@@ -423,6 +436,7 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
                 text: d.title,
                 note: d.why,
                 decision: d,
+                isNew: true,
                 under:
                   kept && clash.answerNote ? `Why ${name} kept it: ${clash.answerNote}` : undefined
               },

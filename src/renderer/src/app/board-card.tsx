@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { ArrowLeftRight, CircleCheck, CircleDashed } from 'lucide-react'
+import { ArrowLeftRight, ChevronRight, CircleCheck, CircleDashed } from 'lucide-react'
 import { WorkFace, WorkStateIcon } from '@/components/app/github'
 import { PersonAvatar } from '@/components/app/person'
 import { SourceLogo } from '@/components/app/source-logo'
@@ -116,7 +116,7 @@ function needOf(
           <StatusIcon status={r.decision.status} />
         ),
         text: r.decision.title,
-        act: clash ? 'Settle' : r.ask === 'answer' ? 'Answer' : 'Look',
+        act: clash ? 'Settle' : r.ask === 'answer' ? 'Answer' : 'Look over',
         open: () => open.decision(r.decision.id)
       }
     }
@@ -187,13 +187,14 @@ export function BoardNeeds({ project }: { project: Project }) {
             key={n.key}
             type="button"
             onClick={n.open}
-            className="flex h-9 items-center gap-2.5 rounded-md px-2 text-left text-sm outline-none hover:bg-muted/60 focus-ring"
+            className="group flex h-9 items-center gap-2.5 rounded-md px-2 text-left text-sm outline-none hover:bg-muted/60 focus-ring"
           >
             <span className="flex size-5 shrink-0 items-center justify-center">{n.icon}</span>
             <span className="min-w-0 flex-1 truncate">{n.text}</span>
-            <span className="shrink-0 rounded-md bg-sidebar px-2 py-0.5 text-xs font-medium">
-              {n.act}
-            </span>
+            <ChevronRight
+              aria-label={n.act}
+              className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground"
+            />
           </button>
         ))}
         {rest > 0 && (

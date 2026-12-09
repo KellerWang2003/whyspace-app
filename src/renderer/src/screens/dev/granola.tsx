@@ -4,7 +4,7 @@ import { Pair } from '@/components/app/tool-pair'
 import { Button } from '@/components/ui/button'
 import { GranolaDialog } from '@/app/granola-connector'
 import type { MeetingCard } from '@/app/granola-model'
-import { NeedsFocus } from '@/app/needs-focus'
+import { NeedsList } from '@/app/needs-focus'
 import { useNeedsItems, useNeedsQueue } from '@/app/needs-model'
 import type { Row as NeedsRow } from '@/app/today-model'
 import { MY_PROJECTS } from '@/lib/workspace'
@@ -101,13 +101,13 @@ function MeetingCards() {
   return (
     <div className="flex max-w-3xl flex-col gap-10">
       <Specimen
-        name="NeedsFocus"
+        name="NeedsList"
         note="Three decisions, one with no project yet"
         className="block w-full"
       >
         <MeetingCardSpecimen card={three} />
       </Specimen>
-      <Specimen name="NeedsFocus" note="One decision" className="block w-full">
+      <Specimen name="NeedsList" note="One decision" className="block w-full">
         <MeetingCardSpecimen card={one} />
       </Specimen>
     </div>
@@ -122,5 +122,5 @@ function MeetingCardSpecimen({ card }: { card: MeetingCard }) {
     meeting: card
   }
   const queue = useNeedsQueue(useNeedsItems([row]))
-  return <NeedsFocus queue={queue} onOpen={nothing} />
+  return <NeedsList queue={queue} onOpen={nothing} />
 }
