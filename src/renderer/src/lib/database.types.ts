@@ -1042,23 +1042,32 @@ export type Database = {
       decision_artifacts: {
         Row: {
           artifact_id: string
+          checked_at: string | null
           created_at: string
           decision_id: string
+          found_by: string | null
           knot_id: string | null
+          out_of_date: string | null
           project_id: string
         }
         Insert: {
           artifact_id: string
+          checked_at?: string | null
           created_at?: string
           decision_id: string
+          found_by?: string | null
           knot_id?: string | null
+          out_of_date?: string | null
           project_id: string
         }
         Update: {
           artifact_id?: string
+          checked_at?: string | null
           created_at?: string
           decision_id?: string
+          found_by?: string | null
           knot_id?: string | null
+          out_of_date?: string | null
           project_id?: string
         }
         Relationships: [
@@ -1081,6 +1090,41 @@ export type Database = {
             columns: ["knot_id", "project_id"]
             isOneToOne: false
             referencedRelation: "knots"
+            referencedColumns: ["id", "project_id"]
+          },
+        ]
+      }
+      decision_doc_checks: {
+        Row: {
+          again_at: string | null
+          checked_at: string | null
+          decision_id: string
+          held_until: string | null
+          project_id: string
+          said: string | null
+        }
+        Insert: {
+          again_at?: string | null
+          checked_at?: string | null
+          decision_id: string
+          held_until?: string | null
+          project_id: string
+          said?: string | null
+        }
+        Update: {
+          again_at?: string | null
+          checked_at?: string | null
+          decision_id?: string
+          held_until?: string | null
+          project_id?: string
+          said?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "decision_doc_checks_decision_fkey"
+            columns: ["decision_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "decisions"
             referencedColumns: ["id", "project_id"]
           },
         ]
@@ -1803,6 +1847,84 @@ export type Database = {
             referencedRelation: "workspaces"
             referencedColumns: ["id"]
           }
+        ]
+      }
+      duet_logs: {
+        Row: {
+          created_at: string
+          decided: boolean
+          decision_id: string | null
+          id: string
+          logged_at: string | null
+          message_id: string
+          owner_id: string
+          title: string
+          usage_id: string | null
+          why: string | null
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          decided?: boolean
+          decision_id?: string | null
+          id?: string
+          logged_at?: string | null
+          message_id: string
+          owner_id: string
+          title: string
+          usage_id?: string | null
+          why?: string | null
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          decided?: boolean
+          decision_id?: string | null
+          id?: string
+          logged_at?: string | null
+          message_id?: string
+          owner_id?: string
+          title?: string
+          usage_id?: string | null
+          why?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "duet_logs_decision_id_fkey"
+            columns: ["decision_id"]
+            isOneToOne: false
+            referencedRelation: "decisions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "duet_logs_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: true
+            referencedRelation: "duet_messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "duet_logs_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "duet_logs_usage_id_fkey"
+            columns: ["usage_id"]
+            isOneToOne: false
+            referencedRelation: "ai_usage"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "duet_logs_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
         ]
       }
       duet_message_refs: {
@@ -3572,6 +3694,35 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      doc_check_claim: { Args: { p_decision_id: string }; Returns: Json }
+      doc_check_release: { Args: { p_decision_id: string }; Returns: undefined }
+      doc_fixed: {
+        Args: {
+          p_artifact_id: string
+          p_based_on: number
+          p_body: string
+          p_decisions: string[]
+          p_note: string
+        }
+        Returns: number
+      }
+      docs_behind: {
+        Args: { p_workspace_id: string }
+        Returns: {
+          changed_at: string
+          decision_id: string
+          held_until: string | null
+          project_id: string
+        }[]
+      }
+      docs_checked: {
+        Args: { p_decision_id: string; p_read: Json; p_said: string }
+        Returns: number
+      }
+      undo_doc_fix: {
+        Args: { p_artifact_id: string; p_number: number }
+        Returns: number
+      }
       disconnect_granola: { Args: never; Returns: undefined }
       duet_meetings_saved: {
         Args: {
@@ -3660,6 +3811,12 @@ export type Database = {
         Returns: undefined
       }
       cancel_invite: { Args: { p_invite_id: string }; Returns: undefined }
+      clash_email_sent: {
+        Args: { p_clash_id: string; p_sent: boolean }
+        Returns: undefined
+      }
+      clash_emails_claim: { Args: { p_limit?: number }; Returns: Json }
+      clash_emails_waiting: { Args: never; Returns: number }
       clash_judged: {
         Args: {
           p_against_id?: string
@@ -3808,6 +3965,25 @@ export type Database = {
         }
         Returns: Json
       }
+      duet_told_read: {
+        Args: { p_chat_id?: string; p_workspace_id: string }
+        Returns: Json
+      }
+      duet_told_saved: {
+        Args: {
+          p_asked_at?: string
+          p_chat_id: string
+          p_decided: boolean
+          p_message: string
+          p_project_id?: string
+          p_thread_id?: string
+          p_title: string
+          p_usage_id?: string
+          p_why?: string
+          p_workspace_id: string
+        }
+        Returns: Json
+      }
       edit_decision: {
         Args: {
           p_based_on: number
@@ -3912,6 +4088,10 @@ export type Database = {
           p_title: string
           p_why: string
         }
+        Returns: string
+      }
+      log_told: {
+        Args: { p_log_id: string; p_project_id: string; p_thread_id?: string }
         Returns: string
       }
       make_member: {

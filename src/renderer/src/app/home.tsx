@@ -4,17 +4,18 @@ import { navigate } from '@/lib/router'
 import { HomeArtifacts, artifactMatches } from './artifact-views'
 import { DecisionList, DecisionsFooter, decisionMatches } from './decision-list'
 import { ArchivedProjectNote } from './archived-project-note'
-import { PageWithSide, SIDE_CARD } from './project-side'
+import { PageWithSide, SIDE_CARD, SideGroup } from './project-side'
 import { ComingUp } from './coming-up'
-import { LatestUpdates } from './latest-updates'
 import { WhosOnWhatSection } from './people-cards'
 import { ProjectSearch } from './project-search'
-import { FirstThread, ProjectCorner } from './start-here'
+import { FirstThread, ProjectCorner, StartHereSide } from './start-here'
 import { TaskList, taskMatches } from './task-list'
 import { ArchivedThreadNote } from './thread-ui'
 import { ThreadToolbarSlot } from './thread-toolbar'
 import { threadOf, useThreads, type Thread } from './threads'
+import { cn } from '@/lib/utils'
 import { useAllTasks, useArtifacts } from './work'
+import { HomeLead } from './where-it-stands'
 
 // Home: the project's landing page (Keller, Nov 21, IA refresh): what changed since your last visit (Latest updates),
 // and Events and Who's on what in the side column at the far right, as on Today. Its tasks are a page of their own,
@@ -61,21 +62,40 @@ export function ProjectHome({
   if (tab === 'home')
     return (
       <PageWithSide
-        // Start here floats at the bottom right until it's done (Keller, Dec 6), then a new project's Quick start does
-        // until its first decision (Keller, Nov 24).
+        // A new project's Quick start floats at the bottom right until its first decision (Keller, Nov 24), once Start
+        // here is over.
         corner={<ProjectCorner key={project.id} project={project} />}
+        // Start here, then Events, then Who's on what (Keller, Dec 8). On a narrow page, as with the panel open, Events
+        // sits on the left and the other two on the right, straight under the page's content.
+        paired
         side={
           <>
-            {!thread && <ComingUp project={project} limit={6} className={SIDE_CARD} />}
-            <WhosOnWhatSection projects={[project.id]} part={thread?.part} />
+            {!thread && (
+              <SideGroup>
+                <ComingUp
+                  project={project}
+                  limit={6}
+                  className={cn(SIDE_CARD, '@5xl/page:order-2')}
+                />
+              </SideGroup>
+            )}
+            <SideGroup>
+              <StartHereSide key={project.id} project={project} className="@5xl/page:order-1" />
+              <WhosOnWhatSection
+                projects={[project.id]}
+                part={thread?.part}
+                className="@5xl/page:order-3"
+              />
+            </SideGroup>
           </>
         }
       >
         <ArchivedProjectNote project={project} />
         {thread && <ArchivedThreadNote projectId={project.id} thread={thread} />}
         {firstThread && <FirstThread project={project} />}
-        {/* What changed since you were last here, first (Keller, Nov 23). */}
-        {!quiet && <LatestUpdates project={project} part={thread?.part} />}
+        {/* What changed since you were last here, first (Keller, Nov 23), or where the project stands when it's new to
+            you or nothing is new (Keller, Dec 8, app/where-it-stands.tsx). */}
+        {!quiet && <HomeLead project={project} part={thread?.part} />}
         {thread && (
           <section aria-labelledby="knots" className="flex flex-col gap-3">
             <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2">

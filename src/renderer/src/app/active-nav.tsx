@@ -197,6 +197,7 @@ export function ActiveNav() {
       )
     return layout.current ? drawNav(layout.current, pos, into, free) : []
   }, [])
+  const ringOf = useCallback(() => layout.current?.ring ?? null, [])
   // Leaving the demo puts the page back as it was. While it's on, the nav doesn't cut its pages off at its edge
   // (Keller, Dec 4): the page beside it covers them (globals.css, `data-bleed`).
   useEffect(() => {
@@ -329,6 +330,7 @@ export function ActiveNav() {
                 page={shown}
                 follow={onProject}
                 draw={draw}
+                ring={ringOf}
                 onRest={onRest}
                 onAim={onAim}
                 onFollow={setPage}
@@ -375,7 +377,7 @@ export function ActiveNav() {
                 }}
               />
             )}
-            {!single && <SwipeTips row={dots} count={active.length} />}
+            {!single && <SwipeTips nav={navEl} pager={pager} count={active.length} />}
           </div>
           <div className="px-(--nav-tray-pad)">
             <AccountFooter />
@@ -1054,6 +1056,23 @@ function clamp(v: number): number {
 }
 // What the overview is called, at the top of the window beside the nav and on its dot.
 const OVERVIEW = 'Projects overview'
+// The swipe tips' nudge (Keller, Dec 8): how far the pages slide toward the next one, how long one nudge takes with
+// its rests, where in it each move starts and ends, how each move slows to its end, and the pause before it plays
+// again once the pages are back at rest.
+const NUDGE_PX = 84
+const NUDGE_MS = 2200
+const NUDGE_AT = [0, 0.25, 0.47, 0.6, 0.82, 1]
+const NUDGE_EASE = 'cubic-bezier(0.33, 1, 0.68, 1)'
+const NUDGE_AGAIN_MS = 600
+// One nudge for one property: at rest, out to the peak, a moment there, back, and at rest again.
+function nudgeKeys(key: keyof Look, rest: string, peak: string): Keyframe[] {
+  const v = [rest, rest, peak, peak, rest, rest]
+  return NUDGE_AT.map((offset, i) => ({
+    [key]: v[i],
+    offset,
+    easing: i === 1 || i === 3 ? NUDGE_EASE : 'linear'
+  }))
+}
 // Whether you've landed in Active projects, set once the pages come to rest. Only the page dots read it.
 const landed = flag()
 // Whether the pages are in or headed for Active projects, set the moment a swipe, a dot or Collapse decides where
@@ -1126,6 +1145,7 @@ function Pager({
   page,
   follow,
   draw,
+  ring,
   onRest,
   onAim,
   onFollow,
@@ -1139,6 +1159,8 @@ function Pager({
   follow?: string
   /** Everything around the pages, for where they are (`drawNav`). */
   draw: (pos: number, into: number, free: number) => Frame
+  /** The ring, for the swipe tips' nudge toward the overview. */
+  ring: () => NavLayout['ring']
   /** The pages came to rest on page k (0 is Active projects, 1 the first project). */
   onRest: (k: number) => void
   /** A swipe or a dot decided which page the pages are going to. */
@@ -1163,14 +1185,15 @@ function Pager({
       draw,
       onRest,
       onAim,
-      first: () => firstRef.current
+      first: () => firstRef.current,
+      ring
     })
     engine.current = run
     return () => {
       run.stop()
       engine.current = null
     }
-  }, [draw, onRest, onAim])
+  }, [draw, ring, onRest, onAim])
   useImperativeHandle(
     api,
     () => ({
@@ -1178,7 +1201,8 @@ function Pager({
       at: () => engine.current?.at() ?? startAt.current,
       into: () => engine.current?.into() ?? 0,
       leave: (k: number) => engine.current?.leave(k),
-      redraw: () => engine.current?.redraw()
+      redraw: () => engine.current?.redraw(),
+      nudge: (toward: 'next' | 'overview' | null) => engine.current?.nudge(toward)
     }),
     []
   )
@@ -1221,6 +1245,9 @@ export type PagerApi = {
   leave: (k: number) => void
   /** Draw everything again where the pages are, after the layout was read anew. */
   redraw: () => void
+  /** The swipe tips' nudge: slide a little toward the next project or the overview and back, again and again, until
+   * it's given null. */
+  nudge: (toward: 'next' | 'overview' | null) => void
 }
 
 // The pager's motion (Keller, Dec 4), the one engine of the nav. It holds one position, and every frame draws the
@@ -1241,6 +1268,8 @@ function runPager(
     onAim: (k: number) => void
     /** The first page that can be reached (1 with a single project, so the overview can't be). */
     first: () => number
+    /** The ring, for a nudge toward the overview. */
+    ring: () => NavLayout['ring']
   }
 ) {
   const sections = (): HTMLElement[] => [...track.children] as HTMLElement[]
@@ -1317,6 +1346,10 @@ function runPager(
   const rest = (): void => {
     goal = -1
     on.onRest(Math.round(x / w))
+    if (nudgeTo) {
+      clearTimeout(nudgeWait)
+      nudgeWait = window.setTimeout(playNudge, NUDGE_AGAIN_MS)
+    }
   }
   // Stops a turn wherever it is, leaving everything there.
   const halt = (): void => {
@@ -1328,8 +1361,48 @@ function runPager(
     anims = []
     ride = null
   }
+  // The swipe tips' nudge (Keller, Dec 8): while a tip shows, the pages slide a little way and back, again and again,
+  // to show what a swipe does. Toward the next project, it peeks in whole; toward the overview, the ring comes in
+  // with what letting go opens, in the room the first project leaves in the nav. Your fingers or a turn stop it at
+  // once, and it plays again a moment after the pages come back to rest. Like a turn, the browser plays it.
+  let nudgeTo: 'next' | 'overview' | null = null
+  let nudges: Animation[] = []
+  let nudgeWait = 0
+  const stopNudge = (): void => {
+    clearTimeout(nudgeWait)
+    nudges.forEach((a) => a.cancel())
+    nudges = []
+    view.style.clipPath = ''
+  }
+  const playNudge = (): void => {
+    stopNudge()
+    if (!nudgeTo || held || anims.length) return
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const k = Math.round(x / w)
+    const pages = sections()
+    const to = nudgeTo === 'overview' ? k - 1 : k + 1 < pages.length ? k + 1 : k - 1
+    if (to < on.first() || to >= pages.length || to === k) return
+    const d = Math.sign(to - k) * NUDGE_PX
+    const timing = { duration: NUDGE_MS, iterations: Infinity }
+    const shift = (v: number): string => `translate3d(${-(x + v)}px, 0, 0)`
+    nudges.push(track.animate(nudgeKeys('transform', shift(0), shift(d)), timing))
+    nudges.push(pages[to].animate(nudgeKeys('opacity', '0', '1'), timing))
+    // The pages stay inside the nav's column while they peek, clear of the page beside it.
+    const pad = parseFloat(getComputedStyle(pages[k]).paddingLeft) || 0
+    view.style.clipPath = `inset(0 ${pad}px)`
+    const ring = to === 0 ? on.ring() : null
+    if (ring) {
+      const left = view.getBoundingClientRect().left + pad - RING_SIZE / 2
+      const at = (v: number): string => `translateY(-50%) translateX(${left + v / 2}px)`
+      nudges.push(ring.el.animate(nudgeKeys('transform', at(0), at(-d)), timing))
+      nudges.push(ring.el.animate(nudgeKeys('opacity', '0', '1'), timing))
+      nudges.push(ring.label.animate([{ opacity: '1' }, { opacity: '1' }], timing))
+      nudges.push(ring.arc.animate(nudgeKeys('strokeDashoffset', '1', '0.4'), timing))
+    }
+  }
   // `turn`: a flick's turn at TURN_V instead of the spring.
   const springTo = (k: number, v0: number, turn = false): void => {
+    stopNudge()
     halt()
     const to = Math.max(on.first() * w, Math.min(last(), k * w))
     goal = to / w
@@ -1424,6 +1497,7 @@ function runPager(
   // went past a page turns one beyond it, but a long fast flick still turns only one.
   let slowAt = start
   const grab = (t: number, wheel: boolean): void => {
+    stopNudge()
     halt()
     // Moves that come right after fingers seemed to go still are the same swipe, held up by a busy moment, so
     // they keep its start.
@@ -1651,11 +1725,13 @@ function runPager(
     const wide = view.clientWidth
     if (!wide || wide === w) return
     const g = goal
+    stopNudge()
     halt()
     x = (x / w) * wide
     w = wide
     paint()
     if (g >= 0 && !held) springTo(Math.round(g), 0)
+    else if (nudgeTo && !held) nudgeWait = window.setTimeout(playNudge, NUDGE_AGAIN_MS)
   })
   resize.observe(view)
   // Sideways swipes work anywhere on the nav, so you can swipe back out of Active projects over its list too; a
@@ -1703,7 +1779,14 @@ function runPager(
     redraw: (): void => {
       if (!held && !anims.length) paint()
     },
+    nudge: (toward: 'next' | 'overview' | null): void => {
+      if (toward === nudgeTo) return
+      nudgeTo = toward
+      if (toward) playNudge()
+      else stopNudge()
+    },
     stop: (): void => {
+      stopNudge()
       halt()
       cancelAnimationFrame(liftFrame)
       clearTimeout(lift)
@@ -2596,38 +2679,46 @@ function Board({
   )
 }
 
-// The swipe tips (Keller, Dec 6, app/onboarding.ts), over the dots, once you have two projects or more of your own:
-// how to switch between them, then how to reach the overview. Doing what they say ends them (onAim in ActiveNav).
-function SwipeTips({ row, count }: { row: RefObject<HTMLDivElement | null>; count: number }) {
+// The swipe tips (Keller, Dec 6, app/onboarding.ts), once you have two projects or more of your own: how to switch
+// between them, then how to reach the overview. They show whatever else is on the page, Needs you included (Keller,
+// Dec 8). Each lights the whole of the nav's pages, sits beside them, and shows the swipe while it waits: the pages
+// nudge toward the next project, then toward the overview with its ring (the pager's `nudge`). Doing what they say
+// ends them (onAim in ActiveNav).
+function SwipeTips({
+  nav,
+  pager,
+  count
+}: {
+  nav: HTMLElement | null
+  pager: RefObject<PagerApi | null>
+  count: number
+}) {
   const phone = useIsMobile()
   const open = useSyncExternalStore(headed.sub, headed.get)
   const want = count >= 2 && !open && !phone
   const one = useTipTurn('swipe-1', want, RANK['swipe-1'])
   const two = useTipTurn('swipe-2', want && hasSeen('swipe-1'), RANK['swipe-2'])
-  // The dots, the nav's column they line up with, and the overview's dot, once they're on the page.
-  const [els, setEls] = useState<{
-    row: HTMLElement
-    pages: HTMLElement | null
-    cards: HTMLElement | null
-  }>()
+  // The nav's pages, once they're on the page.
+  const [pages, setPages] = useState<HTMLElement | null>(null)
   useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      const el = row.current
-      if (!el) return
-      setEls({
-        row: el,
-        pages: el.closest<HTMLElement>('[data-pages]'),
-        cards: el.querySelector<HTMLElement>('[data-dot]:not([data-dot-id]) [data-dot-stroke]')
-      })
-    })
+    const frame = requestAnimationFrame(() =>
+      setPages(nav?.querySelector<HTMLElement>('[data-pages]') ?? null)
+    )
     return () => cancelAnimationFrame(frame)
-  }, [row, count])
-  if (!els || (!one && !two)) return null
+  }, [nav])
+  const toward = one ? 'next' : two ? 'overview' : null
+  useEffect(() => {
+    const api = pager.current
+    if (!toward || !pages || !api) return
+    api.nudge(toward)
+    return () => api.nudge(null)
+  }, [toward, pages, pager])
+  if (!pages || !toward) return null
   return one ? (
     <Hint
-      anchor={els.row}
-      span={els.pages}
-      side="top"
+      anchor={pages}
+      side="right"
+      lit="whole"
       step="1 of 2"
       // Pressing elsewhere means you're on to something else, so the second tip doesn't follow it.
       onDismiss={() => {
@@ -2640,14 +2731,13 @@ function SwipeTips({ row, count }: { row: RefObject<HTMLDivElement | null>; coun
         </Button>
       }
     >
-      Swipe left or right in your nav to switch projects.
+      Swipe left or right here to switch projects.
     </Hint>
   ) : (
     <Hint
-      anchor={els.row}
-      span={els.pages}
-      nubTo={els.cards}
-      side="top"
+      anchor={pages}
+      side="right"
+      lit="whole"
       step="2 of 2"
       onDismiss={() => markSeen('swipe-2')}
       actions={
@@ -2661,7 +2751,7 @@ function SwipeTips({ row, count }: { row: RefObject<HTMLDivElement | null>; coun
         </Button>
       }
     >
-      Swipe all the way left to see all your projects at once.
+      Swipe all the way left here to see all your projects at once.
     </Hint>
   )
 }

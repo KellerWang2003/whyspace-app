@@ -39,13 +39,28 @@ const mine = (d: Decision) => decidersOf(d).includes(ME.id)
 export function GoesAgainst({ d, className }: { d: Decision; className?: string }) {
   const other = useGoesAgainst()(d)
   if (!other) return null
-  const whose =
-    other.owner === ME.id ? 'your' : `${PEOPLE[other.owner]?.name.split(' ')[0] ?? 'someone'}’s`
   return (
     <span className={cn('min-w-0 truncate text-foreground', className)}>
-      Goes against {whose} “{other.title}”
+      Goes against {againstWords(other, true)}
     </span>
   )
+}
+
+// Whose decision it goes against, and what it says: "Trevor’s “Change the brand color from red to blue”", or "Your
+// “…”" for one of yours. `mid`: after "Goes against" in the same sentence, so "your" and "someone’s" start small.
+export function againstWords(other: Decision, mid = false): string {
+  const first = PEOPLE[other.owner]?.name.split(' ')[0]
+  const whose =
+    other.owner === ME.id
+      ? mid
+        ? 'your'
+        : 'Your'
+      : first
+        ? `${first}’s`
+        : mid
+          ? 'someone’s'
+          : 'Someone’s'
+  return `${whose} “${other.title}”`
 }
 
 // "V2" beside a decision someone changed since it was logged.

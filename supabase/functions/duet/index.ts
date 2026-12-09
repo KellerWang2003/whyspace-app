@@ -23,6 +23,10 @@
 //   meetings  Your Bobbin reads your Granola meetings. While Whyspace is open it reads the meetings
 //          you had since you connected Granola and puts what was decided in each on one card in
 //          Needs you, only for you, to log or not. See meetings/job.ts.
+//   docs   Docs follow decisions. Reads a decision that was just decided or changed against its
+//          project's docs: which reach it, and which still say what it changed. See docs/job.ts.
+//   fix-doc  Update with Bobbin. Changes only what the decisions make wrong in a doc Whyspace found
+//          out of date, and saves it as the doc's next version. See fix-doc/job.ts.
 //
 // Everything a job reads and writes goes through the caller's own sign-in, so the database's access
 // rules decide what Claude is given. The secret key is used for one thing: asking the database for
@@ -55,6 +59,8 @@ import {
 import { ask } from './ask/job.ts'
 import { clash } from './clash/index.ts'
 import { context } from './context/job.ts'
+import { docsJob } from './docs/job.ts'
+import { fixDocJob } from './fix-doc/job.ts'
 import { logJob } from './log/job.ts'
 import { meetingsJob } from './meetings/job.ts'
 import { replyJob } from './reply/job.ts'
@@ -69,7 +75,9 @@ const JOBS: Record<string, Job> = {
   updates,
   reply: replyJob,
   log: logJob,
-  meetings: meetingsJob
+  meetings: meetingsJob,
+  docs: docsJob,
+  'fix-doc': fixDocJob
 }
 
 const AI_FAILED = "Whyspace's AI couldn't be reached. Try again in a moment."

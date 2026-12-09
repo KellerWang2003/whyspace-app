@@ -30,6 +30,7 @@ import { useStore } from '@/lib/store'
 import { CONNECTOR_URL } from '@/lib/tools'
 import { ClashPairs } from '@/screens/test-clashes'
 import { ContextChecks } from '@/screens/test-context'
+import { DocChecks } from '@/screens/test-docs'
 import { DuetQuestions } from '@/screens/test-duet'
 import { LogChats } from '@/screens/test-log'
 import { MeetingTests } from '@/screens/test-meetings'
@@ -145,6 +146,7 @@ export default function Testing() {
         <MeetingTests />
         <ClashPairs />
         <ContextChecks />
+        <DocChecks />
       </div>
     </AppShell>
   )

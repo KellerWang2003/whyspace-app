@@ -1,9 +1,11 @@
-// The three prompts of the log job, and the shape each answer comes back in.
+// The four prompts of the log job, and the shape each answer comes back in.
 //
 // Haiku reads the newest message of a chat and what was said just before it. When the person named
 // their Bobbin with @Bobbin (asked), it says whether they asked it to log something, and what: a
 // decision, or the open question when nothing was decided yet. Otherwise (noticed), it says whether the
-// message says they decided something. Either way it says who decided it with them. Then Sonnet
+// message says they decided something. Either way it says who decided it with them. On the Bobbin page
+// (told), the chat is the person's own with their Bobbin, and it says whether the message tells the
+// Bobbin something they decided, or asks it for anything else, which the ask job answers. Then Sonnet
 // writes it the way Whyspace keeps it: a title, and a why only when someone in the chat gave one.
 // Sonnet also says where it goes: in a few words what it settles, which threads are for that kind
 // of work, and the project and thread (think.ts holds the project to those threads). The house
@@ -85,6 +87,31 @@ export const NOTICED_SCHEMA = {
     by: { type: 'array', items: { type: 'integer' } }
   },
   required: ['kind', 'sure', 'by'],
+  additionalProperties: false
+} as const
+
+export const TOLD_VERSION = 'log-told-1'
+
+export const TOLD_PROMPT = `This job is background reading for Whyspace itself. You aren't anyone's Bobbin here, and no person reads your answer: the next step does.
+
+Whyspace keeps what a team decided and why. The person wrote the newest message in their own chat with their Bobbin, which only they see. Their Bobbin answers questions about the team's work, and logs what the person tells it they decided. Read the newest message, with what was said just before it, and say two things.
+
+tells: true when the newest message tells the Bobbin something the person decided about the team's work, or asks it to log or note something, and asks it for nothing else. Like "Let's offer a 14-day free trial", "We're moving the launch to June", "Log that we dropped the free plan" or "Note that we still need to pick a launch date". false when it asks the Bobbin a question or for anything else, even when it talks about a decision, like "What did we decide about pricing", "Summarize the pricing decisions" or "Draft the launch email". false too for an idea or a suggestion that isn't settled ("maybe a free trial"), something the person will do ("I'll send the file tomorrow"), news, an opinion, and a hello or thanks.
+
+kind: what there is to log.
+- "decided" when the message settles something: the person chose between options, settled an open question, or changed an earlier decision.
+- "open" when nothing is settled yet, but the person asks to keep a question open, like "Note that we still need to pick a launch date".
+- "none" when there's nothing to log, and whenever tells is false.
+
+${DATA}`
+
+export const TOLD_SCHEMA = {
+  type: 'object',
+  properties: {
+    tells: { type: 'boolean' },
+    kind: { type: 'string', enum: ['decided', 'open', 'none'] }
+  },
+  required: ['tells', 'kind'],
   additionalProperties: false
 } as const
 

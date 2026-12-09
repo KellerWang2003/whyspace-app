@@ -1,9 +1,8 @@
-import { useState, type ComponentType, type ReactNode } from 'react'
+import { Fragment, useState, type ComponentType, type ReactNode } from 'react'
 import {
   Check,
   ChevronDown,
   ChevronRight,
-  MoreHorizontal,
   Sparkles,
   Copy,
   ExternalLink,
@@ -21,12 +20,6 @@ import { PersonAvatar } from '@/components/app/person'
 import { useStore } from '@/lib/store'
 import { ProjectMark } from '@/components/app/project-mark'
 import { AI_TOOLS, ToolLogo } from '@/components/app/tool-logo'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import {
   CARD_KIND_LABEL,
@@ -39,7 +32,9 @@ import {
   type NeedsQueue,
   type Source
 } from './needs-model'
+import { Illo } from '@/components/brand/illo/pieces'
 import { Where } from './hifi-kit'
+import { SIDE_CARD } from './project-side'
 import { threadOfRow } from './hifi-model'
 import { ToolsPreview } from './needs-tools'
 import { MeetingPreview } from './needs-meetings'
@@ -172,9 +167,11 @@ export function Suggestions({
   )
 }
 
-// Needs you, a short list (Keller, Dec 8, picked B): one item is open, the rest are rows with an arrow (three, then
-// See all), and the open one is answered in place. The top one is open until you open another; answering or
-// skipping it opens the next. Skip moves it to the skipped list (Skipped). Clicking the sentence opens the detail.
+// Needs you (Keller, Dec 9): one gray sheet under the Needs you title, the items in it in their order. One is open,
+// as a white card in its place in the list (an accordion: opening another closes it); the rest are rows with an
+// arrow, three of them and then See all. The open one has three parts: its kind and where, the sentence, what it's
+// about in an outlined box, and what you decide under it. A possible misalignment is settled by pressing the
+// decision you want, in the box. Answering or skipping opens the first one again. Clicking the sentence opens the detail.
 const LEAVE_MS = 120
 const SHOWN_ROWS = 3
 
@@ -225,6 +222,99 @@ function Place({ it, open }: { it: NeedsItem; open?: boolean }) {
   return <Where project={it.row.project} part={open ? threadOfRow(it.row)?.part : undefined} />
 }
 
+// What an item is about, in the outlined box: its sides side by side, a decision you can press when pressing it
+// settles the item, the meeting's decisions, or what your tools logged.
+function Box({ it, pick }: { it: NeedsItem; pick: (i: number) => void }) {
+  const { openDecision } = useStore()
+  if (it.sessions)
+    return (
+      <div className="mt-6 rounded-xl border px-5 pb-4">
+        <ToolsPreview sessions={it.sessions} />
+      </div>
+    )
+  if (it.meeting)
+    return (
+      <div className="mt-6 rounded-xl border px-5 pb-4">
+        <MeetingPreview card={it.meeting} />
+      </div>
+    )
+  if (!it.sides.length) return null
+  return (
+    <div
+      className={cn(
+        'mt-6 grid overflow-hidden rounded-xl border',
+        it.sides.length > 1 && 'sm:grid-cols-2 sm:divide-x'
+      )}
+    >
+      {it.sides.map((s, i) => {
+        const presses = s.pick !== undefined
+        const inner = (
+          <>
+            <span className="flex min-h-5 items-center gap-2">
+              <span className="min-w-0 truncate text-xs text-muted-foreground">{s.label}</span>
+              {s.isNew && (
+                <span className="shrink-0 rounded-full bg-rose-ink/10 px-2 text-xs leading-5 font-semibold text-rose-ink">
+                  New
+                </span>
+              )}
+              {presses && (
+                <span className="ml-auto flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors group-hover:border-primary group-hover:bg-primary group-focus-visible:border-primary group-focus-visible:bg-primary">
+                  <Check className="size-3 text-primary-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
+                </span>
+              )}
+            </span>
+            <span className="mt-2 block font-medium text-balance">{s.text}</span>
+            {s.note && (
+              <span className="mt-1 line-clamp-3 block text-sm text-muted-foreground">
+                {s.note}
+              </span>
+            )}
+            {s.under && <span className="mt-2 block text-sm text-muted-foreground">{s.under}</span>}
+            {presses && (
+              <span className="mt-auto block pt-3 text-sm font-medium text-primary opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+                {s.pickLabel}
+              </span>
+            )}
+          </>
+        )
+        const place = 'group flex min-w-0 flex-col px-5 py-4 text-left'
+        if (presses)
+          return (
+            <button
+              key={i}
+              type="button"
+              onClick={() => pick(s.pick!)}
+              aria-label={s.pickLabel ? `${s.pickLabel}: ${s.text}` : s.text}
+              className={cn(
+                place,
+                'outline-none transition-colors hover:bg-primary/[0.06] focus-ring'
+              )}
+            >
+              {inner}
+            </button>
+          )
+        return s.decision ? (
+          <button
+            key={i}
+            type="button"
+            onClick={() => openDecision(s.decision!.id)}
+            className={cn(place, 'outline-none hover:[&>span:nth-child(2)]:underline focus-ring')}
+          >
+            {inner}
+          </button>
+        ) : (
+          <div key={i} className={place}>
+            {inner}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+const QUIET =
+  'h-8 px-1 text-sm text-muted-foreground transition-colors hover:text-foreground focus-ring rounded-md'
+
 export function NeedsList({
   queue,
   onOpen
@@ -233,7 +323,6 @@ export function NeedsList({
   onOpen: (item: NeedsItem) => void
 }) {
   const { queue: list, skip } = queue
-  const { openDecision } = useStore()
   const [openId, setOpenId] = useState<string | null>(null)
   const [all, setAll] = useState(false)
   const it = list.find((x) => x.id === openId) ?? list[0]
@@ -242,24 +331,26 @@ export function NeedsList({
   const [typing, setTyping] = useState<{ id: string; answer: number } | null>(null)
   const [text, setText] = useState('')
   const [leaving, setLeaving] = useState<string | null>(null)
-
+  // All caught up: the person leaning back, in a dashed row (Keller, Dec 8), so what's under it moves up.
   if (!it)
     return (
-      <div className="flex h-14 items-center gap-3 rounded-card bg-card px-5 text-sm text-muted-foreground shadow-[0_0_0_1px_oklch(0_0_0/0.05)]">
-        <Check className="size-4" />
-        You’re all caught up.
+      <div className="flex w-full items-center gap-4 rounded-card border border-dashed border-foreground/15 px-5 py-3">
+        <Illo name="caught-up" className="h-11 w-auto shrink-0" />
+        <p className="text-sm text-muted-foreground">You’re all caught up.</p>
       </div>
     )
 
-  const rest = list.filter((x) => x.id !== it.id)
-  const shown = all ? rest : rest.slice(0, SHOWN_ROWS)
-  const folds = rest.length > SHOWN_ROWS
-  const writing = typing?.id === it.id ? it.answers[typing.answer]?.input : undefined
+  // Three rows show besides the open one, unless See all; the open one always shows.
+  const at = list.indexOf(it)
+  const shown = all
+    ? list
+    : list.filter((x, n) => x === it || n < SHOWN_ROWS + (at <= SHOWN_ROWS ? 1 : 0))
+  const folds = list.length > SHOWN_ROWS + 1
   const stop = () => {
     setTyping(null)
     setText('')
   }
-  // Answering or skipping: the open item fades, then the next one opens.
+  // Answering or skipping: the open item fades, then the first one opens.
   const finish = (done: () => void) => {
     const next = () => {
       done()
@@ -271,212 +362,182 @@ export function NeedsList({
     setLeaving(it.id)
     setTimeout(next, LEAVE_MS)
   }
-  // Up to three answers show; making a task, what doesn't fit and "Not a clash" wait under ⋯.
-  const answers = it.answers.map((a, i) => ({ a, i }))
-  const shownAnswers = answers.filter(({ a }) => a.icon !== 'task').slice(0, 3)
-  const menu = answers.filter((x) => !shownAnswers.includes(x))
-  const pick = (a: Answer, i: number) =>
-    a.input ? (setTyping({ id: it.id, answer: i }), setText('')) : finish(() => a.run?.())
+  const pick = (i: number) => {
+    const a = it.answers[i]
+    if (!a) return
+    if (a.input) {
+      setTyping({ id: it.id, answer: i })
+      setText('')
+    } else finish(() => a.run?.())
+  }
+  // An answer a side carries is answered by pressing that side. Of the rest, the main ones are buttons, and on an
+  // item you settle in the box they're quiet words beside Skip. Making a task doesn't wait here.
+  const picked = new Set(it.sides.flatMap((s) => (s.pick === undefined ? [] : [s.pick])))
+  const rest = it.answers
+    .map((a, i) => ({ a, i }))
+    .filter(({ a, i }) => !picked.has(i) && a.icon !== 'task')
+  // An item whose one answer is written, like an open question, shows its box straight away.
+  const inline = !picked.size && rest.length === 1 ? rest[0].a.input : undefined
+  const typed = typing?.id === it.id ? it.answers[typing.answer]?.input : undefined
+  const writing = typed ?? inline
+  const buttons = picked.size ? [] : rest.slice(0, 3)
+  const words = picked.size ? rest : []
   const kind = kindOfRow(it.row)
+  const alert = kind === 'misalign'
 
   return (
-    <div className="flex flex-col overflow-hidden rounded-card bg-card shadow-[0_0_0_1px_oklch(0_0_0/0.05)]">
-      <article
-        key={it.id}
-        aria-label={it.title}
-        className={cn(
-          'flex gap-3 px-5 pt-5 pb-6',
-          rest.length > 0 && 'border-b',
-          leaving === it.id ? 'hifi-fade-out' : 'hifi-fade'
-        )}
-      >
-        <span className="flex w-7 shrink-0 items-start justify-center pt-0.5">
-          <Lead it={it} open />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex min-h-6 items-center gap-3 text-sm">
-            <span
-              data-card-kind={kind}
+    <div className={cn(SIDE_CARD, 'flex flex-col p-2')}>
+      {shown.map((x, n) => {
+        const prev = shown[n - 1]
+        if (x === it)
+          return (
+            <article
+              key={x.id}
+              aria-label={it.title}
               className={cn(
-                'shrink-0 font-semibold',
-                kind === 'misalign' ? 'text-rose-ink' : 'text-muted-foreground'
+                'rounded-(--needs-open-radius) bg-card px-7 pt-7 pb-6 shadow-[0_0_0_1px_oklch(0_0_0/0.06)]',
+                n > 0 && 'my-1',
+                leaving === it.id ? 'hifi-fade-out' : 'hifi-fade'
               )}
             >
-              {CARD_KIND_LABEL[kind]}
-            </span>
-            <span className="ml-auto flex min-w-0 justify-end">
-              <Place it={it} open />
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => onOpen(it)}
-            className="mt-1 block text-left type-heading text-balance hover:underline"
-          >
-            {it.title}
-          </button>
-
-          {it.sessions ? (
-            <ToolsPreview sessions={it.sessions} />
-          ) : it.meeting ? (
-            <MeetingPreview card={it.meeting} />
-          ) : (
-            it.sides.length > 0 && (
-              <div
-                className={cn(
-                  'mt-5 grid border-t',
-                  it.sides.length > 1 && 'sm:grid-cols-2 sm:divide-x'
+              <div className="flex min-h-6 items-center gap-2.5 text-sm">
+                {alert ? (
+                  <span className="size-2 shrink-0 rounded-full bg-rose-ink" />
+                ) : (
+                  <Lead it={it} />
                 )}
+                <span
+                  data-card-kind={kind}
+                  className={cn(
+                    'shrink-0 font-semibold',
+                    alert ? 'text-rose-ink' : 'text-muted-foreground'
+                  )}
+                >
+                  {CARD_KIND_LABEL[kind]}
+                </span>
+                <span className="ml-auto flex min-w-0 justify-end">
+                  <Place it={it} open />
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => onOpen(it)}
+                className="mt-3 block max-w-2xl text-left type-title text-balance hover:underline"
               >
-                {it.sides.map((s, i) => {
-                  const inner = (
-                    <>
-                      <span className="block truncate text-xs text-muted-foreground">
-                        {s.label}
-                      </span>
-                      <span className="mt-1 line-clamp-2 block text-sm font-medium">{s.text}</span>
-                    </>
-                  )
-                  const place = cn('min-w-0 pt-3.5 text-left', i === 0 ? 'sm:pr-5' : 'sm:pl-5')
-                  return s.decision ? (
-                    <button
-                      key={i}
-                      type="button"
-                      onClick={() => openDecision(s.decision!.id)}
-                      className={cn(place, 'hover:[&>span:last-child]:underline')}
-                    >
-                      {inner}
+                {it.title}
+              </button>
+
+              <Box it={it} pick={pick} />
+
+              {writing ? (
+                <form
+                  className="mt-5 flex flex-wrap items-center gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    if (!text.trim() && !writing.optional) return
+                    const value = text
+                    finish(() => writing.run(value))
+                  }}
+                >
+                  <Input
+                    autoFocus={!!typed}
+                    value={text}
+                    onChange={(e) => setText(e.target.value)}
+                    placeholder={writing.placeholder}
+                    aria-label={writing.placeholder}
+                    className="h-10 min-w-0 flex-1 basis-56"
+                  />
+                  <Button type="submit" disabled={!text.trim() && !writing.optional}>
+                    {writing.save}
+                  </Button>
+                  {typed ? (
+                    <button type="button" className={QUIET} onClick={stop}>
+                      Cancel
                     </button>
                   ) : (
-                    <div key={i} className={place}>
-                      {inner}
-                    </div>
-                  )
-                })}
-              </div>
-            )
-          )}
-
-          {writing ? (
-            <form
-              className="mt-5 flex flex-wrap gap-2"
-              onSubmit={(e) => {
-                e.preventDefault()
-                if (!text.trim() && !writing.optional) return
-                const value = text
-                finish(() => writing.run(value))
-              }}
-            >
-              <Input
-                autoFocus
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                placeholder={writing.placeholder}
-                aria-label={writing.placeholder}
-                className="h-8 min-w-0 flex-1 basis-56 text-sm"
-              />
-              <Button type="submit" size="sm" disabled={!text.trim() && !writing.optional}>
-                {writing.save}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="text-muted-foreground"
-                onClick={stop}
-              >
-                Cancel
-              </Button>
-            </form>
-          ) : (
-            <div className="mt-5 flex flex-wrap items-center gap-2">
-              {shownAnswers.map(({ a, i }) => (
-                <Button
-                  key={a.label}
-                  size="sm"
-                  variant={a.primary ? 'default' : 'outline'}
-                  className="h-auto min-h-8 max-w-full py-1 text-left whitespace-normal"
-                  onClick={() => pick(a, i)}
-                >
-                  {a.label}
-                </Button>
-              ))}
-              {(menu.length > 0 || it.quiet) && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger
-                    render={
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label="More answers"
-                        className="text-muted-foreground"
-                      />
-                    }
-                  >
-                    <MoreHorizontal />
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="w-56">
-                    {menu.map(({ a, i }) => (
-                      <DropdownMenuItem key={a.label} onClick={() => pick(a, i)}>
+                    <button
+                      type="button"
+                      className={cn(QUIET, 'ml-2')}
+                      onClick={() => finish(() => skip(it))}
+                    >
+                      Skip
+                    </button>
+                  )}
+                </form>
+              ) : (
+                <div className="mt-5 flex flex-wrap items-center gap-2">
+                  {buttons.map(({ a, i }) => (
+                    <Button
+                      key={a.label}
+                      variant={a.primary ? 'default' : 'outline'}
+                      className="h-auto min-h-10 max-w-full py-1.5 text-left whitespace-normal"
+                      onClick={() => pick(i)}
+                    >
+                      {a.label}
+                    </Button>
+                  ))}
+                  <span className="ml-auto flex flex-wrap items-center gap-4">
+                    {words.map(({ a, i }) => (
+                      <button key={a.label} type="button" className={QUIET} onClick={() => pick(i)}>
                         {a.label}
-                      </DropdownMenuItem>
+                      </button>
                     ))}
                     {it.quiet && (
-                      <DropdownMenuItem
+                      <button
+                        type="button"
+                        className={QUIET}
                         onClick={() => {
                           const quiet = it.quiet
                           finish(() => quiet?.run())
                         }}
                       >
                         {it.quiet.label}
-                      </DropdownMenuItem>
+                      </button>
                     )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                    <button type="button" className={QUIET} onClick={() => finish(() => skip(it))}>
+                      Skip
+                    </button>
+                  </span>
+                </div>
               )}
-              <Button
-                size="sm"
-                variant="ghost"
-                className="ml-auto text-muted-foreground"
-                onClick={() => finish(() => skip(it))}
-              >
-                Skip
-              </Button>
-            </div>
-          )}
-        </div>
-      </article>
-
-      {shown.map((x, n) => (
-        <button
-          key={x.id}
-          type="button"
-          onClick={() => {
-            stop()
-            setOpenId(x.id)
-          }}
-          className={cn(
-            'group flex h-13 items-center gap-3 px-5 text-left outline-none hover:bg-muted/50 focus-ring',
-            (n < shown.length - 1 || folds) && 'border-b'
-          )}
-        >
-          <span className="flex w-7 shrink-0 justify-center">
-            <Lead it={x} />
-          </span>
-          <span className="min-w-0 flex-1 truncate">{x.title}</span>
-          <span className="hidden max-w-48 shrink-0 text-sm @2xl/page:flex">
-            <Place it={x} />
-          </span>
-          <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" />
-        </button>
-      ))}
+            </article>
+          )
+        return (
+          <Fragment key={x.id}>
+            {prev && prev !== it && <div aria-hidden className="mx-5 border-t" />}
+            <button
+              type="button"
+              onClick={() => {
+                stop()
+                setOpenId(x.id)
+              }}
+              className={cn(
+                'group flex h-14 items-center gap-3 rounded-(--needs-open-radius) px-5 text-left outline-none hover:bg-foreground/[0.03] focus-ring'
+              )}
+            >
+              <span className="flex w-7 shrink-0 justify-center">
+                {kindOfRow(x.row) === 'misalign' ? (
+                  <span className="size-2 rounded-full bg-rose-ink" />
+                ) : (
+                  <Lead it={x} />
+                )}
+              </span>
+              <span className="min-w-0 flex-1 truncate">{x.title}</span>
+              <span className="hidden max-w-48 shrink-0 text-sm @2xl/page:flex">
+                <Place it={x} />
+              </span>
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" />
+            </button>
+          </Fragment>
+        )
+      })}
       {folds && (
         <button
           type="button"
           onClick={() => setAll(!all)}
-          className="flex h-11 items-center gap-1 pl-15 text-left text-sm text-muted-foreground outline-none hover:text-foreground focus-ring"
+          className="mx-5 flex h-11 items-center gap-1 border-t pl-10 text-left text-sm text-muted-foreground outline-none hover:text-foreground focus-ring"
         >
-          {all ? 'Show less' : `See all ${rest.length}`}
+          {all ? 'Show less' : `See all ${list.length}`}
           <ChevronDown className={cn('size-3.5 transition-transform', all && 'rotate-180')} />
         </button>
       )}

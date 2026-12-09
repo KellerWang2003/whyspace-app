@@ -19,3 +19,6 @@ verify_jwt = false
 
 [functions.granola]
 verify_jwt = false
+
+[functions.clash-emails]
+verify_jwt = false

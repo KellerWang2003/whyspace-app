@@ -16,6 +16,7 @@ import {
   loadActivity,
   loadAiCredits,
   loadContextDocs,
+  loadReach,
   loadWork,
   loadWorkspaceRows,
   signedLinks,
@@ -221,6 +222,8 @@ export type Project = {
   archivedTool?: string
   lastSeenAt?: string
   createdAt: string
+  // Who started it. Nobody for a project whose starter's account is gone.
+  createdBy?: string
 }
 
 // Knots: Open, In progress, Tied.
@@ -608,7 +611,7 @@ export let TOOL_CHATS: WorkspaceRows['toolChats'] = []
 export let DUET_LOG: DuetLine[] = []
 // Every decision, archived ones included, for "what it replaced", clash lookups and the Archived view.
 let ALL_DECISIONS: Decision[] = []
-let REACH: Record<string, { artifact: string; task?: string }[]> = {}
+let REACH: Record<string, { artifact: string; task?: string; outOfDate?: string }[]> = {}
 // Which workspace each of your projects is in, across all your workspaces.
 let PROJECT_WORKSPACE: Record<string, string> = {}
 
@@ -1125,7 +1128,8 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
       archivedBy: p.archived_by ?? undefined,
       archivedTool: p.archived_tool ?? undefined,
       lastSeenAt: mine?.last_seen_at ?? undefined,
-      createdAt: p.created_at
+      createdAt: p.created_at,
+      createdBy: p.created_by ?? undefined
     }
   })
   MY_PROJECTS = PROJECTS.filter((p) => !p.archived)
@@ -1340,7 +1344,11 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
   )
   REACH = {}
   for (const r of rows.reach) {
-    ;(REACH[r.decision_id] ??= []).push({ artifact: r.artifact_id, task: r.knot_id ?? undefined })
+    ;(REACH[r.decision_id] ??= []).push({
+      artifact: r.artifact_id,
+      task: r.knot_id ?? undefined,
+      outOfDate: r.out_of_date ?? undefined
+    })
   }
 
   // Meetings
@@ -1628,6 +1636,15 @@ export const timeOf = (at: string | null | undefined): number => {
 }
 
 // After Whyspace writes a context doc (app/context-docs.ts), only the docs load again.
+// Loads again only what each decision reaches, after Whyspace read a decision against the docs
+// (app/doc-checks.ts), so Artifacts affected and a doc's out-of-date card follow without a whole load.
+export async function reloadReach(): Promise<void> {
+  const { data, error } = await loadReach()
+  if (error || !data || !last) return
+  last = { ...last, rows: { ...last.rows, reach: data } }
+  reshape()
+}
+
 export async function reloadContextDocs(): Promise<void> {
   const docs = await loadContextDocs()
   if (!last) return
@@ -1714,14 +1731,17 @@ export const threadById = (id: string): Thread | undefined =>
     .flat()
     .find((t) => t.id === id)
 
-// Where a decision reaches: the artifacts it affects. An entry with a knot needs an update
-// until that knot is tied; without one, the artifact already follows the decision.
+// Where a decision reaches: the artifacts it affects. An entry with a knot needs an update until that
+// knot is tied, and a doc Whyspace found still saying something else (`outOfDate`: "Still says $12 a
+// month") until the doc follows the decision; otherwise the artifact already follows it.
 export function reachOf(decisionId: string, tasks: Task[] = TASKS) {
   return (REACH[decisionId] ?? []).flatMap((entry) => {
     const artifact = ARTIFACTS.find((a) => a.id === entry.artifact)
     if (!artifact) return []
     const task = tasks.find((t) => t.id === entry.task)
-    return [{ artifact, task, seen: [] as string[], needsUpdate: !!task && task.status !== 'done' }]
+    const outOfDate = entry.outOfDate
+    const needsUpdate = (!!task && task.status !== 'done') || !!outOfDate
+    return [{ artifact, task, outOfDate, seen: [] as string[], needsUpdate }]
   })
 }
 

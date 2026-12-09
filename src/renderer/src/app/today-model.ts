@@ -20,7 +20,7 @@ import { daysAgo } from '@/lib/format'
 import type { DuetLine, Sure } from './duet'
 import { useDuetActivity } from './duet-state'
 import { dueDay, useAllTasks } from './work'
-import { useCameIn, type ToolSession } from './tools-model'
+import { type ToolSession } from './tools-model'
 import { useMeetingCards, type MeetingCard } from './granola-model'
 
 // Today's lists, from the same rules the rest of the app uses. Needs you is one queue across every
@@ -85,7 +85,7 @@ const isClash = (r: Row) => r.kind === 'decide' && (r.ask === 'clash' || r.ask =
 // Everything that needs you, in order. Today's stack holds the first few (useTodayStack); the
 // overlay shows the ones in the thread it saves to.
 export function useNeedsRows(): Row[] {
-  const { inboxState, current, clashes, closedClashes } = useStore()
+  const { current, clashes, closedClashes } = useStore()
   const { asked } = useDuetActivity()
   const meetings = useMeetingCards()
   const tasks = useAllTasks()
@@ -125,6 +125,9 @@ export function useNeedsRows(): Row[] {
           INBOX.some((i) => i.need === 'decide' && i.decision === n.decision.id && isDone(i))
         )
           continue
+        // Nothing in Whyspace asks someone to review a decision yet, so only the sample data has these (Keller,
+        // Dec 9: Needs you holds only what's in the flow).
+        if (n.ask === 'review') continue
         rows.push({
           kind: 'decide',
           id: `d-${n.id}`,
@@ -133,16 +136,9 @@ export function useNeedsRows(): Row[] {
           ask: n.ask,
           item
         })
-      } else {
-        // Work shows here when it's due now, or when Whyspace made it from a changed decision.
-        const item = items.find((i) => i.need === 'do' && i.task === n.task.id)
-        if (!item && dueDay(n.task) > today) continue
-        rows.push({ kind: 'do', id: `t-${n.id}`, project: p.id, task: n.task, item })
       }
+      // Tasks have their own page, and invites come only from the sample data, so neither waits here (Keller, Dec 9).
     }
-    for (const i of items)
-      if (i.meeting && !inboxState[i.id]?.response)
-        rows.push({ kind: 'invite', id: `i-${i.id}`, project: p.id, item: i })
   }
   for (const l of asked) rows.push({ kind: 'asked', id: `q-${l.id}`, project: l.project, line: l })
   // One card per meeting, with the decisions to review: they go with the other decisions.
@@ -199,34 +195,14 @@ export function useTodayRows(): Row[] {
   return hold(HELD, current.id, sorted)
 }
 
-// Today's stack, which the rail badge counts: the same, except that what your AI tools logged since
-// you last looked waits together in one card, "From your AI tools", right after the clashes and
-// whoever is waiting on you. That card is always in the stack while it holds something, whatever
-// else is held back.
+// Today's stack, which the rail badge counts. The "From your AI tools" card's id stays for the panel it opened.
 export const TOOLS_CARD = 'c-tools'
 export function useTodayStack(): Row[] {
   const { current } = useStore()
   const sorted = useNeedsRows()
-  const sessions = useCameIn()
   if (!current) return []
-  const inCard = sessions.flatMap((s) => s.decisions.map((d) => d.id))
-  const rows = hold(
-    STACK_HELD,
-    current.id,
-    sorted.filter((r) => !(r.kind === 'decide' && inCard.includes(r.decision.id)))
-  )
-  if (!inCard.length) return rows
-  const tools: Row = {
-    kind: 'tools',
-    id: TOOLS_CARD,
-    project: sessions[0].decisions[0].project,
-    sessions,
-    parts: inCard.map((id) => `d-${id}`)
-  }
-  // Clashes come first in the order, so the card goes after the first row that isn't one of
-  // those or waited on.
-  const at = rows.findIndex((r) => !waitedOn(r) && !isClash(r))
-  return at < 0 ? [...rows, tools] : [...rows.slice(0, at), tools, ...rows.slice(at)]
+  // What your AI tools logged is decided when it's logged, so it no longer waits in a card of its own (Keller, Dec 9).
+  return hold(STACK_HELD, current.id, sorted)
 }
 
 // How many cards the Needs you stack holds, besides From your AI tools.

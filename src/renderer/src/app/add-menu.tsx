@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
-import { ChevronDown, FileText, FolderGit2, Plus, Search, Upload } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { ChevronDown, ChevronRight, Link as LinkIcon, Plus, Search, Upload } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
-  DialogFooter,
+  DialogDescription,
   DialogHeader,
-  DialogTitle
+  DialogTitle,
+  DialogTrigger
 } from '@/components/ui/dialog'
 import {
   DropdownMenu,
@@ -14,15 +16,15 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { FieldError } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { Textarea } from '@/components/ui/textarea'
 import { GitHubMark } from '@/components/app/github'
+import { withScheme } from '@/lib/artifact-sources'
 import { errorText, findRepos, type PickableRepo } from '@/lib/data'
 import { agoLabel } from '@/lib/format'
+import { navigate } from '@/lib/router'
 import { cn } from '@/lib/utils'
 import { ME, type Project } from '@/lib/workspace'
 import { saveNewArtifact } from './artifact-parts'
@@ -32,8 +34,8 @@ import { addWhyspaceOnGitHub } from './project-github'
 import { ThreadIcon } from './thread-ui'
 import { threadOf, useThreads, type Thread } from './threads'
 
-// Add artifact (Keller, Dec 6): a small menu of three ways in, side by side: Upload a file, Write or paste text and
-// Connect a repo. Connect a repo is grayed out until you've connected a code host (GitHub for now), and opens an
+// Add artifact (Keller, Dec 6, its own pop-up since Dec 8): drop a file or browse for one, pick a GitHub repo, or paste
+// a link in its own section at the bottom. A repo needs a code host connected first (GitHub for now), and opens an
 // overlay of your repos to pick from, never a pasted link (Keller, Dec 5): your own public repos and your
 // organizations'. One of yours Whyspace doesn't read yet adds Whyspace on GitHub first and links when you're back.
 // In the panel each thread's shelf has a + beside its name and an empty thread a + tile; at full size it's an
@@ -119,36 +121,28 @@ function AddMenu({
 }) {
   const threads = useThreads(project.id)
   const [open, setOpen] = useState(false)
-  const [writing, setWriting] = useState(false)
   const [picking, setPicking] = useState(false)
   const [to, setTo] = useState<string | null>(null)
-  const file = useRef<HTMLInputElement>(null)
   // A shelf's + or a thread page adds to that thread. On Home the first thread, until you pick another; a project
   // with no threads keeps its artifacts on itself (Keller, Nov 23).
   const part = fixed ?? thread?.part ?? to ?? threads[0]?.part ?? ''
   const target = threadOf(project.id, part)
   const back = thread ? `/p/${project.id}/t/${thread.id}` : `/p/${project.id}/home`
   const hosts = CODE_HOSTS.filter((h) => h.connected())
-
-  const connectRow = (
-    <button
-      type="button"
-      className={ROW}
-      disabled={!hosts.length}
-      onClick={() => {
-        setOpen(false)
-        setPicking(true)
-      }}
-    >
-      <FolderGit2 className="text-muted-foreground" />
-      Connect a repo
-    </button>
-  )
+  const add = (item: { file: File } | { url: string }): void => {
+    setOpen(false)
+    void saveNewArtifact(
+      project.id,
+      'file' in item
+        ? { type: 'file', file: item.file, threadId: part }
+        : { type: 'link', url: item.url, threadId: part }
+    )
+  }
 
   return (
     <>
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogTrigger
           render={
             (trigger as React.ReactElement | undefined) ?? (
               <Button variant="outline" size="sm" className="gap-1.5" />
@@ -161,90 +155,65 @@ function AddMenu({
               Add artifact
             </>
           )}
-        </PopoverTrigger>
-        <PopoverContent align="end" className="flex w-64 flex-col overflow-hidden p-0">
-          {fixed === undefined && !thread && threads.length > 0 && (
-            <div className="flex items-center gap-2 border-b px-3 py-2 text-sm text-muted-foreground">
-              Add to
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <button
-                      type="button"
-                      className="inline-flex h-7 min-w-0 items-center gap-1.5 rounded-lg border px-2.5 text-foreground outline-none hover:bg-muted focus-ring"
+        </DialogTrigger>
+        <DialogContent className="gap-5 sm:max-w-lg">
+          <DialogHeader className="gap-3">
+            <DialogTitle className="type-heading">Add artifact</DialogTitle>
+            <DialogDescription className="sr-only">
+              Upload a file, pick a repo or paste a link.
+            </DialogDescription>
+            {fixed === undefined && !thread && threads.length > 0 && (
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                Add to
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={
+                      <button
+                        type="button"
+                        className="inline-flex h-7 min-w-0 items-center gap-1.5 rounded-lg border px-2.5 text-foreground outline-none hover:bg-muted focus-ring"
+                      />
+                    }
+                  >
+                    <ThreadIcon
+                      thread={target}
+                      className="size-3.5 shrink-0"
+                      style={{ color: pigmentOf(target) }}
                     />
-                  }
-                >
-                  <ThreadIcon
-                    thread={target}
-                    className="size-3.5 shrink-0"
-                    style={{ color: pigmentOf(target) }}
-                  />
-                  <span className="truncate">{target.name}</span>
-                  <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-52">
-                  {threads.map((t) => (
-                    <DropdownMenuItem key={t.id} onClick={() => setTo(t.part)} className="gap-2.5">
-                      <ThreadIcon thread={t} className="size-4" style={{ color: pigmentOf(t) }} />
-                      {t.name}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          )}
-          <div className="flex flex-col p-1">
-            <button type="button" className={ROW} onClick={() => file.current?.click()}>
-              <Upload className="text-muted-foreground" />
-              Upload a file
-            </button>
-            <button
-              type="button"
-              className={ROW}
-              onClick={() => {
-                setOpen(false)
-                setWriting(true)
-              }}
-            >
-              <FileText className="text-muted-foreground" />
-              Write or paste text
-            </button>
-            {hosts.length ? (
-              connectRow
-            ) : (
-              // Grayed out until a code host is connected; the tip says where.
-              <Tooltip>
-                <TooltipTrigger render={<span className="block" />}>{connectRow}</TooltipTrigger>
-                <TooltipContent side="left">
-                  Connect GitHub in Settings › Connectors first
-                </TooltipContent>
-              </Tooltip>
+                    <span className="truncate">{target.name}</span>
+                    <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-52">
+                    {threads.map((t) => (
+                      <DropdownMenuItem
+                        key={t.id}
+                        onClick={() => setTo(t.part)}
+                        className="gap-2.5"
+                      >
+                        <ThreadIcon thread={t} className="size-4" style={{ color: pigmentOf(t) }} />
+                        {t.name}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
             )}
-          </div>
-        </PopoverContent>
-      </Popover>
-      <input
-        ref={file}
-        type="file"
-        accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,text/plain,text/markdown,.md,text/csv"
-        className="sr-only"
-        tabIndex={-1}
-        aria-hidden
-        onChange={(e) => {
-          const f = e.target.files?.[0]
-          e.target.value = ''
-          if (f) void saveNewArtifact(project.id, { type: 'file', file: f, threadId: part })
-          setOpen(false)
-        }}
-      />
-      <WriteDialog
-        open={writing}
-        onClose={() => setWriting(false)}
-        onAdd={(title, text) =>
-          void saveNewArtifact(project.id, { type: 'text', title, text, threadId: part })
-        }
-      />
+          </DialogHeader>
+          <DropFile onFile={(file) => add({ file })} />
+          <RepoRow
+            connected={hosts.length > 0}
+            onPick={() => {
+              setOpen(false)
+              setPicking(true)
+            }}
+            onConnect={() => {
+              setOpen(false)
+              navigate('/settings/connectors')
+            }}
+          />
+          <div className="-mx-6 border-t" />
+          <PasteLink onAdd={(url) => add({ url })} />
+        </DialogContent>
+      </Dialog>
       <ConnectRepoDialog
         open={picking}
         onClose={() => setPicking(false)}
@@ -266,6 +235,174 @@ function AddMenu({
       />
     </>
   )
+}
+
+// What the artifact-files store takes (its bucket in supabase/migrations): pictures, PDFs, plain text, Markdown and
+// CSV, up to 10 MB. A .md or .csv can come without a type, so its ending counts too.
+const TAKES = [
+  'image/png',
+  'image/jpeg',
+  'image/gif',
+  'image/webp',
+  'application/pdf',
+  'text/plain',
+  'text/markdown',
+  'text/csv'
+]
+const MAX_BYTES = 10 * 1024 * 1024
+const takes = (file: File): boolean =>
+  TAKES.includes(file.type) || (!file.type && /\.(md|markdown|txt|csv)$/i.test(file.name))
+
+// Drop a file here, or browse: the box takes a dropped file or opens the computer's picker. A file the store can't
+// keep says so in a toast instead of failing on its way up.
+export function DropFile({ onFile }: { onFile: (file: File) => void }) {
+  const input = useRef<HTMLInputElement>(null)
+  const [over, setOver] = useState(false)
+  const take = (file?: File): void => {
+    if (!file) return
+    if (!takes(file))
+      return void toast.error(
+        'Whyspace keeps PDFs, pictures, text and CSV files. Paste a link to the rest.'
+      )
+    if (file.size > MAX_BYTES) return void toast.error('That file is over 10 MB.')
+    onFile(file)
+  }
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => input.current?.click()}
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes('Files')) return
+          e.preventDefault()
+          setOver(true)
+        }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(e) => {
+          e.preventDefault()
+          setOver(false)
+          take(e.dataTransfer.files[0])
+        }}
+        className={cn(
+          'flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-6 py-10 text-center outline-none transition-colors hover:bg-muted/50 focus-ring',
+          over && 'border-foreground/30 bg-muted'
+        )}
+      >
+        <Upload className="size-5 text-muted-foreground" />
+        <span className="text-sm font-medium">Drop a file here, or browse</span>
+        <span className="text-xs text-muted-foreground">
+          PDFs, pictures, text and CSV, up to 10 MB
+        </span>
+      </button>
+      <input
+        ref={input}
+        type="file"
+        accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,text/plain,text/markdown,.md,text/csv"
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          e.target.value = ''
+          take(file)
+        }}
+      />
+    </>
+  )
+}
+
+// A GitHub repo: picks one of your repos once GitHub is connected, and until then says to connect it first, which
+// opens Settings › Connectors.
+export function RepoRow({
+  connected,
+  onPick,
+  onConnect
+}: {
+  connected: boolean
+  onPick: () => void
+  onConnect: () => void
+}) {
+  const mark = (
+    <span className="flex size-8 shrink-0 items-center justify-center rounded-sm border bg-muted [&_svg]:size-4">
+      <GitHubMark />
+    </span>
+  )
+  if (connected)
+    return (
+      <button
+        type="button"
+        onClick={onPick}
+        className="flex items-center gap-3 rounded-md border px-3 py-2.5 text-left outline-none transition-colors hover:bg-muted/50 focus-ring"
+      >
+        {mark}
+        <span className="min-w-0 flex-1 text-sm font-medium">A GitHub repo</span>
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+      </button>
+    )
+  return (
+    <div className="flex items-center gap-3 rounded-md border px-3 py-2.5">
+      {mark}
+      <span className="min-w-0 flex-1 text-sm font-medium">A GitHub repo</span>
+      <Button size="xs" variant="secondary" onClick={onConnect}>
+        Connect GitHub first
+      </Button>
+    </div>
+  )
+}
+
+// Paste a link: a Figma file, a Google Doc or any page, kept as a link to where the work lives.
+export function PasteLink({ onAdd }: { onAdd: (url: string) => void }) {
+  const id = useId()
+  const [url, setUrl] = useState('')
+  const [wrong, setWrong] = useState(false)
+  return (
+    <form
+      className="flex flex-col gap-2"
+      onSubmit={(e) => {
+        e.preventDefault()
+        const said = url.trim()
+        if (!said) return
+        if (!isLink(said)) return setWrong(true)
+        onAdd(said)
+        setUrl('')
+      }}
+    >
+      <label htmlFor={id} className="text-sm font-medium">
+        Paste a link
+      </label>
+      <div className="flex items-center gap-2">
+        <div className="relative min-w-0 flex-1">
+          <LinkIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            id={id}
+            value={url}
+            onChange={(e) => {
+              setUrl(e.target.value)
+              setWrong(false)
+            }}
+            placeholder="A Figma file, Google Doc or any page"
+            aria-invalid={wrong || undefined}
+            className="pl-9"
+          />
+        </div>
+        <Button type="submit" disabled={!url.trim()}>
+          Add
+        </Button>
+      </div>
+      {wrong && <FieldError>That doesn’t look like a link.</FieldError>}
+    </form>
+  )
+}
+
+// A web address, with or without its https://: one word, with a dot in its site's name.
+function isLink(said: string): boolean {
+  if (/\s/.test(said)) return false
+  try {
+    const u = new URL(withScheme(said))
+    return (u.protocol === 'https:' || u.protocol === 'http:') && u.hostname.includes('.')
+  } catch {
+    return false
+  }
 }
 
 // Connect a repo: your repos on a connected code host, to pick one. With more than one host, a tab each.
@@ -412,64 +549,6 @@ function ConnectRepoDialog({
         <p className="text-xs text-muted-foreground">
           Everyone in {project.name} sees a linked repo’s activity.
         </p>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-// Write or paste text: a title and the text, stored in Whyspace.
-function WriteDialog({
-  open,
-  onClose,
-  onAdd
-}: {
-  open: boolean
-  onClose: () => void
-  onAdd: (title: string, text: string) => void
-}) {
-  const [title, setTitle] = useState('')
-  const [text, setText] = useState('')
-  const done = (): void => {
-    setTitle('')
-    setText('')
-    onClose()
-  }
-  return (
-    <Dialog open={open} onOpenChange={(o) => !o && done()}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Write or paste text</DialogTitle>
-        </DialogHeader>
-        <div className="flex flex-col gap-3">
-          <Input
-            autoFocus
-            placeholder="Title"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            aria-label="Title"
-          />
-          <Textarea
-            placeholder="Paste an AI answer or notes"
-            rows={8}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            aria-label="Text"
-          />
-        </div>
-        <DialogFooter>
-          <Button variant="ghost" onClick={done}>
-            Cancel
-          </Button>
-          <Button
-            disabled={!text.trim()}
-            onClick={() => {
-              onAdd(title, text)
-              done()
-            }}
-          >
-            Add
-          </Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   )

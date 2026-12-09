@@ -60,15 +60,17 @@ const text = (v: unknown, most: number): string | undefined => {
 
 /**
  * A dry run's chat. Everyone else and every project are numbered from 1, and a project's threads from
- * 1 within it ("2.1" is the first thread of the second project). Null when it isn't one.
+ * 1 within it ("2.1" is the first thread of the second project). Told is the person's own chat with
+ * their Bobbin (kind own, nobody else in it), and only told is. Null when it isn't one.
  */
 export function testOf(body: Record<string, unknown>): Situation | null {
   const t = body.test as Record<string, unknown> | null
   const person = text(t?.person, 40)
   const message = text(t?.message, 2000)
   if (!t || !person || !message) return null
-  if (t.mode !== 'asked' && t.mode !== 'noticed') return null
-  if (t.kind !== 'dm' && t.kind !== 'group') return null
+  if (t.mode !== 'asked' && t.mode !== 'noticed' && t.mode !== 'told') return null
+  if (t.kind !== 'dm' && t.kind !== 'group' && t.kind !== 'own') return null
+  if ((t.mode === 'told') !== (t.kind === 'own')) return null
   const said = (raw: unknown): Said | null => {
     const s = raw as Record<string, unknown> | null
     const who = text(s?.who, 40)
@@ -82,6 +84,7 @@ export function testOf(body: Record<string, unknown>): Situation | null {
     people.push({ id: String(i + 1), name })
   }
   if (t.kind === 'dm' && people.length !== 1) return null
+  if (t.kind === 'own' && people.length) return null
   const before: Said[] = []
   for (const raw of Array.isArray(t.before) ? t.before.slice(-8) : []) {
     const s = said(raw)

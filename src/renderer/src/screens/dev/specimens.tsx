@@ -147,6 +147,8 @@ import { NeedsList, Skipped } from '@/app/needs-focus'
 import { useNeedsItems, useNeedsQueue } from '@/app/needs-model'
 import { ProjectSearch } from '@/app/project-search'
 import { LatestUpdatesCard, updatesOf, type Updates } from '@/app/latest-updates'
+import { WhereItStands } from '@/app/where-it-stands'
+import { CatchUpRowView, YourProjectsFrame } from '@/app/your-projects'
 import { CAUGHT_UP, NOTHING_NEW, plainSummary, type Said } from '@/app/updates-summary'
 import { accentOf } from '@/app/artifact-parts'
 import { ArtifactPicture } from '@/components/app/artifact-picture'
@@ -158,6 +160,7 @@ import { ThreadIcon, ThreadLookPicker, ThreadTag } from '@/app/thread-ui'
 import { ContentBar, LibraryButton } from '@/app/content-bar'
 import { AiOff, DuetBar, OutOfCredits, WRITTEN_BY } from '@/app/duet-page'
 import { DonePanel, DoneSortButton, DoubtFlag, DuetSaid } from '@/app/done-for-you'
+import { ArchivedSlip, LoggedSlip, WhichProjectSlip } from '@/app/told-slip'
 import { DONE_SORTS } from '@/app/done-model'
 import { RepliedCard } from '@/app/chats'
 import { intentOf, summaryOf, useThreads, type Thread } from '@/app/threads'
@@ -181,6 +184,7 @@ import {
   DECISIONS,
   archivedDecisions,
   ME,
+  MY_PROJECTS,
   PEOPLE,
   PROJECTS,
   TASKS,
@@ -190,7 +194,8 @@ import {
   type Project,
   type Status,
   type Task,
-  type TaskStatus
+  type TaskStatus,
+  projectName
 } from '@/lib/workspace'
 import { OverlayPill } from '@/components/app/overlay-kit'
 import { errorText } from '@/lib/data'
@@ -1118,6 +1123,78 @@ function Overlays({ project }: { project: Project }) {
         </Row>
       </Group>
       <Group
+        title="Told your Bobbin"
+        note="On the Bobbin page, what you tell your Bobbin you decided is logged right away, and its reply is the slip"
+      >
+        <Row>
+          {(() => {
+            const told = (title: string, over: Partial<Decision> = {}): Decision => ({
+              id: `told-${title}`,
+              project: project.id,
+              part: threads[0]?.part ?? '',
+              title,
+              status: 'decided',
+              owner: ME.id,
+              at: new Date().toISOString(),
+              loggedAt: new Date().toISOString(),
+              version: 1,
+              ...over
+            })
+            const opens = () => toast('Opens the decision')
+            return (
+              <>
+                <Specimen name="Logged" className="block w-xl">
+                  <LoggedSlip
+                    d={told('Offer a 14-day free trial, with a card up front')}
+                    onOpen={opens}
+                    onEdit={() => toast('Opens the decision on its words')}
+                    onUndo={() => toast('Decision archived')}
+                  />
+                </Specimen>
+                <Specimen name="An open question" className="block w-xl">
+                  <LoggedSlip
+                    d={told('Should the trial need a card?', { status: 'open' })}
+                    onOpen={opens}
+                    onEdit={opens}
+                    onUndo={() => toast('Decision archived')}
+                  />
+                </Specimen>
+                <Specimen name="Changed since" note="No Undo once it's a V2" className="block w-xl">
+                  <LoggedSlip
+                    d={told('Offer a 30-day free trial, with a card up front', { version: 2 })}
+                    onOpen={opens}
+                    onEdit={opens}
+                  />
+                </Specimen>
+                <Specimen name="Which project" className="block w-xl">
+                  <WhichProjectSlip
+                    title="Ship the beta to 20 people first"
+                    decided
+                    projects={MY_PROJECTS.slice(0, 3).map((p) => p.id)}
+                    onPick={(p) => toast(`Logs it in ${projectName(p)}`)}
+                  />
+                </Specimen>
+                <Specimen name="Logging there" className="block w-xl">
+                  <WhichProjectSlip
+                    title="Ship the beta to 20 people first"
+                    decided
+                    projects={MY_PROJECTS.slice(0, 3).map((p) => p.id)}
+                    busy
+                    onPick={() => undefined}
+                  />
+                </Specimen>
+                <Specimen name="Taken back" className="block w-xl">
+                  <ArchivedSlip
+                    d={told('Offer a 14-day free trial, with a card up front')}
+                    onRestore={() => toast('Decision restored')}
+                  />
+                </Specimen>
+              </>
+            )
+          })()}
+        </Row>
+      </Group>
+      <Group
         title="Project bar"
         note="Home and each thread: the project, then the thread, with the ⋯ and Decisions and artifacts at the right"
       >
@@ -1713,6 +1790,50 @@ function Rows({ project }: { project: Project }) {
         note="The top of a project's Home: your Bobbin's sentence on what changed since your last visit, the artifacts that changed, and one line that counts the decisions and opens them. There's always a sentence: with nothing new, or after the X, it says so."
       >
         <LatestUpdatesStates projectId={project.id} />
+      </Group>
+      <Group
+        title="Where it stands"
+        note="Latest updates' place on a project's Home when the project is new to you, or when nothing is new since you marked it as seen: the context doc in full, then the five newest decisions with their why. The X puts it away until the doc is written again."
+      >
+        <div className="flex max-w-3xl flex-col gap-8 @container [&_figure]:items-stretch">
+          <Specimen name="A project new to you" className="block w-full">
+            <div className="flex flex-col gap-8">
+              <WhereItStands project={project} quiet={false} onDismiss={() => undefined} />
+            </div>
+          </Specimen>
+          <Specimen name="Nothing new since you were last here" className="block w-full">
+            <div className="flex flex-col gap-8">
+              <WhereItStands project={project} quiet onDismiss={() => undefined} />
+            </div>
+          </Specimen>
+        </div>
+      </Group>
+      <Group
+        title="Your projects"
+        note="The top of Today for someone who just joined: the projects they haven't caught up on, stacked, each with where it stands and what's still open from its context doc. Catch up opens its Home on Where it stands."
+      >
+        <div className="flex max-w-3xl flex-col gap-8 [&_figure]:items-stretch">
+          <Specimen name="Two projects to catch up on" className="block w-full">
+            <YourProjectsFrame>
+              <CatchUpRowView
+                project={project.id}
+                name={project.name}
+                decisions={17}
+                body={
+                  'A swipe app for cat playdates.\n\nThe brand is blue, the swipe card fills the screen, and the launch is in Austin with a 15-second promo video.\n\nStill open: the posters and the promo’s end card are still red.'
+                }
+                onCatchUp={() => undefined}
+              />
+              <CatchUpRowView
+                project={project.id}
+                name="A project with nothing open"
+                decisions={1}
+                body="Course PDFs turned into cited practice questions."
+                onCatchUp={() => undefined}
+              />
+            </YourProjectsFrame>
+          </Specimen>
+        </div>
       </Group>
       <Group
         title="Artifact pictures"
@@ -2664,6 +2785,12 @@ export const BoardSection = () => <WithPilot body={KnotBoard} />
 
 /* ---------- Empty states ---------- */
 
+// A joiner's own steps (Keller, Dec 8), with Connect done.
+const JOINED_STEPS: Step[] = [
+  { id: 'connect', label: 'Connect your AI tools', done: true },
+  { id: 'catch-up', label: 'Catch up on Whiskr', done: false },
+  { id: 'pin', label: 'Pin your projects', done: false }
+]
 const START_STEPS: Step[] = [
   { id: 'project', label: 'Create a project', done: true },
   { id: 'connect', label: 'Connect your AI tools', done: false },
@@ -2695,6 +2822,43 @@ function HintSpecimen() {
         </Hint>
       )}
     </>
+  )
+}
+
+// A tip that lights the whole of what it's about, edge to edge, like the swipe tips on the nav's pages (Keller, Dec 8).
+function HintWholeSpecimen() {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="flex items-center gap-4">
+      <div
+        ref={setAnchor}
+        className="flex h-48 w-40 flex-col gap-1 rounded-sheet bg-nav-tray p-3 text-sm inset-ring inset-ring-foreground/12"
+      >
+        <span className="font-medium">Whiskr</span>
+        <span className="text-muted-foreground">Home</span>
+        <span className="text-muted-foreground">Tasks</span>
+      </div>
+      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+        Show the tip
+      </Button>
+      {open && (
+        <Hint
+          anchor={anchor}
+          side="right"
+          lit="whole"
+          step="1 of 2"
+          onDismiss={() => setOpen(false)}
+          actions={
+            <Button size="sm" variant="secondary" onClick={() => setOpen(false)}>
+              Next
+            </Button>
+          }
+        >
+          Swipe left or right here to switch projects.
+        </Hint>
+      )}
+    </div>
   )
 }
 
@@ -2734,7 +2898,8 @@ export function EmptySection() {
           <StartCard name="Whiskr" look={{ kind: 'copy' }} whole />
         </Specimen>
       </Row>
-      {/* Start here (Keller, Dec 6): in Quick start's place until every step is done or it's closed. */}
+      {/* Start here (Keller, Dec 6): at the top of the side column (Keller, Dec 8) until every step is done or it's
+          closed. */}
       <Row>
         <Specimen name="StartHereCard" note="Just made a project">
           <StartHereCard steps={START_STEPS} />
@@ -2747,10 +2912,16 @@ export function EmptySection() {
             steps={START_STEPS.map((step) => ({ ...step, done: step.id !== 'invite' }))}
           />
         </Specimen>
+        <Specimen name="StartHereCard" note="Someone who joined the workspace">
+          <StartHereCard steps={JOINED_STEPS} />
+        </Specimen>
       </Row>
       <Row>
         <Specimen name="Hint" note="A one-time tip beside what it's about" className="pb-32">
           <HintSpecimen />
+        </Specimen>
+        <Specimen name="Hint" note="Lighting the whole of it, like the swipe tips">
+          <HintWholeSpecimen />
         </Specimen>
       </Row>
       <Specimen

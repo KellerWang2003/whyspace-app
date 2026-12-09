@@ -46,6 +46,34 @@ export function errorText(e: unknown): string {
 const CONTEXT_DOC_COLUMNS =
   'id, project_id, thread_id, body, number, by_whyspace, written_by, written_at, covers_at, writing_until' as const
 
+// What each decision reaches: the artifacts it affects, with what a doc still says when Whyspace
+// found it out of date with the decision (`out_of_date`). A database that doesn't keep that yet
+// (its migration hasn't run) loads without it.
+type ReachRow = {
+  decision_id: string
+  artifact_id: string
+  knot_id: string | null
+  out_of_date: string | null
+}
+export async function loadReach(): Promise<{
+  data: ReachRow[] | null
+  error: { message: string; code?: string } | null
+}> {
+  const read = await every(
+    () =>
+      supabase.from('decision_artifacts').select('decision_id, artifact_id, knot_id, out_of_date'),
+    'decision_id',
+    'artifact_id'
+  )
+  if (read.error?.code !== '42703') return read
+  const old = await every(
+    () => supabase.from('decision_artifacts').select('decision_id, artifact_id, knot_id'),
+    'decision_id',
+    'artifact_id'
+  )
+  return { data: old.data?.map((r) => ({ ...r, out_of_date: null })) ?? null, error: old.error }
+}
+
 // Everything the app shows, in one go. Every query is scoped by the access rules:
 // the workspaces you're in and who else is in them, the projects you're in (every project,
 // for a member of the workspace) and what's in those projects. Chats and your chats with your
@@ -79,7 +107,7 @@ export async function loadWorkspaceRows() {
       supabase
         .from('projects')
         .select(
-          'id, workspace_id, name, brief, created_at, icon, color, cover_path, archived_at, archived_by, archived_tool'
+          'id, workspace_id, name, brief, created_at, created_by, icon, color, cover_path, archived_at, archived_by, archived_tool'
         )
         .order('created_at')
     ),
@@ -143,11 +171,7 @@ export async function loadWorkspaceRows() {
       'decision_id',
       'profile_id'
     ),
-    every(
-      () => supabase.from('decision_artifacts').select('decision_id, artifact_id, knot_id'),
-      'decision_id',
-      'artifact_id'
-    ),
+    loadReach(),
     // A clash an AI tool is still asking its person about only loads for that person.
     every(() =>
       supabase
@@ -865,6 +889,146 @@ export async function answerLogAsk(id: string, answer: 'dismissed' | null): Prom
   if (!data?.length) throw new Error('That isn’t yours to answer anymore.')
 }
 
+// ---- Docs that fall behind a decision -----------------------------------------
+// Docs follow decisions (Keller, Dec 8): after a decision is decided or changed, Whyspace reads it against
+// its project's docs kept in Whyspace (supabase/functions/duet/docs). A doc that talks about it reaches it,
+// and one that still says what it changed is out of date (decision_artifacts.out_of_date, "Still says $12 a
+// month"). Update with Bobbin makes that doc follow its decisions as its next version (duet/fix-doc).
+
+export type DocsDue = { decision: string; project: string; changedAt: string; heldUntil?: string }
+
+/** The decisions Whyspace should read against the docs, in the workspace that's showing, oldest change
+ *  first. Null where the database can't say yet (its migration hasn't run). */
+export async function docsBehind(workspaceId: string): Promise<DocsDue[] | null> {
+  const { data, error } = await supabase.rpc('docs_behind', { p_workspace_id: workspaceId })
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') return null
+    fail(error)
+  }
+  return (data ?? []).map((r) => ({
+    decision: r.decision_id,
+    project: r.project_id,
+    changedAt: r.changed_at,
+    heldUntil: r.held_until ?? undefined
+  }))
+}
+
+// What one read said. busy: another app is reading it. fresh: these words were read already. gone: it's
+// no longer a decision that stands. changed: its words changed during the read, so it's read again. off: AI
+// is off or the credits are used. missing: the duet function here can't read docs yet. failed: try later.
+export type DocCheck =
+  | { checked: true; reaches: number; outOfDate: number }
+  | { checked: false; why: 'busy' | 'fresh' | 'gone' | 'changed' | 'off' | 'missing' | 'failed' }
+
+/** Asks Whyspace to read one decision against its project's docs. It never throws. */
+export async function checkDocs(decisionId: string): Promise<DocCheck> {
+  try {
+    const said = await callFunction<{
+      checked?: boolean
+      reaches?: number
+      out_of_date?: number
+      why?: string
+    }>('duet', { job: 'docs', decision_id: decisionId })
+    if (said?.checked)
+      return { checked: true, reaches: said.reaches ?? 0, outOfDate: said.out_of_date ?? 0 }
+    const why = said?.why
+    return {
+      checked: false,
+      why: why === 'busy' || why === 'fresh' || why === 'gone' || why === 'changed' ? why : 'failed'
+    }
+  } catch (e) {
+    if (e instanceof Refused && e.status === 403) return { checked: false, why: 'off' }
+    if (e instanceof Refused && e.status === 400 && /unknown job/i.test(e.message))
+      return { checked: false, why: 'missing' }
+    if (isGone(e)) return { checked: false, why: 'gone' }
+    return { checked: false, why: 'failed' }
+  }
+}
+
+/** Update with Bobbin: your Bobbin makes a doc kept in Whyspace follow the decisions it was found out of
+ *  date with, and saves that as its next version, in your name through your Bobbin. Resolves to that
+ *  version's number, or null when the doc already followed them. Throws the sentence to show otherwise,
+ *  like when someone saved a newer version meanwhile. */
+export async function fixDoc(artifactId: string): Promise<number | null> {
+  const said = await callFunction<{ fixed?: boolean; number?: number }>('duet', {
+    job: 'fix-doc',
+    artifact_id: artifactId
+  })
+  return said?.fixed && typeof said.number === 'number' ? said.number : null
+}
+
+/** Undo on Update with Bobbin: the doc's words from before it, as its next version, and the card back.
+ *  Throws when someone saved a version since, since then there's nothing to take back. */
+export async function undoDocFix(artifactId: string, number: number): Promise<number> {
+  const { data, error } = await supabase.rpc('undo_doc_fix', {
+    p_artifact_id: artifactId,
+    p_number: number
+  })
+  fail(error)
+  if (data == null) throw new Error('Someone changed the doc since, so it can’t go back.')
+  return data
+}
+
+export type DryDocs =
+  | {
+      // Counted from 1, as the test sent them.
+      found: { doc: number; reaches: boolean; stillSays: string }[]
+      version: string
+    }
+  | { failed: string; version?: string }
+
+/** The testing page: one made-up decision read against made-up docs through the real docs job, saving
+ *  nothing. */
+export async function dryDocs(input: {
+  workspaceId: string
+  test: {
+    decision: { title: string; why?: string; thread?: string; was?: string }
+    docs: { name: string; body: string }[]
+  }
+}): Promise<DryDocs> {
+  try {
+    const said = await callFunction<{
+      found?: { doc: number; reaches: boolean; still_says: string }[]
+      version?: string
+    }>('duet', { job: 'docs', dry: true, workspace_id: input.workspaceId, test: input.test })
+    return {
+      found: (said?.found ?? []).map((f) => ({
+        doc: f.doc,
+        reaches: f.reaches,
+        stillSays: f.still_says
+      })),
+      version: said?.version ?? ''
+    }
+  } catch (e) {
+    if (isGone(e)) return { failed: 'The duet function isn’t deployed here yet.' }
+    return { failed: errorText(e) }
+  }
+}
+
+/** The testing page: Update with Bobbin on a made-up doc through the real fix-doc job, saving nothing. `text` is
+ *  the doc after Bobbin's edits, or null when they didn't fit it. */
+export async function dryFixDoc(input: {
+  workspaceId: string
+  test: {
+    name: string
+    body: string
+    decisions: { title: string; why?: string; was?: string; still_says: string }[]
+  }
+}): Promise<{ text: string | null; version: string } | { failed: string }> {
+  try {
+    const said = await callFunction<{ text?: string | null; version?: string }>('duet', {
+      job: 'fix-doc',
+      dry: true,
+      workspace_id: input.workspaceId,
+      test: input.test
+    })
+    return { text: typeof said?.text === 'string' ? said.text : null, version: said?.version ?? '' }
+  } catch (e) {
+    if (isGone(e)) return { failed: 'The duet function isn’t deployed here yet.' }
+    return { failed: errorText(e) }
+  }
+}
+
 // ---- Granola ------------------------------------------------------------------
 // Your Bobbin reads your Granola meetings (Keller, Dec 7). You connect Granola in Settings ›
 // Connectors: the granola Edge Function signs in there for you and keeps that sign-in, which the app
@@ -1095,8 +1259,9 @@ export type DryLog =
 export async function dryLog(input: {
   workspaceId: string
   test: {
-    mode: 'asked' | 'noticed'
-    kind: 'dm' | 'group'
+    // Told: the person's own chat with their Bobbin (`own`), on its page.
+    mode: 'asked' | 'noticed' | 'told'
+    kind: 'dm' | 'group' | 'own'
     person: string
     people: string[]
     message: string
@@ -2201,11 +2366,24 @@ export async function loadDuetRows() {
         .from('duet_message_refs')
         .select('id, message_id, decision_id, artifact_id, version, position')
         .order('position')
+    ),
+    every(() =>
+      supabase
+        .from('duet_logs')
+        .select('id, message_id, title, why, decided, decision_id, created_at, logged_at')
+        .order('created_at')
     )
   ])
-  for (const r of q) fail(r.error)
-  const [chats, messages, refs] = q
-  return { chats: chats.data ?? [], messages: messages.data ?? [], refs: refs.data ?? [] }
+  const [chats, messages, refs, logs] = q
+  for (const r of [chats, messages, refs]) fail(r.error)
+  // A database without it yet (before the migration tell_your_bobbin) has nothing logged from here.
+  if (logs.error?.code !== 'PGRST205') fail(logs.error)
+  return {
+    chats: chats.data ?? [],
+    messages: messages.data ?? [],
+    refs: refs.data ?? [],
+    logs: logs.data ?? []
+  }
 }
 
 export type DuetRows = Awaited<ReturnType<typeof loadDuetRows>>
@@ -2295,6 +2473,9 @@ export type DuetAnswered = {
     costUsd: number
   }
   quotes?: { source: string; title: string; quote: string }[]
+  // You told your Bobbin something you decided, and it logged it in your name, or asks which project
+  // it's for (no decision yet). The answer is its slip.
+  logged?: { logId: string; decisionId: string | null; decided: boolean }
 }
 
 export type DuetQuestion = {
@@ -2390,7 +2571,8 @@ export async function askDuetQuestion(
               stop: (said.stop as DuetAnswered['stop']) ?? 'end',
               chatId: typeof said.chat_id === 'string' ? said.chat_id : undefined,
               usage: said.usage as DuetAnswered['usage'],
-              quotes: said.quotes as DuetAnswered['quotes']
+              quotes: said.quotes as DuetAnswered['quotes'],
+              logged: loggedOf(said.logged)
             }
         }
       }
@@ -2403,7 +2585,34 @@ export async function askDuetQuestion(
     window.clearTimeout(tooLong)
   }
   if (!answered) throw unanswered(COULDNT_ANSWER, 'dropped')
+  if (answered.logged?.decided && answered.logged.decisionId)
+    decisionSaved(answered.logged.decisionId)
   return answered
+}
+
+const loggedOf = (said: unknown): DuetAnswered['logged'] => {
+  const l = said as { log_id?: unknown; decision_id?: unknown; decided?: unknown } | null
+  if (!l || typeof l.log_id !== 'string') return undefined
+  return {
+    logId: l.log_id,
+    decisionId: typeof l.decision_id === 'string' ? l.decision_id : null,
+    decided: l.decided !== false
+  }
+}
+
+// Which project a decision you told your Bobbin is for, when it couldn't tell: logs it there in your
+// name, from your message. Resolves to the decision's id.
+export async function logTold(
+  log: { id: string; decided: boolean },
+  projectId: string
+): Promise<string> {
+  const { data, error } = await supabase.rpc('log_told', {
+    p_log_id: log.id,
+    p_project_id: projectId
+  })
+  fail(error)
+  if (log.decided) decisionSaved(data!)
+  return data!
 }
 
 // Names a chat with your Duet, in place of its first question.
@@ -2731,10 +2940,10 @@ export const isTheirAnswer = (e: unknown): boolean =>
   e instanceof Refused && (e.status === 400 || e.status === 401)
 
 // The Edge Functions hold what the app must never have: the secret key (join), the key that
-// sends email (workspace) and the key to Claude (duet). The app asks them, and when they refuse
+// sends email (workspace, clash-emails) and the key to Claude (duet). The app asks them, and when they refuse
 // they answer with a sentence.
 async function callFunction<T>(
-  name: 'join' | 'workspace' | 'duet' | 'github' | 'granola',
+  name: 'join' | 'workspace' | 'duet' | 'github' | 'granola' | 'clash-emails',
   body: Record<string, unknown>
 ): Promise<T> {
   const { data, error } = await supabase.functions.invoke(name, { body })
@@ -2748,6 +2957,24 @@ async function callFunction<T>(
   }
   if (error instanceof FunctionsFetchError) throw new Error(CANT_REACH)
   throw new Error(SOMETHING_WRONG)
+}
+
+// ---- Clash emails ---------------------------------------------------------------
+// Built and kept off (Keller, Dec 8, UX audit fix 8): the database owes the person whose decision a
+// clash goes against one email, and every open app asks whether one is due in its person's projects.
+// Only when one is does it ask the clash-emails function, which sends what's due (app/clash-emails.ts).
+
+/** How many clash emails are due in your projects: 0 while they're off, or when it can't be read. */
+export async function clashEmailsWaiting(): Promise<number> {
+  const { data, error } = await supabase.rpc('clash_emails_waiting')
+  if (error) return 0
+  return typeof data === 'number' ? data : 0
+}
+
+/** Asks the clash-emails function to send what's due, and answers how many went. */
+export async function sendClashEmails(): Promise<number> {
+  const { sent } = await callFunction<{ sent?: number }>('clash-emails', {})
+  return typeof sent === 'number' ? sent : 0
 }
 
 // ---- GitHub -------------------------------------------------------------------

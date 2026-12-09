@@ -50,6 +50,7 @@ import { ArtifactPreview } from '@/components/app/artifact-card'
 import { BuiltFromLine, BuiltFromMenu, useBuiltFromOptions } from '@/components/app/built-from'
 import { DocReader, VersionFace } from '@/components/app/artifact-doc'
 import { Markdown } from '@/components/app/markdown'
+import { OutOfDateCard } from '@/components/app/out-of-date-card'
 import { PersonAvatar } from '@/components/app/person'
 import { ProjectMark } from '@/components/app/project-mark'
 import { SourceLogos } from '@/components/app/source-logo'
@@ -239,7 +240,10 @@ export function ArtifactDrawerBody({
   const older =
     shown != null && shown !== newest?.number ? versions.find((v) => v.number === shown) : undefined
   const draft = useDocDraft(a, editable)
-  const decisions = stateOf(a, tasks).follows.filter((d) => !withdrawn(d))
+  const state = stateOf(a, tasks)
+  const decisions = state.follows.filter((d) => !withdrawn(d))
+  // Decisions it still says something else than, as Whyspace read it (components/app/out-of-date-card.tsx).
+  const behind = state.behind.filter((b) => !withdrawn(b.decision))
   const movable = !!onMove && threads.length > 0 && !archived
   const options = useBuiltFromOptions(a)
   const sources = archived ? [] : options
@@ -391,6 +395,12 @@ export function ArtifactDrawerBody({
                       onMine={draft.keepMine}
                     />
                   )}
+                  <OutOfDateCard
+                    artifactId={a.id}
+                    behind={behind}
+                    before={draft.save}
+                    after={draft.reload}
+                  />
                   {!/^\s*#\s/.test(draft.text) && <h1 className="mb-3 type-title">{a.name}</h1>}
                   <BuiltFromLine artifact={a} className="mb-4" />
                   <Suspense fallback={<Markdown text={draft.text} />}>
