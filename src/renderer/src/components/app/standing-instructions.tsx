@@ -11,9 +11,10 @@ import { cn } from '@/lib/utils'
 // came in with AI tools saving them (Nov 23): Whyspace holds their newest version, and the
 // connector tells the tool to read it from there and save each change back.
 // It says artifacts and asks the tool to save what you make (Keller, Dec 8): with many connectors on,
-// Claude looks in Whyspace first only when this line names it.
+// Claude looks in Whyspace first only when this line names it. It names tasks too (Keller, Dec 9): told "we're done
+// with the landing page", a tool left its task open, since nothing said Whyspace keeps the task list.
 export const STANDING_LINE =
-  'My team keeps its decisions and artifacts in Whyspace. Check it before you advise on my projects or work on our artifacts, and log what I decide and save what we make as we go.'
+  'My team keeps its decisions, artifacts and tasks in Whyspace. Check it before you advise on my projects or work on our artifacts, and as we go, log what I decide, save what we make, and keep our tasks up to date.'
 // What Connect's second step says to say to the tool, so the tool adds the line to its own instructions, with no
 // settings to find (Keller, Dec 8).
 export const SAY_LINE = `Add this to your instructions: ${STANDING_LINE}`
