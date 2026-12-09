@@ -34,7 +34,8 @@ import {
 } from './needs-model'
 import { Illo } from '@/components/brand/illo/pieces'
 import { ArtifactChip } from '@/components/app/artifact-card'
-import { reachOf } from '@/lib/workspace'
+import { reachOf, type Artifact } from '@/lib/workspace'
+import { useScrollFade } from '@/lib/use-scroll-fade'
 import { itemOf } from './work'
 import { openArtifact } from './artifact-open'
 import { Where } from './hifi-kit'
@@ -178,9 +179,6 @@ export function Suggestions({
 // decision you want, in the box. Answering or skipping opens the first one again. Clicking the sentence opens the detail.
 const LEAVE_MS = 120
 const SHOWN_ROWS = 3
-// A decision's linked artifacts show as the app's artifact chips (Keller, Dec 9), three, then how many more (the
-// decision window lists them all).
-const RELATED_SHOWN = 3
 
 // Who or what an item comes from, at the start of its row: the tools' logos, Granola, or the person's face.
 function Lead({ it, open }: { it: NeedsItem; open?: boolean }) {
@@ -289,31 +287,31 @@ function Box({ it, pick }: { it: NeedsItem; pick: (i: number) => void }) {
                 {s.under}
               </span>
             )}
-            {related.length > 0 && (
-              <span className="pointer-events-none relative mt-auto flex flex-wrap gap-1.5 pt-6">
-                {related.slice(0, RELATED_SHOWN).map(({ artifact }) => (
-                  <ArtifactChip
-                    key={artifact.id}
-                    artifact={itemOf(artifact)}
-                    onOpen={() => openArtifact(artifact.id)}
-                    className="pointer-events-auto"
-                  />
-                ))}
-                {related.length > RELATED_SHOWN && s.decision && (
-                  <button
-                    type="button"
-                    onClick={() => openDecision(s.decision!.id)}
-                    className="pointer-events-auto inline-flex h-7 items-center rounded-full px-1.5 text-sm text-muted-foreground outline-none hover:text-foreground focus-ring"
-                  >
-                    +{related.length - RELATED_SHOWN}
-                  </button>
-                )}
-              </span>
-            )}
+            {related.length > 0 && <Related artifacts={related.map((r) => r.artifact)} />}
           </div>
         )
       })}
     </div>
+  )
+}
+
+// The artifacts a decision is linked to, as the app's artifact chips in one row that scrolls sideways to the card's
+// edges (Keller, Dec 9). The row takes the pointer, so it scrolls; each chip opens its artifact over the page.
+function Related({ artifacts }: { artifacts: Artifact[] }) {
+  const fade = useScrollFade<HTMLDivElement>({ wheel: false })
+  return (
+    <span className="relative mt-auto block pt-6">
+      <div ref={fade} className="scroll-fade -mx-4 flex gap-1.5 overflow-x-auto px-4">
+        {artifacts.map((a) => (
+          <ArtifactChip
+            key={a.id}
+            artifact={itemOf(a)}
+            onOpen={() => openArtifact(a.id)}
+            className="max-w-none shrink-0"
+          />
+        ))}
+      </div>
+    </span>
   )
 }
 
