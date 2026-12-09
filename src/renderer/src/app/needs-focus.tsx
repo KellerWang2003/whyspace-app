@@ -228,13 +228,13 @@ function Box({ it, pick }: { it: NeedsItem; pick: (i: number) => void }) {
   const { openDecision } = useStore()
   if (it.sessions)
     return (
-      <div className="mt-6 rounded-xl border px-5 pb-4">
+      <div className="mt-4 rounded-xl border px-4 pb-3">
         <ToolsPreview sessions={it.sessions} />
       </div>
     )
   if (it.meeting)
     return (
-      <div className="mt-6 rounded-xl border px-5 pb-4">
+      <div className="mt-4 rounded-xl border px-4 pb-3">
         <MeetingPreview card={it.meeting} />
       </div>
     )
@@ -242,7 +242,7 @@ function Box({ it, pick }: { it: NeedsItem; pick: (i: number) => void }) {
   return (
     <div
       className={cn(
-        'mt-6 grid overflow-hidden rounded-xl border',
+        'mt-4 grid overflow-hidden rounded-xl border',
         it.sides.length > 1 && 'sm:grid-cols-2 sm:divide-x'
       )}
     >
@@ -263,21 +263,18 @@ function Box({ it, pick }: { it: NeedsItem; pick: (i: number) => void }) {
                 </span>
               )}
             </span>
-            <span className="mt-2 block font-medium text-balance">{s.text}</span>
-            {s.note && (
-              <span className="mt-1 line-clamp-3 block text-sm text-muted-foreground">
-                {s.note}
-              </span>
+            <span className="mt-1.5 block text-sm font-medium">{s.text}</span>
+            {s.under && (
+              <span className="mt-1.5 block text-sm text-muted-foreground">{s.under}</span>
             )}
-            {s.under && <span className="mt-2 block text-sm text-muted-foreground">{s.under}</span>}
             {presses && (
-              <span className="mt-auto block pt-3 text-sm font-medium text-primary opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+              <span className="mt-auto block pt-2 text-sm font-medium text-primary opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
                 {s.pickLabel}
               </span>
             )}
           </>
         )
-        const place = 'group flex min-w-0 flex-col px-5 py-4 text-left'
+        const place = 'group flex min-w-0 flex-col px-4 py-3.5 text-left'
         if (presses)
           return (
             <button
@@ -395,7 +392,7 @@ export function NeedsList({
               key={x.id}
               aria-label={it.title}
               className={cn(
-                'rounded-(--needs-open-radius) bg-card px-7 pt-7 pb-6 shadow-[0_0_0_1px_oklch(0_0_0/0.06)]',
+                'rounded-(--needs-open-radius) bg-card px-6 pt-5 pb-5 shadow-[0_0_0_1px_oklch(0_0_0/0.06)]',
                 n > 0 && 'my-1',
                 leaving === it.id ? 'hifi-fade-out' : 'hifi-fade'
               )}
@@ -422,7 +419,7 @@ export function NeedsList({
               <button
                 type="button"
                 onClick={() => onOpen(it)}
-                className="mt-3 block max-w-2xl text-left type-title text-balance hover:underline"
+                className="mt-2 block max-w-2xl text-left type-heading text-balance hover:underline"
               >
                 {it.title}
               </button>
@@ -431,7 +428,7 @@ export function NeedsList({
 
               {writing ? (
                 <form
-                  className="mt-5 flex flex-wrap items-center gap-2"
+                  className="mt-4 flex flex-wrap items-center gap-2"
                   onSubmit={(e) => {
                     e.preventDefault()
                     if (!text.trim() && !writing.optional) return
@@ -465,7 +462,7 @@ export function NeedsList({
                   )}
                 </form>
               ) : (
-                <div className="mt-5 flex flex-wrap items-center gap-2">
+                <div className="mt-4 flex flex-wrap items-center gap-2">
                   {buttons.map(({ a, i }) => (
                     <Button
                       key={a.label}
