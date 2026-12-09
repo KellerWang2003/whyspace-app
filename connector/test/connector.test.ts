@@ -571,9 +571,29 @@ describe('the tools', () => {
     // Until Dec 8 tools saved an artifact only when the person asked, so the docs they wrote never reached the team.
     assert.match(INSTRUCTIONS.split('\n\n')[0], /save_artifact/)
     assert.match(INSTRUCTIONS, /Once its first full version is made, save_artifact saves it/)
-    assert.match(TOOLS.save_artifact.description, /once the first full version of an artifact for one of their projects is made/)
+    assert.match(
+      TOOLS.save_artifact.description,
+      /once the first full version of an artifact for one of their projects is made/
+    )
     assert.doesNotMatch(TOOLS.save_artifact.description, /agrees when you offer/)
     assert.match(TOOLS.save_artifact.description, /code for their own files/)
+  })
+
+  it('keeps the team’s tasks up to date from what the person says, in any words', () => {
+    // Until Dec 9 a tool marked a task only when the person said "the task is done", so "we're done
+    // with the landing page" left it open, and new work was added only when they asked for a task.
+    assert.match(INSTRUCTIONS.split('\n\n')[0], /update_task/)
+    assert.match(INSTRUCTIONS, /Keeping it current\./)
+    assert.match(INSTRUCTIONS, /we're done with the landing page/)
+    assert.match(INSTRUCTIONS, /create_task adds it, after find_tasks shows it isn't there already/)
+    assert.match(INSTRUCTIONS, /a new task isn't added just to mark it done/)
+    assert.match(TOOLS.update_task.description, /in any words/)
+    assert.match(TOOLS.find_tasks.description, /even without calling it a task/)
+    assert.match(
+      TOOLS.create_task.description,
+      /gives someone \(themselves included\) a piece of work/
+    )
+    assert.doesNotMatch(TOOLS.create_task.description, /says yes when you offer/)
   })
 
   it('keeps the start of its instructions short enough for every tool', () => {
@@ -582,6 +602,7 @@ describe('the tools', () => {
     assert.match(start, /log_decision/)
     assert.match(start, /find_decisions/)
     assert.match(start, /get_artifact/)
+    assert.match(start, /update_task/)
   })
 
   it('acts as the member whose token came with the request', async () => {
