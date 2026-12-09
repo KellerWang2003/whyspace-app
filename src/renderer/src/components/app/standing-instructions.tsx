@@ -14,17 +14,23 @@ import { cn } from '@/lib/utils'
 // Claude looks in Whyspace first only when this line names it.
 export const STANDING_LINE =
   'My team keeps its decisions and artifacts in Whyspace. Check it before you advise on my projects or work on our artifacts, and log what I decide and save what we make as we go.'
+// What Connect's second step says to say to the tool, so the tool adds the line to its own instructions, with no
+// settings to find (Keller, Dec 8).
+export const SAY_LINE = `Add this to your instructions: ${STANDING_LINE}`
 
-// The line in its box, with Copy beside it. The Connect and Manage dialogs and Settings share it.
-export function StandingLine({ className }: { className?: string }) {
+// The line in its box, with Copy beside it. Manage and Settings share it, and Connect shows it as the prompt to say
+// to the tool (`say`).
+export function StandingLine({ className, say = false }: { className?: string; say?: boolean }) {
   const [copied, setCopied] = useState(false)
+  const line = say ? SAY_LINE : STANDING_LINE
+  const what = say ? 'prompt' : 'line'
   const copy = () => {
-    navigator.clipboard?.writeText(STANDING_LINE).then(
+    navigator.clipboard?.writeText(line).then(
       () => {
         setCopied(true)
-        toast('Line copied')
+        toast(say ? 'Prompt copied' : 'Line copied')
       },
-      () => toast.error('Copying didn’t work. Select the line and copy it yourself.')
+      () => toast.error(`Copying didn’t work. Select the ${what} and copy it yourself.`)
     )
   }
   return (
@@ -34,12 +40,12 @@ export function StandingLine({ className }: { className?: string }) {
         className
       )}
     >
-      <p className="min-w-0 flex-1 py-0.5 text-sm leading-relaxed select-all">{STANDING_LINE}</p>
+      <p className="min-w-0 flex-1 py-0.5 text-sm leading-relaxed select-all">{line}</p>
       <Button
         size="icon"
         variant="ghost"
         className="size-7 shrink-0"
-        aria-label="Copy line"
+        aria-label={`Copy ${what}`}
         onClick={copy}
       >
         {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}

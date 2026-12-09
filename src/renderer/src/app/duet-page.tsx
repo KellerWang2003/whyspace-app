@@ -321,7 +321,7 @@ function DuetChat({ id }: { id?: string }) {
         ) : (
           <>
             <Composer
-              placeholder={convo.hasMsgs ? 'Reply…' : 'How can I help?'}
+              placeholder="Ask your Bobbin, or tell it what you decided"
               onSend={convo.send}
               busy={convo.busy}
               max={MAX_QUESTION}

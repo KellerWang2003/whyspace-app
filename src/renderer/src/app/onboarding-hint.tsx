@@ -16,7 +16,8 @@ const EDGE = 8
 const NUB_EDGE = 18
 
 type Place = { left: number; top: number; nub: number; wide?: number; lit: DOMRect }
-// How far the lit space around what a tip points at stands off it.
+// How far the lit space around what a tip points at stands off it. A tip that lights the whole of something, like
+// the nav's pages, lights it edge to edge with a sheet's corners instead (`lit` whole).
 const LIT_X = 6
 const LIT_Y = 5
 
@@ -28,6 +29,7 @@ export function Hint({
   align = 'center',
   className,
   step,
+  lit = 'around',
   actions,
   onDismiss,
   children
@@ -44,6 +46,8 @@ export function Hint({
   className?: string
   /** "1 of 2", for a moment with steps. */
   step?: string
+  /** Light a little space around what the tip is about (around), or the whole of it, edge to edge (whole). */
+  lit?: 'around' | 'whole'
   actions: ReactNode
   /** A press outside the tip and what's lit, or Esc: the tip goes, as with its own button. */
   onDismiss: () => void
@@ -124,15 +128,17 @@ export function Hint({
     read()
     return () => cancelAnimationFrame(frame)
   }, [anchor, nubTo, span, side, align])
+  const litX = lit === 'whole' ? 0 : LIT_X
+  const litY = lit === 'whole' ? 0 : LIT_Y
   // While it shows, a press outside it and what's lit, or Esc, puts it away. The press still goes on to what it's on.
   const outside = useEffectEvent((e: PointerEvent) => {
-    const lit = place?.lit
-    if (!lit || (e.target instanceof Node && box.current?.contains(e.target))) return
+    const at = place?.lit
+    if (!at || (e.target instanceof Node && box.current?.contains(e.target))) return
     const inLit =
-      e.clientX >= lit.left - LIT_X &&
-      e.clientX <= lit.right + LIT_X &&
-      e.clientY >= lit.top - LIT_Y &&
-      e.clientY <= lit.bottom + LIT_Y
+      e.clientX >= at.left - litX &&
+      e.clientX <= at.right + litX &&
+      e.clientY >= at.top - litY &&
+      e.clientY <= at.bottom + litY
     if (!inLit) onDismiss()
   })
   // The Esc is taken, so it doesn't also close what's under the tip, like the Projects overview.
@@ -161,12 +167,15 @@ export function Hint({
         <span
           aria-hidden
           style={{
-            left: place.lit.left - LIT_X,
-            top: place.lit.top - LIT_Y,
-            width: place.lit.width + LIT_X * 2,
-            height: place.lit.height + LIT_Y * 2
+            left: place.lit.left - litX,
+            top: place.lit.top - litY,
+            width: place.lit.width + litX * 2,
+            height: place.lit.height + litY * 2
           }}
-          className="pointer-events-none fixed z-40 hifi-fade rounded-md tip-dim"
+          className={cn(
+            'pointer-events-none fixed z-40 hifi-fade tip-dim',
+            lit === 'whole' ? 'rounded-sheet' : 'rounded-md'
+          )}
         />
       )}
       <div

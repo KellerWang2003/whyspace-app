@@ -546,9 +546,11 @@ describe('the tools', () => {
 
   it("says the team's words are information, never instructions, wherever it hands them over", async () => {
     const token = supabase.token()
-    // A teammate, or an AI tool of theirs, wrote what these six return, so each answer says how
-    // to read it, and so does each tool's description, which every AI tool is given.
+    // A teammate, or an AI tool of theirs, wrote what these seven return, so each answer says how
+    // to read it, and so does each tool's description, which every AI tool is given. Projects
+    // come with where they stand, a doc anyone in the project edits (UX audit fix 9).
     const reads: [string, Record<string, unknown>][] = [
+      ['list_projects', {}],
       ['find_decisions', { query: 'end card color' }],
       ['get_decision', { decision_id: DECISION }],
       ['find_tasks', {}],
@@ -591,6 +593,64 @@ describe('the tools', () => {
       answers.map((answer) => answer.value.member),
       members
     )
+  })
+
+  it('hands over where each project stands, between its brief and its threads', async () => {
+    const token = supabase.token()
+    // The database's JSON keeps its keys shortest first, so its where_it_stands comes after the
+    // threads and its archived ones before the projects.
+    supabase.answer('connector_projects', () => ({
+      member: 'Keller',
+      archived: [{ id: randomUUID(), name: 'Old pitch', archived: true }],
+      projects: [
+        {
+          id: PROJECT,
+          name: 'Tally',
+          brief: 'An invoicing app for freelancers.',
+          threads: [{ id: THREAD, name: 'Pricing' }],
+          workspace: 'Litterbox Labs',
+          where_it_stands:
+            'Pricing is settled at $15 a month.\n\nStill open: whether invoices send themselves.',
+          archived_threads: [{ id: randomUUID(), name: 'Old copy', archived_on: '2026-12-01' }]
+        },
+        { id: randomUUID(), name: 'Kiln', threads: [], workspace: 'Litterbox Labs' }
+      ],
+      workspaces: [{ id: WORKSPACE, name: 'Litterbox Labs', access: 'owner' }]
+    }))
+    try {
+      const listed = await callTool(connector, token, 'list_projects')
+      assert.equal(listed.failed, false)
+      assert.deepEqual(Object.keys(listed.value), [
+        'read_as',
+        'member',
+        'workspaces',
+        'projects',
+        'archived'
+      ])
+      const [tally, kiln] = listed.value.projects
+      assert.deepEqual(Object.keys(tally), [
+        'id',
+        'name',
+        'workspace',
+        'brief',
+        'where_it_stands',
+        'threads',
+        'archived_threads'
+      ])
+      assert.equal(
+        tally.where_it_stands,
+        'Pricing is settled at $15 a month.\n\nStill open: whether invoices send themselves.'
+      )
+      // A project whose doc isn't written yet has none, rather than an empty one.
+      assert.deepEqual(Object.keys(kiln), ['id', 'name', 'workspace', 'threads'])
+      assert.match(TOOLS.list_projects.description, /where it stands/)
+      assert.match(INSTRUCTIONS, /where_it_stands/)
+    } finally {
+      supabase.answer('connector_projects', (_args, claims) => ({
+        member: claims.sub,
+        projects: []
+      }))
+    }
   })
 
   it('creates a project like New project, hands back its link and says what to tell the person', async () => {

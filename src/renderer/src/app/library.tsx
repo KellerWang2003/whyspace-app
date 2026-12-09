@@ -8,8 +8,10 @@ import { PanelExpandButton } from '@/components/app/panel-expand'
 import { ProjectMark } from '@/components/app/project-mark'
 import { PanelTabsHeader } from '@/components/app/panel-tabs-header'
 import { StatusIcon } from '@/components/app/status-badge'
+import { againstWords } from '@/components/decisions/decision-card'
 import { stateLabel } from '@/lib/marks'
 import { useStore } from '@/lib/store'
+import { useGoesAgainst } from '@/lib/work'
 import { cn } from '@/lib/utils'
 import { DECISIONS, PEOPLE, type Project } from '@/lib/workspace'
 import { AddTile, ShelfAdd, useAddMenu } from './add-menu'
@@ -69,6 +71,7 @@ function useLibraryLists(project: Project, thread: Thread | undefined, query: st
 export function LibraryPanel({ project, thread }: { project: Project; thread?: Thread }) {
   const { tab } = useLibrary()
   const { openDecision } = useStore()
+  const goesAgainst = useGoesAgainst()
   const [searching, setSearching] = useState(false)
   const [found, setFound] = useState('')
   const query = found.trim().toLowerCase()
@@ -139,26 +142,38 @@ export function LibraryPanel({ project, thread }: { project: Project; thread?: T
         {tab === 'decisions' ? (
           decisions.length ? (
             <ul className="flex flex-col gap-0.5">
-              {decisions.map((d) => (
-                <li key={d.id}>
-                  <button
-                    type="button"
-                    onClick={() => openDecision(d.id)}
-                    className="flex w-full flex-col gap-1 rounded-card-inner px-3 py-2.5 text-left outline-none hover:bg-muted focus-ring"
-                  >
-                    <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <StatusIcon status={d.status} className="size-3 shrink-0" />
-                      {stateLabel(d.status)}
-                    </span>
-                    <span className="text-sm">{d.title}</span>
-                    <Meta
-                      thread={!thread && d.part ? threadOf(project.id, d.part) : undefined}
-                      who={PEOPLE[d.owner]?.name ?? d.by}
-                      when={d.when}
-                    />
-                  </button>
-                </li>
-              ))}
+              {decisions.map((d) => {
+                const other = goesAgainst(d)
+                return (
+                  <li key={d.id}>
+                    <button
+                      type="button"
+                      onClick={() => openDecision(d.id)}
+                      className="flex w-full flex-col gap-1 rounded-card-inner px-3 py-2.5 text-left outline-none hover:bg-muted focus-ring"
+                    >
+                      {/* One that goes against another says so in its mark's place, as on the Decisions page
+                        (Keller, Dec 8). */}
+                      {other ? (
+                        <span className="truncate text-xs text-muted-foreground">
+                          <span className="text-rose-ink">Goes against</span>{' '}
+                          {againstWords(other, true)}
+                        </span>
+                      ) : (
+                        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                          <StatusIcon status={d.status} className="size-3 shrink-0" />
+                          {stateLabel(d.status)}
+                        </span>
+                      )}
+                      <span className="text-sm">{d.title}</span>
+                      <Meta
+                        thread={!thread && d.part ? threadOf(project.id, d.part) : undefined}
+                        who={PEOPLE[d.owner]?.name ?? d.by}
+                        when={d.when}
+                      />
+                    </button>
+                  </li>
+                )
+              })}
             </ul>
           ) : (
             <p className="px-3 py-2 text-sm text-muted-foreground">

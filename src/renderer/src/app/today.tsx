@@ -58,9 +58,11 @@ import { useHandledLines, useTodayStack, type Line } from './today-model'
 import { closeToolsPanel, openToolsPanel, useToolNews } from './tools-model'
 import { toastUndo } from './undo'
 import { Illo } from '@/components/brand/illo/pieces'
+import { YourProjects, useToCatchUp } from './your-projects'
 
 // Today: the page after signing in. It reads like a recap: what needs you, your knots, who's working
-// on what across your projects, then what was handled (by you and by your Duet).
+// on what across your projects, then what was handled (by you and by your Duet). Someone who just joined a team
+// first sees the projects they haven't caught up on (app/your-projects.tsx).
 // Needs you shows one thing at a time, answered in place; its sentence opens the detail as a side peek.
 // What your AI tools logged waits there too, in one card, and the panel it opens has its own link
 // (#/today/ai-tools, app/needs-tools.tsx).
@@ -85,6 +87,7 @@ export function Today() {
   const tasks = useAllTasks()
   useToolNews()
   const queue = useNeedsQueue(useNeedsItems(rows))
+  const toCatchUp = useToCatchUp()
   const mine = tasks.filter(isMine)
   const [peekId, setPeekId] = useState<string | null>(null)
   // The date in the header, read once when Today opens.
@@ -158,11 +161,14 @@ export function Today() {
               </span>
             </header>
 
+            <YourProjects projects={toCatchUp} />
+
             {!quiet && (
               <Lane
                 title="Needs you"
                 count={queue.current ? `${queue.pos} of ${queue.total}` : undefined}
                 aside={<Skipped queue={queue} />}
+                className={queue.current ? undefined : 'gap-3'}
               >
                 <NeedsFocus queue={queue} onOpen={openItem} />
               </Lane>

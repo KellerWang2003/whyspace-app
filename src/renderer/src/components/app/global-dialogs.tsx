@@ -14,7 +14,15 @@ import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { createProject, errorText, sendInvites, type InviteResult } from '@/lib/data'
-import { MY_PROJECTS, change, loadWorkspace, madeProject, projectName } from '@/lib/workspace'
+import {
+  ME,
+  MY_PROJECTS,
+  PROJECTS,
+  change,
+  loadWorkspace,
+  madeProject,
+  projectName
+} from '@/lib/workspace'
 import { navigate } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
@@ -25,6 +33,8 @@ import { AccessField } from '@/components/app/access-field'
 import { NewProjectIconButton } from '@/components/app/project-icon-picker'
 import { defaultIcon, type ProjectIcon } from '@/components/app/project-icon'
 import { WorkspaceDialog } from '@/screens/welcome'
+import { hasSeen, markSeen } from '@/app/onboarding'
+import { ConnectToolsDialog, openConnectTools } from './connect-tools-dialog'
 
 // Everything the nav opens on top of the current screen lives here, so Search, New project, Invite,
 // a new workspace and replying to a teammate work from any page.
@@ -36,11 +46,13 @@ export function GlobalDialogs() {
       <NewProjectDialog />
       <InviteDialog />
       <WorkspaceDialog />
+      <ConnectToolsDialog />
     </>
   )
 }
 
-// A new project in your workspace. Every member of the workspace is in it from the start.
+// A new project in your workspace. Every member of the workspace is in it from the start. It speaks to the one person
+// making it, with examples any team would know (Keller, Dec 8).
 function NewProjectDialog() {
   const { newProjectOpen, setNewProjectOpen, current } = useStore()
   const [name, setName] = useState('')
@@ -56,6 +68,8 @@ function NewProjectDialog() {
 
   const create = async () => {
     if (!current || !name.trim()) return
+    // Your first project opens Connect your AI tools over its Home, once (Keller, Dec 8).
+    const first = !PROJECTS.some((p) => p.createdBy === ME.id)
     setBusy(true)
     let id = ''
     const ok = await change(async () => {
@@ -66,6 +80,10 @@ function NewProjectDialog() {
     if (!ok) return
     close()
     navigate(`/p/${id}/home`)
+    if (first && !hasSeen('connect')) {
+      markSeen('connect')
+      openConnectTools()
+    }
   }
 
   return (
@@ -73,7 +91,7 @@ function NewProjectDialog() {
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>New project</DialogTitle>
-          <DialogDescription>Your team’s AI tools read the brief.</DialogDescription>
+          <DialogDescription>Your AI tools read the brief.</DialogDescription>
         </DialogHeader>
         <form
           onSubmit={(e) => {
@@ -86,14 +104,14 @@ function NewProjectDialog() {
               <FieldLabel htmlFor="np-name">Project name</FieldLabel>
               <div className="flex items-center gap-2">
                 <NewProjectIconButton
-                  name={name || 'Whiskr'}
+                  name={name || 'Website redesign'}
                   value={icon}
                   onChange={setIcon}
                   className="size-9"
                 />
                 <Input
                   id="np-name"
-                  placeholder="Whiskr"
+                  placeholder="Website redesign"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   autoFocus
@@ -107,7 +125,7 @@ function NewProjectDialog() {
                 rows={3}
                 value={brief}
                 onChange={(e) => setBrief(e.target.value)}
-                placeholder="A swipe app where cats find playdate matches."
+                placeholder="What it’s for, in a sentence."
               />
             </Field>
           </FieldGroup>
@@ -232,7 +250,7 @@ function InviteDialog() {
                   rows={3}
                   value={emails}
                   onChange={(e) => setEmails(e.target.value)}
-                  placeholder="trevor@whiskr.example, kelly@whiskr.example"
+                  placeholder="alex@example.com, sam@example.com"
                   autoFocus
                 />
               </Field>

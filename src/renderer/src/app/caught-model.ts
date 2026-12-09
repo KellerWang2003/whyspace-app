@@ -30,6 +30,15 @@ export function sinceOf(projectId: string): string {
   return lastSeenOf(projectId) ?? new Date(Date.now() - WEEK_MS).toISOString()
 }
 export const sinceLabel = (projectId: string) => formatWhen(sinceOf(projectId))
+
+/**
+ * Whether the project is new to you (Keller, Dec 8): you've never marked it as seen and didn't start it, like a project
+ * you were just added to. Its Home then opens on where it stands (app/where-it-stands.tsx), since all of it is news.
+ */
+export function isNewToMe(projectId: string): boolean {
+  const project = PROJECTS.find((p) => p.id === projectId)
+  return !!project && !lastSeenOf(projectId) && project.createdBy !== ME.id
+}
 // Reading it never records anything now, so this is the same moment. Kept for the cards that show a project's
 // artifacts outside it (search, a chat, Library).
 export const peekSinceOf = sinceOf

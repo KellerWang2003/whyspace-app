@@ -20,8 +20,10 @@ import {
 // onboarding in the Debug tab starts it all over, and from then on only what you do counts, so every moment can be
 // seen again.
 
-/** The one-time tips. */
-export type Tip = 'decisions' | 'first-decision' | 'pin' | 'swipe-1' | 'swipe-2' | 'overview'
+/** The one-time tips. `connect` is the Connect your AI tools pop-up your first project opens
+ * (components/app/connect-tools-dialog.tsx). */
+export type Tip =
+  'decisions' | 'first-decision' | 'pin' | 'swipe-1' | 'swipe-2' | 'overview' | 'connect'
 
 /** What was already there when onboarding was reset. */
 type Since = {
@@ -150,8 +152,9 @@ export function useTipTurn(tip: Tip, want: boolean, rank: number): boolean {
   return best === tip
 }
 /** How much each tip matters when two are due: the overview's first visit first, then the swipe tips, the decisions
- * hint and pinning. */
+ * hint and pinning. The Connect pop-up waits for no turn: it opens the moment your first project is made. */
 export const RANK: Record<Tip, number> = {
+  connect: 0,
   overview: 100,
   'swipe-2': 90,
   'swipe-1': 80,
@@ -162,7 +165,7 @@ export const RANK: Record<Tip, number> = {
 
 // ---- Start here ---------------------------------------------------------------------------------------------------
 
-export type StepId = 'project' | 'connect' | 'thread' | 'invite'
+export type StepId = 'project' | 'connect' | 'thread' | 'invite' | 'catch-up' | 'pin'
 export type Step = { id: StepId; label: string; done: boolean }
 
 /** Whether Start here still shows: it hasn't been closed or finished. */
@@ -174,18 +177,35 @@ export const startHereOpen = (): boolean => {
 export const startHereOver = (): boolean => !!stateOf()?.start
 
 /** Start here's steps, each ticked by what you've done (after a reset, only what you did since). Create a project
- * starts ticked. Invite your team only shows to members, who are the ones who invite. */
-export function startSteps(connected: boolean, canInvite: boolean): Step[] {
+ * starts ticked. Invite your team only shows to members, who are the ones who invite. Someone who joined a workspace
+ * (`joined`) gets their own three (Keller, Dec 8): Connect your AI tools, Catch up on the project they're looking at
+ * (ticked once it isn't new to them: they marked it as seen or put its Where it stands away), and Pin your projects. */
+export function startSteps(
+  connected: boolean,
+  canInvite: boolean,
+  joined?: { project: string; caughtUp: boolean }
+): Step[] {
   const s = stateOf()
   const since = s?.since
   const anyNew = (ids: string[], before?: string[]) => ids.some((id) => !before?.includes(id))
+  const connect: Step = {
+    id: 'connect',
+    label: 'Connect your AI tools',
+    done: connected && (!since || !!s?.pressed)
+  }
+  if (joined)
+    return [
+      connect,
+      { id: 'catch-up', label: `Catch up on ${joined.project}`, done: joined.caughtUp },
+      {
+        id: 'pin',
+        label: 'Pin your projects',
+        done: MY_PROJECTS.some((p) => !p.archived && p.pinned)
+      }
+    ]
   const steps: Step[] = [
     { id: 'project', label: 'Create a project', done: true },
-    {
-      id: 'connect',
-      label: 'Connect your AI tools',
-      done: connected && (!since || !!s?.pressed)
-    },
+    connect,
     {
       id: 'thread',
       label: 'Add a thread',

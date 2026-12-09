@@ -32,28 +32,36 @@ const hostOf = (url: string) => url.replace(/^https?:\/\//, '').split('/')[0]
 export const accentOf = (a: Pick<Item, 'project' | 'part'>) =>
   a.part ? pigmentOf(threadOf(a.project, a.part)) : undefined
 
-// The decisions an artifact follows, the knots that still need to update it, and who is in it now.
+// When a decision last changed: its newest version, or when it was logged.
+export const decisionChangedAt = (d: Decision): string =>
+  DECISION_VERSIONS[d.id]?.[0]?.at ?? d.decidedAt ?? d.loggedAt ?? d.at
+
+// The decisions an artifact follows, the knots that still need to update it, the decisions a doc of it
+// still says something else than (`behind`, with what it still says), and who is in it now.
 export function stateOf(a: Artifact, tasks: Task[]) {
   const follows = DECISIONS.filter(
     (d) =>
       reachOf(d.id, tasks).some((r) => r.artifact.id === a.id) ||
       d.evidence?.some((e) => e.artifact === a.id)
   )
+  const due = DECISIONS.flatMap((d) =>
+    reachOf(d.id, tasks)
+      .filter((r) => r.artifact.id === a.id && r.needsUpdate)
+      .map((r) => ({ decision: d, ...r }))
+  )
   const tasksDue = [
-    ...new Set(
-      DECISIONS.flatMap((d) =>
-        reachOf(d.id, tasks)
-          .filter((r) => r.artifact.id === a.id && r.needsUpdate)
-          .map((r) => r.task!)
-      )
-    )
+    ...new Set(due.flatMap((r) => (r.task && r.task.status !== 'done' ? [r.task] : [])))
   ]
   const pending = tasksDue.map((task) => ({
     task,
     decision: DECISIONS.find((d) => d.id === task.decision) ?? follows[0]
   }))
+  // The decision that changed last first, so the card leads with the newest change.
+  const behind = due
+    .flatMap((r) => (r.outOfDate ? [{ decision: r.decision, says: r.outOfDate }] : []))
+    .sort((x, y) => (decisionChangedAt(y.decision) > decisionChangedAt(x.decision) ? 1 : -1))
   const working = ACTIVITY.find((x) => x.artifact === a.id && x.state === 'active')
-  return { follows, pending, working }
+  return { follows, pending, behind, working }
 }
 
 // "Figma · Whiskr / App", "GitHub · ai-studio/recall", "Uploaded · notes.pdf", or a link's site.
@@ -174,8 +182,9 @@ export function statusOfArtifact(
   const by = last ? last.by : a.owner
   if (at && at > since && by !== ME.id)
     return { kind: 'changed', text: lastChangeOf(a, now), tool: last?.tool }
-  const { pending } = stateOf(a, tasks)
-  if (pending.length) return { kind: 'update', reason: pending[0].decision?.title }
+  const { pending, behind } = stateOf(a, tasks)
+  if (pending.length || behind.length)
+    return { kind: 'update', reason: (behind[0]?.decision ?? pending[0].decision)?.title }
   return { kind: 'quiet', text: lastChangeOf(a, now), tool: last?.tool }
 }
 

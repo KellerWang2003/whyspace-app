@@ -233,15 +233,20 @@ export function NeedsFocus({
       .join(' '),
     340
   ).split(' ')
-  // All caught up: the person leaning back (High-fi only, Illo draws nothing in the wireframe), in a dashed card
-  // as tall as a real one (--needs-card-h), so the section keeps its place on the page.
+  // All caught up: the person leaning back (High-fi only, Illo draws nothing in the wireframe), in a dashed card. On
+  // Today it's one row (Keller, Dec 8), so what's under it, like My tasks, moves up into the space.
   if (!it)
-    return (
+    return hifiLook && !compact ? (
+      <div className="flex w-full items-center gap-4 rounded-card border border-dashed border-foreground/15 px-5 py-3">
+        <Illo name="caught-up" className="h-11 w-auto shrink-0" />
+        <p className="text-sm text-muted-foreground">You’re all caught up.</p>
+      </div>
+    ) : (
       <div
         className={cn(
           'flex w-full flex-col items-center justify-center gap-3 border border-dashed text-center',
           hifiLook ? 'rounded-card border-foreground/15' : 'rounded-xl',
-          compact ? 'min-h-36 p-4' : hifiLook ? 'min-h-(--needs-card-h) px-8 py-8' : 'min-h-56 p-6'
+          compact ? 'min-h-36 p-4' : 'min-h-56 p-6'
         )}
       >
         <Illo name="caught-up" className={compact ? 'h-16' : 'h-28'} />

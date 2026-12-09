@@ -7,6 +7,7 @@ import {
   errorCode,
   errorText,
   loadDuetRows,
+  logTold,
   renameDuetChat as saveDuetChatTitle,
   startDuetChat,
   type DuetQuestion,
@@ -134,6 +135,17 @@ export type DuetMsg = {
   thinking?: boolean
   // The doc your Duet opened to read before it answers.
   reading?: string
+  // You told your Bobbin something you decided: the decision it logged in your name, or, when it
+  // couldn't tell the project, what it asks you to place (`decision` unset until you pick one).
+  log?: DuetLog
+}
+
+export type DuetLog = {
+  id: string
+  title: string
+  decided: boolean
+  decision?: string
+  logged: boolean
 }
 
 // What the app says back by itself, without your Duet's AI.
@@ -182,6 +194,8 @@ export const useDuetChatsState = () => useSyncExternalStore(subscribeChats, () =
 // Loads are numbered, so an older one never lands on top of a newer one, and `person` changes when
 // someone else signs in, so nothing loaded for the last person shows for the next.
 let person = 0
+// The decisions you told your Bobbin whose project you just picked, until they're logged.
+let picking: string[] = []
 let started = 0
 let landed = 0
 let startedAt = 0
@@ -213,6 +227,7 @@ export const refreshDuetChats = () => {
 export function resetDuetChats() {
   person += 1
   chats = NO_CHATS
+  picking = []
   shaped = null
   chatListeners.forEach((l) => l())
 }
@@ -230,6 +245,7 @@ function shape(s: DuetChatsState, workspace: string): DuetChat[] {
   if (!s.rows) return []
   const messagesOf = group(s.rows.messages, 'chat_id')
   const refsOf = group(s.rows.refs, 'message_id')
+  const logOf = new Map(s.rows.logs.map((l) => [l.message_id, l]))
   return s.rows.chats
     .filter((c) => c.workspace_id === workspace && !s.gone.includes(c.id))
     .map((c) => {
@@ -245,7 +261,8 @@ function shape(s: DuetChatsState, workspace: string): DuetChat[] {
             r.artifact_id ? [{ id: r.artifact_id, version: r.version ?? undefined }] : []
           ),
         sure: m.sure ?? undefined,
-        caught: m.caught ? { project: m.caught_project_id ?? undefined } : undefined
+        caught: m.caught ? { project: m.caught_project_id ?? undefined } : undefined,
+        log: toldOf(logOf.get(m.id))
       }))
       const sending = s.sending[c.id] ?? []
       return {
@@ -257,6 +274,15 @@ function shape(s: DuetChatsState, workspace: string): DuetChat[] {
     })
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
 }
+
+const toldOf = (l: DuetRows['logs'][number] | undefined): DuetLog | undefined =>
+  l && {
+    id: l.id,
+    title: l.title,
+    decided: l.decided,
+    decision: l.decision_id ?? undefined,
+    logged: !!l.logged_at
+  }
 
 // The list keeps its identity until the chats change or another workspace shows, so screens can
 // compare it.
@@ -379,6 +405,8 @@ export function askDuet(
       })
     let id = chatId
     let said = false
+    // The decision it logged, when you told your Bobbin one.
+    let logged: string | null = null
     try {
       if (local) {
         id ??= await startDuetChat(workspace)
@@ -418,7 +446,10 @@ export function askDuet(
             }
           )
           window.clearTimeout(drawing)
-          redraw((m) => ({ ...m, text: answer.text, reading: undefined }))
+          // It logged what you told it: its slip shows once the decision has loaded, so it keeps
+          // thinking until then.
+          if (answer.logged) logged = answer.logged.decisionId
+          else redraw((m) => ({ ...m, text: answer.text, reading: undefined }))
           id = answer.chatId ?? id
           said = true
         } catch (e) {
@@ -442,6 +473,7 @@ export function askDuet(
     }
     // An answer from Claude used some of the month's AI credits: the line under the box keeps up.
     if (said && !local) void refreshCredits().catch(() => undefined)
+    if (logged) await loadWorkspace().catch(() => undefined)
     const done = () => ({ sending: sendingWithout(key, [mine.id, wait.id]) })
     // A new chat that saved gets its own link. It takes this page's place while you're still on it,
     // so Back leaves the Duet, and what you asked stays in view until that page shows.
@@ -456,6 +488,30 @@ export function askDuet(
   line = run.catch(() => undefined)
   return run
 }
+
+// Which project a decision you told your Bobbin is for, when it couldn't tell: it logs it there in
+// your name, and its slip shows once the decision has loaded.
+export async function pickToldProject(log: DuetLog, project: string): Promise<boolean> {
+  if (picking.includes(log.id)) return false
+  const who = person
+  picking = [...picking, log.id]
+  chatListeners.forEach((l) => l())
+  try {
+    await logTold(log, project)
+    await loadWorkspace().catch(() => undefined)
+    return true
+  } catch (e) {
+    toast.error(errorText(e))
+    return false
+  } finally {
+    // Logged or not (it may have been logged from another device), the slip shows what's saved.
+    if (who === person) await loadChats()
+    picking = picking.filter((p) => p !== log.id)
+    chatListeners.forEach((l) => l())
+  }
+}
+export const usePickingProject = (log: string): boolean =>
+  useSyncExternalStore(subscribeChats, () => picking.includes(log))
 
 // The chat a question was saved in after all, when its answer broke off on the way here. `before`
 // is what was said before it was asked.
