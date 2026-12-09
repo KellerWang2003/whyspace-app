@@ -10,8 +10,10 @@ import { cn } from '@/lib/utils'
 // Nov 23). One line for every project: the connector tells the tool which projects there are. Docs
 // came in with AI tools saving them (Nov 23): Whyspace holds their newest version, and the
 // connector tells the tool to read it from there and save each change back.
+// It says artifacts and asks the tool to save what you make (Keller, Dec 8): with many connectors on,
+// Claude looks in Whyspace first only when this line names it.
 export const STANDING_LINE =
-  'My team keeps its decisions and docs in Whyspace. Check it before you advise on my projects or work on our docs, and log what I decide as we go.'
+  'My team keeps its decisions and artifacts in Whyspace. Check it before you advise on my projects or work on our artifacts, and log what I decide and save what we make as we go.'
 
 // The line in its box, with Copy beside it. The Connect and Manage dialogs and Settings share it.
 export function StandingLine({ className }: { className?: string }) {
