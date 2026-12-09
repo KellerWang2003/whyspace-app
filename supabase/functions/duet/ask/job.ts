@@ -1,5 +1,7 @@
 // Ask your Duet. A person asks their Duet a question, and it answers from the decisions and docs
-// they can see in the workspace.
+// they can see in the workspace. On the Bobbin page they can also tell it what they decided (Keller,
+// Dec 8): a message that isn't plainly a question is read first, and one that says they decided
+// something is logged in their name, with the decision's slip as the reply (ask/tell.ts).
 //
 //   POST { job: 'ask', workspace_id, question, chat_id?, about?, today?, dry? }
 //     chat_id   the chat with their Duet the question is asked in. Without one, a new chat starts.
@@ -20,6 +22,8 @@
 //                               the whole answer as it was saved: `sure` is sure, fairly, unsure
 //                               or null, and `refs` are the decisions and docs it cites, in order.
 //                               A dry run has no ids, and adds `usage` and `quotes`.
+//                               Told a decision, it adds `logged: { log_id, decision_id, decided }`:
+//                               the reply is the slip (no decision_id while it asks which project).
 //   { type: 'error', error, code: 'failed' | 'ai_off' | 'no_credits' }
 //                               nothing was saved, so the question can be asked again.
 //
@@ -42,6 +46,7 @@ import { corsHeaders, isUuid, refusal, reply } from '../../_shared/http.ts'
 import type { Call, Job } from '../job.ts'
 import { PROMPT, VERSION } from './prompt.ts'
 import { type TeamRecord, docId, loadRecord, openDoc } from './record.ts'
+import { mayTell, tell } from './tell.ts'
 
 export const MAX_QUESTION = 2000
 // How much of the chat so far goes with a question.
@@ -51,10 +56,14 @@ const MAX_ANSWER = 8000
 
 // What the Duet says by itself, in the app's own type: these are read in the chat.
 export const COULDNT_ANSWER = 'I couldn’t answer that. Try again in a moment.'
+// When it read a decision in what you told it and couldn't write it down.
+export const COULDNT_LOG = 'I couldn’t log that. Try again in a moment.'
 // When Claude's safety filters decline a question.
 const DECLINED = 'I can’t help with that one.'
 // When Claude wrote the last line and nothing above it.
 const NOTHING_COVERS = 'I don’t have a decision or a doc that covers that.'
+// The time an answer may take, as claude() gives it. After a read for a decision, what's left of it.
+const ANSWER_MS = 65_000
 
 type Sure = 'sure' | 'fairly' | 'unsure'
 
@@ -293,9 +302,47 @@ async function run({ body, db, userId }: Call): Promise<Response> {
 
   const out = events()
   const words = withoutLastLine((text) => out.send({ type: 'text', text }))
+  // The switch and the credits were read a moment ago, with the workspace.
+  const ledger = {
+    ...memberLedger(db, workspaceId),
+    aiOn: () => Promise.resolve(true),
+    room: () => Promise.resolve(room)
+  }
+  // Asked on the Bobbin page, not from a decision or a project: it may tell your Bobbin something you
+  // decided. A test run only tests answers.
+  const tells = !dry && !body.about && mayTell(question)
+  const started = Date.now()
 
   const work = (async (): Promise<void> => {
     try {
+      if (tells) {
+        const told = await tell({
+          db,
+          workspaceId,
+          chatId,
+          message: question,
+          history,
+          askedAt,
+          ledger
+        })
+        if (told.told === 'failed') {
+          out.send({ type: 'error', error: COULDNT_LOG, code: 'failed' })
+          return
+        }
+        if (told.told === 'saved') {
+          const { text, log_id, decision_id, ...ids } = told.saved
+          out.send({
+            type: 'done',
+            text,
+            sure: null,
+            refs: [],
+            stop: 'end',
+            ...ids,
+            logged: { log_id, decision_id: decision_id ?? null, decided: told.decided }
+          })
+          return
+        }
+      }
       const answer = await claude(
         {
           job: 'ask',
@@ -313,14 +360,10 @@ async function run({ body, db, userId }: Call): Promise<Response> {
             words.clear()
             const id = docId(input.id, record)
             out.send({ type: 'reading', doc: (id && record.docs.get(id)?.name) || null })
-          }
+          },
+          ...(tells && { deadlineMs: ANSWER_MS - (Date.now() - started) })
         },
-        // The switch and the credits were read a moment ago, with the workspace.
-        {
-          ...memberLedger(db, workspaceId),
-          aiOn: () => Promise.resolve(true),
-          room: () => Promise.resolve(room)
-        }
+        ledger
       )
 
       const split =

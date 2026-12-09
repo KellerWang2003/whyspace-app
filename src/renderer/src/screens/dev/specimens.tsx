@@ -160,6 +160,7 @@ import { ThreadIcon, ThreadLookPicker, ThreadTag } from '@/app/thread-ui'
 import { ContentBar, LibraryButton } from '@/app/content-bar'
 import { AiOff, DuetBar, OutOfCredits, WRITTEN_BY } from '@/app/duet-page'
 import { DonePanel, DoneSortButton, DoubtFlag, DuetSaid } from '@/app/done-for-you'
+import { ArchivedSlip, LoggedSlip, WhichProjectSlip } from '@/app/told-slip'
 import { DONE_SORTS } from '@/app/done-model'
 import { RepliedCard } from '@/app/chats'
 import { intentOf, summaryOf, useThreads, type Thread } from '@/app/threads'
@@ -183,6 +184,7 @@ import {
   DECISIONS,
   archivedDecisions,
   ME,
+  MY_PROJECTS,
   PEOPLE,
   PROJECTS,
   TASKS,
@@ -192,7 +194,8 @@ import {
   type Project,
   type Status,
   type Task,
-  type TaskStatus
+  type TaskStatus,
+  projectName
 } from '@/lib/workspace'
 import { OverlayPill } from '@/components/app/overlay-kit'
 import { errorText } from '@/lib/data'
@@ -1117,6 +1120,78 @@ function Overlays({ project }: { project: Project }) {
               ))}
             </div>
           </Specimen>
+        </Row>
+      </Group>
+      <Group
+        title="Told your Bobbin"
+        note="On the Bobbin page, what you tell your Bobbin you decided is logged right away, and its reply is the slip"
+      >
+        <Row>
+          {(() => {
+            const told = (title: string, over: Partial<Decision> = {}): Decision => ({
+              id: `told-${title}`,
+              project: project.id,
+              part: threads[0]?.part ?? '',
+              title,
+              status: 'decided',
+              owner: ME.id,
+              at: new Date().toISOString(),
+              loggedAt: new Date().toISOString(),
+              version: 1,
+              ...over
+            })
+            const opens = () => toast('Opens the decision')
+            return (
+              <>
+                <Specimen name="Logged" className="block w-xl">
+                  <LoggedSlip
+                    d={told('Offer a 14-day free trial, with a card up front')}
+                    onOpen={opens}
+                    onEdit={() => toast('Opens the decision on its words')}
+                    onUndo={() => toast('Decision archived')}
+                  />
+                </Specimen>
+                <Specimen name="An open question" className="block w-xl">
+                  <LoggedSlip
+                    d={told('Should the trial need a card?', { status: 'open' })}
+                    onOpen={opens}
+                    onEdit={opens}
+                    onUndo={() => toast('Decision archived')}
+                  />
+                </Specimen>
+                <Specimen name="Changed since" note="No Undo once it's a V2" className="block w-xl">
+                  <LoggedSlip
+                    d={told('Offer a 30-day free trial, with a card up front', { version: 2 })}
+                    onOpen={opens}
+                    onEdit={opens}
+                  />
+                </Specimen>
+                <Specimen name="Which project" className="block w-xl">
+                  <WhichProjectSlip
+                    title="Ship the beta to 20 people first"
+                    decided
+                    projects={MY_PROJECTS.slice(0, 3).map((p) => p.id)}
+                    onPick={(p) => toast(`Logs it in ${projectName(p)}`)}
+                  />
+                </Specimen>
+                <Specimen name="Logging there" className="block w-xl">
+                  <WhichProjectSlip
+                    title="Ship the beta to 20 people first"
+                    decided
+                    projects={MY_PROJECTS.slice(0, 3).map((p) => p.id)}
+                    busy
+                    onPick={() => undefined}
+                  />
+                </Specimen>
+                <Specimen name="Taken back" className="block w-xl">
+                  <ArchivedSlip
+                    d={told('Offer a 14-day free trial, with a card up front')}
+                    onRestore={() => toast('Decision restored')}
+                  />
+                </Specimen>
+              </>
+            )
+          })()}
         </Row>
       </Group>
       <Group

@@ -1849,6 +1849,84 @@ export type Database = {
           }
         ]
       }
+      duet_logs: {
+        Row: {
+          created_at: string
+          decided: boolean
+          decision_id: string | null
+          id: string
+          logged_at: string | null
+          message_id: string
+          owner_id: string
+          title: string
+          usage_id: string | null
+          why: string | null
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          decided?: boolean
+          decision_id?: string | null
+          id?: string
+          logged_at?: string | null
+          message_id: string
+          owner_id: string
+          title: string
+          usage_id?: string | null
+          why?: string | null
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          decided?: boolean
+          decision_id?: string | null
+          id?: string
+          logged_at?: string | null
+          message_id?: string
+          owner_id?: string
+          title?: string
+          usage_id?: string | null
+          why?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "duet_logs_decision_id_fkey"
+            columns: ["decision_id"]
+            isOneToOne: false
+            referencedRelation: "decisions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "duet_logs_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: true
+            referencedRelation: "duet_messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "duet_logs_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "duet_logs_usage_id_fkey"
+            columns: ["usage_id"]
+            isOneToOne: false
+            referencedRelation: "ai_usage"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "duet_logs_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       duet_message_refs: {
         Row: {
           artifact_id: string | null
@@ -3881,6 +3959,25 @@ export type Database = {
         }
         Returns: Json
       }
+      duet_told_read: {
+        Args: { p_chat_id?: string; p_workspace_id: string }
+        Returns: Json
+      }
+      duet_told_saved: {
+        Args: {
+          p_asked_at?: string
+          p_chat_id: string
+          p_decided: boolean
+          p_message: string
+          p_project_id?: string
+          p_thread_id?: string
+          p_title: string
+          p_usage_id?: string
+          p_why?: string
+          p_workspace_id: string
+        }
+        Returns: Json
+      }
       edit_decision: {
         Args: {
           p_based_on: number
@@ -3985,6 +4082,10 @@ export type Database = {
           p_title: string
           p_why: string
         }
+        Returns: string
+      }
+      log_told: {
+        Args: { p_log_id: string; p_project_id: string; p_thread_id?: string }
         Returns: string
       }
       make_member: {

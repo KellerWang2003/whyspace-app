@@ -30,7 +30,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0'
 import { AiOff, ClaudeFailed, claude, memberLedger } from '../../_shared/claude.ts'
 import { isUuid, refusal, reply } from '../../_shared/http.ts'
 import type { Call, Job } from '../job.ts'
-import { ASKED_VERSION, NOTICED_VERSION, WRITE_VERSION } from './prompt.ts'
+import { ASKED_VERSION, NOTICED_VERSION, TOLD_VERSION, WRITE_VERSION } from './prompt.ts'
 import { situationOf, testOf, type ReadBack } from './situation.ts'
 import { think, type Ask, type Situation } from './think.ts'
 
@@ -72,7 +72,7 @@ async function dryRun(
   s: Situation
 ): Promise<Record<string, unknown>> {
   const versions = {
-    read: s.mode === 'asked' ? ASKED_VERSION : NOTICED_VERSION,
+    read: s.mode === 'asked' ? ASKED_VERSION : s.mode === 'told' ? TOLD_VERSION : NOTICED_VERSION,
     write: WRITE_VERSION
   }
   try {

@@ -14,6 +14,9 @@ import {
   NOTICED_PROMPT,
   NOTICED_SCHEMA,
   NOTICED_VERSION,
+  TOLD_PROMPT,
+  TOLD_SCHEMA,
+  TOLD_VERSION,
   WRITE_PROMPT,
   WRITE_SCHEMA,
   WRITE_VERSION
@@ -73,6 +76,7 @@ const notices =
 const asks =
   (yes: boolean, kind: string, by: unknown[] = []) =>
   () => ({ data: { asks: yes, kind, by } })
+const tells = (yes: boolean, kind: string) => () => ({ data: { tells: yes, kind } })
 const writes =
   (title: string, why = '', found = true, fits: unknown[] = [], project = 0, thread = 0) =>
   () => ({ data: { found, title, why, about: '', fits, project, thread } })
@@ -420,6 +424,82 @@ test('the chat as the database sends it', () => {
   })
 })
 
+// Told: your own chat with your Bobbin, on its page (ask/tell.ts).
+const own = (over: Partial<Situation> = {}): Situation =>
+  chat({
+    mode: 'told',
+    kind: 'own',
+    people: [],
+    message: 'Let’s offer a 14-day free trial, with a card up front.',
+    before: [
+      { who: 'Ana', body: 'What did we decide about pricing?' },
+      { who: 'Ana', duet: true, body: 'You picked $12 a month for the base plan.' }
+    ],
+    ...over
+  })
+
+test('told, the read is about your own chat with your Bobbin', () => {
+  const q = readQuestion(own())
+  assert.match(
+    q,
+    /<chat>\nAna’s own chat with their Bobbin\. Only Ana sees it\.\nThe person: Ana\.\n<\/chat>/
+  )
+  assert.match(q, /<people>\n\(nobody else\)\n<\/people>/)
+  assert.match(q, /Ana’s Bobbin: You picked \$12 a month for the base plan\./)
+  assert.match(q, /Does Ana’s newest message tell their Bobbin something they decided\?$/)
+})
+
+test('told a question or a request, your Bobbin answers it, after one read', async () => {
+  const c = claude([tells(false, 'none')])
+  const { thought } = await think(own({ message: 'Summarize the pricing decisions' }), c.ask)
+  assert.deepEqual(thought, { outcome: 'quiet' })
+  assert.equal(c.asked.length, 1)
+  assert.equal(c.asked[0].promptVersion, TOLD_VERSION)
+  assert.equal(c.asked[0].system, TOLD_PROMPT)
+  assert.deepEqual(c.asked[0].schema, TOLD_SCHEMA)
+})
+
+test('told nothing to log, or the writer finds nothing, your Bobbin still answers', async () => {
+  const c = claude([tells(true, 'none')])
+  assert.deepEqual((await think(own(), c.ask)).thought, { outcome: 'quiet' })
+  const d = claude([tells(true, 'decided'), writes('', '', false)])
+  assert.deepEqual((await think(own(), d.ask)).thought, { outcome: 'quiet' })
+})
+
+test('told a decision, it writes it with where it goes, and nobody else decided it', async () => {
+  const c = claude([
+    tells(true, 'decided'),
+    writes('Offer a 14-day free trial, with a card up front.', '', true, ['1.1'], 1, 1)
+  ])
+  const { thought, read } = await think(own(), c.ask)
+  assert.equal(read?.sure, 'sure')
+  assert.deepEqual(thought, {
+    outcome: 'found',
+    decided: true,
+    title: 'Offer a 14-day free trial, with a card up front',
+    why: '',
+    project: 'p1',
+    thread: 't1',
+    by: [],
+    usageId: 'u2'
+  })
+  assert.match(c.asked[1].prompt, /Ana’s own chat with their Bobbin/)
+  assert.match(c.asked[1].prompt, /Write the decision Ana’s message logs, and say where it goes\.$/)
+})
+
+test('told to keep a question open, it logs the open question', async () => {
+  const c = claude([
+    tells(true, 'open'),
+    writes('Which launch date should we pick', '', true, [], 1, 0)
+  ])
+  const { thought } = await think(
+    own({ message: 'Note that we still need to pick a launch date.' }),
+    c.ask
+  )
+  assert.ok(thought.outcome === 'found' && !thought.decided)
+  assert.equal(thought.outcome === 'found' && thought.title, 'Which launch date should we pick?')
+})
+
 test('a test chat, numbered from 1', () => {
   const s = testOf({
     test: {
@@ -470,4 +550,28 @@ test('a test chat, numbered from 1', () => {
   )
   assert.equal(testOf({ test: { mode: 'asked', kind: 'group', person: 'Ana', message: '' } }), null)
   assert.equal(testOf({}), null)
+  // Told is your own chat with your Bobbin, with nobody else in it, and only told is.
+  const told = testOf({
+    test: {
+      mode: 'told',
+      kind: 'own',
+      person: 'Ana',
+      message: 'Teal it is.',
+      before: [{ who: 'Ana', duet: true, body: 'Teal or coral?' }],
+      projects: [{ name: 'Atlas' }]
+    }
+  })
+  assert.deepEqual(told, {
+    mode: 'told',
+    kind: 'own',
+    person: 'Ana',
+    people: [],
+    message: 'Teal it is.',
+    before: [{ who: 'Ana', duet: true, body: 'Teal or coral?' }],
+    projects: [{ id: '1', name: 'Atlas', threads: [] }]
+  })
+  const odd = { person: 'Ana', message: 'Teal it is.' }
+  assert.equal(testOf({ test: { ...odd, mode: 'told', kind: 'dm', people: ['Raj'] } }), null)
+  assert.equal(testOf({ test: { ...odd, mode: 'asked', kind: 'own' } }), null)
+  assert.equal(testOf({ test: { ...odd, mode: 'told', kind: 'own', people: ['Raj'] } }), null)
 })

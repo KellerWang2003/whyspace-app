@@ -59,7 +59,7 @@ async function read(c: Chat): Promise<Result | 'off'> {
     workspaceId: WORKSPACE.id,
     test: {
       mode: c.mode,
-      kind: c.people.length === 1 ? 'dm' : 'group',
+      kind: c.mode === 'told' ? 'own' : c.people.length === 1 ? 'dm' : 'group',
       person: PERSON,
       people: c.people,
       message: c.message,
@@ -194,14 +194,14 @@ function ChatRow({
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
           <span>{c.checks}</span>
           <span aria-hidden>·</span>
-          <span>{c.people.length === 1 ? 'DM' : 'Group'}</span>
+          <span>{c.mode === 'told' ? 'Bobbin' : c.people.length === 1 ? 'DM' : 'Group'}</span>
           <span aria-hidden>·</span>
-          <span>{c.mode === 'asked' ? 'Asked' : 'Noticed'}</span>
+          <span>{c.mode === 'asked' ? 'Asked' : c.mode === 'told' ? 'Told' : 'Noticed'}</span>
         </div>
         <div className="flex flex-col gap-0.5 text-sm">
           {(c.before ?? []).map((b, i) => (
             <p key={i} className="text-muted-foreground">
-              <span className="font-medium">{b.who}:</span> {b.body}
+              <span className="font-medium">{b.duet ? 'Bobbin' : b.who}:</span> {b.body}
             </p>
           ))}
           <p>

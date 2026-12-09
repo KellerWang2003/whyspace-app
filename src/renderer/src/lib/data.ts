@@ -1259,8 +1259,9 @@ export type DryLog =
 export async function dryLog(input: {
   workspaceId: string
   test: {
-    mode: 'asked' | 'noticed'
-    kind: 'dm' | 'group'
+    // Told: the person's own chat with their Bobbin (`own`), on its page.
+    mode: 'asked' | 'noticed' | 'told'
+    kind: 'dm' | 'group' | 'own'
     person: string
     people: string[]
     message: string
@@ -2365,11 +2366,24 @@ export async function loadDuetRows() {
         .from('duet_message_refs')
         .select('id, message_id, decision_id, artifact_id, version, position')
         .order('position')
+    ),
+    every(() =>
+      supabase
+        .from('duet_logs')
+        .select('id, message_id, title, why, decided, decision_id, created_at, logged_at')
+        .order('created_at')
     )
   ])
-  for (const r of q) fail(r.error)
-  const [chats, messages, refs] = q
-  return { chats: chats.data ?? [], messages: messages.data ?? [], refs: refs.data ?? [] }
+  const [chats, messages, refs, logs] = q
+  for (const r of [chats, messages, refs]) fail(r.error)
+  // A database without it yet (before the migration tell_your_bobbin) has nothing logged from here.
+  if (logs.error?.code !== 'PGRST205') fail(logs.error)
+  return {
+    chats: chats.data ?? [],
+    messages: messages.data ?? [],
+    refs: refs.data ?? [],
+    logs: logs.data ?? []
+  }
 }
 
 export type DuetRows = Awaited<ReturnType<typeof loadDuetRows>>
@@ -2459,6 +2473,9 @@ export type DuetAnswered = {
     costUsd: number
   }
   quotes?: { source: string; title: string; quote: string }[]
+  // You told your Bobbin something you decided, and it logged it in your name, or asks which project
+  // it's for (no decision yet). The answer is its slip.
+  logged?: { logId: string; decisionId: string | null; decided: boolean }
 }
 
 export type DuetQuestion = {
@@ -2554,7 +2571,8 @@ export async function askDuetQuestion(
               stop: (said.stop as DuetAnswered['stop']) ?? 'end',
               chatId: typeof said.chat_id === 'string' ? said.chat_id : undefined,
               usage: said.usage as DuetAnswered['usage'],
-              quotes: said.quotes as DuetAnswered['quotes']
+              quotes: said.quotes as DuetAnswered['quotes'],
+              logged: loggedOf(said.logged)
             }
         }
       }
@@ -2567,7 +2585,34 @@ export async function askDuetQuestion(
     window.clearTimeout(tooLong)
   }
   if (!answered) throw unanswered(COULDNT_ANSWER, 'dropped')
+  if (answered.logged?.decided && answered.logged.decisionId)
+    decisionSaved(answered.logged.decisionId)
   return answered
+}
+
+const loggedOf = (said: unknown): DuetAnswered['logged'] => {
+  const l = said as { log_id?: unknown; decision_id?: unknown; decided?: unknown } | null
+  if (!l || typeof l.log_id !== 'string') return undefined
+  return {
+    logId: l.log_id,
+    decisionId: typeof l.decision_id === 'string' ? l.decision_id : null,
+    decided: l.decided !== false
+  }
+}
+
+// Which project a decision you told your Bobbin is for, when it couldn't tell: logs it there in your
+// name, from your message. Resolves to the decision's id.
+export async function logTold(
+  log: { id: string; decided: boolean },
+  projectId: string
+): Promise<string> {
+  const { data, error } = await supabase.rpc('log_told', {
+    p_log_id: log.id,
+    p_project_id: projectId
+  })
+  fail(error)
+  if (log.decided) decisionSaved(data!)
+  return data!
 }
 
 // Names a chat with your Duet, in place of its first question.

@@ -9,6 +9,7 @@ import { CaughtList } from '@/app/caught'
 import { SURE_LABEL } from '@/app/duet'
 import type { DuetMsg } from '@/app/duet-state'
 import { SureMark } from '@/app/sure-mark'
+import { ToldSlip } from '@/app/told-slip'
 import { itemOf } from '@/app/work'
 import { openArtifact } from '@/app/artifact-open'
 import { ASK_LABEL, filterDecisions } from '@/lib/ask'
@@ -40,7 +41,7 @@ function greeting(name: string, hour = new Date().getHours()) {
 // has changed since. A decision that was withdrawn since has left every list, and leaves here too,
 // like a doc that was removed.
 // While an answer is on its way it says "Thinking", or the doc it's reading, then its words show
-// as they're written.
+// as they're written. A decision you told your Bobbin shows as its slip (app/told-slip.tsx).
 export function Messages({ msgs }: { msgs: DuetMsg[] }) {
   const { openDecision } = useStore()
   const withdrawn = useWithdrawn()
@@ -74,6 +75,8 @@ export function Messages({ msgs }: { msgs: DuetMsg[] }) {
                   {msg.reading ? `Reading ${msg.reading}` : 'Thinking'}
                 </span>
               </span>
+            ) : msg.log ? (
+              <ToldSlip log={msg.log} said={msg.text} />
             ) : (
               <div
                 className={cn(

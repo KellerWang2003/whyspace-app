@@ -6,7 +6,9 @@
 //    - Asked (you named your Bobbin with @Bobbin): did you ask it to log something, and is there a
 //      decision to log, or only an open question?
 //    - Noticed (any other message): does it say you decided something, and how sure is it?
-//    Either way: who decided it with you.
+//    - Told (your own chat with your Bobbin, on its page): does it tell your Bobbin something you
+//      decided, or ask it for anything else? Anything else is the ask job's to answer (ask/tell.ts).
+//    In a chat with others: who decided it with you.
 // 2. When there's something to log (for one you didn't ask about, only when it's sure or fairly
 //    sure), Sonnet writes it the way Whyspace keeps it: the title, and the why only when someone in
 //    the chat said one. It can still find nothing to log on a closer look. It also says where it
@@ -22,12 +24,15 @@ import {
   NOTICED_PROMPT,
   NOTICED_SCHEMA,
   NOTICED_VERSION,
+  TOLD_PROMPT,
+  TOLD_SCHEMA,
+  TOLD_VERSION,
   WRITE_PROMPT,
   WRITE_SCHEMA,
   WRITE_VERSION
 } from './prompt.ts'
 
-export type Mode = 'asked' | 'noticed'
+export type Mode = 'asked' | 'noticed' | 'told'
 export type Sure = 'sure' | 'fairly' | 'unsure'
 
 /** Something said in the chat. `duet`: a Bobbin said it, for `who`. */
@@ -37,10 +42,10 @@ export type Said = { who: string; duet?: boolean; body: string }
 export type Thread = { id: string; name: string; linked?: boolean }
 export type Project = { id: string; name: string; linked?: boolean; threads: Thread[] }
 
-/** The chat and the person, everyone by first name. */
+/** The chat and the person, everyone by first name. `own`: their own chat with their Bobbin. */
 export type Situation = {
   mode: Mode
-  kind: 'dm' | 'group'
+  kind: 'dm' | 'group' | 'own'
   // The person whose message it is, and whose Bobbin looks at it.
   person: string
   // Everyone else in the chat.
@@ -66,7 +71,8 @@ export type Ask = (question: {
 }) => Promise<{ data: unknown; stop: 'end' | 'cut' | 'refused'; usageId?: string | null }>
 
 export type Thought =
-  // Asked: the message asks your Bobbin something else. Noticed: nothing in it was decided.
+  // Asked: the message asks your Bobbin something else. Noticed: nothing in it was decided. Told: it
+  // asks your Bobbin something, or there's nothing to log, so your Bobbin answers it.
   | { outcome: 'quiet' }
   // Asked to log, and there's nothing to log.
   | { outcome: 'nothing' }
@@ -129,9 +135,11 @@ function chatLines(s: Situation): string {
   const everyone = [s.person, ...s.people.map((p) => p.name)]
   return [
     '<chat>',
-    s.kind === 'dm'
-      ? `A DM between ${quote(s.person)} and ${quote(s.people[0]?.name ?? 'a teammate')}.`
-      : `A group chat. In it: ${everyone.map(quote).join(', ')}.`,
+    s.kind === 'own'
+      ? `${quote(s.person)}’s own chat with their Bobbin. Only ${quote(s.person)} sees it.`
+      : s.kind === 'dm'
+        ? `A DM between ${quote(s.person)} and ${quote(s.people[0]?.name ?? 'a teammate')}.`
+        : `A group chat. In it: ${everyone.map(quote).join(', ')}.`,
     `The person: ${quote(s.person)}.`,
     '</chat>',
     '',
@@ -183,7 +191,9 @@ export const readQuestion = (s: Situation): string =>
   `${chatLines(s)}\n\n${projectLines(s)}\n\n${
     s.mode === 'asked'
       ? `What did ${quote(s.person)} ask their Bobbin to log?`
-      : `Does ${quote(s.person)}’s newest message say they decided something?`
+      : s.mode === 'told'
+        ? `Does ${quote(s.person)}’s newest message tell their Bobbin something they decided?`
+        : `Does ${quote(s.person)}’s newest message say they decided something?`
   }`
 
 /** What the writer is asked: the chat, the projects, and whether it's a decision or a question. */
@@ -197,10 +207,10 @@ export const writeQuestion = (s: Situation, decided: boolean): string =>
 class Unreadable extends Error {}
 
 function readOf(data: unknown, s: Situation): Read {
-  const d = data as Partial<Record<keyof Read, unknown>> | null
+  const d = data as Partial<Record<keyof Read | 'tells', unknown>> | null
   if (!d || (d.kind !== 'decided' && d.kind !== 'open' && d.kind !== 'none'))
     throw new Unreadable('the read sent no kind')
-  // Only a message that asked can log an open question.
+  // Only a message that asked, or told your Bobbin, can log an open question.
   const kind = s.mode === 'noticed' && d.kind === 'open' ? 'none' : d.kind
   const sure: Sure =
     d.sure === 'sure' || d.sure === 'fairly' || d.sure === 'unsure' ? d.sure : 'unsure'
@@ -209,9 +219,10 @@ function readOf(data: unknown, s: Situation): Read {
     if (Number.isInteger(n) && n >= 1 && n <= s.people.length && by.size < MOST_BY)
       by.add(n as number)
   return {
-    asks: s.mode === 'asked' ? d.asks === true : false,
+    // Told: whether it's for your Bobbin to log, rather than to answer.
+    asks: s.mode === 'asked' ? d.asks === true : s.mode === 'told' ? d.tells === true : false,
     kind,
-    sure: s.mode === 'asked' ? 'sure' : sure,
+    sure: s.mode === 'noticed' ? sure : 'sure',
     by: kind === 'decided' ? [...by] : []
   }
 }
@@ -326,12 +337,13 @@ export function whyOf(text: unknown): string {
  */
 export async function think(s: Situation, ask: Ask): Promise<Thinking> {
   const asked = s.mode === 'asked'
+  const told = s.mode === 'told'
   const first = await ask({
     model: 'reader',
-    promptVersion: asked ? ASKED_VERSION : NOTICED_VERSION,
-    system: asked ? ASKED_PROMPT : NOTICED_PROMPT,
+    promptVersion: told ? TOLD_VERSION : asked ? ASKED_VERSION : NOTICED_VERSION,
+    system: told ? TOLD_PROMPT : asked ? ASKED_PROMPT : NOTICED_PROMPT,
     prompt: readQuestion(s),
-    schema: asked ? ASKED_SCHEMA : NOTICED_SCHEMA,
+    schema: told ? TOLD_SCHEMA : asked ? ASKED_SCHEMA : NOTICED_SCHEMA,
     ...READ
   })
   if (first.stop !== 'end')
@@ -342,9 +354,9 @@ export async function think(s: Situation, ask: Ask): Promise<Thinking> {
   } catch (e) {
     return { thought: { outcome: 'failed', reason: (e as Error).message }, read: null }
   }
-  if (asked && !read.asks) return { thought: { outcome: 'quiet' }, read }
+  if ((asked || told) && !read.asks) return { thought: { outcome: 'quiet' }, read }
   const nothing: Thought = { outcome: asked ? 'nothing' : 'quiet' }
-  if (read.kind === 'none' || (!asked && read.sure === 'unsure')) return { thought: nothing, read }
+  if (read.kind === 'none' || read.sure === 'unsure') return { thought: nothing, read }
 
   // 2. The writer, which also says where it goes.
   const decided = read.kind === 'decided'
