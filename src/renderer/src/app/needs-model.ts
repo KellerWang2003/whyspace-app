@@ -145,7 +145,9 @@ const duet = (): Pick<Source, 'face' | 'agent' | 'who'> => ({
 export const clashOf = (d: Decision): Clash | undefined =>
   CLASHES.find((c) => c.open && c.id === d.clashId) ??
   CLASHES.find((c) => c.open && c.decision === d.id)
+// The card's title: the short question the check wrote, or for a clash found before Dec 9 its sentence of why.
 export const clashTitle = (d: Decision, other: Decision) =>
+  clashOf(d)?.question ||
   clashOf(d)?.note ||
   (d.owner !== ME.id
     ? `${first(d.owner)}’s decision clashes with yours.`

@@ -232,6 +232,7 @@ async function judgeAndSave(first: Read, parts: Parts, started: number): Promise
     p_outcome: v.outcome,
     p_against_id: v.outcome === 'clash' ? v.against.id : null,
     p_note: v.outcome === 'clash' ? v.why : null,
+    p_question: v.outcome === 'clash' ? (v.question ?? null) : null,
     p_standing: r.standing,
     p_read: judged.read,
     p_listed: judged.listed.length,
@@ -337,6 +338,8 @@ export type DryResult =
       // Which of the standing decisions it goes against, counted from 1, and why.
       with?: number
       why?: string
+      // The short question the card asks over the two decisions (Keller, Dec 9).
+      question?: string
       // The ones the first read listed, counted from 1.
       listed: number[]
       reason?: string
@@ -357,7 +360,11 @@ export async function dryRun(
     const v = judged.verdict
     return {
       check: v.outcome,
-      ...(v.outcome === 'clash' && { with: Number(v.against.id), why: v.why }),
+      ...(v.outcome === 'clash' && {
+        with: Number(v.against.id),
+        why: v.why,
+        ...(v.question && { question: v.question })
+      }),
       ...(v.outcome === 'failed' && { reason: v.reason }),
       listed: judged.listed.map((c) => Number(c.id)),
       ...(judged.basis && { basis: judged.basis })

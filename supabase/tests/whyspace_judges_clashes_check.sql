@@ -270,7 +270,8 @@ begin
   perform set_config('request.jwt.claims', as_claude, true);
   x := gen_random_uuid();
   j := public.connector_clash_judged(x, teal, v_words, 'clash', b_blue,
-    '  The end card would be teal,   but all marketing uses the brand blue. ', v_standing, v_standing, 2, 1800);
+    '  The end card would be teal,   but all marketing uses the brand blue. ', v_standing, v_standing, 2, 1800,
+    '  What color   is the end card? ');
   perform set_config('whyspace.connector', '', true);  -- new request
   r := r || format(E'\n%s found: a clash for a decision Claude logged is new and held (%s)',
     case when j ->> 'state' = 'new' and (j #>> '{clash,held}')::boolean and (j ->> 'check_id')::uuid = x
@@ -281,6 +282,9 @@ begin
     and k.raised_by is null and k.check_id = x
     and k.note = 'The end card would be teal, but all marketing uses the brand blue.';
   r := r || format(E'\n%s found: it''s Whyspace''s, raised by nobody, with its one sentence tidied', case when n = 1 then 'ok  ' else 'FAIL' end);
+  select count(*) into n from public.clashes k
+  where k.decision_id = teal and k.clashes_with_id = b_blue and k.question = 'What color is the end card?';
+  r := r || format(E'\n%s found: its short question is kept, tidied', case when n = 1 then 'ok  ' else 'FAIL' end);
   select count(*) into n from public.clash_checks k
   where k.id = x and k.decision_id = teal and k.project_id = whiskr and k.asked_by = a_profile and k.tool = 'Claude'
     and k.outcome = 'clash' and k.against_id = b_blue and k.words = v_words
