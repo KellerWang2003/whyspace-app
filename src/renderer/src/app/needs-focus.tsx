@@ -33,9 +33,9 @@ import {
   type Source
 } from './needs-model'
 import { Illo } from '@/components/brand/illo/pieces'
-import { ArtifactPreview } from '@/components/app/artifact-card'
+import { ArtifactChip } from '@/components/app/artifact-card'
 import { reachOf } from '@/lib/workspace'
-import { itemOf, type Item } from './work'
+import { itemOf } from './work'
 import { openArtifact } from './artifact-open'
 import { Where } from './hifi-kit'
 import { SIDE_CARD } from './project-side'
@@ -178,8 +178,9 @@ export function Suggestions({
 // decision you want, in the box. Answering or skipping opens the first one again. Clicking the sentence opens the detail.
 const LEAVE_MS = 120
 const SHOWN_ROWS = 3
-// A decision's linked artifacts show two pictures, then how many more (the decision window lists them all).
-const RELATED_SHOWN = 2
+// A decision's linked artifacts show as the app's artifact chips (Keller, Dec 9), three, then how many more (the
+// decision window lists them all).
+const RELATED_SHOWN = 3
 
 // Who or what an item comes from, at the start of its row: the tools' logos, Granola, or the person's face.
 function Lead({ it, open }: { it: NeedsItem; open?: boolean }) {
@@ -259,7 +260,7 @@ function Box({ it, pick }: { it: NeedsItem; pick: (i: number) => void }) {
           <div
             key={i}
             className={cn(
-              'relative flex min-w-0 flex-col rounded-2xl bg-needs-side px-4 pt-4 pb-4.5 text-left transition-colors',
+              'relative flex min-h-40 min-w-0 flex-col rounded-2xl bg-needs-side px-4 pt-4 pb-4.5 text-left transition-colors',
               press && 'hover:bg-needs-side-hover has-focus-visible:bg-needs-side-hover'
             )}
           >
@@ -289,15 +290,20 @@ function Box({ it, pick }: { it: NeedsItem; pick: (i: number) => void }) {
               </span>
             )}
             {related.length > 0 && (
-              <span className="pointer-events-none relative mt-auto flex flex-wrap gap-2 pt-3.5">
+              <span className="pointer-events-none relative mt-auto flex flex-wrap gap-1.5 pt-6">
                 {related.slice(0, RELATED_SHOWN).map(({ artifact }) => (
-                  <Related key={artifact.id} artifact={itemOf(artifact)} />
+                  <ArtifactChip
+                    key={artifact.id}
+                    artifact={itemOf(artifact)}
+                    onOpen={() => openArtifact(artifact.id)}
+                    className="pointer-events-auto"
+                  />
                 ))}
                 {related.length > RELATED_SHOWN && s.decision && (
                   <button
                     type="button"
                     onClick={() => openDecision(s.decision!.id)}
-                    className="pointer-events-auto flex h-(--needs-related-h) items-center rounded-picture px-2 text-sm text-muted-foreground outline-none hover:text-foreground focus-ring"
+                    className="pointer-events-auto inline-flex h-7 items-center rounded-full px-1.5 text-sm text-muted-foreground outline-none hover:text-foreground focus-ring"
                   >
                     +{related.length - RELATED_SHOWN}
                   </button>
@@ -308,29 +314,6 @@ function Box({ it, pick }: { it: NeedsItem; pick: (i: number) => void }) {
         )
       })}
     </div>
-  )
-}
-
-// An artifact the decision is linked to (decision_artifacts, Keller, Dec 9): its picture, and its name only on hover,
-// inside the picture. It opens over the page like every artifact.
-function Related({ artifact: a }: { artifact: Item }) {
-  return (
-    <button
-      type="button"
-      onClick={() => openArtifact(a.id)}
-      aria-label={a.name}
-      title={a.name}
-      className="group/related pointer-events-auto relative shrink-0 rounded-picture outline-none focus-ring"
-    >
-      <ArtifactPreview
-        artifact={a}
-        size="md"
-        className="h-(--needs-related-h) w-(--needs-related-w) rounded-picture border"
-      />
-      <span className="absolute inset-x-px bottom-px translate-y-1 truncate rounded-b-picture border-t bg-card/90 px-2 py-1 text-left text-xs font-medium opacity-0 transition group-hover/related:translate-y-0 group-hover/related:opacity-100 group-focus-visible/related:translate-y-0 group-focus-visible/related:opacity-100">
-        {a.name}
-      </span>
-    </button>
   )
 }
 
