@@ -48,14 +48,21 @@ import { lastChat, useUnread } from './chats-model'
 import { DuetAvatar } from './duet-avatar'
 import { lastDuetChat } from './duet-state'
 import { AccountFooter, DateGlyph, NAV_ROW, NavRow, ProjectMenu } from './main-nav'
-import { NewThreadDialog, ThreadIcon, ThreadMenu, ThreadRenameRow } from './thread-ui'
+import {
+  NewThreadDialog,
+  SUGGESTED_THREADS,
+  ThreadIcon,
+  ThreadMenu,
+  ThreadRenameRow
+} from './thread-ui'
 import { pigmentOf } from './hifi-model'
 import { inPinOrder, orderPinned, setPinned } from './pins'
 import { moveThread, useThreads } from './threads'
 import { useAllTasks } from './work'
 import { BoardNeeds, BoardPeople, BoardSince, BoardToday } from './board-card'
-import { hasSeen, markSeen, RANK, useSeen, useTipTurn } from './onboarding'
+import { hasSeen, markSeen, RANK, tourStep, useOnboarding, useSeen, useTipTurn } from './onboarding'
 import { Hint } from './onboarding-hint'
+import { Appear, useLoop } from './tour-loops'
 import { OverviewExamples } from './overview-examples'
 import {
   MARK_HEX,
@@ -72,6 +79,7 @@ import {
   activeProjects,
   agentWorking,
   myThreads,
+  pinnedProjects,
   peopleIn,
   splitThreads,
   workState
@@ -86,18 +94,22 @@ import {
 export function ActiveNav() {
   useDataVersion()
   const route = useRoute()
-  const active = activeProjects()
-  // A project you open that isn't one of your pages, from All projects say, visits (Keller, Dec 4): it gets a page
-  // after the others, with an outlined dot and a Pin button, until you leave it.
+  // The nav's pages are your pinned projects (Keller, Dec 10): working in a project doesn't give it a page. The
+  // ones you're working in show only in Active projects, beside the pinned ones.
+  const pinned = pinnedProjects()
+  const board = activeProjects()
+  // A project you open that isn't pinned, from All projects or a card in Active projects say, visits (Keller,
+  // Dec 10): it gets a page after the pinned ones, its dot past the divider, with a Pin button, until you leave it
+  // by a swipe or anything else.
   const visitId = route[0] === 'p' ? route[1] : undefined
   const visiting =
-    visitId && !active.some((p) => p.id === visitId)
+    visitId && !pinned.some((p) => p.id === visitId)
       ? MY_PROJECTS.find((p) => p.id === visitId && !p.archived)
       : undefined
-  const projects = visiting ? [...active, visiting] : active
+  const projects = visiting ? [...pinned, visiting] : pinned
   // With one project there's nothing to switch between (Keller, Dec 6, the onboarding plan): no dots, and a swipe
-  // doesn't reach the overview.
-  const single = projects.length < 2
+  // doesn't reach the overview, unless you're working in another project that Active projects would show.
+  const single = projects.length < 2 && board.length < 2
   const { current, setNewProjectOpen } = useStore()
   // The expanded view draws over the whole window, outside the shell that sets the nav's width, so it takes it along.
   const navRef = useRef<HTMLElement>(null)
@@ -143,7 +155,7 @@ export function ActiveNav() {
   const panel = useRef<HTMLDivElement>(null)
   const dots = useRef<HTMLDivElement>(null)
   const layout = useRef<NavLayout | null>(null)
-  const pageOrder = projects.map((p) => p.id).join()
+  const pageOrder = [...projects, ...board].map((p) => p.id).join()
   // The overview's first visit fills it with made-up projects until its tip is put away (Keller, Dec 6,
   // app/overview-examples.tsx). Not on a phone, like the swipe tips.
   const phone = useIsMobile()
@@ -248,6 +260,8 @@ export function ActiveNav() {
     if (!p) return
     const now = window.location.hash.replace(/^#/, '')
     if (!now.startsWith('/p/') || now.startsWith(`/p/${p.id}/`)) return
+    // A project that isn't one of the pages, opened from a card in Active projects say, stays open.
+    if (!projectsRef.current.some((x) => now.startsWith(`/p/${x.id}/`))) return
     navigate(lastIn.get(p.id) ?? `/p/${p.id}/home`)
   }, [])
   // Once the pages come to rest: Active projects takes clicks only once you're in it, and the page you're on is
@@ -280,7 +294,7 @@ export function ActiveNav() {
         setPage(k - 1)
       }
     },
-    [open, aimAt]
+    [open, aimAt, setPage]
   )
   // The page switches the moment a swipe or a dot decides where the pages go, not once they come to rest. Coming
   // out of Active projects, it opens once the page has slid back, since opening draws the page anew.
@@ -367,7 +381,6 @@ export function ActiveNav() {
               <PageDots
                 row={dots}
                 projects={projects}
-                hollow={visiting?.id}
                 page={shown}
                 onPage={turnTo}
                 redraw={() => pager.current?.redraw()}
@@ -377,7 +390,7 @@ export function ActiveNav() {
                 }}
               />
             )}
-            {!single && <SwipeTips nav={navEl} pager={pager} count={active.length} />}
+            {!single && <SwipeTips nav={navEl} pager={pager} count={pinned.length} />}
           </div>
           <div className="px-(--nav-tray-pad)">
             <AccountFooter />
@@ -388,7 +401,7 @@ export function ActiveNav() {
       <Board
         ref={boardRef}
         host={navEl?.closest<HTMLElement>('[data-slot=sidebar-wrapper]') ?? null}
-        projects={projects}
+        projects={board}
         navW={navW}
         examples={firstVisit}
         onClose={close}
@@ -1823,7 +1836,11 @@ function ProjectColumn({
   const [creating, setCreating] = useState(false)
   const here = route[0] === 'p' && route[1] === project.id
   const onTasks = here && route[2] === 'tasks'
-  const onHome = here && !onTasks && route[2] !== 't' && route[2] !== 'settings'
+  // Your first project's walkthrough (app/project-tour.tsx) takes Home's selected look away while it shows, so what
+  // it lights stands out, and shows example threads while it's on them (Keller, Dec 9).
+  useOnboarding()
+  const tour = tourStep(project.id)
+  const onHome = here && !onTasks && route[2] !== 't' && route[2] !== 'settings' && tour === null
   return (
     // Inset like the tray's rows, so every icon and every label in the nav starts at the same place (Keller, Dec 5).
     // The project's section is a card like the tray above it, that fades away as it goes down (Keller, Dec 6).
@@ -1867,6 +1884,7 @@ function ProjectColumn({
       <a
         href={`#/p/${project.id}/tasks`}
         aria-current={onTasks ? 'page' : undefined}
+        data-tour={`tasks:${project.id}`}
         className={pageRow()}
       >
         <span className="flex size-5 shrink-0 items-center justify-center text-muted-foreground">
@@ -1876,21 +1894,50 @@ function ProjectColumn({
       </a>
       {/* Home and Tasks are a group of their own; the threads sit under a small header (Keller, Dec 4), with the +
           that adds one at its right (Keller, Dec 6). */}
-      <div className="mt-5 mb-1 flex h-7 shrink-0 items-center gap-2 pr-1 pl-2.5 text-xs text-muted-foreground">
-        <span className="min-w-0 flex-1 truncate">Threads</span>
-        <button
-          type="button"
-          onClick={() => setCreating(true)}
-          aria-label={`New thread in ${project.name}`}
-          className="flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-ring"
+      {/* The walkthrough's threads card lights all of this, down to the bottom of the nav, and points at its header. */}
+      <div data-tour={`threads:${project.id}`} className="mt-5 flex flex-1 flex-col gap-0.5">
+        <div
+          data-tour={`threads-head:${project.id}`}
+          className="mb-1 flex h-7 shrink-0 items-center gap-2 pr-1 pl-2.5 text-xs text-muted-foreground"
         >
-          <Plus className="size-3.5" />
-        </button>
+          <span className="min-w-0 flex-1 truncate">Threads</span>
+          <button
+            type="button"
+            onClick={() => setCreating(true)}
+            aria-label={`New thread in ${project.name}`}
+            className="flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-ring"
+          >
+            <Plus className="size-3.5" />
+          </button>
+        </div>
+        {tour === 1 ? (
+          <ExampleThreads />
+        ) : (
+          <ThreadRows all project={project} route={route} showMore={showMore} onMore={onMore} />
+        )}
       </div>
-      <ThreadRows all project={project} route={route} showMore={showMore} onMore={onMore} />
       <NewThreadDialog projectId={project.id} open={creating} onOpenChange={setCreating} />
     </div>
   )
+}
+
+// The walkthrough's example threads, coming in one by one, again and again, while its card is on threads.
+function ExampleThreads() {
+  const t = useLoop()
+  return SUGGESTED_THREADS.map((x, i) => (
+    <Appear key={x.name} t={t} at={0.15 + i * 0.2}>
+      <div aria-hidden className={cn(NAV_ROW, TRAY_ROW)}>
+        <span className="flex size-5 shrink-0 items-center justify-center">
+          <ThreadIcon
+            thread={{ icon: x.icon, part: x.name }}
+            className="size-4"
+            style={{ color: pigmentOf(x) }}
+          />
+        </span>
+        <span className="min-w-0 flex-1 truncate">{x.name}</span>
+      </div>
+    </Appear>
+  ))
 }
 
 // Your threads, with who's working in each; the others behind "N more threads". The nav's project page lists
@@ -2120,7 +2167,6 @@ function Faces({ ids, max = 3 }: { ids: string[]; max?: number }) {
 // sidebar's does (`orderPinned`). Active projects' dot, and the projects you haven't pinned, stay where they are.
 function PageDots({
   projects,
-  hollow,
   page,
   onPage,
   onOverview,
@@ -2128,8 +2174,6 @@ function PageDots({
   row
 }: {
   projects: Project[]
-  /** The project only visiting, whose dot is outlined. */
-  hollow?: string
   /** The project page showing. */
   page: number
   /** The dots, which the swipe moves as it goes. */
@@ -2183,7 +2227,7 @@ function PageDots({
         </TooltipContent>
       </Tooltip>
       <div ref={row} className="relative h-6">
-        {/* Between your pinned projects' dots and the ones that are only active (Keller, Dec 5). Placed with the
+        {/* Between your pinned projects' dots and the one you're only visiting (Keller, Dec 10). Placed with the
             dots, by drawNav and layDots. */}
         {pinned.length > 0 && projects.length > pinned.length && (
           <span
@@ -2223,11 +2267,7 @@ function PageDots({
                 }
               >
                 {p.id ? (
-                  <Dot
-                    project={p.id}
-                    hollow={p.id === hollow}
-                    hidden={lifted && drag.icons === 'up'}
-                  />
+                  <Dot project={p.id} hidden={lifted && drag.icons === 'up'} />
                 ) : (
                   <CardsDot />
                 )}
@@ -2520,9 +2560,9 @@ function CardsDot() {
 
 // A project's page dot is its icon (Keller picked it, Dec 6): small and a little faded away from its page, growing
 // as you come to it, with a stroke of its paint under it, the watercolor kit's (Keller, Dec 4). Both are drawn
-// once at full size; the swipe moves, scales and fades them. A project only visiting has its stroke outlined.
+// once at full size; the swipe moves, scales and fades them.
 // While you drag the pinned dots, each one's lifted icon takes its place (`hidden`).
-function Dot({ project, hollow, hidden }: { project: string; hollow?: boolean; hidden?: boolean }) {
+function Dot({ project, hidden }: { project: string; hidden?: boolean }) {
   const { color } = useProjectIcon(project)
   const id = `page-dot-${project}`
   const seed = (project.length % 5) + 2
@@ -2563,10 +2603,7 @@ function Dot({ project, hollow, hidden }: { project: string; hollow?: boolean; h
               ],
               { seed, radius: 3, wobble: 0.8 }
             )}
-            fill={hollow ? 'none' : projectHex(color)}
-            stroke={hollow ? projectHex(color) : undefined}
-            strokeWidth={hollow ? 1.5 : undefined}
-            vectorEffect={hollow ? 'non-scaling-stroke' : undefined}
+            fill={projectHex(color)}
             filter={`url(#${id})`}
           />
         </svg>

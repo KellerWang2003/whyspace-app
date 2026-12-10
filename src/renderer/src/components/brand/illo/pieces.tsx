@@ -1,6 +1,8 @@
 import { useContext, type ReactElement } from 'react'
 import { cn } from '@/lib/utils'
 import { FilterId, INK, Layer, Ribbon, Scene, Tile, ease, useClock, type End, type P } from './kit'
+import { PIGMENT } from '../hand'
+import { mixHex } from '../tint'
 
 /* The illustration set (Keller, Nov 11 2026). Two kinds of piece:
    - With a person: a painted person (Figma AI, empty hands) and, where it belongs to what they
@@ -259,15 +261,27 @@ const NoChats = () => (
 // Leaning back. Nothing left to do.
 const CaughtUp = () => <Painting name="caught-up" s={0.86} y={30} />
 
+// How much of each pigment the tool tiles keep, the rest paper: full pigment read too dark (Keller, Dec 9).
+const TOOL_TONE = 0.62
+const toolTone = (pigment: string) => mixHex(pigment, PIGMENT.paper, TOOL_TONE)
+
 // A plain wood thread runs across, then each tool slides onto it and settles. The thread stays behind,
 // in its own color so the deeper blue Duet bubble on it still reads (Nov 14).
 const ConnectTools = ({ motion = 'off' }: Props) => {
   const { c, t, out } = useMotion(motion, 5.4, 2.3)
   const tiles = [
-    { x: 40, y: 104, size: 56, angle: -6, color: INK.leaf, glyph: 'braces' as const },
-    { x: 98, y: 140, size: 46, angle: 4, color: INK.apricot, glyph: 'arrow' as const },
-    { x: 154, y: 118, size: 52, angle: -3, color: INK.rose, glyph: 'lines' as const },
-    { x: 210, y: 106, size: 48, angle: 0, color: INK.deepSky, glyph: 'dots' as const, bubble: true }
+    { x: 40, y: 104, size: 56, angle: -6, color: toolTone(INK.leaf), glyph: 'braces' as const },
+    { x: 98, y: 140, size: 46, angle: 4, color: toolTone(INK.apricot), glyph: 'arrow' as const },
+    { x: 154, y: 118, size: 52, angle: -3, color: toolTone(INK.rose), glyph: 'lines' as const },
+    {
+      x: 210,
+      y: 106,
+      size: 48,
+      angle: 0,
+      color: toolTone(INK.deepSky),
+      glyph: 'dots' as const,
+      bubble: true
+    }
   ]
   return (
     <g opacity={1 - out}>
@@ -332,9 +346,94 @@ const NoProjects = ({ motion = 'off' }: Props) => {
               opacity={k}
               transform={`rotate(${a} ${x} ${y})`}
             />
+            {/* The clip's spring hole (Keller, Dec 10). */}
+            <circle
+              cx={x}
+              cy={y - 7 - (1 - k) * 14}
+              r={2.2}
+              fill={INK.pegHole}
+              opacity={k}
+              transform={`rotate(${a} ${x} ${y})`}
+            />
           </Layer>
         )
       })}
+    </g>
+  )
+}
+
+// Your first project (Keller, Dec 10): a sprout. The mound settles, the stem grows up out of it, then the two
+// leaves open from it one after the other and sway a little.
+const FirstProject = ({ motion = 'off' }: Props) => {
+  const { c, t, out } = useMotion(motion, 5.4, 2.2)
+  const mound = span(c, 0, 0.4)
+  const left = span(c, 1.0, 1.6)
+  const right = span(c, 1.3, 1.9)
+  const sway = Math.sin(t * 1.2) * 2.5
+  return (
+    <g opacity={1 - out}>
+      <g opacity={mound}>
+        <Layer opaque>
+          <ellipse cx={120} cy={186} rx={62} ry={14} fill={INK.wood} />
+        </Layer>
+      </g>
+      <g transform={`rotate(${sway * 0.4} 120 184)`}>
+        <R
+          color={INK.leaf}
+          w={9}
+          start="none"
+          end="cut"
+          pts={[
+            [120, 184],
+            [118, 150],
+            [124, 118],
+            [120, 92]
+          ]}
+          draw={span(c, 0.3, 1.2)}
+        />
+        {left > 0 && (
+          <g
+            transform={`rotate(${sway} 121 104) translate(121 104) scale(${left}) translate(-121 -104)`}
+          >
+            <Layer opaque>
+              <path
+                d="M121 104 C 96 70, 62 74, 56 92 C 74 112, 104 116, 121 104 Z"
+                fill={INK.leaf}
+              />
+            </Layer>
+            <Layer opacity={0.6}>
+              <path
+                d="M118 104 C 100 96, 82 92, 66 92"
+                stroke={INK.forest}
+                strokeWidth={2}
+                fill="none"
+                strokeLinecap="round"
+              />
+            </Layer>
+          </g>
+        )}
+        {right > 0 && (
+          <g
+            transform={`rotate(${-sway} 121 92) translate(121 92) scale(${right}) translate(-121 -92)`}
+          >
+            <Layer opaque>
+              <path
+                d="M121 92 C 140 56, 178 52, 188 68 C 172 92, 140 100, 121 92 Z"
+                fill={INK.olive}
+              />
+            </Layer>
+            <Layer opacity={0.6}>
+              <path
+                d="M124 92 C 140 82, 160 72, 180 68"
+                stroke={INK.forest}
+                strokeWidth={2}
+                fill="none"
+                strokeLinecap="round"
+              />
+            </Layer>
+          </g>
+        )}
+      </g>
     </g>
   )
 }
@@ -569,6 +668,13 @@ export const ILLO = {
     where: 'All projects, Decisions, Search',
     view: '-6 76 252 76',
     Art: NoProjects
+  },
+  'first-project': {
+    label: 'Start your first project',
+    kind: 'ribbon',
+    where: 'Today, before your first project',
+    view: '40 40 160 166',
+    Art: FirstProject
   },
   'new-project': {
     label: 'New project, nothing in it',

@@ -12,6 +12,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { liftToasts } from '@/components/ui/sonner'
 import { ToolLogo } from '@/components/app/tool-logo'
+import { STANDING_LINE } from '@/components/app/standing-instructions'
 import { connectedTools } from '@/lib/data'
 import { navigate } from '@/lib/router'
 import { DECISIONS, useDataVersion, type Project } from '@/lib/workspace'
@@ -20,17 +21,14 @@ import { useToolNews } from './tools-model'
 
 // A new project's start (Keller, Nov 24): a small card at the bottom right of its Home, like a cookie notice,
 // that brings in what you already decided with your AI tool. A small "Quick start" sits on top. The biggest line
-// says what to do, copy the prompt into your existing project in your AI tool, and names no tool: it ends with two
-// AI tools' marks that roll on to two others every few seconds, so it reads as whichever ones you use. Under it,
-// the start of the prompt shows what you'd copy (clicking it shows all of it), and Copy prompt copies it. Your AI
-// tool logs those decisions through the Whyspace connector. With no AI tool connected yet, the line and its button
-// connect one first.
+// says what to do and names no tool: it ends with two AI tools' marks that roll on to two others every few seconds,
+// so it reads as whichever ones you use. It only ever asks one thing (Keller, Dec 10): with no AI tool connected
+// yet, connect one to start logging decisions, and nothing else; once one is connected, copy the standing line into your project's
+// instructions in your AI tool, so the tool keeps Whyspace up to date from then on. The start of that line shows
+// what you'd copy (clicking it shows all of it).
 // It shows until the project has its first decision, from your AI tool or anyone, and then it goes: Latest
 // updates shows what came in. Closing it is remembered per project, on this computer only. It took the place
 // of a tray docked at Home's foot (Nov 23), which also had a box to talk the project through with your Duet.
-
-const startPrompt = (project: string) =>
-  `Use Whyspace to log what we’ve already decided for the project “${project}”. Go through this conversation and any files I’ve shared. Log each decision as one short sentence, with the reason we gave. Skip ideas we never agreed on.`
 
 const KEY = 'whyspace.start-closed'
 const watchers = new Set<() => void>()
@@ -128,7 +126,6 @@ function LiveStart({ project }: { project: Project }) {
   return (
     <div ref={place}>
       <StartCard
-        name={project.name}
         look={look}
         onClose={close}
         onConnect={() => navigate('/settings/connectors')}
@@ -170,7 +167,7 @@ function copyPrompt(text: string): Promise<boolean> {
   return copied.then(
     () => true,
     () => {
-      toast.error('Copying didn’t work. Copy the prompt from here.', { description: text })
+      toast.error('Copying didn’t work. Copy it from here.', { description: text })
       return false
     }
   )
@@ -178,7 +175,6 @@ function copyPrompt(text: string): Promise<boolean> {
 
 /** The card itself: the gray tray's edge around a paper card, so it stands apart without a shadow. */
 export function StartCard({
-  name,
   look,
   copied: copiedFirst = false,
   whole: wholeFirst = false,
@@ -186,7 +182,6 @@ export function StartCard({
   onConnect,
   className
 }: {
-  name: string
   look: StartLook
   // The Components page shows it just copied, and with the whole prompt showing.
   copied?: boolean
@@ -196,13 +191,12 @@ export function StartCard({
   className?: string
 }) {
   const title = useId()
-  const prompt = startPrompt(name)
   const [copied, setCopied] = useState(copiedFirst)
   const timer = useRef(0)
   useEffect(() => () => window.clearTimeout(timer.current), [])
   // Copied shows on the button for a moment, not in a toast: toasts show where the card is.
   const copy = () =>
-    void copyPrompt(prompt).then((ok) => {
+    void copyPrompt(STANDING_LINE).then((ok) => {
       if (!ok) return
       setCopied(true)
       window.clearTimeout(timer.current)
@@ -232,19 +226,19 @@ export function StartCard({
             </Button>
           </div>
           {/* The logos stay on the line of the word before them, with the comma after them. */}
-          <p className="type-heading text-balance">
+          <p className="font-serif text-subhead text-balance">
             {look.kind === 'connect' ? (
               <>
                 Connect your AI{' '}
                 <span className="whitespace-nowrap">
                   tool
-                  <ToolCycle />,
+                  <ToolCycle />
                 </span>{' '}
-                then copy this prompt into your existing project there
+                to start logging decisions
               </>
             ) : (
               <>
-                Copy this prompt into your existing project in your AI{' '}
+                Copy this into your project instructions in your AI{' '}
                 <span className="whitespace-nowrap">
                   tool
                   <ToolCycle />
@@ -253,19 +247,21 @@ export function StartCard({
             )}
           </p>
         </div>
-        <Peek text={prompt} open={wholeFirst} />
         {look.kind === 'connect' ? (
           <Button size="sm" className="w-full" onClick={onConnect}>
-            Connect your AI tool
+            Connect
           </Button>
         ) : (
-          <Button size="sm" className="w-full" onClick={copy}>
-            {copied ? <Check /> : <Copy />}
-            {copied ? 'Copied' : 'Copy prompt'}
-          </Button>
+          <>
+            <Peek text={STANDING_LINE} open={wholeFirst} />
+            <Button size="sm" className="w-full" onClick={copy}>
+              {copied ? <Check /> : <Copy />}
+              {copied ? 'Copied' : 'Copy'}
+            </Button>
+          </>
         )}
         <span className="sr-only" aria-live="polite">
-          {copied ? 'Prompt copied' : ''}
+          {copied ? 'Copied' : ''}
         </span>
       </div>
     </section>

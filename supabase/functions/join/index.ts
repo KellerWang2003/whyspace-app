@@ -11,6 +11,12 @@
 //     -> makes the account for the invite's email (or checks the password of an
 //        account that already exists), links it to the person's profile and
 //        lets them into the workspace. The app signs in right after.
+//   POST { action: 'account', code, name, password }
+//     -> makes the account for the invite's email (or confirms one that was
+//        started and never confirmed) and stops there: the account is theirs, so
+//        they create their own workspace first and take the invite in the app
+//        after (Keller, Dec 10). An email that already has an account signs in
+//        instead, so this answers 409.
 //
 // Deployed with verify_jwt off: the person has no account yet. The invite code,
 // which only ever travels in the invite email, proves they read that inbox.
@@ -55,7 +61,8 @@ Deno.serve(async (req) => {
   const url = Deno.env.get('SUPABASE_URL')!
   const admin = createClient(url, secretKey(), noSession)
 
-  if (action !== 'preview' && action !== 'accept') return reply(400, { error: 'Unknown action.' })
+  if (action !== 'preview' && action !== 'accept' && action !== 'account')
+    return reply(400, { error: 'Unknown action.' })
   if (!code) return reply(400, { error: 'Open the link in your invite email again.' })
 
   const { data: invite, error: lookupError } = await admin
@@ -94,6 +101,9 @@ Deno.serve(async (req) => {
   // Someone with an account joins with its password, and gave their name when they made it.
   // Anyone else adds their name and chooses a password that's long enough.
   const theirs = !!account && account.confirmed
+  if (theirs && action === 'account') {
+    return reply(409, { error: 'You already have an account with this email. Sign in.' })
+  }
   if (!theirs && !name && !invite.name) return reply(400, { error: 'Add your name.' })
   if (theirs && !password) return reply(400, { error: 'Enter your password.' })
   if (!theirs && password.length < 8) {
@@ -162,6 +172,9 @@ Deno.serve(async (req) => {
     // The page asks someone with an account for a password only, so a name is never missing.
     if (!saved && !invite.name) saved = invite.email.split('@')[0]
   }
+
+  // The account is made; the invite waits for them in the app.
+  if (action === 'account') return reply(200, { email: invite.email })
 
   const { data: workspaceId, error: acceptError } = await admin.rpc('accept_invite', {
     p_code: code,

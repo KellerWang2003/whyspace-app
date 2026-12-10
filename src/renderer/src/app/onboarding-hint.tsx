@@ -24,6 +24,7 @@ const LIT_Y = 5
 export function Hint({
   anchor,
   nubTo,
+  litTo,
   span,
   side = 'bottom',
   align = 'center',
@@ -31,6 +32,7 @@ export function Hint({
   step,
   lit = 'around',
   actions,
+  media,
   onDismiss,
   children
 }: {
@@ -38,6 +40,8 @@ export function Hint({
   anchor: HTMLElement | null
   /** Where the nub points and what stays lit, when that isn't `anchor`. */
   nubTo?: HTMLElement | null
+  /** What stays lit, when that's more than where the nub points, like the whole of the nav's threads. */
+  litTo?: HTMLElement | null
   /** A column the tip lines up with and takes the width of, like the nav's, instead of `align`. */
   span?: HTMLElement | null
   side?: 'top' | 'bottom' | 'left' | 'right'
@@ -49,6 +53,8 @@ export function Hint({
   /** Light a little space around what the tip is about (around), or the whole of it, edge to edge (whole). */
   lit?: 'around' | 'whole'
   actions: ReactNode
+  /** A small picture of how the thing behaves, above the words (the first project's walkthrough, Keller, Dec 9). */
+  media?: ReactNode
   /** A press outside the tip and what's lit, or Esc: the tip goes, as with its own button. */
   onDismiss: () => void
   children: ReactNode
@@ -77,6 +83,7 @@ export function Hint({
         }
       } else if (el) {
         const n = (nubTo ?? anchor).getBoundingClientRect()
+        const l = litTo ? litTo.getBoundingClientRect() : n
         const s = span?.getBoundingClientRect()
         const wide = s ? s.width : el.offsetWidth
         const beside = side === 'left' || side === 'right'
@@ -109,7 +116,20 @@ export function Hint({
         const nub = beside
           ? Math.max(NUB_EDGE, Math.min(tall - NUB_EDGE, n.top + n.height / 2 - top))
           : Math.max(NUB_EDGE, Math.min(wide - NUB_EDGE, n.left + n.width / 2 - left))
-        const now = [left, top, nub, s?.width, n.left, n.top, n.width, n.height]
+        const now = [
+          left,
+          top,
+          nub,
+          s?.width,
+          n.left,
+          n.top,
+          n.width,
+          n.height,
+          l.left,
+          l.top,
+          l.width,
+          l.height
+        ]
           .map((v) => Math.round(Number(v) || 0))
           .join(' ')
         if (now !== was) {
@@ -119,7 +139,7 @@ export function Hint({
             top: Math.round(top),
             nub: Math.round(nub),
             wide: s ? Math.round(s.width) : undefined,
-            lit: n
+            lit: l
           })
         }
       }
@@ -127,7 +147,7 @@ export function Hint({
     }
     read()
     return () => cancelAnimationFrame(frame)
-  }, [anchor, nubTo, span, side, align])
+  }, [anchor, nubTo, litTo, span, side, align])
   const litX = lit === 'whole' ? 0 : LIT_X
   const litY = lit === 'whole' ? 0 : LIT_Y
   // While it shows, a press outside it and what's lit, or Esc, puts it away. The press still goes on to what it's on.
@@ -204,13 +224,21 @@ export function Hint({
             side === 'top' && '-bottom-1.5 border-r border-b'
           )}
         />
-        <div className="relative flex flex-col gap-3 rounded-tray-inner bg-background p-4">
-          <p className="text-sm text-pretty">{children}</p>
-          <div className="flex items-center justify-end gap-2">
-            {step && (
-              <span className="mr-auto text-xs text-muted-foreground tabular-nums">{step}</span>
-            )}
-            {actions}
+        <div
+          className={cn(
+            'relative flex flex-col gap-3 rounded-tray-inner bg-background',
+            media ? 'p-2' : 'p-4'
+          )}
+        >
+          {media}
+          <div className={cn('flex flex-col gap-3', media && 'px-2 pb-2')}>
+            <p className="text-sm text-pretty">{children}</p>
+            <div className="flex items-center justify-end gap-2">
+              {step && (
+                <span className="mr-auto text-xs text-muted-foreground tabular-nums">{step}</span>
+              )}
+              {actions}
+            </div>
           </div>
         </div>
       </div>

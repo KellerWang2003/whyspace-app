@@ -3,14 +3,18 @@
 import * as React from 'react'
 import { cn } from '@/lib/utils'
 
+// The frame is the gray tray and stays put; only the container inside it scrolls sideways, so a table wider than
+// its place keeps the tray's edges on both sides while its labels and rows scroll together (globals.css).
 function Table({ className, ...props }: React.ComponentProps<'table'>) {
   return (
-    <div data-slot="table-container" className="relative w-full overflow-x-auto">
-      <table
-        data-slot="table"
-        className={cn('w-full caption-bottom text-sm', className)}
-        {...props}
-      />
+    <div data-slot="table-frame" className="relative w-full min-w-0">
+      <div data-slot="table-container" className="relative w-full overflow-x-auto">
+        <table
+          data-slot="table"
+          className={cn('w-full caption-bottom text-sm', className)}
+          {...props}
+        />
+      </div>
     </div>
   )
 }

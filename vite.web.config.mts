@@ -7,6 +7,7 @@ import { resolve } from 'path'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { jevDevProxy } from './scripts/jev-dev-proxy'
 
 export default defineConfig({
   root: resolve('src/renderer'),
@@ -17,7 +18,7 @@ export default defineConfig({
       '@': resolve('src/renderer/src')
     }
   },
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), jevDevProxy()],
   build: {
     outDir: resolve('out/web'),
     emptyOutDir: true

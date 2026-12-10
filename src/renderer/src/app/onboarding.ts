@@ -9,21 +9,23 @@ import {
   WORKSPACE,
   isLoaded
 } from '@/lib/workspace'
+import { practicing } from '@/lib/practice'
 
 // What Whyspace teaches, and when (Keller, Dec 6, the plan: https://claude.ai/artifact/6DNSDn8xtk4TmkTvya2RYZ). One
 // thing at a time, right when someone does what it's about: Start here at the bottom right of a project's Home for
 // the first steps (app/start-here.tsx), empty states that say what goes there, one-time hint cards
 // (app/onboarding-hint.tsx), made-up projects with a tip beside them the first time the Projects overview opens
-// (app/overview-examples.tsx) and a toast for your first decision. There's no tour at sign-up.
+// (app/overview-examples.tsx) and a toast for your first decision. There's no tour at sign-up: your first project starts
+// a short walkthrough on its Home (below).
 // Every tip shows once, one at a time, and never for something you've already done. What you've seen is kept on this
 // computer, per person: the plan keeps it with your account, which waits for a change to the database. Reset
-// onboarding in the Debug tab starts it all over, and from then on only what you do counts, so every moment can be
-// seen again.
+// onboarding in the Debug tab opens a practice account (lib/practice.ts), new and empty, where it all starts over and
+// nothing is saved. An older reset left `since` behind, and only what was done after it counts.
 
 /** The one-time tips. `connect` is the Connect your AI tools pop-up your first project opens
  * (components/app/connect-tools-dialog.tsx). */
 export type Tip =
-  'decisions' | 'first-decision' | 'pin' | 'swipe-1' | 'swipe-2' | 'overview' | 'connect'
+  'decisions' | 'first-decision' | 'pin' | 'swipe-1' | 'swipe-2' | 'overview' | 'connect' | 'tour'
 
 /** What was already there when onboarding was reset. */
 type Since = {
@@ -42,6 +44,8 @@ type State = {
   /** Connect your AI tools was pressed (since the reset, after one). */
   pressed?: boolean
   since?: Since
+  /** The walkthrough your first project starts, while it's on: which project, and which of its cards shows. */
+  tour?: { project: string; step: number }
 }
 
 const KEY = 'whyspace.onboarding'
@@ -61,9 +65,13 @@ const subscribe = (w: () => void): (() => void) => {
 /** Draws again whatever reads onboarding when it changes. */
 export const useOnboarding = (): number => useSyncExternalStore(subscribe, () => version)
 
+// The practice account keeps its own, in its window, so your real onboarding is as you left it (lib/practice.ts).
+const kept = (): Storage => (practicing() ? sessionStorage : localStorage)
+const keyOf = (id: string): string => `${KEY}${practicing() ? '.practice' : ''}.${id}`
+
 function read(id: string): State | null {
   try {
-    const v = JSON.parse(localStorage.getItem(`${KEY}.${id}`) ?? 'null')
+    const v = JSON.parse(kept().getItem(keyOf(id)) ?? 'null')
     return v && Array.isArray(v.seen) ? (v as State) : null
   } catch {
     return null
@@ -78,7 +86,7 @@ function write(next: State): void {
   if (!ME.id) return
   cache = { id: ME.id, state: next }
   try {
-    localStorage.setItem(`${KEY}.${ME.id}`, JSON.stringify(next))
+    kept().setItem(keyOf(ME.id), JSON.stringify(next))
   } catch {
     // Storage blocked: it holds until the page reloads.
   }
@@ -101,22 +109,6 @@ const mine = () => DECISIONS.filter((d) => d.owner === ME.id)
 export function startOnboarding(): void {
   if (!ME.id || !WORKSPACE.id || !isLoaded() || stateOf()) return
   write({ seen: mine().length ? ['first-decision'] : [] })
-}
-
-/** Starts it all over, as if you were new: every tip shows again, and Start here counts only what you do from now on.
- * The Debug tab's Reset onboarding. */
-export function resetOnboarding(): void {
-  if (!ME.id) return
-  write({
-    seen: [],
-    since: {
-      at: Date.now(),
-      threads: liveThreads().map((t) => t.id),
-      people: others(),
-      invites: INVITES.map((i) => i.id),
-      decisions: mine().map((d) => d.id)
-    }
-  })
 }
 
 /** Whether you've seen the tip. Until Whyspace has loaded for you, every tip counts as seen, so none flashes up. */
@@ -151,9 +143,11 @@ export function useTipTurn(tip: Tip, want: boolean, rank: number): boolean {
   for (const [t, r] of asking) if (!hasSeen(t) && (best === null || r > asking.get(best)!)) best = t
   return best === tip
 }
-/** How much each tip matters when two are due: the overview's first visit first, then the swipe tips, the decisions
- * hint and pinning. The Connect pop-up waits for no turn: it opens the moment your first project is made. */
+/** How much each tip matters when two are due: your first project's walkthrough first, then the overview's first
+ * visit, the swipe tips, the decisions hint and pinning. The Connect pop-up waits for no turn: the walkthrough opens it
+ * as it ends. */
 export const RANK: Record<Tip, number> = {
+  tour: 120,
   connect: 0,
   overview: 100,
   'swipe-2': 90,
@@ -161,6 +155,56 @@ export const RANK: Record<Tip, number> = {
   decisions: 60,
   pin: 50,
   'first-decision': 0
+}
+
+// ---- Your first project's walkthrough ---------------------------------------------------------------------------------
+
+// Creating your first project starts a short walkthrough on its Home right away (Keller, Dec 9): where its artifacts
+// and decisions live, its threads (example ones in the nav), and its tasks, one card at a time, each with a small loop
+// of how it behaves, since nobody reads (app/project-tour.tsx). Every card has only Next: nothing has to be done there.
+// The last Next, or putting a card away, ends it and opens Connect your AI tools; Start here waits until it's over.
+// It replaces the decisions hint for whoever sees it. The practice account (Debug › Reset onboarding) shows it again.
+
+/** How many cards the walkthrough has. */
+export const TOUR_STEPS = 3
+
+/** Whether creating a project now starts the walkthrough: it's your first, and you haven't seen it. */
+export const tourDue = (first: boolean): boolean => first && !hasSeen('tour')
+
+export function startTour(project: string): void {
+  update((s) => ({
+    ...s,
+    tour: { project, step: 0 },
+    seen: s.seen.includes('decisions') ? s.seen : [...s.seen, 'decisions']
+  }))
+}
+
+/** The card the walkthrough shows on this project, or null when it isn't on here. */
+export function tourStep(project: string): number | null {
+  const s = stateOf()
+  return s?.tour?.project === project && !s.seen.includes('tour') ? s.tour.step : null
+}
+
+/** Whether the walkthrough is on, anywhere. */
+export const touring = (): boolean => {
+  const s = stateOf()
+  return !!s?.tour && !s.seen.includes('tour')
+}
+
+/** On to the next card. Past the last one it's over. */
+export function nextTourStep(): void {
+  const s = stateOf()
+  if (!s?.tour) return
+  if (s.tour.step + 1 >= TOUR_STEPS) return endTour()
+  write({ ...s, tour: { ...s.tour, step: s.tour.step + 1 } })
+}
+
+/** Ends the walkthrough for good. Connect your AI tools comes next, so it counts as seen too. */
+export function endTour(): void {
+  update((s) => {
+    const seen = s.seen.filter((t) => t !== 'tour' && t !== 'connect')
+    return { ...s, tour: undefined, seen: [...seen, 'tour', 'connect'] }
+  })
 }
 
 // ---- Start here ---------------------------------------------------------------------------------------------------

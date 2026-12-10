@@ -3,6 +3,7 @@ import type { Database } from './database.types'
 // Read first: the address is read (lib/links.ts) before the client below takes the tokens out of it.
 import './links'
 import { platform } from './platform'
+import { practiceClient } from './practice'
 
 const url = import.meta.env.RENDERER_VITE_SUPABASE_URL ?? ''
 const publishableKey = import.meta.env.RENDERER_VITE_SUPABASE_PUBLISHABLE_KEY ?? ''
@@ -58,3 +59,6 @@ export const supabase = createClient<Database>(
     }
   }
 )
+
+// In the practice account (Debug › Reset onboarding), this window's client keeps everything to itself (lib/practice.ts).
+practiceClient(supabase as never)

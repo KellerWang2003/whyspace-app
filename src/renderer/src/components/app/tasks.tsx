@@ -3,6 +3,7 @@ import {
   useRef,
   useState,
   type ComponentProps,
+  type CSSProperties,
   type DragEvent,
   type ReactNode
 } from 'react'
@@ -155,12 +156,23 @@ const builtInViews = (): SavedView<TaskFilters>[] => [
   { id: 'done', name: 'Done', filters: { ...BLANK, status: 'done' }, sort: null }
 ]
 const STATUS_ICON = { todo: Circle, prog: CircleDotDashed, done: CircleCheckBig }
+// Each status's color (Keller, Dec 8): on its icon, and as the wash behind its column on the board.
+const STATUS_TEXT = {
+  todo: 'text-status-todo',
+  prog: 'text-status-prog',
+  done: 'text-status-done'
+} as const
+const STATUS_INK = {
+  todo: 'var(--color-status-todo)',
+  prog: 'var(--color-status-prog)',
+  done: 'var(--color-status-done)'
+} as const
 const PROJECTS_MEMBERS = (projectId: string) =>
   PROJECTS.find((p) => p.id === projectId)?.members ?? []
 
 export function TaskStatusIcon({ status }: { status: TaskStatus }) {
   const Icon = STATUS_ICON[status]
-  return <Icon className="size-4 shrink-0 text-muted-foreground" />
+  return <Icon className={cn('size-4 shrink-0', STATUS_TEXT[status])} />
 }
 
 const threadName = (part: string) => threadById(part)?.name ?? 'No thread'
@@ -708,8 +720,8 @@ function outside(e: DragEvent<HTMLElement>): boolean {
   )
 }
 
-// One column of the board. `over` is how it looks while a card from another column is held
-// over it.
+// One column of the board, on a wash of its status's color. `over` is how it looks while a card
+// from another column is held over it.
 export function BoardColumn({
   status,
   count,
@@ -725,10 +737,13 @@ export function BoardColumn({
   return (
     <div
       {...drop}
-      className={cn(
-        'flex min-h-40 flex-col gap-2 rounded-xl p-2 transition-colors',
-        over ? 'bg-muted' : 'bg-muted/60'
-      )}
+      style={
+        {
+          '--status-ink': STATUS_INK[status],
+          '--status-share': over ? 'var(--status-wash-over)' : undefined
+        } as CSSProperties
+      }
+      className="flex min-h-24 flex-col gap-2 rounded-xl bg-status-wash p-2 transition-colors"
     >
       <div className="flex items-center gap-2 px-1 py-1 text-sm font-medium">
         <TaskStatusIcon status={status} />

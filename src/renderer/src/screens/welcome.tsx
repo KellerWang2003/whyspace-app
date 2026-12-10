@@ -11,7 +11,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { Field, FieldError, FieldGroup, FieldLabel, FieldSeparator } from '@/components/ui/field'
+import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import {
   Item,
@@ -27,16 +27,18 @@ import {
   createWorkspace,
   errorCode,
   errorText,
+  previewInvite,
   signOut,
   type MyInvite
 } from '@/lib/data'
 import { INVITE_ONLY } from '@/lib/invite-only'
-import { navigate, showInstead } from '@/lib/router'
+import { navigate, showInstead, useRoute } from '@/lib/router'
+import { askAgainAboutInvite, putOffInvite, putOffInvites } from '@/lib/invite-later'
 import { useStore } from '@/lib/store'
 import {
   ACCOUNT_EMAIL,
   MY_INVITES,
-  WORKSPACE,
+  WORKSPACES,
   change,
   chooseWorkspace,
   joinWorkspace,
@@ -44,10 +46,12 @@ import {
   useDataVersion
 } from '@/lib/workspace'
 import { AuthSplit, FORM, LINK, WorkspaceArt } from '@/screens/auth'
+import { WorkspaceMark } from '@/components/app/account-menu'
 
-// Getting into a workspace once you have an account: taking an invite sent to your email, or
-// naming your own. "Your workspace" shows when you're in no workspace. The account menu lists
-// your invites too, and its dialog creates one more workspace.
+// Getting into a workspace once you have an account: naming your own, then taking an invite sent
+// to your email. "Create your workspace" shows when you're in no workspace, and an invite waits until
+// you have one of your own, then opens over Today as "You're invited" (Keller, Dec 10). The account
+// menu lists your invites too, and its dialog creates one more workspace.
 //
 // Creating a workspace is closed for now (lib/invite-only.ts): the page and the menu say
 // "Coming soon" where the form goes.
@@ -126,10 +130,10 @@ export function CreateWorkspaceSoon() {
   )
 }
 
-// "Your workspace", whenever you're in none: the invites sent to your email, and creating your
-// own. Same layout as signing in, with the tied cards in the panel. The invites come with
-// everything else the app loads, so one that just arrived shows when you come back to the window.
-// While creating a workspace is closed, its row says "Coming soon" where the form goes.
+// "Create your workspace", whenever you're in none. Same layout as signing in, with the tied cards
+// in the panel. Invites sent to your email wait until you've made yours, then open over Today
+// (InvitedDialog, below). While creating a workspace is closed, the invites are the way in, so
+// they list here, with a row that says "Coming soon" where the form goes.
 export function CreateWorkspaceStep({ closed = INVITE_ONLY }: { closed?: boolean }) {
   const id = useId()
   useDataVersion()
@@ -173,7 +177,7 @@ export function CreateWorkspaceStep({ closed = INVITE_ONLY }: { closed?: boolean
     <AuthSplit art={<WorkspaceArt />}>
       <div className={FORM}>
         <div className="space-y-2">
-          <h1 className="type-display">Your workspace</h1>
+          <h1 className="type-display">Create your workspace</h1>
           {closed && !invites.length && (
             <p className="text-sm text-muted-foreground">
               You’re not in a workspace. Ask a teammate to invite {ACCOUNT_EMAIL}.
@@ -204,12 +208,6 @@ export function CreateWorkspaceStep({ closed = INVITE_ONLY }: { closed?: boolean
                 {busy === 'create' ? 'Creating…' : 'Create workspace'}
               </Button>
             </form>
-            {invites.length > 0 && (
-              <FieldSeparator className="my-0 *:data-[slot=field-separator-content]:bg-transparent">
-                or join your team
-              </FieldSeparator>
-            )}
-            {waiting}
           </FieldGroup>
         )}
         <p className="text-sm text-muted-foreground">
@@ -251,39 +249,39 @@ const Back = () => (
   </Button>
 )
 
-// The link in an invite email, opened signed in. One try per link, however many times the page
-// draws (it draws twice in `npm run dev`): a second try at the same moment would find the invite
-// already used. The try opens the workspace and says so itself, so that happens once too. Once
-// it has answered it's forgotten, so opening the link later, or signing in with the invite's
-// email after someone else opened it, tries again.
-const taking = new Map<string, Promise<void>>()
-
-function take(code: string): Promise<void> {
-  let attempt = taking.get(code)
-  if (!attempt) {
-    attempt = acceptMyInvite({ code })
-      .then(async (workspaceId) => {
-        // The invite is used now. If loading again doesn't work, Today opens on what was loaded
-        // before, and the next load brings the workspace.
-        await open(workspaceId).catch(() => showInstead('/today'))
-        if (WORKSPACE.id === workspaceId) toast(`You’re in ${WORKSPACE.name}`)
-      })
-      .finally(() => taking.delete(code))
-    taking.set(code, attempt)
-  }
-  return attempt
-}
-
-// The link in an invite email, opened signed in (#/invite/<code>). When the invite is for the
-// email you're signed in with, it lets you straight in. Otherwise it says whose it is.
+// The link in an invite email, opened signed in (#/invite/<code>), as it is right after Create your
+// account. It never joins at once (Keller, Dec 10): when the invite is for your email, it opens Today,
+// or Create your workspace while you have none, and the invite opens over Today as "You're invited".
+// Otherwise it says whose it is. The link to an invite you already used opens its workspace again
+// while you're still in it: the email is how people find their way back.
 export function AcceptInvite({ code }: { code: string }) {
   const [problem, setProblem] = useState<{ text: string; other: boolean } | null>(null)
 
   useEffect(() => {
     let live = true
-    take(code).catch(
-      (e) => live && setProblem({ text: errorText(e), other: errorCode(e) === '42501' })
-    )
+    const fail = (e: unknown) =>
+      live && setProblem({ text: errorText(e), other: errorCode(e) === '42501' })
+    previewInvite(code)
+      .then(async (invite) => {
+        if (!live) return
+        if (!invite) {
+          // Used already: this opens its workspace if it was you, and says it's gone if not.
+          const workspaceId = await acceptMyInvite({ code })
+          if (live) await open(workspaceId).catch(() => showInstead('/today'))
+          return
+        }
+        if (invite.email.toLowerCase() !== ACCOUNT_EMAIL.toLowerCase())
+          return setProblem({
+            text: `This invite is for ${invite.email}. Sign in with that email to use it.`,
+            other: true
+          })
+        if (WORKSPACES.some((w) => w.id === invite.workspace_id))
+          return void (await open(invite.workspace_id))
+        // You opened it, so it asks again even after an earlier Not now.
+        askAgainAboutInvite(invite.workspace_id)
+        showInstead('/today')
+      }, fail)
+      .catch(fail)
     return () => {
       live = false
     }
@@ -307,6 +305,101 @@ export function AcceptInvite({ code }: { code: string }) {
     >
       <Back />
     </Moment>
+  )
+}
+
+// "You're invited": an invite sent to your email, over Today once you have a workspace of your own
+// (Keller, Dec 10, picked B: a pop-up over their Today). Only on Today, so it never lands on work in
+// progress: one that comes while you're elsewhere is a toast with Join (lib/use-workspace-news.ts),
+// and this waits on Today. Join opens their workspace; Not now puts it off, and it stays in the
+// account menu. One at a time, in the order my_invites lists them.
+export function InvitedDialog() {
+  useDataVersion()
+  const route = useRoute()
+  const [, redraw] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const off = putOffInvites()
+  const invite =
+    route[0] === 'today' ? MY_INVITES.find((i) => !off.includes(i.workspace_id)) : undefined
+
+  function notNow() {
+    if (!invite || busy) return
+    putOffInvite(invite.workspace_id)
+    redraw((n) => n + 1)
+    toast('Your invite is in the menu under your name.')
+  }
+
+  async function join() {
+    if (!invite) return
+    setBusy(true)
+    const ok = await joinWorkspace(invite)
+    setBusy(false)
+    if (ok) navigate('/today')
+  }
+
+  return (
+    <Dialog open={!!invite} onOpenChange={(o) => !o && notNow()}>
+      {invite && (
+        <InvitedContent invite={invite} busy={busy} onNotNow={notNow} onJoin={() => void join()} />
+      )}
+    </Dialog>
+  )
+}
+
+/** What "You're invited" says, inside its Dialog. The design page shows it too. */
+export function InvitedContent({
+  invite,
+  busy,
+  onNotNow,
+  onJoin
+}: {
+  invite: MyInvite
+  busy: boolean
+  onNotNow: () => void
+  onJoin: () => void
+}) {
+  const by = invite.invited_by_name?.split(' ')[0]
+  const where = invite.project_name
+    ? `${invite.project_name}, in their workspace ${invite.workspace_name}`
+    : `their workspace, ${invite.workspace_name}`
+  return (
+    <DialogContent className="sm:max-w-md" showCloseButton={false}>
+      <DialogHeader>
+        <DialogTitle className="type-title">You’re invited</DialogTitle>
+        <DialogDescription>
+          {by ? `${by} invited you to join ${where}.` : `You’re invited to join ${where}.`} Your own
+          workspace stays yours.
+        </DialogDescription>
+      </DialogHeader>
+      <Item variant="outline">
+        <ItemMedia>
+          <WorkspaceMark name={invite.workspace_name} className="size-10 text-base" />
+        </ItemMedia>
+        <ItemContent>
+          <ItemTitle>{invite.workspace_name}</ItemTitle>
+          <ItemDescription>
+            {[
+              by ? `Invited by ${by}` : 'You’re invited',
+              invite.project_name && `${invite.project_name} only`
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </ItemDescription>
+        </ItemContent>
+      </Item>
+      <DialogFooter>
+        <Button variant="secondary" onClick={onNotNow} disabled={busy}>
+          Not now
+        </Button>
+        <Button onClick={onJoin} disabled={busy}>
+          {busy
+            ? 'Joining…'
+            : invite.workspace_name.length <= 24
+              ? `Join ${invite.workspace_name}`
+              : 'Join the workspace'}
+        </Button>
+      </DialogFooter>
+    </DialogContent>
   )
 }
 
@@ -344,7 +437,7 @@ function CreateWorkspace({ onClose }: { onClose: () => void }) {
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Create a workspace</DialogTitle>
+        <DialogTitle>Create your workspace</DialogTitle>
         <DialogDescription>You’ll be its owner.</DialogDescription>
       </DialogHeader>
       <form noValidate onSubmit={create}>

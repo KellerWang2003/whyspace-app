@@ -12,6 +12,7 @@ const twMerge = extendTailwindMerge<'type'>({
         'sheet',
         'tray',
         'tray-inner',
+        'tour-media',
         'card',
         'card-inner',
         'picture',

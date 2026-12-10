@@ -99,8 +99,8 @@ const GRAY = '#6b6b6b'
 const FOREST = '#40542e'
 // Faces get the painted art's colors, in turn: sky, apricot, leaf, then a warm gray.
 const FACES = ['#86b5da', '#f4a65e', '#9dba6c', '#c9c9c2']
-// Geist Serif and Instrument Sans don't load in most inboxes, so each falls back to the closest font there.
-const SERIF = "'Geist Serif', Georgia, 'Times New Roman', serif"
+// Fraunces and Instrument Sans don't load in most inboxes, so each falls back to the closest font there.
+const SERIF = "'Fraunces', Georgia, 'Times New Roman', serif"
 const SANS = "'Instrument Sans', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"
 
 // Corners are concentric: the gray box is 32, and the sheet sits 8px inside it at 32 - 8 = 24.

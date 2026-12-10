@@ -46,6 +46,10 @@ import { cn } from '@/lib/utils'
 import { ArtifactChip } from '@/components/app/artifact-card'
 import { fmtDay } from '@/components/app/calendar/events'
 import { ComingUp } from './coming-up'
+import { Calendar } from '@/components/app/calendar/calendar'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { todayNumber } from '@/lib/days'
+import { navigate } from '@/lib/router'
 import { NeedsList, Skipped } from './needs-focus'
 import { ToolsPanel } from './needs-tools'
 import { WhosOnWhatSection } from './people-cards'
@@ -151,15 +155,18 @@ export function Today() {
 
   return (
     <AppShell crumbs={[{ label: 'Today' }]}>
+      {view === 'calendar' ? (
+        <div className={cn('flex min-h-0 flex-1 flex-col gap-6', MAIN_COLUMN, 'max-w-none')}>
+          <TodayHeader now={now} view="calendar" />
+          <Calendar today={todayNumber()} title={null} tall />
+        </div>
+      ) : (
       <div className="flex min-h-0 flex-1 flex-col @5xl/page:flex-row">
         <div className="min-w-0 flex-1 @5xl/page:overflow-y-auto">
           <div className={cn('relative gap-12', MAIN_COLUMN)}>
-            <header className="flex flex-col gap-1.5">
-              <h1 className="type-title">Today</h1>
-              <span className="text-sm text-muted-foreground">
-                {fmtDay(now, { weekday: 'long', month: 'long', day: 'numeric' })}
-              </span>
-            </header>
+            <TodayHeader now={now} view={MOCK_B ? 'today' : undefined} />
+
+            <YourProjects projects={toCatchUp} />
 
             <YourProjects projects={toCatchUp} />
 
@@ -213,8 +220,8 @@ export function Today() {
               <Empty className="flex-none border border-dashed py-16">
                 <EmptyHeader>
                   <Illo
-                    name={canStart ? 'no-projects' : 'nothing-today'}
-                    className={canStart ? 'h-28' : 'mb-3 h-36'}
+                    name={canStart ? 'first-project' : 'nothing-today'}
+                    className={canStart ? 'mb-2 h-36' : 'mb-3 h-36'}
                   />
                   <EmptyTitle>{canStart ? 'Start your first project' : 'Nothing yet'}</EmptyTitle>
                 </EmptyHeader>
@@ -239,6 +246,7 @@ export function Today() {
           </SideColumn>
         )}
       </div>
+      )}
       <ItemPeek item={peeked} onClose={() => setPeekId(null)} onTask={setTaskId} />
       <ToolsPanel open={view === 'ai-tools'} onClose={closeToolsPanel} />
       <TaskSheet
@@ -500,3 +508,26 @@ function ItemPeek({
 }
 
 const useDecision = (id?: string) => DECISIONS.find((d) => d.id === id)
+
+// MOCKUP B (Dec 8): Today switches between its overview and the calendar at the top.
+const MOCK_B = typeof location !== 'undefined' && location.search.includes('b')
+function TodayHeader({ now, view }: { now: number; view?: 'today' | 'calendar' }) {
+  return (
+    <header className="flex items-end gap-4">
+      <div className="flex flex-1 flex-col gap-1.5">
+        <h1 className="type-title">Today</h1>
+        <span className="text-sm text-muted-foreground">
+          {fmtDay(now, { weekday: 'long', month: 'long', day: 'numeric' })}
+        </span>
+      </div>
+      {view && (
+        <Tabs value={view} onValueChange={(v) => navigate(v === 'calendar' ? '/today/calendar' : '/today')}>
+          <TabsList>
+            <TabsTrigger value="today">Overview</TabsTrigger>
+            <TabsTrigger value="calendar">Calendar</TabsTrigger>
+          </TabsList>
+        </Tabs>
+      )}
+    </header>
+  )
+}

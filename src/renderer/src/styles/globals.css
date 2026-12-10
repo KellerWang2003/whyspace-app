@@ -11,14 +11,24 @@
    style with Tailwind classes built from these variables, never a raw hex, size or radius. A value the
    design needs that isn't here yet becomes a new variable here first. */
 
-/* Brand type: Geist Serif for titles, Instrument Sans for everything else. Self-hosted in assets/fonts.
-   Geist Serif ships one weight; titles get hierarchy from size. Both fonts are OFL. */
+/* Brand type: Fraunces for titles, Instrument Sans for everything else (Keller, Dec 9). Self-hosted in assets/fonts.
+   Fraunces is cut as drawn (SOFT 0, WONK 0) with weights 300 to 700 and its optical sizes, so it needs no
+   font-variation-settings. Both fonts are OFL. */
 @font-face {
-  font-family: 'Geist Serif';
+  font-family: 'Fraunces';
   font-style: normal;
   font-display: swap;
-  font-weight: 400;
-  src: url('../assets/fonts/geist-serif-vf.woff2') format('woff2');
+  font-weight: 300 700;
+  src: url('../assets/fonts/fraunces-latin-vf.woff2') format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Fraunces';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 300 700;
+  src: url('../assets/fonts/fraunces-latin-ext-vf.woff2') format('woff2-variations');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 @font-face {
   font-family: 'Instrument Sans Variable';
@@ -176,6 +186,8 @@
   --tray-radius: 22px;
   --tray-pad: 5px;
   --tray-inner-radius: calc(var(--tray-radius) - var(--tray-pad));
+  /* The picture at the top of a walkthrough card sits 8px inside the card's paper. */
+  --tour-media-radius: calc(var(--tray-inner-radius) - 8px);
   /* Menus and popovers hold their items 6px in. */
   --menu-radius: 16px;
   --menu-pad: 6px;
@@ -193,9 +205,8 @@
   /* The edit button on a project card's cover in All projects: in from the card's corner, its corner concentric. */
   --cover-edit-gap: 0.5rem;
   --cover-edit-radius: calc(var(--artifact-preview-radius) - var(--cover-edit-gap));
-  /* All projects sits in a centered column this wide at most, and its cards fill the row but are never narrower
-     than --project-card-min (Keller, Dec 6). */
-  --all-projects-w: 1120px;
+  /* All projects sits in a centered column this wide at most, its rows two to a line (Keller, Dec 10). */
+  --all-projects-w: 880px;
   --project-card-min: 260px;
   --picture-radius: calc(var(--radius) + 4px - var(--spacing) * 3);
   /* Every decision is a slip of paper with its top right corner folded down (components/decisions/decision-card.tsx,
@@ -214,6 +225,8 @@
   --artifact-preview-h-small: 96px;
   /* How much of its thread's pale wash a picture's background takes, the rest paper (Keller, Dec 5: half). */
   --artifact-tray-tint: 50%;
+  /* How much of its project's pale wash a project's group in Who's on what takes, the rest paper (Keller, Dec 10). */
+  --whos-on-tint: 40%;
   --artifact-preview-radius: calc(var(--card-radius) - 1px - var(--artifact-card-pad));
   --artifact-inset: calc(var(--artifact-preview-radius) - var(--picture-radius));
   --artifact-badge: 26px;
@@ -223,12 +236,21 @@
   --side-inner-pad: 6px;
   --side-inner-radius: calc(var(--card-radius) - var(--side-inner-pad));
   --side-row-radius: calc(var(--side-inner-radius) - 1px - var(--side-inner-pad));
+  /* A row on a person's card inside a project's card in Who's on what (Keller, Dec 10). */
+  --side-person-row-radius: calc(var(--side-row-radius) - var(--side-inner-pad));
   /* GitHub's own colors on a pull request's mark (Keller, Dec 5): open green, merged purple, closed red, draft gray.
      A branch keeps the ink. */
   --gh-open: #1a7f37;
   --gh-merged: #8250df;
   --gh-closed: #cf222e;
   --gh-draft: #59636e;
+  /* A task's status (Keller, Dec 8): To do gray, In progress amber, Done Forest, on its icon everywhere it shows, and a
+     soft wash of the same color behind its column on the Tasks board, deeper while a card is held over it. */
+  --status-todo: #8f8f8f;
+  --status-prog: #c48f22;
+  --status-done: var(--color-forest);
+  --status-wash: 9%;
+  --status-wash-over: 16%;
   --tray-fill: color-mix(in oklab, var(--foreground) 4%, var(--background));
   /* An artifact's drawer (components/app/artifact-drawer.tsx): its preview, and its top row, which lines up with the
      drawer's corner buttons (the overlay switch and the X, ui/sheet.tsx) and keeps their room free. */
@@ -333,7 +355,7 @@
 
 @theme inline {
   --font-sans: 'Instrument Sans Variable', ui-sans-serif, system-ui, sans-serif;
-  --font-serif: 'Geist Serif', 'Times New Roman', Times, serif;
+  --font-serif: 'Fraunces', Georgia, 'Times New Roman', serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -345,6 +367,7 @@
   --radius-sheet: var(--sheet-radius);
   --radius-tray: var(--tray-radius);
   --radius-tray-inner: var(--tray-inner-radius);
+  --radius-tour-media: var(--tour-media-radius);
   --radius-nav-tray-inner: var(--nav-tray-inner-radius);
   --color-nav-tray: var(--nav-tray-fill);
   --color-nav-selected: var(--nav-selected);
@@ -355,10 +378,14 @@
   --radius-artifact-row: var(--artifact-row-radius);
   --radius-side-inner: var(--side-inner-radius);
   --radius-side-row: var(--side-row-radius);
+  --radius-side-person-row: var(--side-person-row-radius);
   --color-gh-open: var(--gh-open);
   --color-gh-merged: var(--gh-merged);
   --color-gh-closed: var(--gh-closed);
   --color-gh-draft: var(--gh-draft);
+  --color-status-todo: var(--status-todo);
+  --color-status-prog: var(--status-prog);
+  --color-status-done: var(--status-done);
   --color-tray: var(--tray-fill);
   --color-needs-side: var(--needs-side-fill);
   --color-needs-side-hover: var(--needs-side-hover);
@@ -412,17 +439,17 @@
   --text-display: 2.25rem;
   --text-display--line-height: 2.5rem;
   --text-display--letter-spacing: -0.01em;
-  --text-display--font-weight: 400;
+  --text-display--font-weight: 420;
   --text-title: 1.75rem;
   --text-title--line-height: 2.125rem;
   --text-title--letter-spacing: -0.01em;
-  --text-title--font-weight: 400;
-  /* Geist Serif has one weight, so titles get a thin stroke to read one step heavier. */
-  --text-title--stroke: 0.5px;
+  --text-title--font-weight: 420;
+  /* Geist Serif had one weight, so titles got a thin stroke. Fraunces has real weights, so there's none now. */
+  --text-title--stroke: 0px;
   --text-heading: 1.25rem;
   --text-heading--line-height: 1.625rem;
   --text-heading--letter-spacing: 0em;
-  --text-heading--font-weight: 400;
+  --text-heading--font-weight: 380;
   --text-subhead: 1rem;
   --text-subhead--line-height: 1.5rem;
   --text-subhead--letter-spacing: 0em;
@@ -457,6 +484,16 @@
    `--thread-wash-share`, set on it), or the plain tray when it's in no thread. */
 @utility bg-thread-tray {
   background-color: color-mix(in oklch, var(--thread-wash, var(--tray-fill)) var(--thread-wash-share, 100%), var(--color-paper));
+}
+
+/* A Tasks board column on its status's color (`--status-ink`, set on it): a pale wash, a little deeper at its top left
+   and bottom right like paint, and deeper all over while a card is held over it (`--status-share` set to
+   `--status-wash-over`). */
+@utility bg-status-wash {
+  background-color: color-mix(in oklab, var(--status-ink) var(--status-share, var(--status-wash)), var(--color-paper));
+  background-image:
+    radial-gradient(120% 60% at 20% 0%, color-mix(in oklab, var(--status-ink) 10%, transparent), transparent 70%),
+    radial-gradient(90% 50% at 90% 100%, color-mix(in oklab, var(--status-ink) 6%, transparent), transparent 70%);
 }
 
 @utility decision-fold {
@@ -1164,6 +1201,8 @@ html[data-resizing] * {
 :root :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"]) { border: 0; box-shadow: none; border-radius: var(--dialog-radius); padding: 28px; gap: 20px; }
 /* Settings is one big dialog with its own room inside: the list of sections, and the open one. */
 :root [data-slot="dialog-content"][data-settings] { padding: 0; gap: 0; }
+/* A dialog that lays out its own room edge to edge, like an event (components/app/event-window.tsx). */
+:root [data-slot="dialog-content"][data-flush] { padding: 0; gap: 0; }
 /* Search drops down from the title bar's search field: the panel grows out of the bar (its top edge on the bar's),
    and the icon and "Search" glide from where they sat in the bar to their place in the taller field. */
 :root [data-slot="dialog-content"][data-search-drop] {
@@ -1198,7 +1237,7 @@ html[data-resizing] * {
 @media (max-width: 767px) {
   :root { --settings-w: calc(100% - 2rem); --settings-h: calc(100% - 2rem); --peek-w: calc(100% - 2rem); }
 }
-:root :is([data-slot="dialog-title"], [data-slot="alert-dialog-title"]) { font-family: var(--font-serif); font-size: var(--text-heading); line-height: var(--text-heading--line-height); font-weight: 400; }
+:root :is([data-slot="dialog-title"], [data-slot="alert-dialog-title"]) { font-family: var(--font-serif); font-size: var(--text-heading); line-height: var(--text-heading--line-height); font-weight: var(--text-heading--font-weight); }
 
 /* Rows: paper rows held in the gray layer, rounder at the ends, with room to breathe. Lists opt in with data-rows. */
 :root [data-rows] { background: var(--hifi-layer); border: 0; border-radius: var(--tray-radius); padding: var(--tray-pad); gap: 3px; }
@@ -1247,7 +1286,9 @@ html[data-resizing] * {
 
 /* Table: one tray. The table sits in the gray layer like the rows do; its labels sit in the tray and the rows are
    paper, split by faint hairlines, rounder at the ends. */
-:root [data-slot="table-container"] { background: var(--hifi-layer); border-radius: var(--tray-radius); padding: 0 var(--tray-pad) var(--tray-pad); }
+:root [data-slot="table-frame"] { background: var(--hifi-layer); border-radius: var(--tray-radius); padding: 0 var(--tray-pad) var(--tray-pad); }
+/* Only what's inside the tray scrolls sideways; the tray's edges stay put. */
+:root [data-slot="table-container"] { border-radius: 0 0 var(--tray-inner-radius) var(--tray-inner-radius); }
 :root [data-slot="table"] { border-collapse: separate; border-spacing: 0; }
 :root [data-slot="table-header"] tr { background: transparent !important; border: 0; }
 :root [data-slot="table-head"] { height: 2.25rem; color: var(--muted-foreground); font-weight: 500; font-size: 0.75rem; border-radius: 0 !important; }

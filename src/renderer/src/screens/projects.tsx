@@ -1,8 +1,7 @@
-import { ImageUp, LayoutGrid, List, Pin, Plus } from 'lucide-react'
+import { Pin, Plus } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { PinTip } from '@/app/onboarding-tips'
 import { markSeen } from '@/app/onboarding'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Toggle } from '@/components/ui/toggle'
@@ -13,76 +12,12 @@ import { useStore } from '@/lib/store'
 import { setPinned, usePinned } from '@/app/pins'
 import { cn } from '@/lib/utils'
 import { Illo } from '@/components/brand/illo/pieces'
-import { ProjectCover } from '@/components/app/project-cover'
+import { ProjectMark } from '@/components/app/project-mark'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useCoverPicker } from '@/app/cover-picker'
 import { archivedLine, bringBackProject } from '@/app/project-archive'
 
-// A project on All projects (Keller, Dec 6, picked B): its cover 6px inside a bordered card, as artifacts are, then
-// its name, when it last changed, and Pin. Nothing else.
-export function ProjectCard({ project, tip }: { project: Project; tip?: boolean }) {
-  const ask = `#/p/${project.id}/home`
-  return (
-    <div className="group/card min-w-0 rounded-card border p-(--artifact-card-pad)">
-      <div className="relative">
-        <a
-          href={ask}
-          aria-label={`Open ${project.name}`}
-          className="block overflow-hidden rounded-artifact-preview bg-muted focus-ring"
-        >
-          <ProjectCover id={project.id} name={project.name} />
-        </a>
-        <CoverButton project={project} />
-      </div>
-      <div className="flex items-center justify-between gap-3 py-2 pr-2 pl-2.5">
-        <div className="min-w-0">
-          <h2 className="type-heading">
-            <a href={ask} className="block truncate hover:underline">
-              {project.name}
-            </a>
-          </h2>
-          {project.updated && (
-            <p className="mt-0.5 text-xs text-muted-foreground">Updated {project.updated}</p>
-          )}
-        </div>
-        <PinButton id={project.id} name={project.name} tip={tip} />
-      </div>
-    </div>
-  )
-}
-
-// The edit button on a card's cover, on hover or keyboard focus: change the cover picture, as in Project settings.
-// It sits beside the cover's link, so it never opens the project.
-function CoverButton({ project }: { project: Project }) {
-  const { busy, pick, input } = useCoverPicker(project)
-  return (
-    <>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Change cover"
-              disabled={!!busy}
-              onClick={pick}
-              className={cn(
-                'absolute top-(--cover-edit-gap) right-(--cover-edit-gap) rounded-(--cover-edit-radius) border bg-background/90 text-foreground opacity-0 group-hover/card:opacity-100 hover:bg-background focus-visible:opacity-100',
-                busy && 'opacity-100'
-              )}
-            />
-          }
-        >
-          <ImageUp />
-        </TooltipTrigger>
-        <TooltipContent>{busy ? 'Uploading…' : 'Change cover'}</TooltipContent>
-      </Tooltip>
-      {input}
-    </>
-  )
-}
-
-// Pinned projects sit in the nav. An icon toggle on its own (Keller, Dec 8): ink when pinned, paper when not.
+// Pinned projects sit in the nav. Just the pin, with no button around it (Keller, Dec 10): filled in ink when
+// pinned, outlined in gray when not, darkening on hover.
 // The first project's carries the one-time tip about pinning (`tip`), which pinning or unpinning anything ends.
 function PinButton({ id, name, tip }: { id: string; name: string; tip?: boolean }) {
   const pinned = usePinned(id)
@@ -94,7 +29,6 @@ function PinButton({ id, name, tip }: { id: string; name: string; tip?: boolean 
           render={
             <Toggle
               ref={setEl}
-              variant="outline"
               size="sm"
               pressed={pinned}
               onPressedChange={(on) => {
@@ -102,7 +36,7 @@ function PinButton({ id, name, tip }: { id: string; name: string; tip?: boolean 
                 setPinned(id, on)
               }}
               aria-label={pinned ? `Unpin ${name} from sidebar` : `Pin ${name} to sidebar`}
-              className="shrink-0 bg-background px-0 data-pressed:border-foreground data-pressed:bg-foreground data-pressed:text-background data-pressed:hover:bg-foreground/90 data-pressed:hover:text-background"
+              className="shrink-0 px-0 text-muted-foreground hover:bg-transparent hover:text-foreground data-pressed:bg-transparent data-pressed:text-foreground"
             />
           }
         >
@@ -118,8 +52,6 @@ function PinButton({ id, name, tip }: { id: string; name: string; tip?: boolean 
 // Every project you're in. For a member of the workspace that's every project there is. With
 // limited access it's the ones you were added to, and there's no "New project": starting one is
 // for members.
-const VIEW_KEY = 'whyspace.projects-view'
-
 export function Projects() {
   useDataVersion()
   const { current, setNewProjectOpen } = useStore()
@@ -129,23 +61,6 @@ export function Projects() {
     (b.archivedAt ?? '').localeCompare(a.archivedAt ?? '')
   )
   const canStart = !current?.limited
-  // Grid or list, remembered on this computer.
-  const [view, setView] = useState(() => {
-    try {
-      return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'grid'
-    } catch {
-      return 'grid'
-    }
-  })
-  const pickView = (v: string) => {
-    setView(v)
-    try {
-      localStorage.setItem(VIEW_KEY, v)
-    } catch {
-      // Without storage it still switches, just for now.
-    }
-  }
-
   const [tab, setTab] = useState<'yours' | 'archived'>('yours')
 
   return (
@@ -164,7 +79,7 @@ export function Projects() {
             )
           }
         />
-        {/* Your projects and the archived ones are tabs (Keller, Dec 6). Grid or list sits beside them. */}
+        {/* Your projects and the archived ones are tabs (Keller, Dec 6). */}
         <Tabs
           value={tab}
           onValueChange={(v) => setTab(v === 'archived' ? 'archived' : 'yours')}
@@ -175,22 +90,6 @@ export function Projects() {
               <TabsTrigger value="yours">Your projects</TabsTrigger>
               <TabsTrigger value="archived">Archived</TabsTrigger>
             </TabsList>
-            {tab === 'yours' && projects.length > 0 && (
-              <ToggleGroup
-                variant="outline"
-                size="sm"
-                value={[view]}
-                onValueChange={([v]) => v && pickView(v)}
-                aria-label="View"
-              >
-                <ToggleGroupItem value="grid" aria-label="Grid" className="px-2.5">
-                  <LayoutGrid />
-                </ToggleGroupItem>
-                <ToggleGroupItem value="list" aria-label="List" className="px-2.5">
-                  <List />
-                </ToggleGroupItem>
-              </ToggleGroup>
-            )}
           </div>
           <TabsContent value="yours" className="flex flex-col">
             {projects.length === 0 ? (
@@ -208,15 +107,8 @@ export function Projects() {
                   </EmptyContent>
                 )}
               </Empty>
-            ) : view === 'list' ? (
-              <ProjectList projects={projects} />
             ) : (
-              // Cards fill the row and never get narrower than their least width (Keller, Dec 6).
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,var(--project-card-min)),1fr))] items-start gap-6">
-                {projects.map((project, i) => (
-                  <ProjectCard key={project.id} project={project} tip={i === 0} />
-                ))}
-              </div>
+              <ProjectList projects={projects} />
             )}
           </TabsContent>
           <TabsContent value="archived" className="flex flex-col">
@@ -229,7 +121,7 @@ export function Projects() {
 }
 
 // The Archived tab: the latest first, each with who archived it (Keller, Nov 24), on the same rows as the list view
-// with its cover in gray. Its name opens it, and members of the workspace can bring it back.
+// with its mark in gray. Its name opens it, and members of the workspace can bring it back.
 export function ArchivedProjects({
   projects,
   canBringBack
@@ -246,7 +138,7 @@ export function ArchivedProjects({
       </Empty>
     )
   return (
-    <div className="flex flex-col gap-2">
+    <div className={LIST}>
       {projects.map((p) => (
         <RowShell key={p.id} project={p} line={archivedLine(p)} gray>
           {canBringBack && (
@@ -260,10 +152,12 @@ export function ArchivedProjects({
   )
 }
 
-// All projects as a list (Keller, Dec 4): a row per project with its cover, its name and when it changed, and Pin.
+// All projects is one list (Keller, Dec 10): a row per project with its mark, its name and Pin, nothing else,
+// two to a line once the page is wide enough. Projects have no cover, so there's no grid of cards.
+const LIST = 'grid gap-2 sm:grid-cols-2'
 function ProjectList({ projects }: { projects: Project[] }) {
   return (
-    <div className="flex flex-col gap-2">
+    <div className={LIST}>
       {projects.map((p, i) => (
         <ProjectRow key={p.id} project={p} tip={i === 0} />
       ))}
@@ -273,14 +167,14 @@ function ProjectList({ projects }: { projects: Project[] }) {
 
 export function ProjectRow({ project, tip }: { project: Project; tip?: boolean }) {
   return (
-    <RowShell project={project} line={project.updated && `Updated ${project.updated}`}>
+    <RowShell project={project}>
       <PinButton id={project.id} name={project.name} tip={tip} />
     </RowShell>
   )
 }
 
-// A bordered row with the cover 6px in, as artifact rows are: the cover, the name with one line under it, and what
-// goes at its end.
+// A bordered row, as artifact rows are: the project's mark, the name in the nav's project card's type (Keller, Dec 10)
+// with one line under it in Archived, and what goes at its end.
 function RowShell({
   project,
   line,
@@ -294,24 +188,23 @@ function RowShell({
 }) {
   const ask = `#/p/${project.id}/home`
   return (
-    <div className="flex items-center gap-4 rounded-artifact-row border p-(--artifact-card-pad) pr-3 text-sm">
-      <a
-        href={ask}
-        aria-label={`Open ${project.name}`}
-        className={cn(
-          'block w-28 shrink-0 overflow-hidden rounded-picture focus-ring',
-          gray && 'grayscale'
-        )}
-      >
-        <ProjectCover id={project.id} name={project.name} className="h-16" />
-      </a>
+    <div className="relative flex min-w-0 items-center gap-3 rounded-artifact-row border py-3.5 pr-3 pl-3.5 text-sm">
+      <ProjectMark
+        project={project.id}
+        look="tile"
+        className={cn('size-8 shrink-0', gray && 'grayscale')}
+      />
       <div className="min-w-0 flex-1">
-        <a href={ask} className="block truncate type-heading hover:underline">
+        <a
+          href={ask}
+          className="block truncate font-medium outline-none after:absolute after:inset-0 after:rounded-artifact-row hover:underline focus-visible:after:focus-ring"
+        >
           {project.name}
         </a>
         {line && <p className="truncate text-xs text-muted-foreground">{line}</p>}
       </div>
-      {children}
+      {/* Over the row's link, so its buttons never open the project. */}
+      {children && <div className="relative">{children}</div>}
     </div>
   )
 }

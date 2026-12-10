@@ -20,6 +20,7 @@ import {
   skipInvite,
   startHereOpen,
   startSteps,
+  touring,
   useOnboarding,
   type Step
 } from './onboarding'
@@ -45,7 +46,8 @@ export function ProjectCorner({ project }: { project: Project }) {
 /** Start here, at the top of a project's side column while it's open. */
 export function StartHereSide({ project, className }: { project: Project; className?: string }) {
   useOnboarding()
-  if (!startHereOpen() || project.archived) return null
+  // It waits for your first project's walkthrough to end (Keller, Dec 9, app/project-tour.tsx).
+  if (!startHereOpen() || project.archived || touring()) return null
   return <StartHere project={project} className={className} />
 }
 

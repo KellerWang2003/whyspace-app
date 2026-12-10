@@ -10,6 +10,7 @@ import {
   type Session
 } from '@/lib/workspace'
 
+import { extrasOf } from '@/components/app/event-extras'
 export { dateOfDay } from '@/lib/days'
 
 // Calendar events: every meeting across your projects, from the meetings in the database. A change
@@ -25,6 +26,8 @@ export type CalEvent = {
   people: string[]
   status: Session['status']
   repeats?: string // "Every Monday"
+  link?: string // MOCKUP
+  thread?: string // MOCKUP
 }
 
 const fromSession = (s: Session): CalEvent => ({
@@ -35,7 +38,8 @@ const fromSession = (s: Session): CalEvent => ({
   end: new Date(s.endsAt).getTime(),
   people: s.people,
   status: s.status,
-  repeats: s.repeats
+  repeats: s.repeats,
+  ...extrasOf(s.title, s.project)
 })
 
 // Stand-ins while a change saves.

@@ -19,13 +19,20 @@ const templates: Record<string, Parameters<typeof renderEmail>[0]> = {
     button: { label: 'Confirm email', url: '{{ .ConfirmationURL }}' },
     why: "Someone created a Whyspace account with {{ .Email }}. If it wasn't you, ignore this email."
   },
-  // Forgot? on the sign-in page. The link opens the web app to choose a new password.
+  // Forgot? on the sign-in page. The link opens the web app on Choose a new password, with the
+  // link's one-time key after the #, and only saving the password spends it: mail scanners (a
+  // school's Outlook) open every link in an email first, and used to spend Supabase's own link
+  // (Dec 9). RedirectTo is the web app's address the app asked for (from the desktop app it has
+  // ?app=desktop), or the Site URL.
   'reset-password': {
     subject: 'Reset your password',
     art: 'reset-password',
     title: 'Reset your password',
-    lines: ["Pick a new one and you're back in. The link works once."],
-    button: { label: 'Choose a new password', url: '{{ .ConfirmationURL }}' },
+    lines: ['Pick a new one, then sign in with it. The link works once.'],
+    button: {
+      label: 'Choose a new password',
+      url: '{{ .RedirectTo }}#token_hash={{ .TokenHash }}&type=recovery'
+    },
     why: "Someone asked to reset the password for {{ .Email }}. If it wasn't you, ignore this email."
   },
   // Changing your email in Settings › Profile. Goes to the new address.

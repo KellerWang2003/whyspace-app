@@ -398,26 +398,41 @@ export function TaskList({
 
           {filters.layout === 'list' ? (
             <Table>
-              <TableHeader className="[&_tr]:border-0 [&_tr]:bg-muted [&_tr]:hover:bg-muted [&_th:first-child]:rounded-l-lg [&_th:last-child]:rounded-r-lg">
+              <TableHeader>
                 <TableRow>
                   <TableHead className="w-10 pl-4" />
-                  <SortableHead id="thread" sort={sort} onSort={toggle} className="w-28 @4xl:w-36">
+                  <SortableHead
+                    id="thread"
+                    sort={sort}
+                    onSort={toggle}
+                    className="w-28 min-w-28 @4xl:w-36"
+                  >
                     Thread
                   </SortableHead>
-                  <SortableHead id="title" sort={sort} onSort={toggle}>
+                  <SortableHead id="title" sort={sort} onSort={toggle} className="min-w-64">
                     Task
                   </SortableHead>
-                  <SortableHead id="status" sort={sort} onSort={toggle} className="w-28 @4xl:w-32">
+                  <SortableHead
+                    id="status"
+                    sort={sort}
+                    onSort={toggle}
+                    className="w-28 min-w-28 @4xl:w-32"
+                  >
                     Status
                   </SortableHead>
-                  <SortableHead id="owner" sort={sort} onSort={toggle} className="w-24 @4xl:w-44">
+                  <SortableHead
+                    id="owner"
+                    sort={sort}
+                    onSort={toggle}
+                    className="w-24 min-w-28 @4xl:w-44"
+                  >
                     Assignees
                   </SortableHead>
                   <SortableHead
                     id="due"
                     sort={sort}
                     onSort={toggle}
-                    className="w-24 pr-4 @4xl:w-28"
+                    className="w-24 min-w-28 pr-4 @4xl:w-28"
                   >
                     Due
                   </SortableHead>

@@ -19,15 +19,16 @@ import { ProjectPage } from '@/app/project'
 import { coverUp, dropCover, liftCover, useCover } from '@/app/opening'
 import { CouldNotLoad, NoAccess, NotSetUp, Opening, WentWrong } from '@/app/rare-states'
 import { Today } from '@/app/today'
+import { CalendarPage } from '@/app/calendar-page'
 import { useWorkHere } from '@/app/work-here'
 import { checkSavedDecisions } from '@/lib/clash-check'
 import { followContextDocs } from '@/app/context-docs'
 import { followDocChecks } from '@/app/doc-checks'
 import { startMeetingLooks } from '@/app/granola-model'
 import { startClashEmails } from '@/app/clash-emails'
-import { errorText } from '@/lib/data'
+import { errorText, signOut } from '@/lib/data'
 import { watchErrors } from '@/lib/errors'
-import { OPENED } from '@/lib/links'
+import { OPENED, onAskToSignIn } from '@/lib/links'
 import { platform } from '@/lib/platform'
 import { navigate, useRoute } from '@/lib/router'
 import { StoreProvider } from '@/lib/store'
@@ -54,7 +55,7 @@ import { AllowTool, SignInToConnect } from '@/screens/allow-tool'
 import { GitHubReturn } from '@/screens/github-return'
 import { GranolaReturn } from '@/screens/granola-return'
 import { OpenInApp } from '@/screens/open-in-app'
-import { Join, NewPassword, ResetPassword, SignIn, SignUp } from '@/screens/auth'
+import { Join, NewPassword, PasswordChanged, ResetPassword, SignIn, SignUp } from '@/screens/auth'
 import { OverlayPage } from '@/screens/desktop-overlay'
 import { resetOverlay } from '@/screens/overlay-model'
 import { OverlayWindow } from '@/screens/overlay-window'
@@ -106,6 +107,7 @@ function Screen(): React.JSX.Element {
         <Testing />
       </Suspense>
     )
+  if (first === 'calendar') return <CalendarPage />
   if (first === 'projects') return <Projects />
   if (first === 'duet') return <DuetPage view={second} />
   if (first === 'chats') return <ChatsPage id={second} item={third} />
@@ -165,26 +167,33 @@ function sentLink(route: string[]): { code: string } | null {
 }
 
 // What a link from an account email came to, said once. Signed out, it's a note on sign in.
-// Signed in, it's a toast.
+// Signed in, it's a toast. A new password or a new email always signs in again with it (Keller,
+// Dec 9): the link signs out of this browser, and sign in says why.
 const GONE = 'That link doesn’t work anymore. It may be used or expired.'
 const HALF = 'Almost done. Open the link we sent to your other email too.'
+const PASSWORD_CHANGED = 'Password changed. Sign in with your new password.'
+const EMAIL_CHANGED = 'Your email changed. Sign in with your new email.'
+const EMAIL_GONE =
+  'That link doesn’t work anymore. If your email already changed, sign in with the new one.'
 const mail = OPENED.link
+const emailChanged = mail?.kind === 'email' && mail.state === 'open'
 const signInNote =
   mail?.kind === 'confirm' && mail.state === 'expired'
     ? 'That link doesn’t work anymore. If you already confirmed your email, sign in.'
-    : mail?.kind === 'email' && mail.state === 'expired'
-      ? GONE
-      : mail?.kind === 'email' && mail.state === 'half'
-        ? HALF
-        : undefined
+    : emailChanged
+      ? EMAIL_CHANGED
+      : mail?.kind === 'email' && mail.state === 'expired'
+        ? EMAIL_GONE
+        : mail?.kind === 'email' && mail.state === 'half'
+          ? HALF
+          : undefined
 let told = false
 function tellAboutLink(): void {
   if (told || !mail) return
   told = true
   if (mail.kind === 'confirm' && mail.state === 'open') toast('Email confirmed')
-  if (mail.kind === 'email' && mail.state === 'open') toast('Your email changed')
   if (mail.kind === 'email' && mail.state === 'half') toast(HALF)
-  if (mail.kind === 'email' && mail.state === 'expired') toast.error(GONE)
+  if (mail.kind === 'email' && mail.state === 'expired') toast.error(EMAIL_GONE)
 }
 
 // The ways in, or the app, depending on whether someone is signed in.
@@ -209,14 +218,59 @@ function SessionGate(): React.JSX.Element {
     setShownLink(linkKey)
     if (linkKey) setDoor('link')
   }
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(mail?.email ?? '')
   const [linkExpired, setLinkExpired] = useState(resetExpired)
   const [note, setNote] = useState(signInNote)
-  // A reset link that works signs you in on the web app, to choose a new password before the app
-  // opens. Supabase also says so with PASSWORD_RECOVERY, and it tells the app's other tabs too.
+  // The reset email's one-time key: Choose a new password shows, and saving spends it.
+  const [reset, setReset] = useState(OPENED.reset)
+  // A reset link from before the key (or one handed to the desktop app) signs in to choose a new
+  // password. Supabase also says so with PASSWORD_RECOVERY, and it tells the app's other tabs too.
   const [choosing, setChoosing] = useState(mail?.kind === 'recovery' && mail.state === 'open')
+  // A new password chosen in the browser for the desktop app: signing in happens there.
+  const [changedForApp, setChangedForApp] = useState(false)
+  // A confirmed new email signs out of this browser first, so nothing flashes before sign in.
+  const [leaving, setLeaving] = useState(emailChanged)
   // Handing over to the desktop app, until they choose the web app instead.
   const [handing, setHanding] = useState(handingOver)
+
+  useEffect(() => {
+    if (!emailChanged) return
+    signOut()
+      .catch(() => undefined)
+      .finally(() => setLeaving(false))
+  }, [])
+
+  // The desktop app finishes its email links in app/app-links.ts, and asks for signing in again.
+  useEffect(
+    () =>
+      onAskToSignIn((ask) => {
+        setEmail(ask.email ?? '')
+        setNote(ask.note)
+        setLinkExpired(false)
+        setDoor('sign-in')
+      }),
+    []
+  )
+
+  // The new password is saved and this browser or app signed out: sign in again with it, or in the
+  // desktop app when it asked for the link.
+  const passwordSaved = (savedEmail?: string): void => {
+    const forApp = !!reset?.fromDesktop
+    setReset(null)
+    setChoosing(false)
+    if (savedEmail) setEmail(savedEmail)
+    if (forApp) return setChangedForApp(true)
+    setNote(PASSWORD_CHANGED)
+    setDoor('sign-in')
+  }
+  // The key was used or has expired: send a new link.
+  const resetSpent = (): void => {
+    setReset(null)
+    setChoosing(false)
+    if (session) return void toast.error(GONE)
+    setLinkExpired(true)
+    setDoor('reset')
+  }
 
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event, next) => {
@@ -245,7 +299,16 @@ function SessionGate(): React.JSX.Element {
 
   // Anything but the workspace, like signing in, takes the opening cover down (app/opening.tsx).
   const workspace =
-    !!session && !choosing && !allowing && !returning && !granolaBack && !askedReset && !handing
+    !!session &&
+    !choosing &&
+    !reset &&
+    !changedForApp &&
+    !leaving &&
+    !allowing &&
+    !returning &&
+    !granolaBack &&
+    !askedReset &&
+    !handing
   useLayoutEffect(() => {
     if (handing || (session !== undefined && !workspace)) dropCover()
   }, [session, workspace, handing])
@@ -259,9 +322,26 @@ function SessionGate(): React.JSX.Element {
         onWeb={() => setHanding(null)}
       />
     )
-  if (session === undefined) return <div className="h-svh bg-sidebar" aria-busy="true" />
-  if (session && choosing)
-    return <NewPassword email={session.user.email} onDone={() => setChoosing(false)} />
+  if (changedForApp)
+    return (
+      <PasswordChanged
+        onWeb={() => {
+          setChangedForApp(false)
+          setNote(PASSWORD_CHANGED)
+          setDoor('sign-in')
+        }}
+      />
+    )
+  if (reset || (session && choosing))
+    return (
+      <NewPassword
+        email={session?.user.email}
+        resetKey={reset?.tokenHash}
+        onDone={passwordSaved}
+        onExpired={resetSpent}
+      />
+    )
+  if (session === undefined || leaving) return <div className="h-svh bg-sidebar" aria-busy="true" />
   // Someone adding Whyspace to an AI tool gets the allow page instead of the app. Signed out, they
   // sign in on it first (below).
   if (session && allowing)
@@ -302,10 +382,18 @@ function SessionGate(): React.JSX.Element {
     return <Join key={link.code} code={link.code} onSignIn={go('sign-in')} onForgot={go('reset')} />
   // Signed out on the allow page, signing in happens there, under the tool's name.
   if (allowing) return <SignInToConnect tool={allowing.tool} email={email} onForgot={go('reset')} />
-  return <SignIn email={email} note={note} onSignUp={go('sign-up')} onForgot={go('reset')} />
+  return (
+    <SignIn
+      key={note ?? ''}
+      email={email}
+      note={note}
+      onSignUp={go('sign-up')}
+      onForgot={go('reset')}
+    />
+  )
 }
 
-// Opening: everything you can see, then the covers and photos the first page shows, so they arrive with it.
+// Opening: everything you can see, then the photos the first page shows, so they arrive with it.
 const openWorkspace = (): Promise<void> => loadWorkspace().then(() => warmPictures())
 
 // How long the app trusts what it loaded before coming back to the window reloads it.

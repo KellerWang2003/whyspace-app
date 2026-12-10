@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Layers,
   Pencil,
+  Plus,
   Radio,
   Repeat,
   Trash2,
@@ -63,6 +64,7 @@ const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n
 const snap = (m: number) => Math.round(m / SNAP) * SNAP
 
 type Ctx = {
+  tall?: boolean
   project?: string
   today: number
   all: CalEvent[]
@@ -88,12 +90,14 @@ export function Calendar({
   project,
   today: todayDay,
   decisions = [],
-  title = null
+  title = null,
+  tall = false
 }: {
   project?: string
   today: number
   decisions?: Decision[]
   title?: string | null
+  tall?: boolean
 }) {
   const all = useEvents()
   const today = dateOfDay(todayDay)
@@ -118,6 +122,7 @@ export function Calendar({
     setDetail(null)
   }
   const ctx: Ctx = {
+    tall,
     project,
     today,
     all,
@@ -207,6 +212,12 @@ export function Calendar({
         </div>
         <span className="text-sm tabular-nums">{label}</span>
         <div className="ml-auto flex items-center gap-2">
+          {tall && (
+            <Button size="sm" onClick={() => setDraft({})}>
+              <Plus />
+              New event
+            </Button>
+          )}
           {project && (
             <Toggle
               variant="outline"
@@ -469,7 +480,7 @@ function TimeGrid({ ctx, days, events }: { ctx: Ctx; days: number[]; events: Cal
         <div
           ref={scrollRef}
           onScroll={ctx.closePopover}
-          className="relative max-h-[28rem] overflow-y-auto"
+          className={cn("relative overflow-y-auto", ctx.tall ? "max-h-[calc(100vh-15rem)]" : "max-h-[28rem]")}
         >
           <div className="flex" style={{ height: 24 * HOUR }}>
             <div className="relative w-11 shrink-0 select-none">

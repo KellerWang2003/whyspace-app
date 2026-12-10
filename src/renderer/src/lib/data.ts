@@ -4,6 +4,7 @@ import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js'
 import { every } from './every'
 import { sentence, toDay } from './format'
 import { platform } from './platform'
+import type { PracticeSeed } from './practice'
 import { WEB_APP_URL } from './router'
 import { projectUrl, supabase } from './supabase'
 import type { Database, Json, Tables } from './database.types'
@@ -1824,36 +1825,6 @@ export async function updateProject(
   fail(error)
 }
 
-// A project's cover, the picture on its card in All projects. It goes in the project's folder of
-// the project-covers store, where everyone in the project sees it and can change it. A project
-// keeps one: the picture it replaces is removed.
-export async function uploadCover(projectId: string, file: File): Promise<void> {
-  const before = await coverPath(projectId)
-  const path = await storePicture('project-covers', projectId, file)
-  const { error } = await supabase.from('projects').update({ cover_path: path }).eq('id', projectId)
-  if (error) await dropPicture('project-covers', path)
-  fail(error)
-  await dropPicture('project-covers', before)
-}
-
-// Back to the painted cover.
-export async function removeCover(projectId: string): Promise<void> {
-  const before = await coverPath(projectId)
-  const { error } = await supabase.from('projects').update({ cover_path: null }).eq('id', projectId)
-  fail(error)
-  await dropPicture('project-covers', before)
-}
-
-async function coverPath(projectId: string): Promise<string | null> {
-  const { data, error } = await supabase
-    .from('projects')
-    .select('cover_path')
-    .eq('id', projectId)
-    .maybeSingle()
-  fail(error)
-  return data?.cover_path ?? null
-}
-
 // Your own pin and last visit; nobody else's. A project you pin again goes to the end of your pinned ones.
 export async function setProjectPinned(
   projectId: string,
@@ -3376,14 +3347,15 @@ export async function previewInvite(code: string): Promise<InvitePreview | null>
   }
 }
 
-// Makes the account for an invite, or checks the password of the one its email already has, and
-// lets it into the workspace. Sign in with the same email and password after.
-export async function acceptInvite(
+// Makes the account for an invite's email, with the name and password chosen on Create your
+// account, and nothing more: the invite waits in the app until they take it (Keller, Dec 10).
+// An email that already has an account signs in instead. Sign in with the same email and password after.
+export async function createInvitedAccount(
   code: string,
   name: string,
   password: string
-): Promise<{ email: string; workspace_id: string; project_id: string | null }> {
-  return callFunction('join', { action: 'accept', code, name, password })
+): Promise<{ email: string }> {
+  return callFunction('join', { action: 'account', code, name, password })
 }
 
 // ---- Your account ---------------------------------------------------------------
@@ -3453,9 +3425,11 @@ export async function signOut(): Promise<void> {
   fail(error)
 }
 
-// Forgot your password: Supabase emails a link that opens the web app, signed in, to choose a new
-// password (App.tsx). Asked for from the desktop app, the web app hands it back there, and the
-// desktop app asks for the new password instead.
+// Forgot your password: Supabase emails a link that opens the web app on Choose a new password
+// (App.tsx), with a one-time key after the # (the Reset password template in Supabase,
+// supabase/templates). The key is only spent when the new password is saved (redeemResetKey), so a
+// mail scanner opening the link first spends nothing. Asked for from the desktop app, the password
+// is still chosen in the browser, and the desktop app signs in with it after.
 export async function sendResetLink(email: string): Promise<void> {
   const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
     redirectTo: landing({ link: platform.kind === 'desktop' ? 'reset' : undefined })
@@ -3463,9 +3437,18 @@ export async function sendResetLink(email: string): Promise<void> {
   if (error) throw error
 }
 
-export async function setNewPassword(password: string): Promise<void> {
-  const { error } = await supabase.auth.updateUser({ password })
+// Spends the reset email's key, which signs in to save the new password. Supabase's own error
+// says when the key was used or has expired (code otp_expired).
+export async function redeemResetKey(tokenHash: string): Promise<void> {
+  const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: 'recovery' })
   if (error) throw error
+}
+
+// Saves the new password, and gives back the email it's for.
+export async function setNewPassword(password: string): Promise<string | undefined> {
+  const { data, error } = await supabase.auth.updateUser({ password })
+  if (error) throw error
+  return data.user?.email ?? undefined
 }
 
 // Changes the email you sign in with. Supabase emails the new address a link, and nothing
@@ -3476,4 +3459,43 @@ export async function changeEmail(email: string): Promise<void> {
     { emailRedirectTo: landing({ link: 'email' }) }
   )
   if (error) throw error
+}
+
+// ---- The practice account ------------------------------------------------------
+
+/** Who you are, from your real account, to start the practice account with (lib/practice.ts): your profile and
+ * settings, the workspace you're in as one of your own, and its AI credits, so Bobbin's box looks as it does. */
+export async function practiceSeed(workspaceId: string, photo?: string): Promise<PracticeSeed> {
+  const { data: auth, error: authError } = await supabase.auth.getUser()
+  fail(authError)
+  const user = auth.user
+  if (!user) throw new Error('Sign in first.')
+  const [profile, workspace, credits] = await Promise.all([
+    supabase
+      .from('profiles')
+      .select('id, user_id, name, email, title, avatar_path')
+      .eq('user_id', user.id)
+      .single(),
+    supabase.from('workspaces').select('id, name, owner_id, ai_on').eq('id', workspaceId).single(),
+    loadAiCredits()
+  ])
+  fail(profile.error)
+  fail(workspace.error)
+  if (!profile.data || !workspace.data) throw new Error('Your account could not be read.')
+  const settings = await supabase
+    .from('member_settings')
+    .select(
+      'profile_id, duet_level, duet_answers_in_slack, duet_asks_to_log, email_decisions_to_confirm, email_updates_to_make, email_clashes, email_meeting_invites, email_mentions'
+    )
+    .eq('profile_id', profile.data.id)
+    .maybeSingle()
+  return {
+    userId: user.id,
+    email: user.email ?? '',
+    profile: profile.data,
+    workspace: workspace.data,
+    settings: settings.data,
+    credits: credits?.find((c) => c.workspace_id === workspaceId) ?? null,
+    photo
+  }
 }

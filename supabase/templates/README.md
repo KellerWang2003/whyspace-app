@@ -24,7 +24,7 @@ Under **Authentication › URL Configuration**, the Site URL is `https://app.why
 
 Under **Authentication › Emails › SMTP Settings**, the sender is `noreply@mail.whyspace.app`, named Whyspace, through Resend. The emails Whyspace sends itself come from the same address.
 
-The reset email must keep the `{{ .ConfirmationURL }}` link. A code (`{{ .Token }}`) doesn't work with the app's reset page.
+The reset email's link is `{{ .RedirectTo }}#token_hash={{ .TokenHash }}&type=recovery`, never `{{ .ConfirmationURL }}` and never a code (`{{ .Token }}`). It opens the web app's Choose a new password with the link's one-time key, and only Save password spends it (`redeemResetKey` in `lib/data.ts`). Supabase's own link is spent the moment anything opens it, and mail scanners, like a school's Outlook, open every link in an email before the person does, so their click found it used (Dec 9). Paste this template only once the web app that reads the key is live on app.whyspace.app.
 
 ## Changing them
 

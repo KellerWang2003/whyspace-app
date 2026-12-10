@@ -32,8 +32,8 @@ import { SpotArt } from '@/components/brand/spot-art'
 import { AccessField } from '@/components/app/access-field'
 import { NewProjectIconButton } from '@/components/app/project-icon-picker'
 import { defaultIcon, type ProjectIcon } from '@/components/app/project-icon'
-import { WorkspaceDialog } from '@/screens/welcome'
-import { hasSeen, markSeen } from '@/app/onboarding'
+import { InvitedDialog, WorkspaceDialog } from '@/screens/welcome'
+import { hasSeen, markSeen, startTour, tourDue } from '@/app/onboarding'
 import { ConnectToolsDialog, openConnectTools } from './connect-tools-dialog'
 
 // Everything the nav opens on top of the current screen lives here, so Search, New project, Invite,
@@ -46,6 +46,7 @@ export function GlobalDialogs() {
       <NewProjectDialog />
       <InviteDialog />
       <WorkspaceDialog />
+      <InvitedDialog />
       <ConnectToolsDialog />
     </>
   )
@@ -68,7 +69,6 @@ function NewProjectDialog() {
 
   const create = async () => {
     if (!current || !name.trim()) return
-    // Your first project opens Connect your AI tools over its Home, once (Keller, Dec 8).
     const first = !PROJECTS.some((p) => p.createdBy === ME.id)
     setBusy(true)
     let id = ''
@@ -80,7 +80,10 @@ function NewProjectDialog() {
     if (!ok) return
     close()
     navigate(`/p/${id}/home`)
-    if (first && !hasSeen('connect')) {
+    // Your first project starts its walkthrough right away (Keller, Dec 9, app/project-tour.tsx), which opens Connect
+    // your AI tools as it ends. Someone who saw it already gets Connect at once, as before.
+    if (tourDue(first)) startTour(id)
+    else if (first && !hasSeen('connect')) {
       markSeen('connect')
       openConnectTools()
     }
