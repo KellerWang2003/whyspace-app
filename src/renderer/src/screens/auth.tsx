@@ -9,22 +9,22 @@ import { WhyspaceLockup } from '@/components/brand/logo'
 import { WelcomeBadge, WelcomeLine } from '@/components/brand/welcome-art'
 import { accountProblem, type Problem } from '@/lib/account-problems'
 import {
-  acceptInvite,
+  createInvitedAccount,
   errorText,
   isTheirAnswer,
   previewInvite,
+  redeemResetKey,
   resendConfirmation,
   sendResetLink,
   setNewPassword,
   signIn,
+  signOut,
   signUp,
   type InvitePreview
 } from '@/lib/data'
 import { INVITE_ONLY } from '@/lib/invite-only'
 import { platform } from '@/lib/platform'
-import { replaceRoute } from '@/lib/router'
 import { cn } from '@/lib/utils'
-import { chooseWorkspace } from '@/lib/workspace'
 
 // The ways in: signing in, creating an account, joining with the link from an invite email, and
 // resetting your password (from the wireframe's #/playground/system/login). Art on the left in a
@@ -324,11 +324,11 @@ export function SignUp({
             </Button>
           </FieldGroup>
           <p className="text-sm text-muted-foreground">
-            Didn’t get it?{' '}
+            Didn’t get it? Look in spam or junk,{' '}
             <button type="button" onClick={sendAgain} disabled={!!busy} className={LINK}>
-              {busy === 'again' ? 'Sending…' : 'Send it again'}
-            </button>{' '}
-            or{' '}
+              {busy === 'again' ? 'Sending…' : 'send it again'}
+            </button>
+            , or{' '}
             <button type="button" onClick={otherEmail} disabled={!!busy} className={LINK}>
               use a different email
             </button>
@@ -435,13 +435,12 @@ const Checking = ({ children }: { children: ReactNode }) => (
   </p>
 )
 
-// A workspace's name can be long. The button names it only when it fits.
-const joinLabel = (workspace: string) =>
-  workspace.length <= 24 ? `Join ${workspace}` : 'Join the workspace'
-
-// The link in an invite email opens here. It says which workspace (and project) and which email
-// it's for, and whoever holds it reads that inbox, so there's nothing to confirm: your name and a
-// password, and you're in. An email that already has an account joins with its password.
+// The link in an invite email opens here, and the first thing it asks is to create your account
+// (Keller, Dec 10): the account is yours, so nothing on it names the workspace that invited you.
+// Whoever holds the link reads that inbox, so there's nothing to confirm: your name and a password,
+// and you're signed in. Creating your own workspace comes next, and the invite after that, as a
+// pop-up over your Today (InvitedDialog in screens/welcome.tsx). An email that already has an account
+// signs in with its password instead, and the invite waits there the same way.
 export function Join({
   code,
   onSignIn,
@@ -476,7 +475,7 @@ export function Join({
     }
   }, [code, tries])
 
-  async function join(e: FormEvent) {
+  async function create(e: FormEvent) {
     e.preventDefault()
     if (!invite) return
     if (!invite.has_account && !name.trim())
@@ -488,24 +487,25 @@ export function Join({
       return setProblem({ text: 'Use at least 8 characters for your password.', field: 'password' })
     setBusy(true)
     setProblem(null)
-    let email: string
-    try {
-      const joined = await acceptInvite(code, name.trim(), password)
-      email = joined.email
-      // The invite is used, so its link has nothing left to do: the app opens on Today, in the
-      // workspace it was for.
-      chooseWorkspace(joined.workspace_id)
-      replaceRoute('/today')
-    } catch (err) {
-      setProblem({ text: errorText(err), field: isTheirAnswer(err) ? 'password' : undefined })
-      return setBusy(false)
+    if (!invite.has_account) {
+      try {
+        await createInvitedAccount(code, name.trim(), password)
+      } catch (err) {
+        setProblem({ text: errorText(err), field: isTheirAnswer(err) ? 'password' : undefined })
+        return setBusy(false)
+      }
     }
     try {
-      // Signing in switches the app to Today.
-      await signIn(email, password)
-    } catch {
-      toast('You’re in. Sign in to open Whyspace.')
-      onSignIn(email)
+      // Signing in opens the app on the link, which hands over to Create your workspace, or to
+      // Today with the invite over it.
+      await signIn(invite.email, password)
+    } catch (err) {
+      if (invite.has_account) {
+        setProblem({ ...signInProblem(err, invite.email), field: 'password' })
+        return setBusy(false)
+      }
+      toast('Your account is ready. Sign in to open Whyspace.')
+      onSignIn(invite.email)
     }
   }
 
@@ -513,7 +513,7 @@ export function Join({
     return (
       <AuthSplit art={<WelcomeBadge name={name} />}>
         <Notice
-          title="Whyspace couldn’t check your invite"
+          title="Whyspace couldn’t check your link"
           actions={
             <Button
               className="h-10"
@@ -533,7 +533,7 @@ export function Join({
   if (invite === undefined)
     return (
       <AuthSplit art={<WelcomeBadge name={name} />}>
-        <Checking>Checking your invite…</Checking>
+        <Checking>Checking your link…</Checking>
       </AuthSplit>
     )
   if (!invite)
@@ -552,27 +552,25 @@ export function Join({
       </AuthSplit>
     )
 
-  const where = invite.project_name
-    ? `${invite.project_name} in ${invite.workspace_name}`
-    : invite.workspace_name
+  const theirs = invite.has_account
   return (
-    <AuthSplit art={<WelcomeBadge name={name} />}>
-      <form noValidate onSubmit={join} className={FORM}>
+    <AuthSplit art={theirs ? <WelcomeLine /> : <WelcomeBadge name={name} />}>
+      <form noValidate onSubmit={create} className={FORM}>
         <div className="space-y-2">
-          <h1 className="type-display">Join {invite.workspace_name}</h1>
-          <p className="text-sm text-muted-foreground">
-            {invite.invited_by_name
-              ? `${invite.invited_by_name} invited ${invite.email} to ${where}.`
-              : `This invite is for ${invite.email}, to ${where}.`}
-            {invite.has_account ? ' You already have an account. Enter its password to join.' : ''}
-          </p>
+          <h1 className="type-display">{theirs ? 'Sign in' : 'Create your account'}</h1>
+          {theirs && (
+            <p className="text-sm text-muted-foreground">
+              You already have an account with {invite.email}.
+            </p>
+          )}
         </div>
         <FieldGroup className="gap-5">
-          {!invite.has_account && (
+          {!theirs && (
             <Field data-invalid={problem?.field === 'name' || undefined}>
-              <FieldLabel htmlFor={`${id}-name`}>Your name</FieldLabel>
+              <FieldLabel htmlFor={`${id}-name`}>Name</FieldLabel>
               <Input
                 id={`${id}-name`}
+                autoFocus={!invite.name}
                 autoComplete="name"
                 className="h-10"
                 value={name}
@@ -580,15 +578,25 @@ export function Join({
               />
             </Field>
           )}
-          {/* Forgot? comes after Join in the page, so Tab goes password, Join, then Forgot?; it's
-              drawn in the password label's row, over a hidden copy that keeps its room. */}
+          {/* The link only proves this inbox, so the email is the invite's. */}
+          <Field>
+            <FieldLabel htmlFor={`${id}-email`}>Email</FieldLabel>
+            <Input
+              id={`${id}-email`}
+              type="email"
+              autoComplete="email"
+              className="h-10"
+              value={invite.email}
+              readOnly
+            />
+          </Field>
+          {/* Forgot? comes after the button in the page, so Tab goes password, the button, then
+              Forgot?; it's drawn in the password label's row, over a hidden copy that keeps its room. */}
           <div className="relative flex flex-col gap-5">
             <Field data-invalid={problem?.field === 'password' || undefined}>
               <div className="flex items-baseline">
-                <FieldLabel htmlFor={`${id}-pw`}>
-                  {invite.has_account ? 'Password' : 'Choose a password'}
-                </FieldLabel>
-                {invite.has_account && (
+                <FieldLabel htmlFor={`${id}-pw`}>Password</FieldLabel>
+                {theirs && (
                   <span aria-hidden className="invisible ml-auto text-sm">
                     Forgot?
                   </span>
@@ -597,18 +605,25 @@ export function Join({
               <Input
                 id={`${id}-pw`}
                 type="password"
-                autoComplete={invite.has_account ? 'current-password' : 'new-password'}
+                autoFocus={theirs || !!name}
+                autoComplete={theirs ? 'current-password' : 'new-password'}
                 className="h-10"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
-              {!invite.has_account && <FieldDescription>At least 8 characters.</FieldDescription>}
+              {!theirs && <FieldDescription>At least 8 characters.</FieldDescription>}
             </Field>
             <FieldError>{problem?.text}</FieldError>
             <Button type="submit" className="h-10" disabled={busy}>
-              {busy ? 'Joining…' : joinLabel(invite.workspace_name)}
+              {theirs
+                ? busy
+                  ? 'Signing in…'
+                  : 'Sign in'
+                : busy
+                  ? 'Creating your account…'
+                  : 'Create account'}
             </Button>
-            {invite.has_account && (
+            {theirs && (
               <button
                 type="button"
                 onClick={() => onForgot(invite.email)}
@@ -620,9 +635,9 @@ export function Join({
           </div>
         </FieldGroup>
         <p className="text-sm text-muted-foreground">
-          Not {invite.email}?{' '}
+          {theirs ? `Not ${invite.email}? ` : 'Have an account? '}
           <button type="button" onClick={() => onSignIn()} className={LINK}>
-            Sign in with another email
+            {theirs ? 'Sign in with another email' : 'Sign in'}
           </button>
         </p>
       </form>
@@ -708,11 +723,11 @@ export function ResetPassword({
             </Button>
           </FieldGroup>
           <p className="text-sm text-muted-foreground">
-            Didn’t get it?{' '}
+            Didn’t get it? Look in spam or junk,{' '}
             <button type="button" onClick={sendAgain} disabled={!!busy} className={LINK}>
-              {busy === 'again' ? 'Sending…' : 'Send it again'}
-            </button>{' '}
-            or{' '}
+              {busy === 'again' ? 'Sending…' : 'send it again'}
+            </button>
+            , or{' '}
             <button type="button" onClick={otherEmail} disabled={!!busy} className={LINK}>
               use a different email
             </button>
@@ -756,14 +771,30 @@ export function ResetPassword({
   )
 }
 
-// The reset link opens the web app signed in, on this screen: the new password, twice. Saving opens
-// the app.
-export function NewPassword({ email, onDone }: { email?: string; onDone: () => void }) {
+// The reset link opens the web app on this screen: the new password, twice. Saving spends the
+// link's one-time key (resetKey), saves the password and signs out, so you sign in again with it
+// (Keller, Dec 9). Opening the link spends nothing, since mail scanners open links too. Without a
+// key (a reset link from before, already signed in) it only saves and signs out. A key that was
+// used or has expired goes back to sending a new link (onExpired).
+export function NewPassword({
+  email,
+  resetKey,
+  onDone,
+  onExpired
+}: {
+  email?: string
+  resetKey?: string
+  /** Saved and signed out: the email to sign in with, when Supabase said it. */
+  onDone: (email?: string) => void
+  onExpired: () => void
+}) {
   const id = useId()
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<Problem | null>(null)
+  // The key works once: a second try (the password was refused) uses the sign-in it gave.
+  const [redeemed, setRedeemed] = useState(false)
 
   async function save(e: FormEvent) {
     e.preventDefault()
@@ -773,14 +804,26 @@ export function NewPassword({ email, onDone }: { email?: string; onDone: () => v
       return setProblem({ text: 'Those passwords don’t match.', field: 'confirm' })
     setBusy(true)
     setProblem(null)
+    if (resetKey && !redeemed) {
+      try {
+        await redeemResetKey(resetKey)
+        setRedeemed(true)
+      } catch (err) {
+        if (linkSpent(err)) return onExpired()
+        setProblem(accountProblem(err))
+        return setBusy(false)
+      }
+    }
+    let saved: string | undefined
     try {
-      await setNewPassword(password)
-      toast('Password changed')
-      onDone()
+      saved = await setNewPassword(password)
     } catch (err) {
       setProblem(accountProblem(err))
-      setBusy(false)
+      return setBusy(false)
     }
+    // Signing out only ends this browser's or app's sign-in, and never fails the change.
+    await signOut().catch(() => undefined)
+    onDone(saved)
   }
 
   return (
@@ -820,6 +863,45 @@ export function NewPassword({ email, onDone }: { email?: string; onDone: () => v
           </Button>
         </FieldGroup>
       </form>
+    </AuthSplit>
+  )
+}
+
+// Supabase's answer when a link's key was used or is too old.
+function linkSpent(e: unknown): boolean {
+  const code = e && typeof e === 'object' && 'code' in e ? e.code : undefined
+  const status = e && typeof e === 'object' && 'status' in e ? e.status : undefined
+  return code === 'otp_expired' || status === 403
+}
+
+// A new password chosen in the browser for the desktop app: signing in happens there, with it.
+export function PasswordChanged({ onWeb }: { onWeb: () => void }) {
+  return (
+    <AuthSplit art={<WelcomeLine />}>
+      <div className={FORM}>
+        <div className="space-y-2">
+          <h1 className="type-display">Password changed</h1>
+          <p className="text-sm text-muted-foreground">
+            Open the Whyspace app and sign in with your new password.
+          </p>
+        </div>
+        <FieldGroup className="gap-5">
+          <Button
+            type="button"
+            className="h-10"
+            onClick={() => (window.location.href = 'whyspace://open')}
+          >
+            Open Whyspace
+          </Button>
+        </FieldGroup>
+        <p className="text-sm text-muted-foreground">
+          Or{' '}
+          <button type="button" onClick={onWeb} className={LINK}>
+            sign in on the web
+          </button>
+          .
+        </p>
+      </div>
     </AuthSplit>
   )
 }

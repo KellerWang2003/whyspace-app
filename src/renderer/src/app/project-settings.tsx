@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Archive, ArchiveRestore, ImagePlus, MoreHorizontal, UserPlus } from 'lucide-react'
+import { Archive, ArchiveRestore, MoreHorizontal, UserPlus } from 'lucide-react'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -32,9 +32,7 @@ import { Separator } from '@/components/ui/separator'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { PersonAvatar } from '@/components/app/person'
-import { ProjectCover } from '@/components/app/project-cover'
 import { ProjectIconButton } from '@/components/app/project-icon-picker'
-import { useCoverPicker } from './cover-picker'
 import { archiveProject, bringBackProject } from './project-archive'
 import { AI_TOOLS as TOOL_LOGOS, ToolLogo } from '@/components/app/tool-logo'
 import { addProjectMember, removeProjectMember } from '@/lib/data'
@@ -389,50 +387,15 @@ export function AddRow({
   )
 }
 
-// The project's look in one row: its mark (click it for the colors and icons), then its cover. The
-// cover is the placeholder painted in the project's color, or a picture anyone in the project uploads.
-// A pick saves at once. There's no helper text: the picker only offers what a cover takes, and a toast
-// says why a file can't be used.
-// The cover hook lives in its own file so this one stays components only (fast refresh).
+// The project's look: its mark. Click it for the colors and icons; a pick saves at once. Projects have no cover
+// (Keller, Dec 10).
 export function LookField({ project }: { project: Project }) {
-  const { busy, pick, remove, input } = useCoverPicker(project)
   return (
     <Field>
       <FieldLabel>Look</FieldLabel>
-      <div className="flex flex-wrap items-center gap-4 rounded-xl border p-3">
+      <div className="flex items-center gap-4 rounded-xl border py-2 pr-2 pl-4">
+        <span className="flex-1 text-sm">Icon and color</span>
         <ProjectIconButton id={project.id} className="size-9" />
-        <span aria-hidden className="h-8 w-px bg-border" />
-        <div className="w-32 shrink-0 overflow-hidden rounded-lg">
-          <ProjectCover id={project.id} name={project.name} className="h-12" />
-        </div>
-        <div className="flex flex-wrap items-center gap-1">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-muted-foreground"
-            disabled={!!busy}
-            onClick={pick}
-          >
-            <ImagePlus />
-            {busy === 'uploading'
-              ? 'Uploading…'
-              : project.cover
-                ? 'Change picture'
-                : 'Upload a picture'}
-          </Button>
-          {project.cover && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-muted-foreground"
-              disabled={!!busy}
-              onClick={() => void remove()}
-            >
-              {busy === 'removing' ? 'Removing…' : 'Remove picture'}
-            </Button>
-          )}
-        </div>
-        {input}
       </div>
     </Field>
   )

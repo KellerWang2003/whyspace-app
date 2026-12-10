@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -26,12 +26,15 @@ import {
 } from '@/lib/data'
 import { formatDate, formatWhen } from '@/lib/format'
 import { platform } from '@/lib/platform'
+import { useRoute } from '@/lib/router'
 import { useStore } from '@/lib/store'
+import { cn } from '@/lib/utils'
 import { CONNECTOR_URL } from '@/lib/tools'
 import { ClashPairs } from '@/screens/test-clashes'
 import { ContextChecks } from '@/screens/test-context'
 import { DocChecks } from '@/screens/test-docs'
 import { DuetQuestions } from '@/screens/test-duet'
+import { JevChecks } from '@/screens/test-jev'
 import { LogChats } from '@/screens/test-log'
 import { MeetingTests } from '@/screens/test-meetings'
 import { ReplyChats } from '@/screens/test-replies'
@@ -57,6 +60,25 @@ import {
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 const IN_WHYSPACE = 'Logged in Whyspace'
+
+// The nav on the left jumps to each section (Keller, Dec 8). #/test/<id> opens on one.
+const PARTS = [
+  { id: 'connection', label: 'Connection' },
+  { id: 'week', label: 'Last 7 days' },
+  { id: 'logged', label: 'Decisions logged' },
+  { id: 'duet', label: 'Ask your Bobbin' },
+  { id: 'replies', label: 'Bobbin in chats' },
+  { id: 'log', label: 'Bobbin logs decisions' },
+  { id: 'meetings', label: 'Bobbin reads meetings' },
+  { id: 'clashes', label: 'Clash check' },
+  { id: 'jev', label: 'Jev' },
+  { id: 'context', label: 'Context docs' },
+  { id: 'docs', label: 'Docs follow decisions' }
+] as const
+type PartId = (typeof PARTS)[number]['id']
+const IDS = PARTS.map((p) => p.id)
+const anchor = (id: string) => `test-${id}`
+const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 export default function Testing() {
   useDataVersion()
@@ -84,72 +106,152 @@ export default function Testing() {
     }
     setBusy(false)
   }
+  const page = useRef<HTMLDivElement>(null)
+  const current = useCurrent(page)
+  const [, section] = useRoute()
+  useEffect(() => {
+    if (section) document.getElementById(anchor(section))?.scrollIntoView()
+  }, [section])
+  const go = (e: MouseEvent<HTMLAnchorElement>, id: string) => {
+    e.preventDefault()
+    document.getElementById(anchor(id))?.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth' })
+    history.replaceState(null, '', `#/test/${id}`)
+  }
+  const part = (id: PartId, children: ReactNode) => (
+    <div id={anchor(id)} className="scroll-mt-12">
+      {children}
+    </div>
+  )
   const newest = [...DECISIONS].sort((a, b) => b.loggedAt.localeCompare(a.loggedAt))
   const shown = from === 'tools' ? newest.filter((d) => d.loggedByTool) : newest
 
   return (
     <AppShell crumbs={[{ label: WORKSPACE.name }, { label: 'Testing' }]}>
-      <div className="flex w-full max-w-4xl flex-1 flex-col gap-10 p-6 sm:px-8 sm:pt-12 sm:pb-8">
-        <PageHeader
-          title="Testing"
-          description="Checks the connector, capture and your Bobbin’s answers. Only in npm run dev."
-          actions={
-            <Button variant="outline" onClick={() => void refresh()} disabled={busy}>
-              <RefreshCw className={busy ? 'animate-spin' : undefined} />
-              Refresh
-            </Button>
-          }
-        />
-        <Connection found={connection} />
-        <WeekCounts now={now} />
-        <section className="max-w-2xl">
-          <StandingInstructions />
-        </section>
-        <section className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="type-heading">Decisions logged</h2>
-            <ToggleGroup
-              variant="outline"
-              size="sm"
-              value={[from]}
-              onValueChange={([v]) => v && setFrom(v as 'tools' | 'all')}
-              aria-label="Which decisions"
-            >
-              <ToggleGroupItem value="tools">From AI tools</ToggleGroupItem>
-              <ToggleGroupItem value="all">Everything</ToggleGroupItem>
-            </ToggleGroup>
-          </div>
-          {shown.length === 0 ? (
-            <Empty className="border border-dashed">
-              <EmptyHeader>
-                <EmptyTitle>
-                  {from === 'tools' ? 'No decisions from AI tools yet.' : 'No decisions yet.'}
-                </EmptyTitle>
-                <EmptyDescription>
-                  Connect Claude or ChatGPT in{' '}
-                  <a href="#/settings/connectors">Settings › Connectors</a>, paste the line in its
-                  instructions, then decide something in a chat.
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          ) : (
-            <ul className="flex flex-col divide-y rounded-lg border">
-              {shown.map((d) => (
-                <LoggedRow key={d.id} decision={d} now={now} />
-              ))}
-            </ul>
-          )}
-        </section>
-        <DuetQuestions />
-        <ReplyChats />
-        <LogChats />
-        <MeetingTests />
-        <ClashPairs />
-        <ContextChecks />
-        <DocChecks />
+      <div ref={page} className="flex w-full flex-1 gap-12 p-6 sm:px-8 sm:pt-12 sm:pb-8">
+        <aside className="sticky top-12 hidden w-44 shrink-0 self-start @4xl/page:block">
+          <SectionNav current={current} onGo={go} className="flex flex-col" />
+        </aside>
+        <div className="flex min-w-0 max-w-4xl flex-1 flex-col gap-10">
+          <PageHeader
+            title="Testing"
+            description="Checks the connector, capture and your Bobbin’s answers. Only in npm run dev."
+            actions={
+              <Button variant="outline" onClick={() => void refresh()} disabled={busy}>
+                <RefreshCw className={busy ? 'animate-spin' : undefined} />
+                Refresh
+              </Button>
+            }
+          />
+          <SectionNav
+            current={current}
+            onGo={go}
+            className="-mt-4 flex gap-6 overflow-x-auto pb-1 @4xl/page:hidden [scrollbar-width:none]"
+          />
+          {part('connection', <Connection found={connection} />)}
+          {part('week', <WeekCounts now={now} />)}
+          <section className="max-w-2xl">
+            <StandingInstructions />
+          </section>
+          <section id={anchor('logged')} className="flex scroll-mt-12 flex-col gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="type-heading">Decisions logged</h2>
+              <ToggleGroup
+                variant="outline"
+                size="sm"
+                value={[from]}
+                onValueChange={([v]) => v && setFrom(v as 'tools' | 'all')}
+                aria-label="Which decisions"
+              >
+                <ToggleGroupItem value="tools">From AI tools</ToggleGroupItem>
+                <ToggleGroupItem value="all">Everything</ToggleGroupItem>
+              </ToggleGroup>
+            </div>
+            {shown.length === 0 ? (
+              <Empty className="border border-dashed">
+                <EmptyHeader>
+                  <EmptyTitle>
+                    {from === 'tools' ? 'No decisions from AI tools yet.' : 'No decisions yet.'}
+                  </EmptyTitle>
+                  <EmptyDescription>
+                    Connect Claude or ChatGPT in{' '}
+                    <a href="#/settings/connectors">Settings › Connectors</a>, paste the line in its
+                    instructions, then decide something in a chat.
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            ) : (
+              <ul className="flex flex-col divide-y rounded-lg border">
+                {shown.map((d) => (
+                  <LoggedRow key={d.id} decision={d} now={now} />
+                ))}
+              </ul>
+            )}
+          </section>
+          {part('duet', <DuetQuestions />)}
+          {part('replies', <ReplyChats />)}
+          {part('log', <LogChats />)}
+          {part('meetings', <MeetingTests />)}
+          {part('clashes', <ClashPairs />)}
+          {part('jev', <JevChecks />)}
+          {part('context', <ContextChecks />)}
+          {part('docs', <DocChecks />)}
+        </div>
       </div>
     </AppShell>
   )
+}
+
+function SectionNav({
+  current,
+  onGo,
+  className
+}: {
+  current: PartId
+  onGo: (e: MouseEvent<HTMLAnchorElement>, id: PartId) => void
+  className: string
+}) {
+  return (
+    <nav aria-label="Testing" className={className}>
+      {PARTS.map((p) => (
+        <a
+          key={p.id}
+          href={`#/test/${p.id}`}
+          onClick={(e) => onGo(e, p.id)}
+          aria-current={current === p.id ? 'location' : undefined}
+          className={cn(
+            'rounded-sm py-1 type-body whitespace-nowrap transition-colors hover:text-foreground',
+            current === p.id ? 'text-foreground' : 'text-muted-foreground'
+          )}
+        >
+          {p.label}
+        </a>
+      ))}
+    </nav>
+  )
+}
+
+// The section whose top has passed the upper quarter of the page, as on the Components screen. The
+// page scrolls inside the app shell, so it watches against that.
+function useCurrent(page: RefObject<HTMLDivElement | null>) {
+  const [current, setCurrent] = useState<PartId>(IDS[0])
+  useEffect(() => {
+    const root = page.current?.closest<HTMLElement>('[data-page-scroll]') ?? null
+    const inView = new Map<string, boolean>()
+    const watch = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) inView.set(e.target.id, e.isIntersecting)
+        const top = IDS.findLast((id) => inView.get(anchor(id)))
+        if (top) setCurrent(top)
+      },
+      { root, rootMargin: '0px 0px -75% 0px' }
+    )
+    for (const id of IDS) {
+      const s = document.getElementById(anchor(id))
+      if (s) watch.observe(s)
+    }
+    return () => watch.disconnect()
+  }, [page])
+  return current
 }
 
 // What has to be in place before a tool can log anything: the connector, Supabase's sign-in for AI

@@ -27,7 +27,7 @@ export function statusPage(problem: string | null, address: string): Response {
 <style>
   body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f0f0ec; color: oklch(0.145 0 0); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; }
   main { box-sizing: border-box; width: min(32rem, calc(100vw - 2rem)); padding: 2rem; background: #fdfdfc; border: 1px solid oklch(0.922 0 0); border-radius: 1rem; }
-  h1 { margin: 0 0 0.75rem; font: 400 1.5rem/1.25 'Geist Serif', 'Times New Roman', Times, serif; }
+  h1 { margin: 0 0 0.75rem; font: 420 1.5rem/1.25 'Fraunces', Georgia, 'Times New Roman', serif; }
   p { margin: 0.75rem 0 0; }
   code { display: inline-block; padding: 0.25rem 0.5rem; background: #f0f0ec; border-radius: 0.5rem; font: 0.875rem ui-monospace, SFMono-Regular, Menlo, monospace; }
   a { color: inherit; }

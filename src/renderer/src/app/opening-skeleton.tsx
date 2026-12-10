@@ -1,7 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { Sidebar, SidebarContent, SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Card } from '@/components/ui/card'
 import {
   Table,
   TableBody,
@@ -414,7 +413,7 @@ function TodayPage() {
   )
 }
 
-// All projects (screens/projects.tsx): the title and New project, then three cards with their covers.
+// All projects (screens/projects.tsx): the title and New project, then rows two to a line, each a mark and a name.
 function ProjectsPage() {
   return (
     <div className="flex flex-1 flex-col gap-6 p-6 sm:px-8 sm:pt-12 sm:pb-8">
@@ -422,19 +421,15 @@ function ProjectsPage() {
         <Line className="h-5 w-36" />
         <Skeleton className="h-9 w-32 rounded-lg" />
       </div>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,380px),1fr))] items-start gap-6">
-        {[0, 1, 2].map((i) => (
-          <Card key={i} className="min-w-0 gap-0 overflow-hidden py-0 shadow-none">
-            <Skeleton className="h-44 rounded-none" />
-            <div className="flex flex-col gap-3 p-5">
-              <div className="flex flex-col gap-2 pb-1">
-                <Line className="h-3.5 w-32" />
-                <div className="h-2" />
-              </div>
-              <Line className="w-2/3" />
-              <div className="h-8" />
-            </div>
-          </Card>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {[0, 1, 2, 3].map((i) => (
+          <div
+            key={i}
+            className="flex min-w-0 items-center gap-3 rounded-artifact-row border py-3.5 pr-3 pl-3.5"
+          >
+            <Skeleton className="size-8 shrink-0 rounded-lg" />
+            <Line className="h-3.5 w-32" />
+          </div>
         ))}
       </div>
     </div>

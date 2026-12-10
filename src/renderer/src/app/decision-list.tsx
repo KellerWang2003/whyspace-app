@@ -357,14 +357,14 @@ export function DecisionList({
         />
       ) : (
         <Table>
-          <TableHeader className="[&_tr]:border-0 [&_tr]:bg-muted [&_tr]:hover:bg-muted [&_th:first-child]:rounded-l-lg [&_th:last-child]:rounded-r-lg">
+          <TableHeader>
             <TableRow>
               {!thread && (
                 <SortableHead
                   id="thread"
                   sort={sort}
                   onSort={toggle}
-                  className="w-28 pl-4 @4xl:w-36"
+                  className="w-28 min-w-28 pl-4 @4xl:w-36"
                 >
                   Thread
                 </SortableHead>
@@ -373,25 +373,30 @@ export function DecisionList({
                 id="title"
                 sort={sort}
                 onSort={toggle}
-                className={cn('w-[40%]', thread && 'pl-4')}
+                className={cn('w-[40%] min-w-64', thread && 'pl-4')}
               >
                 Decision
               </SortableHead>
-              <SortableHead id="state" sort={sort} onSort={toggle}>
+              <SortableHead id="state" sort={sort} onSort={toggle} className="min-w-28">
                 State
               </SortableHead>
-              <SortableHead id="by" sort={sort} onSort={toggle} className="hidden @4xl:table-cell">
+              <SortableHead
+                id="by"
+                sort={sort}
+                onSort={toggle}
+                className="hidden min-w-28 @4xl:table-cell"
+              >
                 Decided by
               </SortableHead>
-              <SortableHead id="date" sort={sort} onSort={toggle}>
+              <SortableHead id="date" sort={sort} onSort={toggle} className="min-w-28">
                 Date
               </SortableHead>
               {showArchived ? (
-                <SortableHead id="archived" sort={sort} onSort={toggle} className="pr-4">
+                <SortableHead id="archived" sort={sort} onSort={toggle} className="min-w-28 pr-4">
                   Archived
                 </SortableHead>
               ) : (
-                <SortableHead id="reach" sort={sort} onSort={toggle} className="pr-4">
+                <SortableHead id="reach" sort={sort} onSort={toggle} className="min-w-40 pr-4">
                   Artifacts affected
                 </SortableHead>
               )}

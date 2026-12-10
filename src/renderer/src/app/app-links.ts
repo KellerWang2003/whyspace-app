@@ -1,7 +1,8 @@
 import { toast } from 'sonner'
-import { errorText, finishGitHub, finishGranola, startGitHub } from '@/lib/data'
+import { errorText, finishGitHub, finishGranola, signOut, startGitHub } from '@/lib/data'
 import { describeGitHub, nextOf } from '@/lib/github-return'
 import { describeGranola } from '@/lib/granola-return'
+import { askToSignIn } from '@/lib/links'
 import { platform } from '@/lib/platform'
 import { navigate } from '@/lib/router'
 import { supabase } from '@/lib/supabase'
@@ -126,6 +127,20 @@ async function finishEmailLink(q: URLSearchParams): Promise<void> {
     toast('Almost done. Open the link we sent to your other email too.')
     return
   }
+  // A new email that's confirmed signs in again with it (Keller, Dec 9). Supabase changed it when
+  // the link was opened, so the code isn't needed, and a link a mail scanner opened first still
+  // changed it.
+  if (kind === 'email') {
+    if (state !== 'open' || !code) {
+      toast.error(
+        'That link doesn’t work anymore. If your email already changed, sign in with the new one.'
+      )
+      return
+    }
+    await signOut().catch(() => undefined)
+    askToSignIn({ note: 'Your email changed. Sign in with your new email.' })
+    return
+  }
   if (state !== 'open' || !code) {
     toast.error(
       kind === 'confirm'
@@ -141,14 +156,13 @@ async function finishEmailLink(q: URLSearchParams): Promise<void> {
   // even when the code can't sign in here (it was asked for from another computer, or came too late).
   if (error) {
     if (kind === 'confirm') toast('Email confirmed. Sign in to continue.')
-    else if (kind === 'email') toast('Your email changed')
     else toast.error(GONE)
     return
   }
-  // A reset link signs in to choose a new password: Supabase says PASSWORD_RECOVERY and App.tsx
-  // shows the page for it.
+  // A reset link from before the reset email's key (lib/links.ts) signs in to choose a new
+  // password: Supabase says PASSWORD_RECOVERY and App.tsx shows the page for it. Today's reset
+  // links finish in the browser, and never come here.
   if (kind === 'confirm') toast('Email confirmed')
-  if (kind === 'email') toast('Your email changed')
 }
 
 // Each code works once, so the same link coming twice (macOS can send it again) is followed once.

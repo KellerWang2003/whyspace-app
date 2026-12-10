@@ -15,8 +15,8 @@ import { inPinOrder } from './pins'
 
 // What the active-projects nav shows (Keller, Dec 3): people work in a few projects and threads at once, so the nav
 // keeps only those. A thread is yours when you have an open knot in it, or logged a decision or changed an artifact
-// there lately, or are working in it now. Active projects shows your pinned projects, then the ones you're working
-// in (Keller, Dec 4).
+// there lately, or are working in it now. The nav's pages are your pinned projects; Active projects shows them, then
+// the ones you're working in (Keller, Dec 4 and Dec 10).
 
 const RECENT_MS = 21 * 86_400_000
 
@@ -114,12 +114,15 @@ export function workingProjects(now = Date.now()): Project[] {
   return MY_PROJECTS.filter((p) => !p.archived && since(p) > 0).sort((a, b) => since(b) - since(a))
 }
 
+/** Your pinned projects, in your order: the nav's pages (Keller, Dec 10). */
+export function pinnedProjects(): Project[] {
+  return inPinOrder(MY_PROJECTS.filter((p) => !p.archived && p.pinned))
+}
+
 /** Your projects in Active projects: pinned ones always, in your order, then the ones you're working in. */
 export function activeProjects(): Project[] {
-  const live = MY_PROJECTS.filter((p) => !p.archived)
-  const pinned = inPinOrder(live.filter((p) => p.pinned))
-  const working = live.filter((p) => !p.pinned && agentWorking(p.id))
-  return [...pinned, ...working]
+  const working = MY_PROJECTS.filter((p) => !p.archived && !p.pinned && agentWorking(p.id))
+  return [...pinnedProjects(), ...working]
 }
 
 /** Your threads first, then the rest. With none of your own, every thread counts as yours. */

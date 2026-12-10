@@ -210,7 +210,6 @@ export type Project = {
   updated: string
   icon: string
   color: string
-  cover?: string
   pinned: boolean
   // Your place for it among your pinned projects, from 0; none until you drag it (app/pins.ts).
   pinPosition?: number
@@ -911,7 +910,6 @@ type Loaded = {
   email: string
   newEmail: string
   photos: Record<string, string>
-  covers: Record<string, string>
 }
 let last: Loaded | null = null
 
@@ -924,10 +922,6 @@ export async function loadWorkspace(): Promise<void> {
     'avatars',
     rows.profiles.flatMap((p) => (p.avatar_path ? [p.avatar_path] : []))
   ).catch(() => ({}) as Record<string, string>)
-  const covers = await signedLinks(
-    'project-covers',
-    rows.projects.flatMap((p) => (p.cover_path ? [p.cover_path] : []))
-  ).catch(() => ({}) as Record<string, string>)
   // A load that started later is already in the lists, and its rows are newer than these.
   if (turn < LOADED) return
 
@@ -936,8 +930,7 @@ export async function loadWorkspace(): Promise<void> {
     userId: auth.user?.id,
     email: auth.user?.email ?? '',
     newEmail: auth.user?.new_email ?? '',
-    photos,
-    covers
+    photos
   }
   shape(withPreviews(last))
   LOADED = turn
@@ -1012,7 +1005,7 @@ export async function refreshCredits(): Promise<void> {
 }
 
 // Fills the lists for the workspace you're in.
-function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): void {
+function shape({ rows: all, userId, email, newEmail, photos }: Loaded): void {
   const now = new Date()
   const me = all.profiles.find((p) => p.user_id === userId)
   ACCOUNT_EMAIL = email
@@ -1122,7 +1115,6 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
       updated: agoLabel(latest[p.id] ?? p.created_at, now),
       icon: p.icon,
       color: p.color,
-      cover: p.cover_path ? covers[p.cover_path] : undefined,
       pinned: mine?.pinned ?? true,
       pinPosition: mine?.pin_position ?? undefined,
       archived: !!p.archived_at,
@@ -1816,15 +1808,14 @@ export function needsYou(projectId: string, tasks: Task[] = TASKS): NeedsYou[] {
   ]
 }
 
-// The pictures that show first (project covers, people's photos), fetched while Whyspace opens so they're there
+// The pictures that show first (people's photos), fetched while Whyspace opens so they're there
 // when the page is: nothing develops on its own after the opening (Keller, Dec 2). It waits at most `ms`, and keeps
 // the pictures so the browser holds them while the app is open.
 const warm = new Map<string, HTMLImageElement>()
 export function warmPictures(ms = 2500): Promise<void> {
-  const urls = [
-    ...PROJECTS.flatMap((p) => (p.cover ? [p.cover] : [])),
-    ...Object.values(PEOPLE).flatMap((p) => (p.photo ? [p.photo] : []))
-  ].filter((u) => !warm.has(u))
+  const urls = Object.values(PEOPLE)
+    .flatMap((p) => (p.photo ? [p.photo] : []))
+    .filter((u) => !warm.has(u))
   if (!urls.length) return Promise.resolve()
   const all = Promise.all(
     urls.map((url) => {

@@ -334,7 +334,7 @@ export function ThreadIconButton({
 }
 
 // The threads the New thread pop-up suggests, each with its icon and color (Keller, Dec 6).
-const SUGGESTED_THREADS = [
+export const SUGGESTED_THREADS = [
   { name: 'Research', icon: 'flask', color: THREAD_COLORS[0].value },
   { name: 'Design', icon: 'palette', color: THREAD_COLORS[1].value },
   { name: 'Launch', icon: 'megaphone', color: THREAD_COLORS[2].value }

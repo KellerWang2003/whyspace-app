@@ -136,6 +136,8 @@ function CardArt({ card }: { card: Card }) {
       </Layer>
       <Layer opaque>
         <rect x={-3.5} y={-7} width={7} height={15} rx={1.5} fill={INK.wood} />
+        {/* The clip's spring hole, so it reads as a real clothespin (Keller, Dec 10). */}
+        <circle cx={0} cy={-2.6} r={1.5} fill={INK.pegHole} />
       </Layer>
     </>
   )

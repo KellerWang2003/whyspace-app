@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
-import { ArrowRight, Bug, RotateCcw } from 'lucide-react'
+import { ArrowRight, Bug, LogOut, RotateCcw } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
@@ -7,9 +7,10 @@ import { Popover, PopoverContent } from '@/components/ui/popover'
 import { Switch } from '@/components/ui/switch'
 import { ProjectMark } from '@/components/app/project-mark'
 import { agentWorking, markActive } from '@/app/active-model'
-import { resetOnboarding } from '@/app/onboarding'
+import { errorText, practiceSeed } from '@/lib/data'
+import { endPractice, practicing, startPractice } from '@/lib/practice'
 import { navigate, useRoute } from '@/lib/router'
-import { MY_PROJECTS, useDataVersion } from '@/lib/workspace'
+import { ME, MY_PROJECTS, PEOPLE, WORKSPACE, useDataVersion } from '@/lib/workspace'
 import { cn } from '@/lib/utils'
 
 // The wireframe's debug tab, cut down to the two dev pages and the overlay's screens (which the
@@ -235,19 +236,41 @@ export default function DebugTab() {
         <ActiveSwitches />
         <section className="flex flex-col gap-1.5 border-t p-3">
           <h3 className="type-caption font-medium text-muted-foreground">Onboarding</h3>
-          <Button
-            variant="outline"
-            size="sm"
-            className="w-full justify-between font-normal"
-            onClick={() => {
-              resetOnboarding()
-              setOpen(false)
-              toast('Onboarding is reset. Every tip shows again.')
-            }}
-          >
-            Reset onboarding
-            <RotateCcw className="opacity-50" />
-          </Button>
+          {practicing() ? (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                className="w-full justify-between font-normal"
+                onClick={endPractice}
+              >
+                Exit practice
+                <LogOut className="opacity-50" />
+              </Button>
+              <p className="type-caption text-muted-foreground">
+                You’re in a practice account. Nothing you do here is saved.
+              </p>
+            </>
+          ) : (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                className="w-full justify-between font-normal"
+                onClick={() => {
+                  practiceSeed(WORKSPACE.id, PEOPLE[ME.id]?.photo).then(startPractice, (e) =>
+                    toast.error(errorText(e))
+                  )
+                }}
+              >
+                Reset onboarding
+                <RotateCcw className="opacity-50" />
+              </Button>
+              <p className="type-caption text-muted-foreground">
+                Opens a new practice account. Nothing you do there is saved.
+              </p>
+            </>
+          )}
         </section>
         <footer className="flex items-center gap-1.5 border-t px-3 py-1.5 type-caption text-muted-foreground">
           <Kbd>`</Kbd> opens it. Drag the tab to move it.

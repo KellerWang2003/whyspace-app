@@ -18,7 +18,7 @@ import { BuiltFromLine } from '@/components/app/built-from'
 import { OutOfDateCardView } from '@/components/app/out-of-date-card'
 import { PersonAvatar } from '@/components/app/person'
 import { Face, Faces, TypingDots } from '@/components/app/presence'
-import { PersonCard } from '@/app/people-cards'
+import { PersonCard, ProjectCard } from '@/app/people-cards'
 import { SIDE_CARD } from '@/app/project-side'
 import { SOURCES, SourceLogo, SourceLogos } from '@/components/app/source-logo'
 import { StatusIcon } from '@/components/app/status-badge'
@@ -136,6 +136,7 @@ const specDecision = (title: string, version: number): Decision => ({
 })
 export function ArtifactsSection() {
   const project = pilotProject()
+  const other = MY_PROJECTS.find((p) => p.id !== project?.id)
   const all = useArtifactsOf(MY_PROJECTS.map((p) => p.id))
   const others = Object.values(PEOPLE).filter((p) => p.id !== ME.id && !p.left)
   const teammate = others[0]?.id ?? ME.id
@@ -615,7 +616,7 @@ export function ArtifactsSection() {
       </Group>
       <Group
         title="Who’s on what"
-        note="Home, a thread and Today, on a side card like Events. One paper card per person working right now: their face, name and three dots (still when motion is reduced), then what they're on, one artifact row each under their name: its thumbnail, its tool's logo and name, and the AI tool they're in, with no time. Three show, then Show N more. Nobody working: “No one is working on anything yet.”"
+        note="Home, a thread and Today, on a side card like Events. Projects first (Keller, Dec 10): one card per project on a light wash of its color with its mark and name, and in it one paper card per person working there right now: their face, name and three dots (still when motion is reduced), then what they're on, one artifact row each under their name: its thumbnail, its tool's logo and name, each row with its thread and, when they're in more than one, the AI tool, with no time. The AI tools they're in sit once as logos at the right of their name, and every row is one line: a sentence too long for it fades out at its end and slides into view on hover. Three show, then Show N more. Nobody working: “No one is working on anything yet.”"
       >
         <div className="flex flex-wrap items-start gap-x-6 gap-y-8">
           <Specimen name="Two people" className="block w-80">
@@ -650,6 +651,48 @@ export function ArtifactsSection() {
               </div>
             </Specimen>
           ))}
+          <Specimen name="Two projects, two people" className="block w-75">
+            <div
+              className={cn(
+                'flex flex-col gap-(--side-inner-pad)',
+                SIDE_CARD,
+                'p-(--side-inner-pad)'
+              )}
+            >
+              <ProjectCard
+                project={project?.id ?? ''}
+                doing={[
+                  {
+                    ...activity(teammate, undefined, 'Claude'),
+                    aiDoing: 'Open the launch video with the calendar shot, then the logo'
+                  },
+                  {
+                    ...activity(teammate, undefined, 'ChatGPT'),
+                    aiDoing: 'Sum up last week’s customer interviews'
+                  },
+                  {
+                    ...activity(ME.id, undefined, 'Claude'),
+                    aiDoing: 'Headings use the softer serif at weight 500 everywhere'
+                  }
+                ]}
+                artifacts={pictures}
+                where={(a) => (a.tool === 'ChatGPT' ? 'Research' : 'Launch')}
+              />
+              {other && (
+                <ProjectCard
+                  project={other.id}
+                  doing={[
+                    {
+                      ...activity(another, undefined, 'Claude'),
+                      project: other.id,
+                      aiDoing: 'Draft the pricing FAQ for the plans page'
+                    }
+                  ]}
+                  artifacts={pictures}
+                />
+              )}
+            </div>
+          </Specimen>
           <Specimen name="No artifact" className="block w-80">
             <div className={cn(SIDE_CARD, 'p-(--side-inner-pad)')}>
               <PersonCard

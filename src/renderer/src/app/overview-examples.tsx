@@ -137,7 +137,8 @@ export function OverviewExamples() {
   )
 }
 
-function Teammate({ who, className }: { who: Exclude<Who, 'you'>; className?: string }) {
+/** A made-up teammate's face, for examples (also the walkthrough's tasks loop). */
+export function Teammate({ who, className }: { who: Exclude<Who, 'you'>; className?: string }) {
   return (
     <Avatar className={cn('size-6', className)}>
       <AvatarFallback className="text-[10px]" aria-label={TEAMMATES[who].name}>

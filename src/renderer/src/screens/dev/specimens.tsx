@@ -90,8 +90,7 @@ import {
 import { SUGGESTIONS } from '@/components/app/conversation'
 import { CountBadge, NeedsDot } from '@/components/app/count-badge'
 import { PersonAvatar } from '@/components/app/person'
-import { ArchivedProjects, ProjectCard, ProjectRow } from '@/screens/projects'
-import { ProjectCover } from '@/components/app/project-cover'
+import { ArchivedProjects, ProjectRow } from '@/screens/projects'
 import { MARK_COLORS, pillMarks } from '@/components/app/project-icon'
 import { ProjectIconButton } from '@/components/app/project-icon-picker'
 import { MarkTile, ProjectLabel, ProjectMark } from '@/components/app/project-mark'
@@ -141,6 +140,7 @@ import { StartHereCard } from '@/app/start-here'
 import type { Step } from '@/app/onboarding'
 import { Hint } from '@/app/onboarding-hint'
 import { OverviewExamples } from '@/app/overview-examples'
+import { LibraryLoop, TasksLoop } from '@/app/tour-loops'
 import { pigmentOf } from '@/app/hifi-model'
 import { Count } from '@/app/home'
 import { NeedsList, Skipped } from '@/app/needs-focus'
@@ -178,7 +178,7 @@ import { VersionRow } from '@/components/app/account-menu'
 import { ComingSoon, Notifications, PhotoField } from '@/screens/account'
 import { PlanSettings } from '@/screens/plan-settings'
 import { InviteRow, LimitDialog, RoleSelect, WorkspaceAi } from '@/screens/settings'
-import { CreateWorkspaceSoon, InviteItem } from '@/screens/welcome'
+import { CreateWorkspaceSoon, InviteItem, InvitedContent } from '@/screens/welcome'
 import {
   ARTIFACTS,
   DECISIONS,
@@ -1548,51 +1548,20 @@ function Places({ project }: { project: Project }) {
         </ul>
       </Group>
       <Group
-        title="Project covers"
-        note="On a project's card in All projects: the placeholder for the project's color (one per color), until someone in the project uploads a picture. A picture that doesn't load shows the placeholder."
+        title="Project rows"
+        note="All projects and Project settings. Projects have no cover (Keller, Dec 10)."
       >
         <div className="flex flex-col gap-8">
-          <Row>
-            {PROJECTS.map((p) => (
-              <Specimen
-                key={p.id}
-                name={p.name}
-                note={p.cover ? 'A picture' : 'Painted'}
-                className="w-60 overflow-hidden rounded-lg border bg-muted"
-              >
-                <ProjectCover id={p.id} name={p.name} className="h-22" />
-              </Specimen>
-            ))}
-          </Row>
-          <Row>
-            {MARK_COLORS.map((c) => (
-              <Specimen
-                key={c}
-                name={c}
-                note="Placeholder"
-                className="w-60 overflow-hidden rounded-lg border bg-muted"
-              >
-                <ProjectCover id={project.id} name={project.name} color={c} className="h-22" />
-              </Specimen>
-            ))}
-          </Row>
           <Specimen
             name="LookField"
-            note="Project settings › General. Click the mark for colors and icons; a pick or a picture saves at once."
+            note="Project settings › General. Click the mark for colors and icons; a pick saves at once."
             className="block w-full max-w-2xl"
           >
             <LookField project={project} />
           </Specimen>
           <Specimen
-            name="Project card"
-            note="All projects. Its cover 6px inside a bordered card, then its name, when it changed and the pin (ink when pinned); hover shows Change cover on the art."
-            className="block w-full max-w-sm"
-          >
-            <ProjectCard project={project} />
-          </Specimen>
-          <Specimen
             name="Project row"
-            note="All projects in list mode: its cover, name, when it changed and the pin."
+            note="All projects, two to a line: its mark, name, when it changed and the pin."
             className="block w-full max-w-2xl"
           >
             <ProjectRow project={project} />
@@ -1858,18 +1827,12 @@ function Rows({ project }: { project: Project }) {
         </ItemGroup>
       </Group>
       <Group
-        title="Your workspace"
-        note="When you're in no workspace: an invite sent to your email, and creating a workspace, which is closed for now."
+        title="Create your workspace, while closed"
+        note="When you're in no workspace and creating one is closed: an invite sent to your email, and creating a workspace, which says Coming soon. Open, the page is only the form."
       >
         <ItemGroup className="max-w-sm gap-3">
           <InviteItem
-            invite={{
-              id: 'ds-my-invite',
-              workspace_id: '',
-              workspace_name: 'Litterbox Labs',
-              project_name: '',
-              invited_by_name: teammate?.name ?? ''
-            }}
+            invite={DS_INVITE(teammate?.name ?? '')}
             busy={false}
             disabled={false}
             primary
@@ -1877,6 +1840,12 @@ function Rows({ project }: { project: Project }) {
           />
           <CreateWorkspaceSoon />
         </ItemGroup>
+      </Group>
+      <Group
+        title="You’re invited"
+        note="Over Today once you have a workspace of your own: an invite sent to your email, with Not now and Join. Not now keeps it in the account menu."
+      >
+        <InvitedSpecimen by={teammate?.name ?? ''} />
       </Group>
       {teammate && (
         <Group
@@ -2709,8 +2678,14 @@ function KnotTable({ project }: { project: Project }) {
   const knots = useTasks().filter((t) => t.project === project.id)
   const [part, setPart] = useState(thread?.part ?? 'all')
   return (
-    <div className="@container">
-      <TaskList projectId={project.id} tasks={knots} part={part} onPart={setPart} />
+    <div className="flex flex-col gap-8">
+      <div className="@container">
+        <TaskList projectId={project.id} tasks={knots} part={part} onPart={setPart} />
+      </div>
+      {/* Too narrow for its columns: the labels and rows scroll sideways, the header bar's ends stay put. */}
+      <div className="@container max-w-sm">
+        <TaskList projectId={project.id} tasks={knots} part={part} onPart={setPart} />
+      </div>
     </div>
   )
 }
@@ -2753,7 +2728,7 @@ function KnotBoard({ project }: { project: Project }) {
       </Group>
       <Group
         title="While a card is held"
-        note="The card fades where it was picked up, and the column it is held over turns darker. The column it came from stays as it is."
+        note="The card fades where it was picked up, and the wash of the column it is held over deepens. The column it came from stays as it is."
       >
         <div className="grid grid-cols-3 gap-3">
           <Specimen
@@ -2825,6 +2800,39 @@ function HintSpecimen() {
   )
 }
 
+// A card of your first project's walkthrough (Keller, Dec 9, app/project-tour.tsx): a loop above the words, a step and
+// only Next.
+function HintTourSpecimen({ tasks }: { tasks?: boolean }) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <Button ref={setAnchor} variant="outline" size="sm" onClick={() => setOpen(true)}>
+        {tasks ? 'Tasks' : 'Artifacts and decisions'}
+      </Button>
+      {open && (
+        <Hint
+          anchor={anchor}
+          align="start"
+          className="w-72"
+          step={tasks ? '3 of 3' : '1 of 3'}
+          media={tasks ? <TasksLoop /> : <LibraryLoop />}
+          onDismiss={() => setOpen(false)}
+          actions={
+            <Button size="sm" variant="secondary" onClick={() => setOpen(false)}>
+              Next
+            </Button>
+          }
+        >
+          {tasks
+            ? 'Create tasks here and assign them to your team. Their AI tools keep them up to date.'
+            : 'Everything your team decides and makes is saved here. Work in your AI tools and it shows up.'}
+        </Hint>
+      )}
+    </>
+  )
+}
+
 // A tip that lights the whole of what it's about, edge to edge, like the swipe tips on the nav's pages (Keller, Dec 8).
 function HintWholeSpecimen() {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
@@ -2885,17 +2893,17 @@ export function EmptySection() {
       </Specimen>
       {/* At the bottom right of Home until the project's first decision. */}
       <Row>
-        <Specimen name="StartCard" note="No AI tool connected yet">
-          <StartCard name="Whiskr" look={{ kind: 'connect' }} />
+        <Specimen name="StartCard" note="No AI tool connected yet: it only asks to connect one">
+          <StartCard look={{ kind: 'connect' }} />
         </Specimen>
         <Specimen name="StartCard" note="Connected. The logos change every 3 seconds">
-          <StartCard name="Whiskr" look={{ kind: 'copy' }} />
+          <StartCard look={{ kind: 'copy' }} />
         </Specimen>
-        <Specimen name="StartCard copied" note="For a moment after Copy prompt">
-          <StartCard name="Whiskr" look={{ kind: 'copy' }} copied />
+        <Specimen name="StartCard copied" note="For a moment after Copy">
+          <StartCard look={{ kind: 'copy' }} copied />
         </Specimen>
-        <Specimen name="StartCard whole" note="After clicking the prompt">
-          <StartCard name="Whiskr" look={{ kind: 'copy' }} whole />
+        <Specimen name="StartCard whole" note="After clicking the line">
+          <StartCard look={{ kind: 'copy' }} whole />
         </Specimen>
       </Row>
       {/* Start here (Keller, Dec 6): at the top of the side column (Keller, Dec 8) until every step is done or it's
@@ -2922,6 +2930,24 @@ export function EmptySection() {
         </Specimen>
         <Specimen name="Hint" note="Lighting the whole of it, like the swipe tips">
           <HintWholeSpecimen />
+        </Specimen>
+      </Row>
+      <Row>
+        <Specimen name="LibraryLoop" note="The walkthrough's loop for Artifacts and decisions">
+          <div className="w-68">
+            <LibraryLoop />
+          </div>
+        </Specimen>
+        <Specimen name="TasksLoop" note="Its loop for Tasks">
+          <div className="w-68">
+            <TasksLoop />
+          </div>
+        </Specimen>
+        <Specimen name="Hint" note="A walkthrough card, with its loop" className="pb-80">
+          <HintTourSpecimen />
+        </Specimen>
+        <Specimen name="Hint" note="The walkthrough's last card" className="pb-80">
+          <HintTourSpecimen tasks />
         </Specimen>
       </Row>
       <Specimen
@@ -2952,5 +2978,38 @@ export function EmptySection() {
         />
       </Specimen>
     </Group>
+  )
+}
+
+// The invite the design page shows, from the pilot workspace.
+const DS_INVITE = (by: string) => ({
+  id: 'ds-my-invite',
+  workspace_id: '',
+  workspace_name: 'Litterbox Labs',
+  project_name: '',
+  invited_by_name: by
+})
+
+function InvitedSpecimen({ by }: { by: string }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger
+        render={
+          <Button variant="outline" size="sm">
+            Show You’re invited
+          </Button>
+        }
+      />
+      <InvitedContent
+        invite={DS_INVITE(by)}
+        busy={false}
+        onNotNow={() => setOpen(false)}
+        onJoin={() => {
+          setOpen(false)
+          toast('You’re in Litterbox Labs')
+        }}
+      />
+    </Dialog>
   )
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
+import { putOffInvites } from './invite-later'
 import { navigate, showInstead, useRoute } from './router'
 import {
   ME,
@@ -61,6 +62,7 @@ export function useWorkspaceNews(ready: boolean): void {
   const inProject = route[0] === 'p' ? route[1] : undefined
   // An invite's own link is being taken. It says "You’re in" itself.
   const onLink = route[0] === 'invite'
+  const onToday = route[0] === 'today'
   // The workspaces you were in at the last look, the one that was showing, whether you owned it
   // or had limited access to it, and your projects in it.
   const before = useRef<{
@@ -139,9 +141,13 @@ export function useWorkspaceNews(ready: boolean): void {
       }
     }
 
-    // An invite to another workspace. With no workspace yet, "Your workspace" lists them instead.
+    // An invite to another workspace. With no workspace yet it waits until you've created yours. On
+    // Today it opens as "You’re invited" instead (InvitedDialog in screens/welcome.tsx), and one you
+    // put off there stays quiet.
     if (WORKSPACE.id && !onLink) {
+      const off = putOffInvites()
       for (const invite of newInvites()) {
+        if (onToday || off.includes(invite.workspace_id)) continue
         toast(
           invite.invited_by_name
             ? `${invite.invited_by_name} invited you to ${invite.workspace_name}`
@@ -156,5 +162,5 @@ export function useWorkspaceNews(ready: boolean): void {
         )
       }
     }
-  }, [ready, version, inProject, onLink])
+  }, [ready, version, inProject, onLink, onToday])
 }

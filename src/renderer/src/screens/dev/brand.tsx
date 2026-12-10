@@ -202,7 +202,14 @@ const MOMENTS: { title: string; pieces: (IlloName | 'invite')[] }[] = [
   },
   {
     title: 'Empty pages',
-    pieces: ['nothing-today', 'caught-up', 'no-chats', 'no-projects', 'new-project']
+    pieces: [
+      'nothing-today',
+      'caught-up',
+      'no-chats',
+      'first-project',
+      'no-projects',
+      'new-project'
+    ]
   },
   { title: 'Something’s wrong', pieces: ['went-wrong', 'no-access', 'lost-connection'] }
 ]

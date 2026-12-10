@@ -31,6 +31,8 @@ export const INK = {
   peach: '#f9dcc0',
   card: '#F3EBDC',
   wood: '#d9b88e',
+  // The hole near a clothespin's top, a darker wood (Keller, Dec 10).
+  pegHole: '#9a7650',
   skin: { light: '#f2b88c', tan: '#c98a55', deep: '#8a5a3a' },
   wash: { leaf: '#EEF4E4', sky: '#E2F1FC', apricot: '#FEF4DC', rose: '#FBEDF0' }
 } as const
