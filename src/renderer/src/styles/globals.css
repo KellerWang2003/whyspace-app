@@ -186,6 +186,10 @@
   --card-inner-radius: calc(var(--card-radius) - 1px - var(--spacing) * 3.5);
   /* Needs you: the open item is a white card 8px inside the gray sheet (Keller, Dec 9). */
   --needs-open-radius: calc(var(--card-radius) - var(--spacing) * 2);
+  /* A possible misalignment's two decisions are tinted cards you press (Keller, Dec 9), darker on hover, with the
+     artifacts each is linked to as chips at their bottom. */
+  --needs-side-fill: color-mix(in oklab, var(--foreground) 3.5%, var(--card));
+  --needs-side-hover: color-mix(in oklab, var(--foreground) 7%, var(--card));
   /* The edit button on a project card's cover in All projects: in from the card's corner, its corner concentric. */
   --cover-edit-gap: 0.5rem;
   --cover-edit-radius: calc(var(--artifact-preview-radius) - var(--cover-edit-gap));
@@ -356,6 +360,8 @@
   --color-gh-closed: var(--gh-closed);
   --color-gh-draft: var(--gh-draft);
   --color-tray: var(--tray-fill);
+  --color-needs-side: var(--needs-side-fill);
+  --color-needs-side-hover: var(--needs-side-hover);
   --radius-overlay: var(--overlay-radius);
   --radius-overlay-card: var(--overlay-card-radius);
   --radius-composer: var(--composer-radius);

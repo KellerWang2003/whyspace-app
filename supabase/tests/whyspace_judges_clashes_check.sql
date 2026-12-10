@@ -270,7 +270,8 @@ begin
   perform set_config('request.jwt.claims', as_claude, true);
   x := gen_random_uuid();
   j := public.connector_clash_judged(x, teal, v_words, 'clash', b_blue,
-    '  The end card would be teal,   but all marketing uses the brand blue. ', v_standing, v_standing, 2, 1800);
+    '  The end card would be teal,   but all marketing uses the brand blue. ', v_standing, v_standing, 2, 1800,
+    '  What color   is the end card? ');
   perform set_config('whyspace.connector', '', true);  -- new request
   r := r || format(E'\n%s found: a clash for a decision Claude logged is new and held (%s)',
     case when j ->> 'state' = 'new' and (j #>> '{clash,held}')::boolean and (j ->> 'check_id')::uuid = x
@@ -281,6 +282,30 @@ begin
     and k.raised_by is null and k.check_id = x
     and k.note = 'The end card would be teal, but all marketing uses the brand blue.';
   r := r || format(E'\n%s found: it''s Whyspace''s, raised by nobody, with its one sentence tidied', case when n = 1 then 'ok  ' else 'FAIL' end);
+  select count(*) into n from public.clashes k
+  where k.decision_id = teal and k.clashes_with_id = b_blue and k.question = 'What color is the end card?';
+  r := r || format(E'\n%s found: its short question is kept, tidied', case when n = 1 then 'ok  ' else 'FAIL' end);
+
+  -- A clash found before clashes had a question gets one later, once, from someone who sees it.
+  update public.clashes set question = null where decision_id = teal and clashes_with_id = b_blue;
+  perform set_config('role', 'authenticated', true);
+  perform set_config('request.jwt.claims', as_ben, true);
+  j := public.clash_question_read((select id from public.clashes where decision_id = teal and clashes_with_id = b_blue));
+  b := public.clash_question_saved((select id from public.clashes where decision_id = teal and clashes_with_id = b_blue), 'Which color? ');
+  r := r || format(E'\n%s older clash: a teammate can''t read or write the question of a clash that''s still held', case when j is null and not b then 'ok  ' else 'FAIL' end);
+  perform set_config('request.jwt.claims', as_olive, true);
+  b := public.clash_question_saved((select id from public.clashes where decision_id = teal and clashes_with_id = b_blue), 'Which color? ');
+  r := r || format(E'\n%s older clash: someone outside the project can''t write its question', case when not b then 'ok  ' else 'FAIL' end);
+  perform set_config('request.jwt.claims', as_ada, true);
+  j := public.clash_question_read((select id from public.clashes where decision_id = teal and clashes_with_id = b_blue));
+  r := r || format(E'\n%s older clash: its person reads both decisions and the why', case when j #>> '{new,title}' is not null and j #>> '{earlier,title}' is not null and j ->> 'note' is not null then 'ok  ' else 'FAIL' end);
+  b := public.clash_question_saved((select id from public.clashes where decision_id = teal and clashes_with_id = b_blue), '  What color   is the end card? ');
+  j := public.clash_question_read((select id from public.clashes where decision_id = teal and clashes_with_id = b_blue));
+  r := r || format(E'\n%s older clash: its question is saved once, then it''s not read again', case when b and j is null and not public.clash_question_saved((select id from public.clashes where decision_id = teal and clashes_with_id = b_blue), 'Another?') then 'ok  ' else 'FAIL' end);
+  perform set_config('role', 'none', true);
+  select count(*) into n from public.clashes k
+  where k.decision_id = teal and k.clashes_with_id = b_blue and k.question = 'What color is the end card?';
+  r := r || format(E'\n%s older clash: the question is tidied', case when n = 1 then 'ok  ' else 'FAIL' end);
   select count(*) into n from public.clash_checks k
   where k.id = x and k.decision_id = teal and k.project_id = whiskr and k.asked_by = a_profile and k.tool = 'Claude'
     and k.outcome = 'clash' and k.against_id = b_blue and k.words = v_words

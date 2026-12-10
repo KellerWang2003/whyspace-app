@@ -176,9 +176,9 @@ export async function loadWorkspaceRows() {
     every(() =>
       supabase
         .from('clashes')
-        .select(
-          'id, project_id, decision_id, clashes_with_id, note, state, raised_by, by_whyspace, held, asked_at, dismissed_by, dismissed_at, answer, answer_note, answered_by, answered_at, created_at'
-        )
+        // Every column, so the short question (Dec 9) comes along where the database has it, and an app
+        // newer than the database still loads.
+        .select('*')
     ),
     // The clashes you've seen, and the ones you're done with.
     every(
@@ -797,6 +797,20 @@ export async function checkClash(decisionId: string): Promise<ClashCheck> {
   }
 }
 
+// A clash found before clashes had a short question gets one (supabase/functions/duet/clash/question.ts,
+// Keller, Dec 9: "Let's apply it everywhere"). True when one was written and saved. It never throws.
+export async function askClashQuestion(clashId: string): Promise<boolean> {
+  try {
+    const said = await callFunction<{ question?: unknown }>('duet', {
+      job: 'clash',
+      question_for: clashId
+    })
+    return typeof said?.question === 'string' && !!said.question
+  } catch {
+    return false
+  }
+}
+
 // Latest updates on a project's Home (supabase/functions/duet/updates): your Duet's one or two
 // sentences on what changed there since `since`. Null when AI is off for the workspace or the
 // sentences couldn't be written, so the card writes its own plain one. It's only asked when this
@@ -1320,6 +1334,7 @@ export type DryClash =
       check: 'clear' | 'clash' | 'failed'
       // The number of the decided one it goes against, counted from 1.
       with?: number
+      question?: string
       why?: string
       // The ones the first read passed on.
       listed: number[]

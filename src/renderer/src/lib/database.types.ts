@@ -799,6 +799,7 @@ export type Database = {
           id: string
           note: string
           project_id: string
+          question: string | null
           raised_by: string | null
           resolved_at: string | null
           resolved_by: string | null
@@ -823,6 +824,7 @@ export type Database = {
           id?: string
           note: string
           project_id: string
+          question?: string | null
           raised_by?: string | null
           resolved_at?: string | null
           resolved_by?: string | null
@@ -847,6 +849,7 @@ export type Database = {
           id?: string
           note?: string
           project_id?: string
+          question?: string | null
           raised_by?: string | null
           resolved_at?: string | null
           resolved_by?: string | null
@@ -3826,6 +3829,7 @@ export type Database = {
           p_ms?: number
           p_note?: string
           p_outcome: string
+          p_question?: string
           p_read?: number
           p_standing?: number
           p_words: string
@@ -3857,6 +3861,7 @@ export type Database = {
           p_ms?: number
           p_note?: string
           p_outcome: string
+          p_question?: string
           p_read?: number
           p_standing?: number
           p_words: string

@@ -92,6 +92,25 @@ test('a clash names the confirmed decision and tidies its one sentence', async (
   assert.doesNotMatch(asked[1].prompt, /Launch in Austin first/)
 })
 
+test("a clash comes with its short question, tidied, and goes without one that isn't a question", async () => {
+  const withQ = (question: string) => () => ({
+    data: { basis: 'b', clash: true, with: 1, why: 'Teal, but blue.', question }
+  })
+  const one = await judge(
+    teal,
+    standing,
+    claude([lists(2), withQ('  "What color is the end card?" ')]).ask
+  )
+  assert.deepEqual(one.verdict, {
+    outcome: 'clash',
+    against: standing[1],
+    why: 'Teal, but blue.',
+    question: 'What color is the end card?'
+  })
+  const none = await judge(teal, standing, claude([lists(2), withQ('The end card color')]).ask)
+  assert.deepEqual(none.verdict, { outcome: 'clash', against: standing[1], why: 'Teal, but blue.' })
+})
+
 test('the judge can say the listed ones are no clash', async () => {
   const { ask } = claude([lists(2, 3), says(false, 0, '')])
   const out = await judge(teal, standing, ask)
@@ -100,8 +119,14 @@ test('the judge can say the listed ones are no clash', async () => {
 })
 
 test('the judge gives its basis before it says yes or no', () => {
-  assert.deepEqual(Object.keys(VERDICT_SCHEMA.properties), ['basis', 'clash', 'with', 'why'])
-  assert.deepEqual([...VERDICT_SCHEMA.required], ['basis', 'clash', 'with', 'why'])
+  assert.deepEqual(Object.keys(VERDICT_SCHEMA.properties), [
+    'basis',
+    'clash',
+    'with',
+    'why',
+    'question'
+  ])
+  assert.deepEqual([...VERDICT_SCHEMA.required], ['basis', 'clash', 'with', 'why', 'question'])
 })
 
 test("the judge's basis comes back with its answer, on one line, and no answer needs it", async () => {

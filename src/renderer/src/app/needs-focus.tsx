@@ -24,6 +24,7 @@ import { cn } from '@/lib/utils'
 import {
   CARD_KIND_LABEL,
   kindOfRow,
+  useClashQuestions,
   useSeeClash,
   type Answer,
   type AnswerIcon,
@@ -33,6 +34,11 @@ import {
   type Source
 } from './needs-model'
 import { Illo } from '@/components/brand/illo/pieces'
+import { ArtifactChip } from '@/components/app/artifact-card'
+import { reachOf, type Artifact } from '@/lib/workspace'
+import { useScrollFade } from '@/lib/use-scroll-fade'
+import { itemOf } from './work'
+import { openArtifact } from './artifact-open'
 import { Where } from './hifi-kit'
 import { SIDE_CARD } from './project-side'
 import { threadOfRow } from './hifi-model'
@@ -228,87 +234,85 @@ function Box({ it, pick }: { it: NeedsItem; pick: (i: number) => void }) {
   const { openDecision } = useStore()
   if (it.sessions)
     return (
-      <div className="mt-6 rounded-xl border px-5 pb-4">
+      <div className="mt-4 rounded-xl border px-4 pb-3">
         <ToolsPreview sessions={it.sessions} />
       </div>
     )
   if (it.meeting)
     return (
-      <div className="mt-6 rounded-xl border px-5 pb-4">
+      <div className="mt-4 rounded-xl border px-4 pb-3">
         <MeetingPreview card={it.meeting} />
       </div>
     )
   if (!it.sides.length) return null
   return (
-    <div
-      className={cn(
-        'mt-6 grid overflow-hidden rounded-xl border',
-        it.sides.length > 1 && 'sm:grid-cols-2 sm:divide-x'
-      )}
-    >
+    <div className={cn('mt-4 grid gap-3', it.sides.length > 1 && 'sm:grid-cols-2')}>
       {it.sides.map((s, i) => {
         const presses = s.pick !== undefined
-        const inner = (
-          <>
-            <span className="flex min-h-5 items-center gap-2">
+        const press = presses
+          ? () => pick(s.pick!)
+          : s.decision
+            ? () => openDecision(s.decision!.id)
+            : undefined
+        const related = s.decision ? reachOf(s.decision.id) : []
+        return (
+          <div
+            key={i}
+            className={cn(
+              'relative flex min-h-40 min-w-0 flex-col rounded-2xl bg-needs-side px-4 pt-4 pb-4.5 text-left transition-colors',
+              press && 'hover:bg-needs-side-hover has-focus-visible:bg-needs-side-hover'
+            )}
+          >
+            {/* The whole card is the button (Keller, Dec 9: no ring, no button words); what it links sits above it. */}
+            {press && (
+              <button
+                type="button"
+                onClick={press}
+                aria-label={s.pickLabel ? `${s.pickLabel}: ${s.text}` : s.text}
+                className="absolute inset-0 cursor-pointer rounded-[inherit] outline-none focus-ring"
+              />
+            )}
+            <span className="pointer-events-none relative flex min-h-5 items-center gap-2">
               <span className="min-w-0 truncate text-xs text-muted-foreground">{s.label}</span>
               {s.isNew && (
                 <span className="shrink-0 rounded-full bg-rose-ink/10 px-2 text-xs leading-5 font-semibold text-rose-ink">
                   New
                 </span>
               )}
-              {presses && (
-                <span className="ml-auto flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors group-hover:border-primary group-hover:bg-primary group-focus-visible:border-primary group-focus-visible:bg-primary">
-                  <Check className="size-3 text-primary-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
-                </span>
-              )}
             </span>
-            <span className="mt-2 block font-medium text-balance">{s.text}</span>
-            {s.note && (
-              <span className="mt-1 line-clamp-3 block text-sm text-muted-foreground">
-                {s.note}
+            <span className="pointer-events-none relative mt-1.5 block text-sm font-medium">
+              {s.text}
+            </span>
+            {s.under && (
+              <span className="pointer-events-none relative mt-1.5 block text-sm text-muted-foreground">
+                {s.under}
               </span>
             )}
-            {s.under && <span className="mt-2 block text-sm text-muted-foreground">{s.under}</span>}
-            {presses && (
-              <span className="mt-auto block pt-3 text-sm font-medium text-primary opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
-                {s.pickLabel}
-              </span>
-            )}
-          </>
-        )
-        const place = 'group flex min-w-0 flex-col px-5 py-4 text-left'
-        if (presses)
-          return (
-            <button
-              key={i}
-              type="button"
-              onClick={() => pick(s.pick!)}
-              aria-label={s.pickLabel ? `${s.pickLabel}: ${s.text}` : s.text}
-              className={cn(
-                place,
-                'outline-none transition-colors hover:bg-primary/[0.06] focus-ring'
-              )}
-            >
-              {inner}
-            </button>
-          )
-        return s.decision ? (
-          <button
-            key={i}
-            type="button"
-            onClick={() => openDecision(s.decision!.id)}
-            className={cn(place, 'outline-none hover:[&>span:nth-child(2)]:underline focus-ring')}
-          >
-            {inner}
-          </button>
-        ) : (
-          <div key={i} className={place}>
-            {inner}
+            {related.length > 0 && <Related artifacts={related.map((r) => r.artifact)} />}
           </div>
         )
       })}
     </div>
+  )
+}
+
+// The artifacts a decision is linked to, as the app's artifact chips in one row that scrolls sideways to the card's
+// edges (Keller, Dec 9). The row takes the pointer, so it scrolls; each chip opens its artifact over the page.
+function Related({ artifacts }: { artifacts: Artifact[] }) {
+  const fade = useScrollFade<HTMLDivElement>({ wheel: false })
+  return (
+    <span className="relative mt-auto block pt-6">
+      <div ref={fade} className="scroll-fade -mx-4 flex gap-1.5 overflow-x-auto px-4">
+        {artifacts.map((a) => (
+          <ArtifactChip
+            key={a.id}
+            artifact={itemOf(a)}
+            onOpen={() => openArtifact(a.id)}
+            className="max-w-none shrink-0"
+          />
+        ))}
+      </div>
+    </span>
   )
 }
 
@@ -328,6 +332,8 @@ export function NeedsList({
   const it = list.find((x) => x.id === openId) ?? list[0]
   // A clash that's open has been seen, so the overlay doesn't show it again.
   useSeeClash(it?.row)
+  // Older clashes get their short question once their row is on screen.
+  useClashQuestions(list.map((x) => x.row))
   const [typing, setTyping] = useState<{ id: string; answer: number } | null>(null)
   const [text, setText] = useState('')
   const [leaving, setLeaving] = useState<string | null>(null)
@@ -395,26 +401,31 @@ export function NeedsList({
               key={x.id}
               aria-label={it.title}
               className={cn(
-                'rounded-(--needs-open-radius) bg-card px-7 pt-7 pb-6 shadow-[0_0_0_1px_oklch(0_0_0/0.06)]',
+                'rounded-(--needs-open-radius) bg-card px-6 pt-5 pb-5 shadow-[0_0_0_1px_oklch(0_0_0/0.06)]',
                 n > 0 && 'my-1',
                 leaving === it.id ? 'hifi-fade-out' : 'hifi-fade'
               )}
             >
               <div className="flex min-h-6 items-center gap-2.5 text-sm">
                 {alert ? (
-                  <span className="size-2 shrink-0 rounded-full bg-rose-ink" />
+                  // A possible misalignment's label is a rose pill, like New (Keller, Dec 9).
+                  <span
+                    data-card-kind={kind}
+                    className="shrink-0 rounded-full bg-rose-ink/10 px-2.5 text-xs leading-6 font-semibold text-rose-ink"
+                  >
+                    {CARD_KIND_LABEL[kind]}
+                  </span>
                 ) : (
-                  <Lead it={it} />
+                  <>
+                    <Lead it={it} />
+                    <span
+                      data-card-kind={kind}
+                      className="shrink-0 font-semibold text-muted-foreground"
+                    >
+                      {CARD_KIND_LABEL[kind]}
+                    </span>
+                  </>
                 )}
-                <span
-                  data-card-kind={kind}
-                  className={cn(
-                    'shrink-0 font-semibold',
-                    alert ? 'text-rose-ink' : 'text-muted-foreground'
-                  )}
-                >
-                  {CARD_KIND_LABEL[kind]}
-                </span>
                 <span className="ml-auto flex min-w-0 justify-end">
                   <Place it={it} open />
                 </span>
@@ -422,7 +433,10 @@ export function NeedsList({
               <button
                 type="button"
                 onClick={() => onOpen(it)}
-                className="mt-3 block max-w-2xl text-left type-title text-balance hover:underline"
+                className={cn(
+                  'block max-w-2xl text-left type-heading text-balance hover:underline',
+                  alert ? 'mt-4' : 'mt-2'
+                )}
               >
                 {it.title}
               </button>
@@ -431,7 +445,7 @@ export function NeedsList({
 
               {writing ? (
                 <form
-                  className="mt-5 flex flex-wrap items-center gap-2"
+                  className="mt-4 flex flex-wrap items-center gap-2"
                   onSubmit={(e) => {
                     e.preventDefault()
                     if (!text.trim() && !writing.optional) return
@@ -465,7 +479,7 @@ export function NeedsList({
                   )}
                 </form>
               ) : (
-                <div className="mt-5 flex flex-wrap items-center gap-2">
+                <div className="mt-4 flex flex-wrap items-center gap-2">
                   {buttons.map(({ a, i }) => (
                     <Button
                       key={a.label}

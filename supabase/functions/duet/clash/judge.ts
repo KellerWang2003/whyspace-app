@@ -52,7 +52,7 @@ export type Ask = (question: {
 
 export type Verdict =
   | { outcome: 'clear' }
-  | { outcome: 'clash'; against: Standing; why: string }
+  | { outcome: 'clash'; against: Standing; why: string; question?: string }
   // The check couldn't finish: an answer was cut off, refused or made no sense.
   | { outcome: 'failed'; reason: string }
 
@@ -158,6 +158,19 @@ function sentenceOf(why: unknown): string {
   return (/[.!?]$/.test(line) ? line : `${line}.`).slice(0, 500)
 }
 
+// The short question a clash's card asks (Keller, Dec 9), tidied like the sentence and ending in a
+// question mark. One that runs long or isn't a question is left out: the card shows the why instead.
+export function questionOf(question: unknown): string {
+  if (typeof question !== 'string') return ''
+  const line = question
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^["“'‘]+|["”'’]+$/g, '')
+    .trim()
+  if (!line.endsWith('?') || line.length > 120) return ''
+  return line
+}
+
 async function eachOf<T, R>(
   items: T[],
   atOnce: number,
@@ -231,6 +244,7 @@ export async function judge(subject: Subject, standing: Standing[], ask: Ask): P
     clash?: unknown
     with?: unknown
     why?: unknown
+    question?: unknown
   } | null
   if (typeof said?.clash !== 'boolean')
     return { verdict: { outcome: 'failed', reason: 'the judge sent no answer' }, read, listed }
@@ -245,5 +259,6 @@ export async function judge(subject: Subject, standing: Standing[], ask: Ask): P
       outcome: 'failed',
       reason: against ? 'the judge gave no reason' : "the judge named a decision it wasn't given"
     })
-  return judged({ outcome: 'clash', against, why })
+  const question = questionOf(said.question)
+  return judged({ outcome: 'clash', against, why, ...(question && { question }) })
 }

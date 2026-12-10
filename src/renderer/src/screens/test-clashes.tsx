@@ -18,6 +18,8 @@ type Outcome =
       // The confirmed decision it said, counted from 1 in CONFIRMED. 0 when it said clear.
       said: number
       why?: string
+      // The short question its card asks (Keller, Dec 9).
+      question?: string
       // The ones the first read passed on to the judge.
       listed: number[]
       // What the judge made of them before it decided, in its own words.
@@ -69,6 +71,7 @@ async function read(c: Case): Promise<Outcome | 'off'> {
     state: said === c.against ? 'right' : !said ? 'missed' : c.against ? 'other' : 'alarm',
     said,
     why: found.why,
+    question: found.question,
     listed: found.listed.map((n) => order[n - 1]).filter(Boolean),
     basis: found.basis
   }
@@ -216,7 +219,7 @@ function Said({ case_: c, out }: { case_: Case; out: Outcome }) {
     <>
       <p className="text-sm leading-relaxed">
         {out.said
-          ? `Clashes with “${titleOf(out.said)}”: ${out.why ?? ''}${long}`
+          ? `Clashes with “${titleOf(out.said)}”: ${out.why ?? ''}${long}${out.question ? ` Asks: ${out.question}` : ''}`
           : out.state === 'right'
             ? 'Clear.'
             : out.listed.includes(c.against)

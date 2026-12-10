@@ -442,6 +442,8 @@ export type Clash = {
   clashesWith: string
   // Why the two clash, in one sentence.
   note: string
+  // The short question choosing one of the two answers (Keller, Dec 9). Clashes found before have none.
+  question?: string
   open: boolean
   answer?: 'took_theirs' | 'kept_mine' | 'settled_together'
   // The reason its person gave for keeping theirs.
@@ -1232,6 +1234,7 @@ function shape({ rows: all, userId, email, newEmail, photos, covers }: Loaded): 
     decision: c.decision_id,
     clashesWith: c.clashes_with_id,
     note: c.note,
+    question: c.question ?? undefined,
     open: c.state === 'open',
     answer: c.answer ?? undefined,
     answerNote: c.answer_note ?? undefined,
