@@ -66,13 +66,18 @@ test('sure of none: the check ends with nothing to judge', async () => {
   assert.deepEqual(await jevFirst(ask)(teal, standing), [])
 })
 
+test('a 12% chance is not sure enough to end a check (the venue date the tests caught)', async () => {
+  const { ask } = typesafe((n) => (n === 3 ? 0.12 : 0.02))
+  assert.equal(await jevFirst(ask)(teal, standing), null)
+})
+
 test('sure of one: the likeliest ones Jev gives a fair chance go on, likeliest first', async () => {
   const { ask } = typesafe((n) => ({ 1: 0.35, 2: 0.93, 3: 0.1 })[n] ?? 0)
   assert.deepEqual(await jevFirst(ask)(teal, standing), [2, 1])
 })
 
 test('in between, Jev’s answer doesn’t stand and Haiku reads', async () => {
-  for (const top of [0.3, 0.5, 0.7]) {
+  for (const top of [0.1, 0.3, 0.5, 0.7, 0.9]) {
     const { ask } = typesafe((n) => (n === 2 ? top : 0.01))
     assert.equal(await jevFirst(ask)(teal, standing), null, `top ${top}`)
   }
@@ -87,7 +92,7 @@ test('a big project is asked 120 at a time, each run keeping its own numbers', a
     id: `s${i + 1}`,
     title: `D${i + 1}`
   }))
-  const { ask, asked } = typesafe((n) => (n === 201 ? 0.9 : 0.02))
+  const { ask, asked } = typesafe((n) => (n === 201 ? 0.95 : 0.02))
   assert.deepEqual(await jevFirst(ask)(teal, many), [201])
   assert.equal(asked.length, 3)
   assert.deepEqual(

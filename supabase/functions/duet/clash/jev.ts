@@ -7,6 +7,9 @@
 // - Anything in between: Haiku's first read runs as before (judge.ts).
 // On the round 2 tests (Dec 11), checked against today's two reads on 70 made-up checks, including
 // dates, design rules, new versions, prompt injection, other languages and a 109-decision board.
+// Sure means past 90% here, not the 70% logging uses: at 70% Jev ended one real clash alone (a venue
+// booked for August 25 against a launch on September 8, which it gave a 12-16% chance), and at 90%
+// that check goes on to Claude, which catches it. Dates are what Jev reads worst.
 // Run them again when the questions, the cut-offs or Jev's model change.
 
 import type { JevAnswers, JevQuestion } from '../../_shared/jev.ts'
@@ -19,9 +22,9 @@ export const JEV_CLASH_VERSION = 'jev-clash-3'
 const RULE =
   'Two decisions clash when the team can’t follow both as written: doing what the new decision says would break, undo or contradict what a decided one settled. They often share no words and sit in different threads, because a decided one covers more than it names: a rule about the brand covers every screen, video and email; a date covers what depends on it; who the product is for covers every feature. It is not a clash when the new decision builds on the decided one, repeats it, narrows it or adds detail, is about something the decided one doesn’t cover, or replaces it on purpose.'
 
-// Jev's answer stands only past these: no decided decision above NONE, or one above ONE.
-const NONE = 0.3
-const ONE = 0.7
+// Jev's answer stands only past these: no decided decision at NONE or above, or one above ONE.
+const NONE = 0.1
+const ONE = 0.9
 // What goes on to the judge: the likeliest ones Jev gives at least this chance, at most MOST.
 const PASS_ON = 0.3
 const MOST = 8
