@@ -956,8 +956,8 @@ function DriveBody({ artifact: a, onArchive }: { artifact: Item; onArchive?: () 
       {gone && (
         <div className="flex items-center gap-3 rounded-lg border px-4 py-3 text-sm">
           <span className="min-w-0 flex-1">
-            Deleted in Drive{d.goneAt ? ` on ${formatDate(d.goneAt)}` : ''}. This is the last copy
-            Whyspace read.
+            Deleted in Drive{d.goneAt ? ` on ${formatDate(d.goneAt)}` : ''}.
+            {a.text && ' This is the last copy Whyspace read.'}
           </span>
           {onArchive && (
             <Button size="sm" variant="outline" onClick={onArchive}>
