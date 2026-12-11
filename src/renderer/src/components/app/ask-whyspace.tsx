@@ -6,6 +6,7 @@ import { ArtifactChip } from '@/components/app/artifact-card'
 import { DecisionRow } from '@/components/decisions/decision-card'
 import { ThinkingLoop } from '@/components/brand/ribbons'
 import { CaughtList } from '@/app/caught'
+import { DriveChangeCard } from '@/app/drive-change'
 import { SURE_LABEL } from '@/app/duet'
 import type { DuetMsg } from '@/app/duet-state'
 import { SureMark } from '@/app/sure-mark'
@@ -41,7 +42,8 @@ function greeting(name: string, hour = new Date().getHours()) {
 // has changed since. A decision that was withdrawn since has left every list, and leaves here too,
 // like a doc that was removed.
 // While an answer is on its way it says "Thinking", or the doc it's reading, then its words show
-// as they're written. A decision you told your Bobbin shows as its slip (app/told-slip.tsx).
+// as they're written. A decision you told your Bobbin shows as its slip (app/told-slip.tsx), and a change it
+// suggested to a Google Drive file as its card, with Make the change (app/drive-change.tsx).
 export function Messages({ msgs }: { msgs: DuetMsg[] }) {
   const { openDecision } = useStore()
   const withdrawn = useWithdrawn()
@@ -52,9 +54,11 @@ export function Messages({ msgs }: { msgs: DuetMsg[] }) {
         const decisions = (msg.refs ?? []).flatMap((id) =>
           DECISIONS.filter((x) => x.id === id && !withdrawn(x))
         )
+        // A Drive file it suggested a change to shows on the change's card, not again as a source.
+        const changing = new Set(msg.changes?.map((c) => c.artifact))
         const docs = (msg.docs ?? []).flatMap(({ id, version }) => {
           const a = ARTIFACTS.find((x) => x.id === id)
-          return a ? [{ doc: itemOf(a), version }] : []
+          return a && !changing.has(id) ? [{ doc: itemOf(a), version }] : []
         })
         // Several decisions of one project also open together, on that project's Decisions tab.
         const project = decisions[0]?.project
@@ -72,7 +76,11 @@ export function Messages({ msgs }: { msgs: DuetMsg[] }) {
                 <ThinkingLoop className="h-6 w-11 shrink-0" />
                 <span className="shrink-0 font-medium">Your Bobbin</span>
                 <span className="min-w-0 truncate text-muted-foreground">
-                  {msg.reading ? `Reading ${msg.reading}` : 'Thinking'}
+                  {msg.reading
+                    ? `Reading ${msg.reading}`
+                    : msg.changing
+                      ? `Suggesting a change to ${msg.changing}`
+                      : 'Thinking'}
                 </span>
               </span>
             ) : msg.log ? (
@@ -85,6 +93,13 @@ export function Messages({ msgs }: { msgs: DuetMsg[] }) {
                 )}
               >
                 {msg.text}
+              </div>
+            )}
+            {msg.changes && msg.changes.length > 0 && (
+              <div className="flex flex-col gap-2 pt-1.5">
+                {msg.changes.map((c) => (
+                  <DriveChangeCard key={c.id} change={c} />
+                ))}
               </div>
             )}
             {msg.sure && (

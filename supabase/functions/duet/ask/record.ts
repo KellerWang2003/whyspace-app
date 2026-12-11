@@ -10,6 +10,10 @@
 // last, as their own entries: they are the big picture the Duet starts from, and they change after
 // a burst of decisions, so only the end of the record is read again.
 //
+// Files the team added from Google Drive (Keller, Dec 11) are docs here too: Whyspace keeps a copy of each
+// one's words, which open_doc opens, and says what the person asking can do with it in Drive, so the
+// Bobbin knows which ones it may suggest a change to (drive.ts, change_file).
+//
 // Claude knows each thing by a short name, like decision-12 or doc-3: its place in the record.
 // A short name costs a fraction of an id to read, and it is harder to get wrong when Claude asks
 // to open a doc. What an answer cites is turned back into ids here (`sources`).
@@ -17,6 +21,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0'
 import type { Entry, Tool } from '../../_shared/claude.ts'
 import { isUuid } from '../../_shared/http.ts'
+import { type Copy, type DriveRow, changeable, editOf } from './drive.ts'
 
 type Named = { id: string; title: string }
 
@@ -63,6 +68,8 @@ interface DocRow {
   /** The newest version's number, for a doc kept in Whyspace. */
   version?: number
   text?: string
+  /** A file from Google Drive: what Whyspace keeps of it, and what the person asking can do with it there. */
+  drive?: DriveRow
 }
 
 /** What a short name stands for. */
@@ -125,6 +132,7 @@ const livesIn = (d: DocRow): string =>
   d.lives_in && !/^link$/i.test(d.lives_in) ? d.lives_in : 'another tool'
 
 function docEntry(d: DocRow, source: string): Entry {
+  if (d.drive) return driveEntry(d, d.drive, source)
   return {
     source,
     title: d.name,
@@ -138,6 +146,43 @@ function docEntry(d: DocRow, source: string): Entry {
       where(d.project, d.thread),
       d.summary ? `About: ${sentence(d.summary)}` : '',
       day(d.updated_at) ? `Last changed on ${day(d.updated_at)}.` : ''
+    ]
+  }
+}
+
+/** What kind of Google Drive file it is, in a few words. */
+const KINDS = { docs: 'A Google Doc', sheets: 'A Google Sheet', slides: 'A Google Slides deck' }
+const driveKind = (mime: string): string => {
+  const edit = editOf(mime)
+  return edit ? KINDS[edit] : 'A file'
+}
+
+/** What the person asking can do with a Drive file there, and so whether their Bobbin may change it. */
+function driveAccess(f: DriveRow): string {
+  if (f.gone)
+    return "It was deleted in Drive, so it can't be changed. Its copy is the last one Whyspace read."
+  if (f.access === 'none') return "They can't open it in Drive, so it can't be changed."
+  if (f.access === 'view' || f.access === 'comment')
+    return "They can only view it in Drive, so it can't be changed."
+  if (!changeable(f)) return "Whyspace can't change this kind of file."
+  return 'When they ask you to change it, suggest the change with change_file.'
+}
+
+/** A file from Google Drive: Whyspace keeps a copy of its words, as it last read them. */
+function driveEntry(d: DocRow, f: DriveRow, source: string): Entry {
+  const read = day(f.read_at)
+  return {
+    source,
+    title: d.name,
+    text: [
+      `File from Google Drive: ${d.name}`,
+      `${driveKind(f.mime_type)} in Google Drive, added to Whyspace.`,
+      f.has_text
+        ? `Whyspace keeps a copy of its words${read ? `, last read on ${read}` : ''}${f.cut ? ', only its start since it is long' : ''}. To read it, use open_doc with the id ${source}.`
+        : "Whyspace doesn't keep its words, so it can't be opened here.",
+      driveAccess(f),
+      where(d.project, d.thread),
+      d.summary ? `About: ${sentence(d.summary)}` : ''
     ]
   }
 }
@@ -261,10 +306,18 @@ async function loadContexts(db: SupabaseClient, projects: ProjectRow[]): Promise
 
 /** The record of one workspace, as the person behind `db` sees it. */
 export async function loadRecord(db: SupabaseClient, workspaceId: string): Promise<TeamRecord> {
-  const { data, error } = await db.rpc('duet_record', { p_workspace_id: workspaceId })
+  const [{ data, error }, drive] = await Promise.all([
+    db.rpc('duet_record', { p_workspace_id: workspaceId }),
+    db.rpc('duet_drive_files', { p_workspace_id: workspaceId })
+  ])
   if (error) throw error
+  // A database without Drive files yet answers as before.
+  if (drive.error) console.error('duet ask: reading the Drive files', drive.error.message)
+  const driveOf = new Map(list<DriveRow>(drive.error ? [] : drive.data).map((f) => [f.id, f]))
   const projects = list<ProjectRow>(data?.projects)
-  const docs = list<DocRow>(data?.docs)
+  const docs = list<DocRow>(data?.docs).map((d) =>
+    driveOf.has(d.id) ? { ...d, drive: driveOf.get(d.id) } : d
+  )
   const decisions = list<DecisionRow>(data?.decisions)
   const contexts = await loadContexts(
     db,
@@ -319,14 +372,14 @@ function parts(text: string): string[] {
 }
 
 /**
- * The Duet's one tool. It opens a doc kept in Whyspace at its newest version, as the person
- * asking, and only a doc that is in their record of this workspace.
+ * The tool that opens a doc. It opens a doc kept in Whyspace at its newest version, or Whyspace's copy of a
+ * file from Google Drive, as the person asking, and only one that is in their record of this workspace.
  */
 export function openDoc(db: SupabaseClient, record: TeamRecord): Tool {
   return {
     name: 'open_doc',
     description:
-      "Opens one of the team's docs that is kept in Whyspace and gives back its newest text, which you can then answer from. Give the doc's id as the record lists it, like doc-3. Work that lives in another tool can't be opened.",
+      "Opens one of the team's docs that is kept in Whyspace, or Whyspace's copy of a file from Google Drive, and gives back its newest text, which you can then answer from. Give the doc's id as the record lists it, like doc-3. Work that lives in another tool can't be opened.",
     input: {
       properties: {
         id: { type: 'string', description: "The doc's id from the record, like doc-3." }
@@ -338,6 +391,7 @@ export function openDoc(db: SupabaseClient, record: TeamRecord): Tool {
       const id = docId(input.id, record)
       const source = id && record.names.get(id)
       if (!id || !source) return { error: 'There is no doc with that id in the record.' }
+      if (record.docs.get(id)?.drive) return openCopy(db, id, source)
       const { data, error } = await db.rpc('duet_doc', { p_artifact_id: id })
       if (error) throw error
       const doc = data as DocRow | null
@@ -355,6 +409,46 @@ export function openDoc(db: SupabaseClient, record: TeamRecord): Tool {
     }
   }
 }
+
+/** A Drive file's copy, as Whyspace last read it. */
+async function openCopy(
+  db: SupabaseClient,
+  id: string,
+  source: string
+): Promise<{ entries: Entry[] } | { error: string }> {
+  const { data, error } = await db.rpc('duet_drive_copy', { p_artifact_id: id })
+  if (error) throw error
+  const copy = data as Copy | null
+  if (!copy) return { error: "That file isn't here anymore." }
+  if (!copy.text?.trim())
+    return {
+      error: `Whyspace doesn't keep the words of ${copy.name}, so it can't be opened. It lives in Google Drive.`
+    }
+  const read = day(copy.read_at)
+  return {
+    entries: [
+      {
+        source,
+        title: `${copy.name}, as Whyspace last read it${read ? ` on ${read}` : ''}`,
+        text: parts(copy.text)
+      }
+    ]
+  }
+}
+
+/** Whether there's a doc the Bobbin can open: one kept in Whyspace, or a Drive file with a copy. */
+export const opensDocs = (record: TeamRecord): boolean =>
+  [...record.docs.values()].some((d) => d.kind === 'doc' || !!d.drive?.has_text)
+
+/** The Drive file Claude means, by its short name in the record or by its own id. */
+export function driveFileOf(value: unknown, record: TeamRecord): DriveRow | null {
+  const id = docId(value, record)
+  return (id && record.docs.get(id)?.drive) || null
+}
+
+/** Whether there's a Drive file the Bobbin may suggest a change to. */
+export const changesFiles = (record: TeamRecord): boolean =>
+  [...record.docs.values()].some((d) => !!d.drive && changeable(d.drive))
 
 /** The doc Claude means, by its short name in the record or by its own id. */
 export function docId(value: unknown, record: TeamRecord): string | null {

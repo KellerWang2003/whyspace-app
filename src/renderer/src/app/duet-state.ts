@@ -135,9 +135,30 @@ export type DuetMsg = {
   thinking?: boolean
   // The doc your Duet opened to read before it answers.
   reading?: string
+  // The Google Drive file it's suggesting a change to, before it answers (Keller, Dec 11).
+  changing?: string
+  // The changes to Google Drive files it suggested in this answer, each made with Make the change.
+  changes?: DriveChange[]
   // You told your Bobbin something you decided: the decision it logged in your name, or, when it
   // couldn't tell the project, what it asks you to place (`decision` unset until you pick one).
   log?: DuetLog
+}
+
+// A change your Bobbin suggested to a Google Drive file (Keller, Dec 11), under its answer: where it goes
+// (`how`, with `passage`, `body`, `rows` and `sheet` as the drive function makes it), a line on what it does,
+// and how it stands. Nothing changes in Drive until you press Make the change (app/drive-change.tsx).
+export type DriveChange = {
+  id: string
+  artifact: string
+  project: string
+  how: 'add_after' | 'replace' | 'add_at_end' | 'add_rows'
+  passage?: string
+  body?: string
+  rows?: string[][]
+  sheet?: string
+  summary: string
+  state: 'proposed' | 'made' | 'dismissed' | 'failed'
+  problem?: string
 }
 
 export type DuetLog = {
@@ -246,6 +267,7 @@ function shape(s: DuetChatsState, workspace: string): DuetChat[] {
   const messagesOf = group(s.rows.messages, 'chat_id')
   const refsOf = group(s.rows.refs, 'message_id')
   const logOf = new Map(s.rows.logs.map((l) => [l.message_id, l]))
+  const changesOf = group(s.rows.changes, 'message_id')
   return s.rows.chats
     .filter((c) => c.workspace_id === workspace && !s.gone.includes(c.id))
     .map((c) => {
@@ -262,7 +284,8 @@ function shape(s: DuetChatsState, workspace: string): DuetChat[] {
           ),
         sure: m.sure ?? undefined,
         caught: m.caught ? { project: m.caught_project_id ?? undefined } : undefined,
-        log: toldOf(logOf.get(m.id))
+        log: toldOf(logOf.get(m.id)),
+        changes: changesOf.get(m.id)?.map(changeOf)
       }))
       const sending = s.sending[c.id] ?? []
       return {
@@ -274,6 +297,24 @@ function shape(s: DuetChatsState, workspace: string): DuetChat[] {
     })
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
 }
+
+const HOWS = ['add_after', 'replace', 'add_at_end', 'add_rows'] as const
+const STATES = ['proposed', 'made', 'dismissed', 'failed'] as const
+const changeOf = (c: DuetRows['changes'][number]): DriveChange => ({
+  id: c.id,
+  artifact: c.artifact_id,
+  project: c.project_id,
+  how: HOWS.find((h) => h === c.how) ?? 'add_at_end',
+  passage: c.passage ?? undefined,
+  body: c.body ?? undefined,
+  rows: Array.isArray(c.rows)
+    ? c.rows.map((r) => (Array.isArray(r) ? r.map((cell) => String(cell ?? '')) : []))
+    : undefined,
+  sheet: c.sheet ?? undefined,
+  summary: c.summary,
+  state: STATES.find((x) => x === c.state) ?? 'failed',
+  problem: c.problem ?? undefined
+})
 
 const toldOf = (l: DuetRows['logs'][number] | undefined): DuetLog | undefined =>
   l && {
@@ -427,7 +468,8 @@ export function askDuet(
           drawing = 0
           const more = fresh
           fresh = ''
-          if (more) redraw((m) => ({ ...m, text: m.text + more, reading: undefined }))
+          if (more)
+            redraw((m) => ({ ...m, text: m.text + more, reading: undefined, changing: undefined }))
         }
         try {
           const answer = await askDuetQuestion(
@@ -438,18 +480,31 @@ export function askDuet(
                 drawing ||= window.setTimeout(draw, DRAW_MS)
                 return
               }
-              // What it wrote before opening a doc isn't the answer.
+              // What it wrote before opening a doc, or suggesting a change to a file, isn't the answer.
               window.clearTimeout(drawing)
               drawing = 0
               fresh = ''
-              redraw((m) => ({ ...m, text: '', reading: news.doc ?? 'a doc' }))
+              if (news.type === 'changing')
+                redraw((m) => ({
+                  ...m,
+                  text: '',
+                  reading: undefined,
+                  changing: news.doc ?? 'a file'
+                }))
+              else
+                redraw((m) => ({
+                  ...m,
+                  text: '',
+                  reading: news.doc ?? 'a doc',
+                  changing: undefined
+                }))
             }
           )
           window.clearTimeout(drawing)
           // It logged what you told it: its slip shows once the decision has loaded, so it keeps
           // thinking until then.
           if (answer.logged) logged = answer.logged.decisionId
-          else redraw((m) => ({ ...m, text: answer.text, reading: undefined }))
+          else redraw((m) => ({ ...m, text: answer.text, reading: undefined, changing: undefined }))
           id = answer.chatId ?? id
           said = true
         } catch (e) {
@@ -457,7 +512,7 @@ export function askDuet(
           if (errorCode(e) !== 'dropped') throw e
           // It broke off on its way here. It may still be saved, so look before saying it failed.
           // Half an answer says nothing, so your Duet is back to thinking meanwhile.
-          redraw((m) => ({ ...m, text: '', reading: undefined }))
+          redraw((m) => ({ ...m, text: '', reading: undefined, changing: undefined }))
           id = await savedAnyway(workspace, chatId, words, before)
           if (!id) throw e
           said = true

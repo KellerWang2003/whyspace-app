@@ -18,12 +18,16 @@
 // Otherwise the answer is sent as it is written, one event a line (text/event-stream):
 //   { type: 'text', text }      the next words of the answer
 //   { type: 'reading', doc }    the Duet opened a doc. What it wrote before isn't the answer.
+//   { type: 'changing', doc }   it's suggesting a change to a Google Drive file (Keller, Dec 11). What
+//                               it wrote before isn't the answer either.
 //   { type: 'done', chat_id, question_id, answer_id, text, sure, refs, stop }
 //                               the whole answer as it was saved: `sure` is sure, fairly, unsure
 //                               or null, and `refs` are the decisions and docs it cites, in order.
 //                               A dry run has no ids, and adds `usage` and `quotes`.
 //                               Told a decision, it adds `logged: { log_id, decision_id, decided }`:
 //                               the reply is the slip (no decision_id while it asks which project).
+//                               Asked to change a Drive file, it adds `changes`: the ids of the changes
+//                               it suggested, saved under the answer (a dry run: the changes themselves).
 //   { type: 'error', error, code: 'failed' | 'ai_off' | 'no_credits' }
 //                               nothing was saved, so the question can be asked again.
 //
@@ -44,8 +48,17 @@ import {
 } from '../../_shared/claude.ts'
 import { corsHeaders, isUuid, refusal, reply } from '../../_shared/http.ts'
 import type { Call, Job } from '../job.ts'
+import { type Change, changeFile } from './drive.ts'
 import { PROMPT, VERSION } from './prompt.ts'
-import { type TeamRecord, docId, loadRecord, openDoc } from './record.ts'
+import {
+  type TeamRecord,
+  changesFiles,
+  docId,
+  driveFileOf,
+  loadRecord,
+  openDoc,
+  opensDocs
+} from './record.ts'
 import { mayTell, tell } from './tell.ts'
 
 export const MAX_QUESTION = 2000
@@ -64,6 +77,8 @@ const DECLINED = 'I can’t help with that one.'
 const NOTHING_COVERS = 'I don’t have a decision or a doc that covers that.'
 // The time an answer may take, as claude() gives it. After a read for a decision, what's left of it.
 const ANSWER_MS = 65_000
+// Where an answer stops when it may suggest a change to a Drive file: the new words count too.
+const CHANGE_TOKENS = 3000
 
 type Sure = 'sure' | 'fairly' | 'unsure'
 
@@ -239,6 +254,30 @@ function refsOf(citations: Citation[], record: TeamRecord): Ref[] {
   return refs
 }
 
+/**
+ * The changes to Drive files an answer suggested, saved under it (drive_change_proposed): the ids of those
+ * that saved. The answer is saved already, so one that doesn't save is left out of it, and logged.
+ */
+async function saveChanges(db: Call['db'], answerId: string, kept: Change[]): Promise<string[]> {
+  const ids: string[] = []
+  for (const c of kept) {
+    const { data, error } = await db.rpc('drive_change_proposed', {
+      p_message_id: answerId,
+      p_artifact_id: c.artifact_id,
+      p_how: c.how,
+      p_passage: c.passage ?? null,
+      p_body: c.body ?? null,
+      p_rows: c.rows ?? null,
+      p_sheet: c.sheet ?? null,
+      p_summary: c.summary,
+      p_blocked: c.blocked ?? null
+    })
+    if (error) console.error('duet ask: saving a change to a Drive file', error.message)
+    else if (typeof data === 'string') ids.push(data)
+  }
+  return ids
+}
+
 // Supabase keeps a function going for work handed to it this way, even after its reply has ended.
 declare const EdgeRuntime: { waitUntil(work: Promise<unknown>): void } | undefined
 
@@ -312,6 +351,9 @@ async function run({ body, db, userId }: Call): Promise<Response> {
   // decided. A test run only tests answers.
   const tells = !dry && !body.about && mayTell(question)
   const started = Date.now()
+  // The changes to Drive files it suggests, saved under the answer once it's saved.
+  const kept: Change[] = []
+  const changes = changesFiles(record)
 
   const work = (async (): Promise<void> => {
     try {
@@ -351,15 +393,20 @@ async function run({ body, db, userId }: Call): Promise<Response> {
           system: PROMPT,
           messages: turns,
           record: record.entries,
-          // The tool is only there when there is a doc to open.
-          tools: [...record.docs.values()].some((d) => d.kind === 'doc')
-            ? [openDoc(db, record)]
-            : [],
+          // Each tool is only there when there is something for it: a doc to open, a Drive file to change.
+          tools: [
+            ...(opensDocs(record) ? [openDoc(db, record)] : []),
+            ...(changes ? [changeFile(db, (id) => driveFileOf(id, record), kept)] : [])
+          ],
+          ...(changes && { maxTokens: CHANGE_TOKENS }),
           onText: (text) => words.add(text),
-          onTool(_name, input) {
+          onTool(name, input) {
             words.clear()
             const id = docId(input.id, record)
-            out.send({ type: 'reading', doc: (id && record.docs.get(id)?.name) || null })
+            out.send({
+              type: name === 'change_file' ? 'changing' : 'reading',
+              doc: (id && record.docs.get(id)?.name) || null
+            })
           },
           ...(tells && { deadlineMs: ANSWER_MS - (Date.now() - started) })
         },
@@ -376,7 +423,12 @@ async function run({ body, db, userId }: Call): Promise<Response> {
       const done = { type: 'done', text, sure: split.sure, refs, stop: answer.stop }
 
       if (dry) {
-        out.send({ ...done, usage: answer.usage, quotes: answer.citations })
+        out.send({
+          ...done,
+          usage: answer.usage,
+          quotes: answer.citations,
+          ...(kept.length > 0 && { changes: kept })
+        })
         return
       }
       const saved = await db.rpc('duet_save_answer', {
@@ -390,7 +442,12 @@ async function run({ body, db, userId }: Call): Promise<Response> {
         p_asked_at: askedAt.toISOString()
       })
       if (saved.error) throw saved.error
-      out.send({ ...done, ...(saved.data as { [key: string]: string }) })
+      const ids = saved.data as { [key: string]: string }
+      out.send({
+        ...done,
+        ...ids,
+        ...(kept.length > 0 && { changes: await saveChanges(db, ids.answer_id, kept) })
+      })
     } catch (e) {
       if (e instanceof NoCredits) out.send({ type: 'error', error: NO_CREDITS, code: 'no_credits' })
       else if (e instanceof AiOff) out.send({ type: 'error', error: AI_OFF, code: 'ai_off' })

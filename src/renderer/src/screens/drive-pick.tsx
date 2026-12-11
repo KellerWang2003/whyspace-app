@@ -72,7 +72,7 @@ type Step =
   | { at: 'saving'; title: string }
   | { at: 'added'; title: string; note: string | null }
   | { at: 'selected'; title: string }
-  | { at: 'cancelled' }
+  | { at: 'cancelled'; adding: boolean }
   | { at: 'closed'; title: string; text: string | null }
 
 // Google's picker, as much of it as this page uses (developers.google.com/workspace/drive/picker/reference).
@@ -220,7 +220,7 @@ export function DrivePick() {
           const action = data[g.Response.ACTION]
           if (action === g.Action.CANCEL) {
             tell('cancelled')
-            show({ at: 'cancelled' })
+            show({ at: 'cancelled', adding: o.purpose !== 'select' })
             if (!opened.desktop) window.setTimeout(() => window.close(), 300)
             return
           }
@@ -325,7 +325,7 @@ export function DrivePick() {
     title = step.title
     text = back ?? 'Your Bobbin can change it now.'
   } else if (step.at === 'cancelled') {
-    title = 'Nothing was added'
+    title = step.adding ? 'Nothing was added' : 'Nothing was selected'
     text = back
   } else {
     title = step.title

@@ -2535,6 +2535,7 @@ export async function deleteChatMessage(id: string): Promise<void> {
 // was and what it cites. Only you see them. The Duet tab shows the ones of the workspace that's
 // showing.
 export async function loadDuetRows() {
+  const driveChanges = loadDriveChanges()
   const q = await Promise.all([
     every(() =>
       supabase
@@ -2569,7 +2570,9 @@ export async function loadDuetRows() {
     chats: chats.data ?? [],
     messages: messages.data ?? [],
     refs: refs.data ?? [],
-    logs: logs.data ?? []
+    logs: logs.data ?? [],
+    // The changes to Google Drive files your Bobbin suggested in its answers (Keller, Dec 11).
+    changes: await driveChanges
   }
 }
 
@@ -2640,7 +2643,11 @@ export type DuetRef = { decision_id: string } | { artifact_id: string; version?:
 
 // What your Duet is doing while it answers: its next words, or the doc it opened to read. What it
 // wrote before opening a doc isn't the answer, so those words go.
-export type DuetNews = { type: 'text'; text: string } | { type: 'reading'; doc: string | null }
+// It may also be suggesting a change to a Google Drive file (Keller, Dec 11), which isn't the answer either.
+export type DuetNews =
+  | { type: 'text'; text: string }
+  | { type: 'reading'; doc: string | null }
+  | { type: 'changing'; doc: string | null }
 
 // Your Duet's whole answer. `stop` says how it ended: at its end, cut off for length, or declined.
 // A dry run saves nothing, so it has no chat, and says what it used and quoted instead.
@@ -2663,6 +2670,8 @@ export type DuetAnswered = {
   // You told your Bobbin something you decided, and it logged it in your name, or asks which project
   // it's for (no decision yet). The answer is its slip.
   logged?: { logId: string; decisionId: string | null; decided: boolean }
+  // The changes to Google Drive files it suggested: their ids once saved, the changes themselves in a dry run.
+  changes?: unknown[]
 }
 
 export type DuetQuestion = {
@@ -2743,8 +2752,8 @@ export async function askDuetQuestion(
           const said = JSON.parse(line.slice(5)) as Record<string, unknown>
           if (said.type === 'text' && typeof said.text === 'string')
             hear({ type: 'text', text: said.text })
-          else if (said.type === 'reading')
-            hear({ type: 'reading', doc: typeof said.doc === 'string' ? said.doc : null })
+          else if (said.type === 'reading' || said.type === 'changing')
+            hear({ type: said.type, doc: typeof said.doc === 'string' ? said.doc : null })
           else if (said.type === 'error')
             throw unanswered(
               typeof said.error === 'string' ? said.error : COULDNT_ANSWER,
@@ -2759,7 +2768,8 @@ export async function askDuetQuestion(
               chatId: typeof said.chat_id === 'string' ? said.chat_id : undefined,
               usage: said.usage as DuetAnswered['usage'],
               quotes: said.quotes as DuetAnswered['quotes'],
-              logged: loggedOf(said.logged)
+              logged: loggedOf(said.logged),
+              changes: Array.isArray(said.changes) ? said.changes : undefined
             }
         }
       }

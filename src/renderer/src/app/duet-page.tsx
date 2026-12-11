@@ -243,7 +243,9 @@ function DuetChat({ id }: { id?: string }) {
   const opened = useRef(false)
   const answered = !lastSaid?.thinking
   const written = lastSaid?.thinking ? lastSaid.text.length : 0
-  const reading = lastSaid?.reading
+  const reading = lastSaid?.reading ?? lastSaid?.changing
+  // A change your Bobbin suggested to a Drive file shows under its answer once the answer is saved.
+  const changes = lastSaid?.changes?.length ?? 0
   useEffect(() => {
     const el = scrollRef.current
     if (!el || !count) return
@@ -253,7 +255,7 @@ function DuetChat({ id }: { id?: string }) {
       behavior: opened.current && !written ? 'smooth' : 'auto'
     })
     opened.current = true
-  }, [count, answered, written, reading])
+  }, [count, answered, written, reading, changes])
 
   if (id && !chat) {
     if ((!s.rows && s.status !== 'error') || elsewhere)

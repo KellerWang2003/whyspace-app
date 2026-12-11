@@ -159,6 +159,8 @@ import { ContentBar } from '@/app/content-bar'
 import { AiOff, DuetBar, OutOfCredits, WRITTEN_BY } from '@/app/duet-page'
 import { DonePanel, DoneSortButton, DoubtFlag, DuetSaid } from '@/app/done-for-you'
 import { ArchivedSlip, LoggedSlip, WhichProjectSlip } from '@/app/told-slip'
+import { DriveChangeView, SelectOnceDialog } from '@/app/drive-change'
+import type { DriveChange } from '@/app/duet-state'
 import { DONE_SORTS } from '@/app/done-model'
 import { RepliedCard } from '@/app/chats'
 import { intentOf, summaryOf, useThreads, type Thread } from '@/app/threads'
@@ -188,6 +190,7 @@ import {
   TASKS,
   TASK_STATUS_LABEL,
   THREAD_COLORS,
+  type Artifact,
   type Decision,
   type Project,
   type Status,
@@ -1139,6 +1142,14 @@ function Overlays({ project }: { project: Project }) {
         </Row>
       </Group>
       <Group
+        title="Your Bobbin changes a Drive file"
+        note="Asked to change a Google Drive file, your Bobbin suggests it under its answer, and nothing changes in Drive until you press Make the change"
+      >
+        <Row>
+          <DriveChangeSpecimens project={project} />
+        </Row>
+      </Group>
+      <Group
         title="Project bar"
         note="Home and each thread: the project, then the thread, with the ⋯ and Invite at the right"
       >
@@ -1323,6 +1334,122 @@ function Overlays({ project }: { project: Project }) {
   )
 }
 export const OverlaysSection = () => <WithPilot body={Overlays} />
+
+// A change your Bobbin suggested to a Drive file, in each of its states (app/drive-change.tsx).
+function DriveChangeSpecimens({ project }: { project: Project }) {
+  const [selecting, setSelecting] = useState(false)
+  const DOC = 'application/vnd.google-apps.document'
+  const SHEET = 'application/vnd.google-apps.spreadsheet'
+  const file = (name: string, mime: string, access: 'edit' | 'view' = 'edit'): Artifact => ({
+    id: `drive-${name}`,
+    project: project.id,
+    part: '',
+    name,
+    kind: mime === SHEET ? 'Sheet' : 'Doc',
+    owner: ME.id,
+    updated: '2 h',
+    decisions: 0,
+    meta: '',
+    drive: { fileId: name, mime, readAt: new Date().toISOString(), cut: false, access }
+  })
+  const notes = file('Interview notes', DOC)
+  const survey = file('Survey results', SHEET, 'view')
+  const change = (over: Partial<DriveChange>): DriveChange => ({
+    id: `change-${over.how ?? 'add_after'}-${over.state ?? 'proposed'}`,
+    artifact: notes.id,
+    project: project.id,
+    how: 'add_after',
+    passage: 'Most want one number, not a chart.',
+    body: 'Two owners asked to share the number with their vet. Both said they’d pay for it.',
+    summary: 'Adds the vet finding under What owners told us',
+    state: 'proposed',
+    ...over
+  })
+  const acts = {
+    onMake: () => setSelecting(true),
+    onNotNow: () => toast('Not changed.', { action: { label: 'Undo', onClick: () => undefined } }),
+    onOpen: () => toast('Opens the file over the page'),
+    onOpenInDrive: () => toast('Opens it in Google')
+  }
+  return (
+    <>
+      <Specimen
+        name="Asks first"
+        note="Make the change asks to select a teammate's file once"
+        className="block w-md"
+      >
+        <DriveChangeView change={change({})} file={notes} {...acts} />
+      </Specimen>
+      <Specimen name="Replaces words" className="block w-md">
+        <DriveChangeView
+          change={change({
+            how: 'replace',
+            passage: 'They check it once a day, after dinner.',
+            body: 'They check it twice a day, after breakfast and after dinner.'
+          })}
+          file={notes}
+          {...acts}
+        />
+      </Specimen>
+      <Specimen name="Rows in a sheet" className="block w-md">
+        <DriveChangeView
+          change={change({
+            artifact: survey.id,
+            how: 'add_rows',
+            passage: undefined,
+            body: undefined,
+            rows: [
+              ['Ben', 'Vet tech', '5'],
+              ['Cy', 'Owner', '4']
+            ],
+            sheet: 'Answers'
+          })}
+          file={{ ...survey, drive: { ...survey.drive!, access: 'edit' } }}
+          {...acts}
+        />
+      </Specimen>
+      <Specimen name="Making it" className="block w-md">
+        <DriveChangeView change={change({})} file={notes} working {...acts} />
+      </Specimen>
+      <Specimen name="Done" className="block w-md">
+        <DriveChangeView change={change({ state: 'made' })} file={notes} {...acts} />
+      </Specimen>
+      <Specimen name="View only for you" className="block w-md">
+        <DriveChangeView
+          change={change({ artifact: survey.id, state: 'failed', problem: 'view_only' })}
+          file={survey}
+          {...acts}
+        />
+      </Specimen>
+      <Specimen name="Moved since" className="block w-md">
+        <DriveChangeView
+          change={change({ state: 'failed', problem: 'moved' })}
+          file={notes}
+          {...acts}
+        />
+      </Specimen>
+      <Specimen name="Didn't work" className="block w-md">
+        <DriveChangeView
+          change={change({ state: 'failed', problem: 'failed' })}
+          file={notes}
+          {...acts}
+        />
+      </Specimen>
+      <Specimen name="Not now" className="block w-md">
+        <DriveChangeView change={change({ state: 'dismissed' })} file={notes} {...acts} />
+      </Specimen>
+      <SelectOnceDialog
+        open={selecting}
+        name={notes.name}
+        onOpenChange={setSelecting}
+        onContinue={() => {
+          setSelecting(false)
+          toast('Opens Google’s picker with Interview notes selected')
+        }}
+      />
+    </>
+  )
+}
 
 /* ---------- People ---------- */
 

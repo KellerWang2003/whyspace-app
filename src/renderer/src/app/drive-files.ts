@@ -50,7 +50,9 @@ export function driveCaption(d: DriveFile): string {
 }
 
 /** The app that opens it: Google Docs, Sheets or Slides, or Drive itself. */
-export function driveAppOf(d: DriveFile): string {
+export function driveAppOf(
+  d: DriveFile
+): 'Google Docs' | 'Google Sheets' | 'Google Slides' | 'Google Drive' {
   if (d.mime === DOC) return 'Google Docs'
   if (d.mime === SHEET) return 'Google Sheets'
   if (d.mime === SLIDES) return 'Google Slides'
@@ -60,3 +62,24 @@ export function driveAppOf(d: DriveFile): string {
 /** Whether your Bobbin can change it: a Google Doc, Sheet or Slides deck. Anything else you change in Drive. */
 export const bobbinChanges = (d: DriveFile): boolean =>
   d.mime === DOC || d.mime === SHEET || d.mime === SLIDES
+
+/**
+ * Words your Bobbin wrote for a file, as Google gets them: no Markdown marks, their lines kept. The same as the drive
+ * function does before it changes a Doc or a deck (supabase/functions/_shared/passage.ts, plainLines).
+ */
+export function plainLines(text: string): string {
+  return text
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) =>
+      line
+        .replace(/^\s{0,3}#{1,6}\s+/, '')
+        .replace(/^\s*(?:[-*+•]|\d{1,3}[.)])\s+/, '')
+        .replace(/\*\*|__|~~|`/g, '')
+        .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+        .replace(/\s+$/, '')
+    )
+    .join('\n')
+    .replace(/^\n+|\n+$/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+}
