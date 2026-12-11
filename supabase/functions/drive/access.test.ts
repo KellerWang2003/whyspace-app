@@ -19,11 +19,20 @@ test('read from who a file is shared with: the most any of their addresses lets 
   assert.equal(fromPermissions(shared, ['ben@work.example', null]), 'comment')
   assert.equal(fromPermissions(shared, ['cy@else.example']), 'none')
   assert.equal(fromPermissions([{ type: 'anyone', role: 'reader' }], ['cy@else.example']), 'view')
-  assert.equal(fromPermissions([{ type: 'user', role: 'writer', emailAddress: 'cy@else.example', deleted: true }], ['cy@else.example']), 'none')
+  assert.equal(
+    fromPermissions(
+      [{ type: 'user', role: 'writer', emailAddress: 'cy@else.example', deleted: true }],
+      ['cy@else.example']
+    ),
+    'none'
+  )
 })
 
 test("shared with a group they might be in, it can't be sure", () => {
   const shared = [{ type: 'group', role: 'writer', emailAddress: 'team@work.example' }]
   assert.equal(fromPermissions(shared, ['cy@else.example']), null)
-  assert.equal(fromPermissions([...shared, { type: 'anyone', role: 'reader' }], ['cy@else.example']), 'view')
+  assert.equal(
+    fromPermissions([...shared, { type: 'anyone', role: 'reader' }], ['cy@else.example']),
+    'view'
+  )
 })

@@ -22,7 +22,12 @@ const TOKEN = 'https://oauth2.googleapis.com/token'
 const REVOKE = 'https://oauth2.googleapis.com/revoke'
 
 /** Whyspace's Google settings, from this function's secrets. Null until they're all set. */
-export function google(): { clientId: string; secret: string; pickerKey: string; appId: string } | null {
+export function google(): {
+  clientId: string
+  secret: string
+  pickerKey: string
+  appId: string
+} | null {
   const clientId = Deno.env.get('GOOGLE_CLIENT_ID') ?? ''
   const secret = Deno.env.get('GOOGLE_CLIENT_SECRET') ?? ''
   const pickerKey = Deno.env.get('GOOGLE_PICKER_KEY') ?? ''
@@ -117,7 +122,11 @@ async function challengeOf(verifier: string): Promise<string> {
 // The trip -----------------------------------------------------------------------------------------
 
 /** Google's page to choose an account and allow Whyspace. */
-export async function authorizeUrl(clientId: string, profile: string, back: string): Promise<string> {
+export async function authorizeUrl(
+  clientId: string,
+  profile: string,
+  back: string
+): Promise<string> {
   const state = await signState({ p: profile, b: back })
   const url = new URL(AUTHORIZE)
   url.searchParams.set('response_type', 'code')
@@ -200,7 +209,10 @@ export async function trade(
 }
 
 /** Renews a sign-in, or 'refused' when Google doesn't take it anymore. */
-export function renew(app: { clientId: string; secret: string }, refresh: string): Promise<Tokens | 'refused'> {
+export function renew(
+  app: { clientId: string; secret: string },
+  refresh: string
+): Promise<Tokens | 'refused'> {
   return tokenRequest({
     grant_type: 'refresh_token',
     refresh_token: refresh,

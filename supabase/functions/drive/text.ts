@@ -25,9 +25,12 @@ const TEXT = /^(text\/(plain|markdown|x-markdown|csv|tab-separated-values)|appli
 export function typeOf(mime: string): FileType | null {
   if (mime === FOLDER || mime === SHORTCUT) return null
   if (mime === DOC) return { kind: 'doc', source: 'Google Docs', read: 'markdown', edit: 'docs' }
-  if (mime === SHEET) return { kind: 'sheet', source: 'Google Sheets', read: 'sheets', edit: 'sheets' }
-  if (mime === SLIDES) return { kind: 'doc', source: 'Google Slides', read: 'plain', edit: 'slides' }
-  if (mime.startsWith('video/')) return { kind: 'video', source: 'Google Drive', read: null, edit: null }
+  if (mime === SHEET)
+    return { kind: 'sheet', source: 'Google Sheets', read: 'sheets', edit: 'sheets' }
+  if (mime === SLIDES)
+    return { kind: 'doc', source: 'Google Slides', read: 'plain', edit: 'slides' }
+  if (mime.startsWith('video/'))
+    return { kind: 'video', source: 'Google Drive', read: null, edit: null }
   if (TEXT.test(mime)) return { kind: 'doc', source: 'Google Drive', read: 'download', edit: null }
   return { kind: 'doc', source: 'Google Drive', read: null, edit: null }
 }
@@ -52,7 +55,7 @@ export const KEEP = 100_000
 /** A file's words as Whyspace keeps them: tidy line ends, no trailing spaces, cut at a line once too long. */
 export function kept(text: string): { text: string; cut: boolean } {
   const tidy = text
-    .replace(/^﻿/, '')
+    .replace(/^\uFEFF/, '')
     .replace(/\r\n?/g, '\n')
     .replace(/[ \t]+$/gm, '')
     .replace(/\n{4,}/g, '\n\n\n')
@@ -87,7 +90,7 @@ export function sheetsText(sheets: { title: string; rows: unknown[][] }[]): stri
     while (rows.length && rows[rows.length - 1].length === 0) rows.pop()
     if (!rows.length) continue
     const width = Math.max(...rows.map((r) => r.length), 1)
-    const line = (row: string[]) =>
+    const line = (row: string[]): string =>
       `| ${Array.from({ length: width }, (_, i) => row[i] ?? '').join(' | ')} |`
     const table = [
       line(rows[0]),

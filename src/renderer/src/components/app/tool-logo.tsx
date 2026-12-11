@@ -3,7 +3,7 @@
 // Granola's is its own swirl, from granola.ai, drawn on its own grid (`viewBox`), in its near-black on
 // its lime tile, as its app icon and granola.ai's icons show it (`tile`).
 import { Sparkles } from 'lucide-react'
-import { FigmaMark } from '@/components/app/source-logo'
+import { FigmaMark, SourceLogo } from '@/components/app/source-logo'
 import { cn } from '@/lib/utils'
 
 type Logo = { hex: string; path: string; evenodd?: boolean; viewBox?: string; tile?: string }
@@ -75,6 +75,8 @@ const MORE: Record<string, Logo> = {
 export function ToolLogo({ tool, className }: { tool: string; className?: string }) {
   // Figma's mark is its five colors, as on an artifact's card (components/app/source-logo.tsx).
   if (tool === 'Figma') return <FigmaMark className={className} />
+  // Google Drive's three strips, as on a Drive file's card (Settings › Connectors, app/drive-connector.tsx).
+  if (tool === 'Google Drive') return <SourceLogo source="Google Drive" className={className} />
   const logo = LOGOS[tool] ?? MORE[tool]
   if (!logo) return <Sparkles className={cn('size-4 shrink-0 text-muted-foreground', className)} />
   // A mark on its own tile, like Granola's: the tile fills the box with a rounded corner, the mark sits

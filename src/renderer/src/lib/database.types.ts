@@ -1560,6 +1560,129 @@ export type Database = {
           },
         ]
       }
+      drive_access: {
+        Row: {
+          access: string | null
+          artifact_id: string
+          checked_at: string
+          exact: boolean
+          profile_id: string
+          project_id: string
+        }
+        Insert: {
+          access?: string | null
+          artifact_id: string
+          checked_at?: string
+          exact?: boolean
+          profile_id: string
+          project_id: string
+        }
+        Update: {
+          access?: string | null
+          artifact_id?: string
+          checked_at?: string
+          exact?: boolean
+          profile_id?: string
+          project_id?: string
+        }
+        Relationships: []
+      }
+      drive_changes: {
+        Row: {
+          artifact_id: string
+          body: string | null
+          created_at: string
+          how: string
+          id: string
+          made_at: string | null
+          message_id: string
+          passage: string | null
+          problem: string | null
+          project_id: string
+          proposed_by: string
+          rows: Json | null
+          sheet: string | null
+          state: string
+          summary: string
+        }
+        Insert: {
+          artifact_id: string
+          body?: string | null
+          created_at?: string
+          how: string
+          id?: string
+          made_at?: string | null
+          message_id: string
+          passage?: string | null
+          problem?: string | null
+          project_id: string
+          proposed_by: string
+          rows?: Json | null
+          sheet?: string | null
+          state?: string
+          summary: string
+        }
+        Update: {
+          artifact_id?: string
+          body?: string | null
+          created_at?: string
+          how?: string
+          id?: string
+          made_at?: string | null
+          message_id?: string
+          passage?: string | null
+          problem?: string | null
+          project_id?: string
+          proposed_by?: string
+          rows?: Json | null
+          sheet?: string | null
+          state?: string
+          summary?: string
+        }
+        Relationships: []
+      }
+      drive_files: {
+        Row: {
+          added_by: string | null
+          artifact_id: string
+          checked_at: string | null
+          created_at: string
+          cut: boolean
+          file_id: string
+          gone_at: string | null
+          mime_type: string
+          modified_at: string | null
+          project_id: string
+          read_at: string | null
+        }
+        Insert: {
+          added_by?: string | null
+          artifact_id: string
+          checked_at?: string | null
+          created_at?: string
+          cut?: boolean
+          file_id: string
+          gone_at?: string | null
+          mime_type: string
+          modified_at?: string | null
+          project_id: string
+          read_at?: string | null
+        }
+        Update: {
+          added_by?: string | null
+          artifact_id?: string
+          checked_at?: string | null
+          created_at?: string
+          cut?: boolean
+          file_id?: string
+          gone_at?: string | null
+          mime_type?: string
+          modified_at?: string | null
+          project_id?: string
+          read_at?: string | null
+        }
+        Relationships: []
+      }
       duet_actions: {
         Row: {
           answer: string | null
@@ -3778,6 +3901,8 @@ export type Database = {
         Returns: string
       }
       my_granola: { Args: never; Returns: Json }
+      my_drive: { Args: never; Returns: Json }
+      dismiss_drive_change: { Args: { p_change_id: string }; Returns: boolean }
       accept_invite: {
         Args: { p_code: string; p_name: string; p_user_id: string }
         Returns: string

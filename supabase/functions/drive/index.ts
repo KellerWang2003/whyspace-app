@@ -69,7 +69,11 @@ function backOf(value: unknown): string {
   return '/settings/connectors'
 }
 
-async function rpc<T>(admin: SupabaseClient, name: string, args: Record<string, unknown>): Promise<T> {
+async function rpc<T>(
+  admin: SupabaseClient,
+  name: string,
+  args: Record<string, unknown>
+): Promise<T> {
   const { data, error } = await admin.rpc(name, args)
   if (error) throw Object.assign(new Error(`${name}: ${error.message}`), { db: error, where: name })
   return data as T
@@ -78,7 +82,7 @@ async function rpc<T>(admin: SupabaseClient, name: string, args: Record<string, 
 /** Runs things a few at a time. */
 async function each<T>(items: T[], at: number, fn: (item: T) => Promise<void>): Promise<void> {
   let next = 0
-  const lane = async () => {
+  const lane = async (): Promise<void> => {
     while (next < items.length) await fn(items[next++])
   }
   await Promise.all(Array.from({ length: Math.min(at, items.length) }, lane))
@@ -163,7 +167,7 @@ class Sessions {
 // A file's words as Whyspace keeps them, or none for a file it can't read.
 async function wordsOf(g: Google, meta: Meta): Promise<{ text: string | null; cut: boolean }> {
   const read = typeOf(meta.mimeType)?.read
-  const keep = (text: string) => {
+  const keep = (text: string): { text: string | null; cut: boolean } => {
     const k = kept(text)
     return { text: k.text || null, cut: k.cut }
   }
@@ -182,7 +186,10 @@ async function wordsOf(g: Google, meta: Meta): Promise<{ text: string | null; cu
     return { text: null, cut: false }
   } catch (e) {
     // Too large to export, or a kind Google won't hand over: kept without words, never Reading forever.
-    if (e instanceof Refused && !/rateLimit|userRateLimit|backendError|RESOURCE_EXHAUSTED|UNAVAILABLE|^5\d\d$/.test(e.reason))
+    if (
+      e instanceof Refused &&
+      !/rateLimit|userRateLimit|backendError|RESOURCE_EXHAUSTED|UNAVAILABLE|^5\d\d$/.test(e.reason)
+    )
       return { text: null, cut: false }
     throw e
   }
@@ -316,7 +323,9 @@ async function add({ admin, body }: Coded): Promise<Response> {
   const pick = await openPick(admin, body.code)
   if (!pick) return reply(400, { error: 'This link is missing its code.' })
   if (pick.pick !== 'open' || pick.purpose !== 'add') return reply(410, { error: CLOSED })
-  const ids = Array.isArray(body.file_ids) ? [...new Set(body.file_ids.filter(isFileId))].slice(0, 50) : []
+  const ids = Array.isArray(body.file_ids)
+    ? [...new Set(body.file_ids.filter(isFileId))].slice(0, 50)
+    : []
   if (!ids.length) return reply(400, { error: 'Pick a file first.' })
   const app = google()
   if (!app) return reply(503, { error: NOT_SET_UP })
@@ -384,7 +393,9 @@ async function grant({ admin, body }: Coded): Promise<Response> {
   const app = google()
   if (!app) return reply(503, { error: NOT_SET_UP })
   const fileId = pick.file_id
-  const meta = await new Sessions(admin, app).as(pick.profile_id, (g) => g.meta(fileId)).catch((e) => e as Error)
+  const meta = await new Sessions(admin, app)
+    .as(pick.profile_id, (g) => g.meta(fileId))
+    .catch((e) => e as Error)
   if (meta === 'signed-out') return reply(409, { error: RECONNECT })
   if (meta instanceof NotFound) return reply(200, { result: 'not_opened', name: pick.name ?? null })
   if (meta instanceof Error) throw meta
@@ -413,23 +424,33 @@ type DueFile = {
   mine_checked_at?: string
   holders: string[]
 }
-type Due = { me: { email: string | null; google: string | null; linked: boolean }; files: DueFile[] }
+type Due = {
+  me: { email: string | null; google: string | null; linked: boolean }
+  files: DueFile[]
+}
 
-const stale = (at?: string) => !at || Date.now() - Date.parse(at) > EVERY
-const sameTime = (a?: string, b?: string) => !!a && !!b && Date.parse(a) === Date.parse(b)
+const stale = (at?: string): boolean => !at || Date.now() - Date.parse(at) > EVERY
+const sameTime = (a?: string, b?: string): boolean => !!a && !!b && Date.parse(a) === Date.parse(b)
 
 async function check({ admin, profile, body }: Signed): Promise<Response> {
   if (!isUuid(body.project_id)) return reply(400, { error: 'Which project?' })
   const app = google()
   if (!app) return reply(200, { looked: 0, read: 0, gone: 0, why: 'not-set-up' })
-  const due = await rpc<Due | null>(admin, 'drive_files_due', { p_profile: profile, p_project_id: body.project_id })
+  const due = await rpc<Due | null>(admin, 'drive_files_due', {
+    p_profile: profile,
+    p_project_id: body.project_id
+  })
   if (!due) return reply(404, { error: 'That project isn’t one of yours.' })
   const only = isUuid(body.artifact_id) ? body.artifact_id : null
   const files = due.files
     .filter((f) => !only || f.artifact_id === only)
     .filter((f) => !f.read_at || stale(f.checked_at) || stale(f.mine_checked_at))
     // Files never read first, then the longest since they were asked about.
-    .sort((a, b) => Number(!!a.read_at) - Number(!!b.read_at) || (a.checked_at ?? '').localeCompare(b.checked_at ?? ''))
+    .sort(
+      (a, b) =>
+        Number(!!a.read_at) - Number(!!b.read_at) ||
+        (a.checked_at ?? '').localeCompare(b.checked_at ?? '')
+    )
     .slice(0, PER_LOOK)
   const sessions = new Sessions(admin, app)
   let read = 0
@@ -488,7 +509,12 @@ async function lookAt(
   } else if (meta.trashed) {
     await rpc(admin, 'drive_file_checked', { p_artifact_id: f.artifact_id, p_state: 'gone' })
     found = 'gone'
-  } else if (!f.read_at || f.gone_at || meta.name !== f.name || !sameTime(meta.modifiedTime, f.modified_at)) {
+  } else if (
+    !f.read_at ||
+    f.gone_at ||
+    meta.name !== f.name ||
+    !sameTime(meta.modifiedTime, f.modified_at)
+  ) {
     const seen = meta
     const words = await sessions.as(via, (g) => wordsOf(g, seen))
     if (words !== 'signed-out') {
@@ -511,7 +537,9 @@ async function lookAt(
     if (mine === undefined && meta && via) {
       // They didn't pick it: read it from who it's shared with, through the sign-in that could see it.
       const shared = await sessions.as(via, (g) => g.permissions(f.file_id)).catch(() => null)
-      const access = Array.isArray(shared) ? fromPermissions(shared, [due.me.email, due.me.google]) : null
+      const access = Array.isArray(shared)
+        ? fromPermissions(shared, [due.me.email, due.me.google])
+        : null
       mine = { access, exact: false }
     }
     if (mine !== undefined)
@@ -551,25 +579,39 @@ async function change({ admin, profile, body }: Signed): Promise<Response> {
   if (!isUuid(body.change_id)) return reply(400, { error: 'Which change?' })
   const app = google()
   if (!app) return reply(503, { error: NOT_SET_UP })
-  const c = await rpc<ChangeRow | null>(admin, 'drive_change_for', { p_profile: profile, p_change_id: body.change_id })
+  const c = await rpc<ChangeRow | null>(admin, 'drive_change_for', {
+    p_profile: profile,
+    p_change_id: body.change_id
+  })
   if (!c) return reply(404, { error: 'That change isn’t here anymore.' })
   if (c.state === 'made' || c.state === 'dismissed') return reply(200, { result: c.state })
   const failed = async (problem: string): Promise<Response> => {
-    await rpc(admin, 'drive_change_done', { p_profile: profile, p_change_id: c.id, p_state: 'failed', p_problem: problem })
+    await rpc(admin, 'drive_change_done', {
+      p_profile: profile,
+      p_change_id: c.id,
+      p_state: 'failed',
+      p_problem: problem
+    })
     return reply(200, { result: problem })
   }
   if (c.gone || c.archived) return failed('gone')
   // Their own sign-in changes it, so Drive shows them. Google opens a file to Whyspace for someone only
   // once they picked it: a teammate's file is selected once first.
-  if (!c.granted) return reply(200, { result: 'select_once', artifact_id: c.artifact_id, name: c.name })
+  if (!c.granted)
+    return reply(200, { result: 'select_once', artifact_id: c.artifact_id, name: c.name })
   const edit = typeOf(c.mime_type)?.edit
   if (!edit) return failed('cant_change')
 
   const sessions = new Sessions(admin, app)
   const meta = await sessions.as(profile, (g) => g.meta(c.file_id)).catch((e) => e as Error)
   if (meta === 'signed-out') return reply(200, { result: 'reconnect' })
-  const saveAccess = (access: Access) =>
-    rpc(admin, 'drive_access_saved', { p_profile: profile, p_artifact_id: c.artifact_id, p_access: access, p_exact: true })
+  const saveAccess = (access: Access): Promise<unknown> =>
+    rpc(admin, 'drive_access_saved', {
+      p_profile: profile,
+      p_artifact_id: c.artifact_id,
+      p_access: access,
+      p_exact: true
+    })
   if (meta instanceof NotFound) {
     await saveAccess('none')
     return failed('no_access')
@@ -582,7 +624,10 @@ async function change({ admin, profile, body }: Signed): Promise<Response> {
 
   const done = await sessions.as(profile, (g) => apply(g, edit, c)).catch((e) => e as Error)
   if (done === 'signed-out') return reply(200, { result: 'reconnect' })
-  if (done instanceof Refused && /PERMISSION_DENIED|insufficientFilePermissions|forbidden/.test(done.reason))
+  if (
+    done instanceof Refused &&
+    /PERMISSION_DENIED|insufficientFilePermissions|forbidden/.test(done.reason)
+  )
     return failed('view_only')
   if (done instanceof Error) {
     console.error('Making a change failed', done)
@@ -612,7 +657,11 @@ async function change({ admin, profile, body }: Signed): Promise<Response> {
   return reply(200, { result: 'made' })
 }
 
-async function apply(g: Google, edit: 'docs' | 'sheets' | 'slides', c: ChangeRow): Promise<'made' | 'moved' | 'cant_change'> {
+async function apply(
+  g: Google,
+  edit: 'docs' | 'sheets' | 'slides',
+  c: ChangeRow
+): Promise<'made' | 'moved' | 'cant_change'> {
   if (edit === 'docs') {
     for (let tries = 0; tries < 2; tries++) {
       const edits = editsFor(await g.document(c.file_id), c)
@@ -624,7 +673,12 @@ async function apply(g: Google, edit: 'docs' | 'sheets' | 'slides', c: ChangeRow
       } catch (e) {
         // Someone typed in it between the read and the change, so Google refused the old revision: read
         // it again once and find the words again.
-        if (tries === 0 && e instanceof Refused && /FAILED_PRECONDITION|INVALID_ARGUMENT|^400$/.test(e.reason)) continue
+        if (
+          tries === 0 &&
+          e instanceof Refused &&
+          /FAILED_PRECONDITION|INVALID_ARGUMENT|^400$/.test(e.reason)
+        )
+          continue
         throw e
       }
     }
@@ -688,7 +742,11 @@ Deno.serve(async (req) => {
     if (!who.user) return reply(401, { error: 'Sign in first.' })
     // An AI tool's token names the tool. Drive is connected by people, from the app.
     if (claimsOf(token).client_id) return reply(403, { error: 'Open Whyspace to do this.' })
-    const { data: me } = await admin.from('profiles').select('id').eq('user_id', who.user.id).maybeSingle()
+    const { data: me } = await admin
+      .from('profiles')
+      .select('id')
+      .eq('user_id', who.user.id)
+      .maybeSingle()
     if (!me) return reply(403, { error: 'Join a workspace first.' })
     return await action({ admin, profile: me.id, body })
   } catch (e) {

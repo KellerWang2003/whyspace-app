@@ -25,6 +25,7 @@ import { checkSavedDecisions } from '@/lib/clash-check'
 import { followContextDocs } from '@/app/context-docs'
 import { followDocChecks } from '@/app/doc-checks'
 import { startMeetingLooks } from '@/app/granola-model'
+import { resetDrive, useDriveLooks } from '@/app/drive-model'
 import { startClashEmails } from '@/app/clash-emails'
 import { errorText, signOut } from '@/lib/data'
 import { watchErrors } from '@/lib/errors'
@@ -36,6 +37,7 @@ import { cn } from '@/lib/utils'
 import { configProblem, supabase } from '@/lib/supabase'
 import { githubAppLink, githubReturn } from '@/lib/github-return'
 import { granolaAppLink, granolaReturn } from '@/lib/granola-return'
+import { driveAppLink, driveReturn } from '@/lib/drive-return'
 import { followAppLinks } from '@/app/app-links'
 import { allowRequest } from '@/lib/tools'
 import { useWorkspaceNews } from '@/lib/use-workspace-news'
@@ -54,6 +56,7 @@ import {
 import { AllowTool, SignInToConnect } from '@/screens/allow-tool'
 import { GitHubReturn } from '@/screens/github-return'
 import { GranolaReturn } from '@/screens/granola-return'
+import { DriveReturn } from '@/screens/drive-return'
 import { OpenInApp } from '@/screens/open-in-app'
 import { Join, NewPassword, PasswordChanged, ResetPassword, SignIn, SignUp } from '@/screens/auth'
 import { OverlayPage } from '@/screens/desktop-overlay'
@@ -82,6 +85,8 @@ const allowing = allowRequest()
 const returning = githubReturn()
 // Granola sent this browser back after signing in there (screens/granola-return.tsx).
 const granolaBack = granolaReturn()
+// Google sent this browser back after allowing Whyspace to open Drive files (screens/drive-return.tsx).
+const driveBack = driveReturn()
 
 // Started in the desktop app, GitHub's answer or an account email's link goes back there instead,
 // with nobody signing in here (screens/open-in-app.tsx). Read once, as the page opens.
@@ -89,7 +94,9 @@ const handingOver = returning
   ? githubAppLink(returning)
   : granolaBack
     ? granolaAppLink(granolaBack)
-    : (OPENED.handoff?.appLink ?? null)
+    : driveBack
+      ? driveAppLink(driveBack)
+      : (OPENED.handoff?.appLink ?? null)
 
 // Every page has a link you can paste (lib/router.ts). Today is the page after signing in.
 // Settings has a link too, but opens over the page instead (SettingsDialog, below).
@@ -307,6 +314,7 @@ function SessionGate(): React.JSX.Element {
     !allowing &&
     !returning &&
     !granolaBack &&
+    !driveBack &&
     !askedReset &&
     !handing
   useLayoutEffect(() => {
@@ -319,6 +327,7 @@ function SessionGate(): React.JSX.Element {
         appLink={handing}
         github={!!returning}
         granola={!!granolaBack}
+        drive={!!driveBack}
         onWeb={() => setHanding(null)}
       />
     )
@@ -356,6 +365,7 @@ function SessionGate(): React.JSX.Element {
     )
   if (session && returning) return <GitHubReturn key={session.user.id} returned={returning} />
   if (session && granolaBack) return <GranolaReturn key={session.user.id} returned={granolaBack} />
+  if (session && driveBack) return <DriveReturn key={session.user.id} returned={driveBack} />
   if (session && askedReset)
     return (
       <ResetPassword
@@ -472,6 +482,7 @@ function Workspace(): React.JSX.Element {
       resetChats()
       resetDuetChats()
       resetFaces()
+      resetDrive()
       resetOverlay()
     }
   }, [])
@@ -523,6 +534,8 @@ function Ready({
 }): React.JSX.Element {
   // Working in a project here makes it active for you for 2 hours (Keller, Dec 5).
   useWorkHere(route)
+  // Drive files in the project read again when they changed in Drive (Keller, Dec 11, app/drive-model.ts).
+  useDriveLooks(route)
   if (link) return <AcceptInvite key={link} code={link} />
   if (!WORKSPACE.id) return <CreateWorkspaceStep />
   // A link to a project in another of your workspaces opens that workspace.

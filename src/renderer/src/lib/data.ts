@@ -82,6 +82,7 @@ export async function loadReach(): Promise<{
 export async function loadWorkspaceRows() {
   const creditsRead = loadAiCredits()
   const workRead = loadWork()
+  const driveRead = loadDriveRows()
   const q = await Promise.all([
     every(() => supabase.from('workspaces').select('id, name, owner_id, ai_on')),
     every(
@@ -388,6 +389,7 @@ export async function loadWorkspaceRows() {
     skipped: skipped.data ?? [],
     activity: activity.data ?? [],
     work: await workRead,
+    drive: await driveRead,
     summaries: summaries.data ?? [],
     contextDocs: contextDocs.data ?? [],
     savedViews: savedViews.data ?? [],
@@ -1367,6 +1369,205 @@ export async function dryClash(input: {
     if (isGone(e)) throw new Error('The duet function isn’t deployed here yet.', { cause: e })
     throw e
   }
+}
+
+// ---- Google Drive ------------------------------------------------------------
+// Google Drive files in Whyspace (Keller, Dec 8 and 11). Each person connects their own Google Drive in
+// Settings › Connectors, and Google opens to Whyspace only the files they pick in Google's own picker
+// (drive.file). Each picked file becomes an artifact that links to it, with a copy of its words that
+// Whyspace reads again when it changes, so the team reads it here and their Bobbin answers from it. The
+// drive Edge Function keeps everyone's Google sign-in, which the app never sees; Google's picker runs on
+// its own page (screens/drive-pick.tsx) with a one-time code.
+
+export type DriveLink = {
+  account: string | null
+  connectedAt: string
+  broken: boolean
+  added: number
+}
+
+/** Your Google Drive connection, or null when you haven't connected. */
+export async function myDrive(): Promise<DriveLink | null> {
+  const { data, error } = await supabase.rpc('my_drive')
+  fail(error)
+  const d = data as {
+    account?: string | null
+    connected_at?: string
+    broken?: boolean
+    added?: number
+  } | null
+  if (!d?.connected_at) return null
+  return {
+    account: d.account ?? null,
+    connectedAt: d.connected_at,
+    broken: !!d.broken,
+    added: d.added ?? 0
+  }
+}
+
+/** Google's page to choose an account and allow Whyspace. It comes back to app.whyspace.app/drive. */
+export async function startDrive(back: string): Promise<string> {
+  const { url } = await callFunction<{ url: string }>('drive', { action: 'start', back })
+  return url
+}
+
+export type DriveFinish = {
+  // no_drive: they left Google Drive unticked on Google's page.
+  result: 'connected' | 'wrong' | 'expired' | 'no_drive'
+  account?: string | null
+  back?: string
+}
+
+export function finishDrive(input: { code: string; state: string }): Promise<DriveFinish> {
+  return callFunction<DriveFinish>('drive', {
+    action: 'finish',
+    code: input.code,
+    state: input.state
+  })
+}
+
+/** Google forgets Whyspace too. Files you added stay as they were last read. */
+export async function disconnectDrive(): Promise<void> {
+  await callFunction('drive', { action: 'disconnect' })
+}
+
+export type DrivePick = { code: string; url: string }
+
+/** Thrown when Drive needs connecting (or connecting again) before you can pick. */
+export class DriveNotConnected extends Error {
+  constructor(
+    message: string,
+    readonly why: 'connect' | 'reconnect'
+  ) {
+    super(message)
+  }
+}
+
+/**
+ * A one-time code for Google's picker, on its own page: to add files to a project (purpose add), or to
+ * select a teammate's file once so your Bobbin can change it as you (purpose select).
+ */
+export async function drivePickCode(input: {
+  projectId: string
+  threadId?: string | null
+  purpose?: 'add' | 'select'
+  artifactId?: string | null
+  changeId?: string | null
+}): Promise<DrivePick> {
+  try {
+    return await callFunction<DrivePick>('drive', {
+      action: 'pick_code',
+      project_id: input.projectId,
+      thread_id: input.threadId || null,
+      purpose: input.purpose ?? 'add',
+      artifact_id: input.artifactId ?? null,
+      change_id: input.changeId ?? null
+    })
+  } catch (e) {
+    if (e instanceof Refused && e.status === 409)
+      throw new DriveNotConnected(e.message, e.why === 'reconnect' ? 'reconnect' : 'connect')
+    throw e
+  }
+}
+
+export type DrivePickResult = {
+  done: boolean
+  purpose: 'add' | 'select'
+  project_id: string
+  thread_id?: string
+  artifact_id?: string
+  change_id?: string
+  // The artifacts it added (or found already there), for Undo.
+  added?: string[]
+}
+
+/** What a pick did, once its page said it's done. */
+export function drivePickResult(code: string): Promise<DrivePickResult> {
+  return callFunction<DrivePickResult>('drive', { action: 'pick_result', code })
+}
+
+export type DriveCheck = { looked: number; read: number; gone: number }
+
+/**
+ * Asks Drive about a project's files (or one of them): reads the ones that changed and new ones, marks
+ * deleted ones, and finds out what you can do with each. The function asks about each file at most every
+ * five minutes, however many people open its project.
+ */
+export async function checkDrive(projectId: string, artifactId?: string): Promise<DriveCheck> {
+  return callFunction<DriveCheck>('drive', {
+    action: 'check',
+    project_id: projectId,
+    artifact_id: artifactId ?? null
+  })
+}
+
+export type DriveChangeResult =
+  | 'made'
+  | 'select_once'
+  | 'view_only'
+  | 'no_access'
+  | 'moved'
+  | 'gone'
+  | 'cant_change'
+  | 'failed'
+  | 'reconnect'
+  | 'dismissed'
+
+/** Make the change: your Bobbin changes the file through your own Google sign-in, so Drive shows you. */
+export async function makeDriveChange(
+  changeId: string
+): Promise<{ result: DriveChangeResult; artifact_id?: string; name?: string }> {
+  return callFunction('drive', { action: 'change', change_id: changeId })
+}
+
+/** Not now on a change your Bobbin suggested. */
+export async function dismissDriveChange(changeId: string): Promise<void> {
+  const { error } = await supabase.rpc('dismiss_drive_change', { p_change_id: changeId })
+  fail(error)
+}
+
+export type DriveChangeRow = Tables<'drive_changes'>
+
+/** The changes your Bobbin suggested to Drive files, for its answers. Empty before the database has them. */
+export async function loadDriveChanges(): Promise<DriveChangeRow[]> {
+  const { data, error } = await every(() =>
+    supabase
+      .from('drive_changes')
+      .select(
+        'id, message_id, artifact_id, project_id, proposed_by, how, passage, body, rows, sheet, summary, state, problem, made_at, created_at'
+      )
+  )
+  if (error) {
+    console.warn('Drive changes did not load', error.message)
+    return []
+  }
+  return data ?? []
+}
+
+const DRIVE_FILE_COLUMNS =
+  'artifact_id, project_id, file_id, mime_type, added_by, modified_at, read_at, checked_at, gone_at, cut, created_at'
+
+/**
+ * The Drive files in your projects, and what you can do with each in Drive. A workspace still opens
+ * without them (before the database has Drive, or when they can't be read): its files then show as links.
+ */
+async function loadDriveRows(): Promise<{
+  files: Tables<'drive_files'>[]
+  access: Tables<'drive_access'>[]
+}> {
+  const [files, access] = await Promise.all([
+    every(() => supabase.from('drive_files').select(DRIVE_FILE_COLUMNS), 'artifact_id'),
+    every(
+      () =>
+        supabase
+          .from('drive_access')
+          .select('artifact_id, project_id, profile_id, access, exact, checked_at'),
+      'artifact_id',
+      'profile_id'
+    )
+  ])
+  if (files.error || access.error) return { files: [], access: [] }
+  return { files: files.data ?? [], access: access.data ?? [] }
 }
 
 // ---- Context docs -------------------------------------------------------------
@@ -2913,7 +3114,9 @@ export async function searchAll(query: string, limit = 30): Promise<Hit[]> {
 class Refused extends Error {
   constructor(
     message: string,
-    readonly status: number
+    readonly status: number,
+    // A word the function adds when the app does something different for it, like drive's 'connect'.
+    readonly why?: string
   ) {
     super(message)
   }
@@ -2929,7 +3132,7 @@ export const isTheirAnswer = (e: unknown): boolean =>
 // sends email (workspace, clash-emails) and the key to Claude (duet). The app asks them, and when they refuse
 // they answer with a sentence.
 async function callFunction<T>(
-  name: 'join' | 'workspace' | 'duet' | 'github' | 'granola' | 'clash-emails',
+  name: 'join' | 'workspace' | 'duet' | 'github' | 'granola' | 'drive' | 'clash-emails',
   body: Record<string, unknown>
 ): Promise<T> {
   const { data, error } = await supabase.functions.invoke(name, { body })
@@ -2938,7 +3141,8 @@ async function callFunction<T>(
     const reply = await error.context.json().catch(() => null)
     throw new Refused(
       typeof reply?.error === 'string' ? reply.error : SOMETHING_WRONG,
-      error.context.status
+      error.context.status,
+      typeof reply?.why === 'string' ? reply.why : undefined
     )
   }
   if (error instanceof FunctionsFetchError) throw new Error(CANT_REACH)

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="only light" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Google Drive · Whyspace</title>
+    <!-- Google's picker on its own page (src/screens/drive-pick.tsx), so the app's own policy (index.html) stays as it
+         is: this one also lets in Google's picker, its script from apis.google.com and its window from
+         docs.google.com, and nothing else. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' https://apis.google.com https://www.gstatic.com https://ssl.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.gstatic.com https://*.googleusercontent.com https://*.google.com; frame-src https://docs.google.com https://drive.google.com https://accounts.google.com https://content.googleapis.com; connect-src 'self' https://*.supabase.co https://apis.google.com https://*.googleapis.com"
+    />
+  </head>
+
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/drive-pick.tsx"></script>
+  </body>
+</html>

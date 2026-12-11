@@ -105,6 +105,11 @@ export function onDay(iso: string, now = new Date()) {
 
 // Never changed since it was added: its two times are the same to the minute.
 const neverChanged = (a: Item) => !a.at || !a.added || a.at.slice(0, 16) <= a.added.slice(0, 16)
+
+// A Google Drive file changes in Drive, by whoever, and Whyspace reading its words isn't a change (Keller, Dec 11): when
+// it last changed in Drive after it was added here, as of the copy Whyspace read.
+const driveChangedAt = (a: Item): string | undefined =>
+  a.drive?.modifiedAt && a.added && a.drive.modifiedAt > a.added ? a.drive.modifiedAt : undefined
 const nameOf = (id: string) => (id === ME.id ? 'you' : firstName(id) || 'someone')
 
 // Who saved a version (Keller, Nov 23): "Keller’s Claude" or "Your ChatGPT" when an AI tool saved it for them,
@@ -129,6 +134,12 @@ export function versionWhen(iso: string, now = new Date()): string {
 // "Edited Nov 18 by Trevor", "Added today by Christine", "Pushed yesterday by Jordan". A doc kept here says who saved
 // its newest version: "Keller’s Claude saved v3 · 2h".
 export function lastChangeOf(a: Item, now = new Date()): string {
+  if (a.drive) {
+    const changed = driveChangedAt(a)
+    if (changed) return `Changed in Drive ${dayWord(changed, now)}`
+    if (!a.added) return ''
+    return `Added ${dayWord(a.added, now)}${a.owner ? ` by ${nameOf(a.owner)}` : ''}`
+  }
   const last = a.versions?.[0]
   if (last?.tool) return `${savedByOf(last)} saved v${last.number} · ${savedWhen(last.at, now)}`
   if (last)
@@ -139,11 +150,16 @@ export function lastChangeOf(a: Item, now = new Date()): string {
   return `${verb} ${dayWord(at, now)}${a.owner ? ` by ${nameOf(a.owner)}` : ''}`
 }
 
-// When it last changed: its newest version, or when it was changed or added.
-export const changedAtOf = (a: Item): string | undefined => a.versions?.[0]?.at ?? a.at ?? a.added
+// When it last changed: its newest version, or when it was changed or added. A Drive file: when it was deleted there,
+// or last changed there, or added here.
+export const changedAtOf = (a: Item): string | undefined =>
+  a.drive
+    ? (a.drive.goneAt ?? driveChangedAt(a) ?? a.added)
+    : (a.versions?.[0]?.at ?? a.at ?? a.added)
 
 // Added and never changed since: a tile's status says New, not Changed.
 export function isNewArtifact(a: Item): boolean {
+  if (a.drive) return !driveChangedAt(a)
   const last = a.versions?.[0]
   return last ? last.number === 1 : neverChanged(a)
 }
@@ -151,6 +167,11 @@ export function isNewArtifact(a: Item): boolean {
 // Who changed it last and how, without when, for a row whose time sits at its right end (Keller, Dec 5): "Kelly
 // edited", "You added", "Jordan pushed", "Keller’s Claude saved v3".
 export function changeWordsOf(a: Item): string {
+  if (a.drive) {
+    if (driveChangedAt(a)) return 'Changed in Drive'
+    const who = a.owner ? (a.owner === ME.id ? 'You' : firstName(a.owner) || 'Someone') : ''
+    return who ? `${who} added` : ''
+  }
   const last = a.versions?.[0]
   if (last?.tool) return `${savedByOf(last)} saved v${last.number}`
   const by = last ? last.by : a.owner
@@ -176,10 +197,12 @@ export function statusOfArtifact(
       tool: on[0].tool,
       for: on[0].since
     }
-  // Your own changes aren't news to you. A doc's versions say who changed it last.
+  // Your own changes aren't news to you. A doc's versions say who changed it last. A Drive file changed in Drive is
+  // news to everyone (Drive knows who changed it, Whyspace doesn't); added by someone else, it's new.
   const last = a.versions?.[0]
-  const at = last ? last.at : a.at
-  const by = last ? last.by : a.owner
+  const inDrive = a.drive ? driveChangedAt(a) : undefined
+  const at = a.drive ? (inDrive ?? a.added) : last ? last.at : a.at
+  const by = a.drive ? (inDrive ? undefined : a.owner) : last ? last.by : a.owner
   if (at && at > since && by !== ME.id)
     return { kind: 'changed', text: lastChangeOf(a, now), tool: last?.tool }
   const { pending, behind } = stateOf(a, tasks)

@@ -46,7 +46,7 @@ import {
 } from '@/components/ui/sheet'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { ArtifactPreview } from '@/components/app/artifact-card'
+import { ArtifactPreview, ArtifactStatusBadge } from '@/components/app/artifact-card'
 import { BuiltFromLine, BuiltFromMenu, useBuiltFromOptions } from '@/components/app/built-from'
 import { DocReader, VersionFace } from '@/components/app/artifact-doc'
 import { Markdown } from '@/components/app/markdown'
@@ -57,7 +57,7 @@ import { SourceLogos } from '@/components/app/source-logo'
 import { ToolLogo } from '@/components/app/tool-logo'
 import { hostingOf, placeOfLink, sourceOfLink, withScheme } from '@/lib/artifact-sources'
 import { NewerVersion, errorText, fileText, saveDocText, updateArtifact } from '@/lib/data'
-import { clockLabel, daysAgo, listWhen } from '@/lib/format'
+import { agoLabel, clockLabel, daysAgo, formatDate, listWhen } from '@/lib/format'
 import { useTasks, useWithdrawn } from '@/lib/work'
 import { ME, change, firstName, loadWorkspace, threadById, type DocVersion } from '@/lib/workspace'
 import { cn } from '@/lib/utils'
@@ -74,6 +74,8 @@ import {
 } from '@/app/artifact-model'
 import { canEdit, downloadDoc, isDoc, logosOf, useVersionText } from '@/app/artifact-doc'
 import { DecisionRow } from '@/app/card'
+import { driveAppOf, driveCaption, drivePillOf } from '@/app/drive-files'
+import { lookAtDrive } from '@/app/drive-model'
 import { peekSinceOf } from '@/app/caught-model'
 import { pigmentOf } from '@/app/hifi-model'
 import { ThreadIcon } from '@/app/thread-ui'
@@ -285,7 +287,9 @@ export function ArtifactDrawerBody({
               Copy link
             </DropdownMenuItem>
             {doc && <DownloadItem artifact={a} version={older} draft={draft.text} />}
-            {(movable || sources.length > 0 || (a.url && !archived)) && <DropdownMenuSeparator />}
+            {(movable || sources.length > 0 || (a.url && !archived && !a.drive)) && (
+              <DropdownMenuSeparator />
+            )}
             {movable && (
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>
@@ -306,7 +310,7 @@ export function ArtifactDrawerBody({
               </DropdownMenuSub>
             )}
             {sources.length > 0 && <BuiltFromMenu artifact={a} options={sources} />}
-            {a.url && !archived && (
+            {a.url && !archived && !a.drive && (
               <DropdownMenuItem onClick={() => setEditing(true)}>
                 <Pencil />
                 Edit link
@@ -409,6 +413,8 @@ export function ArtifactDrawerBody({
                 </article>
               )}
             </SheetColumn>
+          ) : a.drive ? (
+            <DriveBody artifact={a} onArchive={archived ? undefined : onArchive} />
           ) : (
             <LinkBody artifact={a} />
           )}
@@ -875,6 +881,122 @@ function LinkBody({ artifact: a }: { artifact: Item }) {
             See every change in {a.source}
             <ArrowUpRight className="size-3.5" />
           </button>
+        )}
+      </div>
+    </SheetColumn>
+  )
+}
+
+// ---- A file in Google Drive ---------------------------------------------------------------------------------------
+
+// "Read 5 min ago", or the day when it was longer ago.
+const readWords = (at: string): string =>
+  Date.now() - Date.parse(at) < 24 * 3_600_000 ? `Read ${agoLabel(at)}` : `Read ${formatDate(at)}`
+
+// A Google Drive file, opened (Keller, Dec 11, the board's "Open"): like a link's page, with where it stands for you in
+// Drive beside its kind, the way into Google's own app (Open in Google Docs, or Request access when you can't open it),
+// then the copy of its words Whyspace keeps and when it read them. Deleted in Drive, it keeps that last copy, with
+// Archive. Opening it asks Drive whether it changed (app/drive-model.ts).
+function DriveBody({ artifact: a, onArchive }: { artifact: Item; onArchive?: () => void }) {
+  const tasks = useTasks()
+  const withdrawn = useWithdrawn()
+  const d = a.drive!
+  // Deleted in Drive, no access, view only (or comment only), or none of those: you can edit it, or Whyspace hasn't
+  // found out yet, so Open is the way in.
+  const pill = drivePillOf(d)
+  const since = peekSinceOf(a.project)
+  const follows = stateOf(a, tasks).follows.filter((x) => !withdrawn(x))
+  const on = onItOf(a)
+  const summary = summaryOf(a, follows, since)
+  const app = driveAppOf(d)
+  useEffect(() => {
+    void lookAtDrive(a.project, a.id)
+  }, [a.project, a.id])
+
+  const gone = pill === 'gone'
+  const open = (): void => openInTool(a)
+  return (
+    <SheetColumn className="flex flex-col gap-5 px-5 pt-1 pb-6">
+      {!gone && (
+        <div data-artifact-drawer>
+          <ArtifactPreview artifact={a} interactive className="h-(--artifact-overlay-preview-h)" />
+        </div>
+      )}
+      <div className={cn('flex items-start gap-4', gone && 'pt-4')}>
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <h2 className="type-title">{a.name}</h2>
+          <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+            <span className="truncate">{driveCaption(d)}</span>
+            {pill && (
+              <>
+                <span aria-hidden>·</span>
+                <ArtifactStatusBadge
+                  status={pill}
+                  inline
+                  className="font-normal text-muted-foreground"
+                />
+              </>
+            )}
+          </p>
+          <BuiltFromLine artifact={a} className="mt-1" />
+        </div>
+        {!gone && (
+          <Button
+            size="sm"
+            variant={pill === 'view' ? 'outline' : 'default'}
+            className="mt-1 shrink-0"
+            onClick={open}
+          >
+            {/* No access: Drive's own page asks the owner for it. */}
+            {pill === 'none' ? 'Request access' : `Open in ${app}`}
+            <ArrowUpRight />
+          </Button>
+        )}
+      </div>
+      {gone && (
+        <div className="flex items-center gap-3 rounded-lg border px-4 py-3 text-sm">
+          <span className="min-w-0 flex-1">
+            Deleted in Drive{d.goneAt ? ` on ${formatDate(d.goneAt)}` : ''}. This is the last copy
+            Whyspace read.
+          </span>
+          {onArchive && (
+            <Button size="sm" variant="outline" onClick={onArchive}>
+              Archive
+            </Button>
+          )}
+        </div>
+      )}
+      {!gone && pill !== 'none' && (
+        <div className="flex flex-col rounded-tray bg-tray">
+          {on.length > 0 && <OnItNow artifact={a} />}
+          <div className="flex items-start gap-3 px-4 py-3.5">
+            <PersonAvatar id={ME.id} agent className="mt-0.5 size-6 shrink-0" />
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <span className="text-xs text-muted-foreground">{lookedWords(since)}</span>
+              <p className="text-sm">{summary ?? 'Nothing new since you looked.'}</p>
+            </div>
+          </div>
+        </div>
+      )}
+      <div className="flex flex-col gap-2">
+        <span className="text-xs text-muted-foreground">
+          {d.readAt ? readWords(d.readAt) : gone ? 'Whyspace never read it.' : 'Reading…'}
+        </span>
+        {a.text ? (
+          <>
+            <Markdown text={a.text} />
+            {d.cut && (
+              <p className="text-xs text-muted-foreground">
+                Whyspace keeps the first 100,000 characters. Open it in {app} for the rest.
+              </p>
+            )}
+          </>
+        ) : (
+          d.readAt && (
+            <p className="text-sm text-muted-foreground">
+              Whyspace can’t read the words in this kind of file. Open it in {app} to see it.
+            </p>
+          )
         )}
       </div>
     </SheetColumn>

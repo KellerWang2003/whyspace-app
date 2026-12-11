@@ -6,7 +6,9 @@
 export type Access = 'edit' | 'comment' | 'view' | 'none'
 
 /** From Google's own answer for someone's sign-in (a file's capabilities). */
-export function fromCapabilities(c: { canEdit?: unknown; canComment?: unknown } | undefined): Access {
+export function fromCapabilities(
+  c: { canEdit?: unknown; canComment?: unknown } | undefined
+): Access {
   if (c?.canEdit === true) return 'edit'
   if (c?.canComment === true) return 'comment'
   return 'view'
@@ -35,8 +37,13 @@ const ACCESS: Access[] = ['none', 'view', 'comment', 'edit']
  * account they connected): the most any of those lets them do, 'none' when nothing does, or null when it
  * can't be sure (it's shared with a group they might be in).
  */
-export function fromPermissions(permissions: Permission[], emails: (string | null | undefined)[]): Access | null {
-  const mine = emails.filter((e): e is string => typeof e === 'string' && e.includes('@')).map((e) => e.toLowerCase())
+export function fromPermissions(
+  permissions: Permission[],
+  emails: (string | null | undefined)[]
+): Access | null {
+  const mine = emails
+    .filter((e): e is string => typeof e === 'string' && e.includes('@'))
+    .map((e) => e.toLowerCase())
   const domains = mine.map((e) => e.slice(e.lastIndexOf('@') + 1))
   let best = 0
   let group = false

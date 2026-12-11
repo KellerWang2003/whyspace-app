@@ -21,6 +21,14 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), jevDevProxy()],
   build: {
     outDir: resolve('out/web'),
-    emptyOutDir: true
+    emptyOutDir: true,
+    rollupOptions: {
+      // The app, and Google Drive's picker on a page of its own (src/renderer/drive-pick.html), which the desktop app
+      // opens in the browser too. Only the web app has it.
+      input: {
+        main: resolve('src/renderer/index.html'),
+        'drive-pick': resolve('src/renderer/drive-pick.html')
+      }
+    }
   }
 })

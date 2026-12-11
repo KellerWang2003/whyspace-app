@@ -31,11 +31,14 @@ import { saveNewArtifact } from './artifact-parts'
 import { accountOf, linkAfterGitHub, linkToProject, useLinkAfterGitHub } from './github-model'
 import { pigmentOf } from './hifi-model'
 import { addWhyspaceOnGitHub } from './project-github'
+import { addFromDrive, driveReady, useDrive } from './drive-model'
+import { DriveRow } from './drive-ui'
 import { ThreadIcon } from './thread-ui'
 import { threadOf, useThreads, type Thread } from './threads'
 
-// Add artifact (Keller, Dec 6, its own pop-up since Dec 8): drop a file or browse for one, pick a GitHub repo, or paste
-// a link in its own section at the bottom. A repo needs a code host connected first (GitHub for now), and opens an
+// Add artifact (Keller, Dec 6, its own pop-up since Dec 8): drop a file or browse for one, pick a GitHub repo, add files
+// from Google Drive (Keller, Dec 11: Google's own picker, app/drive-model.ts), or paste a link in its own section at the
+// bottom. A repo needs a code host connected first (GitHub for now), and opens an
 // overlay of your repos to pick from, never a pasted link (Keller, Dec 5): your own public repos and your
 // organizations'. One of yours Whyspace doesn't read yet adds Whyspace on GitHub first and links when you're back.
 // In the panel each thread's shelf has a + beside its name and an empty thread a + tile; at full size it's an
@@ -120,6 +123,8 @@ function AddMenu({
   trigger?: ReactNode
 }) {
   const threads = useThreads(project.id)
+  // Google Drive, once you've connected it (Settings › Connectors, app/drive-connector.tsx).
+  useDrive()
   const [open, setOpen] = useState(false)
   const [picking, setPicking] = useState(false)
   const [to, setTo] = useState<string | null>(null)
@@ -160,7 +165,7 @@ function AddMenu({
           <DialogHeader className="gap-3">
             <DialogTitle className="type-heading">Add artifact</DialogTitle>
             <DialogDescription className="sr-only">
-              Upload a file, pick a repo or paste a link.
+              Upload a file, pick a repo, add files from Google Drive or paste a link.
             </DialogDescription>
             {fixed === undefined && !thread && threads.length > 0 && (
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -204,6 +209,17 @@ function AddMenu({
             onPick={() => {
               setOpen(false)
               setPicking(true)
+            }}
+            onConnect={() => {
+              setOpen(false)
+              navigate('/settings/connectors')
+            }}
+          />
+          <DriveRow
+            connected={driveReady()}
+            onPick={() => {
+              setOpen(false)
+              void addFromDrive(project.id, part)
             }}
             onConnect={() => {
               setOpen(false)

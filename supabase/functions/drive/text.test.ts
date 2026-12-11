@@ -1,21 +1,66 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DOC, FOLDER, KEEP, SHEET, SHORTCUT, SLIDES, isFileId, kept, linkOf, rowsOf, sheetRange, sheetsText, typeOf } from './text.ts'
+import {
+  DOC,
+  FOLDER,
+  KEEP,
+  SHEET,
+  SHORTCUT,
+  SLIDES,
+  isFileId,
+  kept,
+  linkOf,
+  rowsOf,
+  sheetRange,
+  sheetsText,
+  typeOf
+} from './text.ts'
 
 test("a file's type says how it's drawn, read and changed", () => {
-  assert.deepEqual(typeOf(DOC), { kind: 'doc', source: 'Google Docs', read: 'markdown', edit: 'docs' })
-  assert.deepEqual(typeOf(SHEET), { kind: 'sheet', source: 'Google Sheets', read: 'sheets', edit: 'sheets' })
-  assert.deepEqual(typeOf(SLIDES), { kind: 'doc', source: 'Google Slides', read: 'plain', edit: 'slides' })
-  assert.deepEqual(typeOf('application/pdf'), { kind: 'doc', source: 'Google Drive', read: null, edit: null })
-  assert.deepEqual(typeOf('text/markdown'), { kind: 'doc', source: 'Google Drive', read: 'download', edit: null })
+  assert.deepEqual(typeOf(DOC), {
+    kind: 'doc',
+    source: 'Google Docs',
+    read: 'markdown',
+    edit: 'docs'
+  })
+  assert.deepEqual(typeOf(SHEET), {
+    kind: 'sheet',
+    source: 'Google Sheets',
+    read: 'sheets',
+    edit: 'sheets'
+  })
+  assert.deepEqual(typeOf(SLIDES), {
+    kind: 'doc',
+    source: 'Google Slides',
+    read: 'plain',
+    edit: 'slides'
+  })
+  assert.deepEqual(typeOf('application/pdf'), {
+    kind: 'doc',
+    source: 'Google Drive',
+    read: null,
+    edit: null
+  })
+  assert.deepEqual(typeOf('text/markdown'), {
+    kind: 'doc',
+    source: 'Google Drive',
+    read: 'download',
+    edit: null
+  })
   assert.equal(typeOf('video/mp4')?.kind, 'video')
   assert.equal(typeOf(FOLDER), null)
   assert.equal(typeOf(SHORTCUT), null)
 })
 
 test("Google's link is kept, and one is made when it gives none", () => {
-  assert.equal(linkOf('abc', DOC, 'https://docs.google.com/document/d/abc/edit?usp=drivesdk'), 'https://docs.google.com/document/d/abc/edit?usp=drivesdk')
-  assert.equal(linkOf('abc', DOC, 'https://evil.example/x'), 'https://docs.google.com/document/d/abc/edit')
+  assert.equal(
+    linkOf('abc', DOC, 'https://docs.google.com/document/d/abc/edit?usp=drivesdk'),
+    'https://docs.google.com/document/d/abc/edit?usp=drivesdk'
+  )
+  assert.equal(
+    linkOf('abc', DOC, 'https://evil.example/x'),
+    'https://docs.google.com/document/d/abc/edit'
+  )
   assert.equal(linkOf('abc', 'application/pdf'), 'https://drive.google.com/file/d/abc/view')
 })
 

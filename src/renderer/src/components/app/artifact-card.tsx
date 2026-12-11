@@ -41,6 +41,7 @@ import {
   type ArtifactStatus
 } from '@/app/artifact-model'
 import { hasText, isDoc, logosOf } from '@/app/artifact-doc'
+import { drivePillOf, driveStateOf } from '@/app/drive-files'
 import { peekSinceOf } from '@/app/caught-model'
 import { archiveArtifact, restoreArtifact, type Item } from '@/app/work'
 import { archivedLine } from '@/app/card-model'
@@ -198,13 +199,23 @@ export function ArtifactPreview({
   )
 }
 
-// A tile's status, on its picture's top left corner (Keller, Dec 5): New, Changed, or Needs an update.
-type Badge = 'new' | 'changed' | 'update'
-const BADGE: Record<Badge, string> = { new: 'New', changed: 'Changed', update: 'Needs an update' }
+// A tile's status, on its picture's top left corner (Keller, Dec 5): New, Changed, or Needs an update. A Google Drive
+// file can also be deleted in Drive, or one you have no access to or can only view there (Keller, Dec 11).
+export type Badge = 'new' | 'changed' | 'update' | 'gone' | 'none' | 'view'
+const BADGE: Record<Badge, string> = {
+  new: 'New',
+  changed: 'Changed',
+  update: 'Needs an update',
+  gone: 'Deleted in Drive',
+  none: 'No access',
+  view: 'View only'
+}
 function badgeOf(a: Item, status: ArtifactStatus): Badge | undefined {
+  const pill = a.drive && drivePillOf(a.drive)
+  if (pill === 'gone' || pill === 'none') return pill
   if (status.kind === 'changed') return isNewArtifact(a) ? 'new' : 'changed'
   if (status.kind === 'update') return 'update'
-  return undefined
+  return pill
 }
 
 export function ArtifactStatusBadge({
@@ -381,6 +392,8 @@ export function ArtifactTile({
   // An archived one, in the Archived view: its picture in gray, no star, no badge, and it stays put.
   const archived = !!a.archivedAt
   const badge = archived ? undefined : badgeOf(a, status)
+  // A Drive file Whyspace hasn't read yet says Reading in its time's place; one deleted in Drive fades.
+  const drive = a.drive && driveStateOf(a.drive)
   const logo = cardLogosOf(a)[0]
   const at = changedAtOf(a)
   const star = !!onStar && !archived
@@ -410,7 +423,8 @@ export function ArtifactTile({
         size="md"
         className={cn(
           'pointer-events-none h-(--artifact-preview-h-small)',
-          archived && 'grayscale'
+          archived && 'grayscale',
+          drive === 'gone' && !archived && '[&_[data-artifact-page]]:opacity-50'
         )}
       >
         {badge && (
@@ -424,9 +438,18 @@ export function ArtifactTile({
       </ArtifactPreview>
       <div className="pointer-events-none flex h-8 min-w-0 items-center gap-1.5 px-1.5">
         {mark ?? (logo && <SourceLogo source={logo} className="size-3 shrink-0" />)}
-        <span className="flex-1 truncate text-xs font-medium">{a.name}</span>
+        <span
+          className={cn(
+            'flex-1 truncate text-xs font-medium',
+            drive === 'gone' && 'text-muted-foreground'
+          )}
+        >
+          {a.name}
+        </span>
         {on.length ? (
           <Faces people={on} />
+        ) : drive === 'reading' && !archived ? (
+          <span className="shrink-0 pl-1 text-xs text-muted-foreground">Reading</span>
         ) : (
           at &&
           !archived && (

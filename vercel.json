@@ -8,6 +8,8 @@
     { "source": "/oauth/consent", "destination": "/index.html" },
     { "source": "/github", "destination": "/index.html" },
     { "source": "/granola", "destination": "/index.html" },
+    { "source": "/drive", "destination": "/index.html" },
+    { "source": "/drive-pick", "destination": "/drive-pick.html" },
     { "source": "/sign-out", "destination": "/index.html" }
   ],
   "headers": [

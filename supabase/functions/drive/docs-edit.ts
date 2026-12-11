@@ -26,7 +26,7 @@ export type Para = { start: number; end: number; style: string; text: string }
 /** Every paragraph in the document's body, tables' included, in order. */
 export function paragraphsOf(doc: Doc): Para[] {
   const out: Para[] = []
-  const walk = (content: Structural[] | undefined) => {
+  const walk = (content: Structural[] | undefined): void => {
     for (const el of content ?? []) {
       if (el.paragraph) {
         let text = ''
@@ -54,7 +54,7 @@ export function paragraphsOf(doc: Doc): Para[] {
 export function textOf(doc: Doc): { text: string; at: number[] } {
   let text = ''
   const at: number[] = []
-  const walk = (content: Structural[] | undefined) => {
+  const walk = (content: Structural[] | undefined): void => {
     for (const el of content ?? []) {
       if (el.paragraph) {
         for (const e of el.paragraph.elements ?? []) {
@@ -144,7 +144,11 @@ export type Change = {
 export function editsFor(
   doc: Doc,
   change: Change
-): { requests: Request[]; writeControl?: { requiredRevisionId: string } } | 'missing' | 'many' | 'cant' {
+):
+  | { requests: Request[]; writeControl?: { requiredRevisionId: string } }
+  | 'missing'
+  | 'many'
+  | 'cant' {
   const words = plainLines(change.body ?? '')
   if (!words) return 'cant'
   const paras = paragraphsOf(doc)

@@ -35,6 +35,7 @@ import { defaultIcon, type ProjectIcon } from '@/components/app/project-icon'
 import { InvitedDialog, WorkspaceDialog } from '@/screens/welcome'
 import { hasSeen, markSeen, startTour, tourDue } from '@/app/onboarding'
 import { ConnectToolsDialog, openConnectTools } from './connect-tools-dialog'
+import { DriveWaitingDialog } from '@/app/drive-ui'
 
 // Everything the nav opens on top of the current screen lives here, so Search, New project, Invite,
 // a new workspace and replying to a teammate work from any page.
@@ -48,6 +49,7 @@ export function GlobalDialogs() {
       <WorkspaceDialog />
       <InvitedDialog />
       <ConnectToolsDialog />
+      <DriveWaitingDialog />
     </>
   )
 }

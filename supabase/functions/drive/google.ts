@@ -10,7 +10,10 @@ export class SignedOut extends Error {}
 export class NotFound extends Error {}
 /** Google said no: this sign-in can't do that to the file, or it's asking too much too fast. */
 export class Refused extends Error {
-  constructor(readonly reason: string, message: string) {
+  constructor(
+    readonly reason: string,
+    message: string
+  ) {
     super(message)
   }
 }
@@ -33,7 +36,11 @@ const LARGEST = 8 * 1024 * 1024
 export class Google {
   constructor(private token: string) {}
 
-  private async call(url: string, init: RequestInit = {}, as: 'json' | 'text' = 'json'): Promise<unknown> {
+  private async call(
+    url: string,
+    init: RequestInit = {},
+    as: 'json' | 'text' = 'json'
+  ): Promise<unknown> {
     const res = await fetch(url, {
       ...init,
       headers: { ...(init.headers ?? {}), Authorization: `Bearer ${this.token}` },
@@ -59,17 +66,27 @@ export class Google {
   }
 
   meta(id: string): Promise<Meta> {
-    return this.call(`${DRIVE}/${id}?fields=${encodeURIComponent(META)}&supportsAllDrives=true`) as Promise<Meta>
+    return this.call(
+      `${DRIVE}/${id}?fields=${encodeURIComponent(META)}&supportsAllDrives=true`
+    ) as Promise<Meta>
   }
 
   /** A Google Docs, Sheets or Slides file's words in another format. */
   exported(id: string, mime: 'text/markdown' | 'text/plain'): Promise<string> {
-    return this.call(`${DRIVE}/${id}/export?mimeType=${encodeURIComponent(mime)}`, {}, 'text') as Promise<string>
+    return this.call(
+      `${DRIVE}/${id}/export?mimeType=${encodeURIComponent(mime)}`,
+      {},
+      'text'
+    ) as Promise<string>
   }
 
   /** A text file's words. */
   downloaded(id: string): Promise<string> {
-    return this.call(`${DRIVE}/${id}?alt=media&supportsAllDrives=true`, {}, 'text') as Promise<string>
+    return this.call(
+      `${DRIVE}/${id}?alt=media&supportsAllDrives=true`,
+      {},
+      'text'
+    ) as Promise<string>
   }
 
   /** Who a file is shared with. Someone who can only view it may not be allowed to see this. */
@@ -102,7 +119,9 @@ export class Google {
       .map((s) => s.properties!.title!)
       .slice(0, 20)
     if (!titles.length) return []
-    const ranges = titles.map((t) => `ranges=${encodeURIComponent(`'${t.replace(/'/g, "''")}'!A1:Z500`)}`).join('&')
+    const ranges = titles
+      .map((t) => `ranges=${encodeURIComponent(`'${t.replace(/'/g, "''")}'!A1:Z500`)}`)
+      .join('&')
     const values = (await this.call(
       `https://sheets.googleapis.com/v4/spreadsheets/${id}/values:batchGet?${ranges}&majorDimension=ROWS&valueRenderOption=FORMATTED_VALUE`
     )) as { valueRanges?: { values?: unknown[][] }[] }
@@ -113,19 +132,33 @@ export class Google {
   appendRows(id: string, range: string, rows: string[][]): Promise<unknown> {
     return this.call(
       `https://sheets.googleapis.com/v4/spreadsheets/${id}/values/${encodeURIComponent(range)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
-      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ values: rows }) }
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ values: rows })
+      }
     )
   }
 
   /** Swaps words in a presentation: how many places changed. */
   async replaceInSlides(id: string, find: string, replace: string): Promise<number> {
-    const body = (await this.call(`https://slides.googleapis.com/v1/presentations/${id}:batchUpdate`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        requests: [{ replaceAllText: { containsText: { text: find, matchCase: true }, replaceText: replace } }]
-      })
-    })) as { replies?: { replaceAllText?: { occurrencesChanged?: number } }[] }
+    const body = (await this.call(
+      `https://slides.googleapis.com/v1/presentations/${id}:batchUpdate`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          requests: [
+            {
+              replaceAllText: {
+                containsText: { text: find, matchCase: true },
+                replaceText: replace
+              }
+            }
+          ]
+        })
+      }
+    )) as { replies?: { replaceAllText?: { occurrencesChanged?: number } }[] }
     return body.replies?.[0]?.replaceAllText?.occurrencesChanged ?? 0
   }
 }

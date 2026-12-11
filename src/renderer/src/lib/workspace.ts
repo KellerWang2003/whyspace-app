@@ -374,6 +374,26 @@ export type Artifact = {
   // Archived (Keller, Dec 6): when and by whom. An archived artifact leaves every list until someone restores it.
   archivedAt?: string
   archivedBy?: string
+  // A file in Google Drive (Keller, Dec 11): where it is in Drive and what Whyspace last found out about it.
+  drive?: DriveFile
+}
+
+// A Google Drive file someone picked in Google's picker (lib/data.ts, Google Drive). Its words are a copy Whyspace
+// reads again when the file changes; Drive holds the file itself.
+export type DriveFile = {
+  fileId: string
+  mime: string
+  addedBy?: string
+  // When Whyspace last read its words. None yet: it's Reading.
+  readAt?: string
+  // When it last changed in Drive, as of that copy.
+  modifiedAt?: string
+  // Deleted in Drive (or in its trash) since: the copy is the last one Whyspace read.
+  goneAt?: string
+  // The copy stops early: the file is longer than Whyspace keeps.
+  cut: boolean
+  // What you can do with it in Drive, as Whyspace last found out. Undefined: not asked yet; null: it couldn't tell.
+  access?: 'edit' | 'comment' | 'view' | 'none' | null
 }
 
 // One saved version of a doc (artifact_versions). Its text loads when someone opens it, unless it's here already.
@@ -892,6 +912,10 @@ function rowsIn(all: WorkspaceRows, workspaceId: string, meId: string | undefine
     ),
     activity: all.activity.filter((a) => inProject(a.project_id)),
     work: all.work.filter((w) => inProject(w.project_id)),
+    drive: {
+      files: all.drive.files.filter((f) => inProject(f.project_id)),
+      access: all.drive.access.filter((x) => inProject(x.project_id) && x.profile_id === meId)
+    },
     summaries: all.summaries.filter((x) => inProject(x.project_id)),
     contextDocs: all.contextDocs.filter((x) => inProject(x.project_id)),
     // Your knots across projects (no project) are one set of views, the same in every workspace.
@@ -983,6 +1007,8 @@ export const previewRows =
     edit: (rows: WorkspaceRows[K]) => WorkspaceRows[K]
   ): Preview =>
   (rows) => ({ ...rows, [key]: edit(rows[key]) })
+
+const ACCESS = ['edit', 'comment', 'view', 'none'] as const
 
 type CreditRow = NonNullable<WorkspaceRows['aiCredits']>[number]
 const PLANS: Credits['plan'][] = ['free', 'pro', 'pilot']
@@ -1285,6 +1311,24 @@ function shape({ rows: all, userId, email, newEmail, photos }: Loaded): void {
   const reachOfArtifact = group(rows.reach, (r) => r.artifact_id)
   const versionsOf = group(rows.artifactVersions, (v) => v.artifact_id)
   const builtFromOf = group(rows.artifactSources, (l) => l.artifact_id)
+  const driveAccess = new Map(rows.drive.access.map((x) => [x.artifact_id, x.access]))
+  const driveOf = new Map(
+    rows.drive.files.map((f): [string, DriveFile] => [
+      f.artifact_id,
+      {
+        fileId: f.file_id,
+        mime: f.mime_type,
+        addedBy: f.added_by ?? undefined,
+        readAt: f.read_at ?? undefined,
+        modifiedAt: f.modified_at ?? undefined,
+        goneAt: f.gone_at ?? undefined,
+        cut: f.cut,
+        access: driveAccess.has(f.artifact_id)
+          ? (ACCESS.find((x) => x === driveAccess.get(f.artifact_id)) ?? null)
+          : undefined
+      }
+    ])
+  )
   ALL_ARTIFACTS = rows.artifacts.map((a) => {
     // Newest first, as they load.
     const versions = (versionsOf[a.id] ?? []).map((v): DocVersion => ({
@@ -1313,7 +1357,8 @@ function shape({ rows: all, userId, email, newEmail, photos }: Loaded): void {
       added: a.created_at,
       builtFrom: builtFromOf[a.id]?.map((l) => l.source_id),
       archivedAt: a.archived_at ?? undefined,
-      archivedBy: a.archived_by ?? undefined
+      archivedBy: a.archived_by ?? undefined,
+      drive: driveOf.get(a.id)
     }
   })
   ARTIFACTS = ALL_ARTIFACTS.filter((a) => !a.archivedAt)
