@@ -1640,12 +1640,12 @@ function LatestUpdatesStates({ projectId }: { projectId: string }) {
       updates: week,
       said: { state: 'plain', text: plainSummary(week) }
     },
+    { name: 'After Mark as seen', updates: nothing, said: { state: 'plain', text: CAUGHT_UP } },
     {
-      name: 'Nothing new, or after Mark as seen',
+      name: 'Nothing new, never marked as seen',
       updates: nothing,
       said: { state: 'plain', text: NOTHING_NEW }
-    },
-    { name: 'Caught up, after the X', updates: nothing, said: { state: 'plain', text: CAUGHT_UP } }
+    }
   ]
   if (!week.artifacts.length && !week.changes.length) return <NoData />
   return (
@@ -1700,24 +1700,17 @@ function Rows({ project }: { project: Project }) {
     <>
       <Group
         title="Latest updates"
-        note="The top of a project's Home: your Bobbin's sentence on what changed since your last visit, the artifacts that changed, and one line that counts the decisions and opens them. There's always a sentence: with nothing new, or after the X, it says so."
+        note="The top of a project's Home: your Bobbin's sentence on what changed since your last visit, the artifacts that changed, and one line that counts the decisions and opens them. There's always a sentence: with nothing new, it says so, and after Mark as seen it stays and says you're all caught up."
       >
         <LatestUpdatesStates projectId={project.id} />
       </Group>
       <Group
         title="Where it stands"
-        note="Latest updates' place on a project's Home when the project is new to you, or when nothing is new since you marked it as seen: the context doc in full, then the five newest decisions with their why. The X puts it away until the doc is written again."
+        note="Latest updates' place on a project's Home when the project is new to you: the context doc in full. The X puts it away until the doc is written again."
       >
         <div className="flex max-w-3xl flex-col gap-8 @container [&_figure]:items-stretch">
           <Specimen name="A project new to you" className="block w-full">
-            <div className="flex flex-col gap-8">
-              <WhereItStands project={project} quiet={false} onDismiss={() => undefined} />
-            </div>
-          </Specimen>
-          <Specimen name="Nothing new since you were last here" className="block w-full">
-            <div className="flex flex-col gap-8">
-              <WhereItStands project={project} quiet onDismiss={() => undefined} />
-            </div>
+            <WhereItStands project={project} onDismiss={() => undefined} />
           </Specimen>
         </div>
       </Group>

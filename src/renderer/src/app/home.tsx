@@ -98,7 +98,7 @@ export function ProjectHome({
           <ContextCard key={`context-${thread.id}`} project={project} thread={thread} compact />
         )}
         {/* What changed since you were last here, first (Keller, Nov 23), or where the project stands when it's new to
-            you or nothing is new (Keller, Dec 8, app/where-it-stands.tsx). */}
+            you (Keller, Dec 8, app/where-it-stands.tsx). Marking it as seen keeps the same card (Keller, Dec 11). */}
         {!quiet && <HomeLead project={project} part={thread?.part} />}
         {thread && (
           <section aria-labelledby="knots" className="flex flex-col gap-3">

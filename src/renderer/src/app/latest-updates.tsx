@@ -21,11 +21,17 @@ import {
 } from '@/lib/workspace'
 import { ArtifactChip } from '@/components/app/artifact-card'
 import { openArtifact } from './artifact-open'
-import { markSeen, sinceOf, useSeen } from './caught-model'
+import { markSeen, markedSeen, sinceOf, useSeen } from './caught-model'
 import { pigmentOf } from './hifi-model'
 import { ThreadIcon } from './thread-ui'
 import { threadOf } from './threads'
-import { plainSummary, useSummarySince, useUpdatesSentence, type Said } from './updates-summary'
+import {
+  CAUGHT_UP,
+  plainSummary,
+  useSummarySince,
+  useUpdatesSentence,
+  type Said
+} from './updates-summary'
 import { useAllTasks, useArtifacts, type Item } from './work'
 
 // Latest updates (Keller, Nov 23 and 24): the first thing on a project's Home is what changed since you were last here.
@@ -33,9 +39,10 @@ import { useAllTasks, useArtifacts, type Item } from './work'
 // them, the artifacts that changed, as chips (Keller, Dec 5). The single changes (decisions
 // added, open questions decided, decisions edited, knots tied) fold into one quiet line that counts them, "5 decisions
 // added", and opens them in place, each saying who did it: "You decided", "Maya edited". Archiving tells nobody, so
-// it isn't here. It can't be dismissed (Keller, Dec 4): it always shows what's new since your last visit, except where Where
-// it stands takes its place (app/where-it-stands.tsx). Your last
-// visit is when you pressed Mark as seen (Keller, Dec 8), never just opening the project.
+// it isn't here. It can't be dismissed (Keller, Dec 4): it always shows what's new since your last visit, except on a
+// project new to you, where Where it stands takes its place (app/where-it-stands.tsx). Your last visit is when you
+// pressed Mark as seen (Keller, Dec 8), never just opening the project. Marking it stays on the same card, which then
+// says you're all caught up (Keller, Dec 11): nothing else on Home changes.
 
 // "Since 14:20", "Since yesterday", "Since Friday" or "Since Nov 12".
 const timeFormat = new Intl.DateTimeFormat('en-US', {
@@ -159,7 +166,7 @@ function onlyPart(u: Updates, part: string): Updates {
   }
 }
 
-// For demos (Keller, Nov 23): Whiskr always has something to show. With nothing new since your last visit, it shows
+// For demos (Keller, Nov 23): Whiskr has something to show until you mark it as seen. With nothing new, it shows
 // its last week of work instead, counted back from its newest change, and your Duet sums that up. Every other
 // project says there's nothing new.
 const DEMO_PROJECT = 'Whiskr'
@@ -183,16 +190,22 @@ export function LatestUpdates({ project, part }: { project: Project; part?: stri
   const artifacts = useArtifacts(project.id)
   const tasks = useAllTasks()
   const fresh = updatesOf(project.id, since, artifacts, tasks)
+  const marked = markedSeen(project.id)
   const updates =
-    demo && !hasUpdates(fresh) ? lastWeekOf(project.id, fresh, artifacts, tasks) : fresh
+    demo && !marked && !hasUpdates(fresh) ? lastWeekOf(project.id, fresh, artifacts, tasks) : fresh
   const shown = part ? onlyPart(updates, part) : updates
   const { said, refresh } = useUpdatesSentence(
     'home',
     project.id,
     part ? { ...updates, artifacts: [], changes: [] } : updates
   )
-  const shownSaid: Said =
-    part && hasUpdates(shown) ? { state: 'plain', text: plainSummary(shown) } : said
+  const shownSaid: Said = !hasUpdates(shown)
+    ? marked
+      ? { state: 'plain', text: CAUGHT_UP }
+      : said
+    : part
+      ? { state: 'plain', text: plainSummary(shown) }
+      : said
   return (
     <LatestUpdatesCard
       projectId={project.id}
@@ -249,6 +262,8 @@ export function LatestUpdatesCard({
   const [open, setOpen] = useState(defaultOpen)
   const listId = useId()
   const counts = countsOf(changes)
+  // Nothing new: the sentence says so quietly.
+  const quiet = !artifacts.length && !changes.length && said.state === 'plain'
   const { openDecision, patchTask } = useStore()
   const [taskId, setTaskId] = useState<string | null>(null)
   const tasks = useAllTasks()
@@ -305,7 +320,13 @@ export function LatestUpdatesCard({
                   <Skeleton className="h-3.5 w-3/5 rounded-full" />
                 </Bloom>
               ) : (
-                <p className={cn('max-w-2xl type-prose select-text', arrived && 'bloom-settle')}>
+                <p
+                  className={cn(
+                    'max-w-2xl type-prose select-text',
+                    quiet && 'text-muted-foreground',
+                    arrived && 'bloom-settle'
+                  )}
+                >
                   {said.text}
                 </p>
               )}
