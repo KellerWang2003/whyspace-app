@@ -14,13 +14,16 @@
 // what the caller sends and saves nothing but what it cost. The test pairs on the testing page
 // (#/test) run this way.
 //
-// The steps are in check.ts, the two reads in judge.ts and their prompts in prompt.ts.
+// The steps are in check.ts, the two reads in judge.ts and their prompts in prompt.ts. Jev's first
+// read, which can stand in for Haiku's, is in jev.ts.
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0'
 import { AiOff, claude, memberLedger, roomFrom, type Ledger } from '../../_shared/claude.ts'
 import { isUuid, refusal, reply } from '../../_shared/http.ts'
+import { jev } from '../../_shared/jev.ts'
 import type { Call, Job } from '../job.ts'
 import { check, CHECK_MS, dryOf, dryRun, type Parts, type Rpc } from './check.ts'
+import { JEV_CLASH_VERSION, jevFirst } from './jev.ts'
 import { meaningOf } from './meaning.ts'
 import { writeQuestion, type QuestionRead } from './question.ts'
 
@@ -70,12 +73,21 @@ function partsOf(call: Call): Parts {
   const tool = !!call.clientId
   // The request's time starts here, and every read in it shares it.
   const endsAt = Date.now() + CHECK_MS
+  const ledgerOf = (workspaceId: string): Ledger =>
+    tool ? toolLedger(call.db, workspaceId) : memberLedger(call.db, workspaceId)
   return {
     rpc: rpcOf(call.db, tool),
     tool,
     timeLeft: () => endsAt - Date.now(),
+    // Jev reads first (jev.ts). Without its key it answers nothing, and Haiku reads as before.
+    first: ({ workspaceId, run }) => {
+      const ledger = ledgerOf(workspaceId)
+      return jevFirst((state, questions) =>
+        jev({ job: JOB, promptVersion: JEV_CLASH_VERSION, state, questions, run }, ledger)
+      )
+    },
     asker: ({ workspaceId, run }) => {
-      const ledger = tool ? toolLedger(call.db, workspaceId) : memberLedger(call.db, workspaceId)
+      const ledger = ledgerOf(workspaceId)
       return async (q, ms) => {
         const answer = await claude(
           {

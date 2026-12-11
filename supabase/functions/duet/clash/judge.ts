@@ -2,12 +2,15 @@
 // The job (index.ts) hands it a decision, the confirmed decisions to read and a way to ask
 // Claude, and saves what comes back. Tests hand it a made-up Claude (judge.test.ts).
 //
+// 0. With Jev (jev.ts), a yes-or-no for each confirmed decision comes first. When Jev is sure the
+//    new decision goes against none of them, the check ends there; when it's sure of one, its list
+//    goes to the judge in step 2. When it isn't sure, step 1 runs as it always has.
 // 1. Haiku reads every confirmed decision it's given, 120 at a time, and lists the ones the new
 //    decision might go against.
 // 2. Sonnet judges the listed ones: it says what the closest one covers and whether the new
 //    decision keeps to it (its basis), picks the one it goes against most directly, and writes
 //    why in one sentence.
-// A decision with nothing to go against costs nothing, and one Haiku read is all most checks need.
+// A decision with nothing to go against costs nothing, and one first read is all most checks need.
 
 import {
   LIST_PROMPT,
@@ -50,6 +53,13 @@ export type Ask = (question: {
   maxTokens: number
 }) => Promise<{ data: unknown; stop: 'end' | 'cut' | 'refused' }>
 
+/**
+ * A cheaper first read that can stand in for Haiku's (Jev, jev.ts): the numbers, from 1, of the
+ * confirmed decisions it lists, likeliest first, or none when it's sure there's nothing to judge.
+ * null when it isn't sure, and Haiku reads as before.
+ */
+export type FirstRead = (subject: Subject, standing: Standing[]) => Promise<number[] | null>
+
 export type Verdict =
   | { outcome: 'clear' }
   | { outcome: 'clash'; against: Standing; why: string; question?: string }
@@ -64,6 +74,8 @@ export type Judged = {
   // What the judge made of the listed ones before it decided, when it got that far. Nothing
   // saves it: a dry run sends it back, so the testing page can show why a pair came back wrong.
   basis?: string
+  // True when Jev's first read stood in for Haiku's.
+  jev?: boolean
 }
 
 // How many confirmed decisions go in one first read, how many of those run at once, and how
@@ -188,13 +200,42 @@ async function eachOf<T, R>(
   return out
 }
 
+// Jev's list, kept to the decisions it was given, without repeats.
+function jevNumbers(list: number[], count: number): number[] {
+  const seen = new Set<number>()
+  for (const n of list) {
+    if (Number.isInteger(n) && n >= 1 && n <= count) seen.add(n)
+    if (seen.size === MOST_LISTED) break
+  }
+  return [...seen]
+}
+
 /**
- * Checks one decision against the confirmed ones it's given, closest first.
+ * Checks one decision against the confirmed ones it's given, closest first. With `first` (Jev), a
+ * first read it's sure of stands in for Haiku's.
  * Throws only what `ask` throws (AI is off, or Claude couldn't be reached).
  */
-export async function judge(subject: Subject, standing: Standing[], ask: Ask): Promise<Judged> {
+export async function judge(
+  subject: Subject,
+  standing: Standing[],
+  ask: Ask,
+  first?: FirstRead
+): Promise<Judged> {
   const read = standing.length
   if (!read) return { verdict: { outcome: 'clear' }, read, listed: [] }
+
+  // 0. Jev, when the job has it. It never stops the check: a read it can't make is Haiku's.
+  const sure = first
+    ? await first(subject, standing).catch((e) => {
+        console.error('clash: Jev’s first read failed', e)
+        return null
+      })
+    : null
+  if (sure) {
+    const listed = jevNumbers(sure, read).map((n) => standing[n - 1])
+    if (!listed.length) return { verdict: { outcome: 'clear' }, read, listed, jev: true }
+    return { ...(await verdictOf(subject, listed, read, ask)), jev: true }
+  }
 
   // 1. The first read, a run at a time.
   const runs: { from: number; some: Standing[] }[] = []
@@ -227,8 +268,16 @@ export async function judge(subject: Subject, standing: Standing[], ask: Ask): P
       if (rank < p.length && numbers.length < MOST_LISTED) numbers.push(p[rank])
   const listed = numbers.map((n) => standing[n - 1])
   if (!listed.length) return { verdict: { outcome: 'clear' }, read, listed }
+  return verdictOf(subject, listed, read, ask)
+}
 
-  // 2. The judge.
+// 2. The judge.
+async function verdictOf(
+  subject: Subject,
+  listed: Standing[],
+  read: number,
+  ask: Ask
+): Promise<Judged> {
   const answer = await ask({
     model: 'writer',
     promptVersion: VERDICT_VERSION,

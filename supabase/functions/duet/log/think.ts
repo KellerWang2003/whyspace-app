@@ -2,7 +2,8 @@
 // no network. The job (job.ts) hands it the chat and your projects, and saves what comes back. Tests
 // hand it a made-up Claude (think.test.ts).
 //
-// 1. Haiku reads the message with what was said just before it.
+// 1. Haiku reads the message with what was said just before it. With Jev (jev.ts), Jev reads it
+//    first, and when it's sure, its read stands in for Haiku's.
 //    - Asked (you named your Bobbin with @Bobbin): did you ask it to log something, and is there a
 //      decision to log, or only an open question?
 //    - Noticed (any other message): does it say you decided something, and how sure is it?
@@ -332,20 +333,36 @@ export function whyOf(text: unknown): string {
 }
 
 /**
- * What your Bobbin finds to log in your message.
+ * A cheaper first read that can stand in for Haiku's (Jev, jev.ts): a read in the same shape, or
+ * null when it isn't sure, and Haiku reads as before.
+ */
+export type FirstRead = (s: Situation) => Promise<Record<string, unknown> | null>
+
+/**
+ * What your Bobbin finds to log in your message. With `jev`, a first read it's sure of stands in
+ * for Haiku's.
  * Throws only what `ask` throws (AI is off, or Claude couldn't be reached).
  */
-export async function think(s: Situation, ask: Ask): Promise<Thinking> {
+export async function think(s: Situation, ask: Ask, jev?: FirstRead): Promise<Thinking> {
   const asked = s.mode === 'asked'
   const told = s.mode === 'told'
-  const first = await ask({
-    model: 'reader',
-    promptVersion: told ? TOLD_VERSION : asked ? ASKED_VERSION : NOTICED_VERSION,
-    system: told ? TOLD_PROMPT : asked ? ASKED_PROMPT : NOTICED_PROMPT,
-    prompt: readQuestion(s),
-    schema: told ? TOLD_SCHEMA : asked ? ASKED_SCHEMA : NOTICED_SCHEMA,
-    ...READ
-  })
+  // Jev never stops the look: a read it can't make is Haiku's.
+  const sure = jev
+    ? await jev(s).catch((e) => {
+        console.error('duet log: Jev’s first read failed', e)
+        return null
+      })
+    : null
+  const first = sure
+    ? { data: sure, stop: 'end' as const }
+    : await ask({
+        model: 'reader',
+        promptVersion: told ? TOLD_VERSION : asked ? ASKED_VERSION : NOTICED_VERSION,
+        system: told ? TOLD_PROMPT : asked ? ASKED_PROMPT : NOTICED_PROMPT,
+        prompt: readQuestion(s),
+        schema: told ? TOLD_SCHEMA : asked ? ASKED_SCHEMA : NOTICED_SCHEMA,
+        ...READ
+      })
   if (first.stop !== 'end')
     return { thought: { outcome: 'failed', reason: `the read was ${first.stop}` }, read: null }
   let read: Read

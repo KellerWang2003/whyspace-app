@@ -575,3 +575,41 @@ test('a test chat, numbered from 1', () => {
   assert.equal(testOf({ test: { ...odd, mode: 'asked', kind: 'own' } }), null)
   assert.equal(testOf({ test: { ...odd, mode: 'told', kind: 'own', people: ['Raj'] } }), null)
 })
+
+// Jev's first read (jev.ts) ------------------------------------------------------------------
+
+test('when Jev is sure nothing was decided, Claude is never asked', async () => {
+  const { ask, asked } = claude([])
+  const out = await think(chat(), ask, async () => ({ kind: 'none', sure: 'unsure', by: [] }))
+  assert.deepEqual(out.thought, { outcome: 'quiet' })
+  assert.equal(asked.length, 0)
+})
+
+test('when Jev is sure of a decision, Sonnet writes it, without Haiku', async () => {
+  const { ask, asked } = claude([writes('Use teal on the sign-up page', '', true, ['1.2'])])
+  const out = await think(chat(), ask, async () => ({ kind: 'decided', sure: 'sure', by: [1] }))
+  assert.equal(asked.length, 1)
+  assert.equal(asked[0].model, 'writer')
+  assert.equal(out.thought.outcome, 'found')
+  if (out.thought.outcome === 'found') {
+    assert.equal(out.thought.title, 'Use teal on the sign-up page')
+    assert.deepEqual(out.thought.by, ['raj'])
+  }
+})
+
+test('Jev’s read is checked like Haiku’s: an odd one fails, and numbers it doesn’t have are left out', async () => {
+  const odd = await think(chat(), claude([]).ask, async () => ({ kind: 'maybe' }))
+  assert.equal(odd.thought.outcome, 'failed')
+  const { ask } = claude([writes('Use teal', '', true, ['1.2'])])
+  const out = await think(chat(), ask, async () => ({ kind: 'decided', sure: 'sure', by: [2, 7] }))
+  if (out.thought.outcome === 'found') assert.deepEqual(out.thought.by, ['kim'])
+})
+
+test('when Jev is unsure, can’t answer or fails, Haiku reads as before', async () => {
+  for (const jev of [async () => null, async () => Promise.reject(new Error('down'))]) {
+    const { ask, asked } = claude([notices('none')])
+    const out = await think(chat(), ask, jev)
+    assert.deepEqual(out.thought, { outcome: 'quiet' })
+    assert.equal(asked[0].model, 'reader')
+  }
+})

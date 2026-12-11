@@ -8,7 +8,14 @@
 // Everything outside the two reads comes in from the job (index.ts), so the checks in
 // check.test.ts can run it against a made-up database and a made-up Claude.
 
-import { judge, type Ask, type Judged, type Standing, type Subject } from './judge.ts'
+import {
+  judge,
+  type Ask,
+  type FirstRead,
+  type Judged,
+  type Standing,
+  type Subject
+} from './judge.ts'
 
 type DbError = { code?: string; message?: string }
 /** One question to Claude, which gives up after `ms` whether it has an answer or not. */
@@ -25,6 +32,8 @@ export type Parts = {
   tool: boolean
   // A way to ask Claude that logs what it cost to this workspace, under this check's id.
   asker: (o: { workspaceId: string; run: string }) => TimedAsk
+  // Jev's first read, logged the same way (jev.ts). Without it, Haiku reads first, as before.
+  first?: (o: { workspaceId: string; run: string }) => FirstRead
   // How long this request's reads have left, all of them together (CHECK_MS at the start).
   timeLeft: () => number
   // True for the error Claude's door throws when the workspace's owner switched AI off.
@@ -211,7 +220,8 @@ async function judgeAndSave(first: Read, parts: Parts, started: number): Promise
     judged = await judge(
       r.decision,
       r.candidates,
-      inTime(parts.asker({ workspaceId: r.workspace_id, run }), parts.timeLeft)
+      inTime(parts.asker({ workspaceId: r.workspace_id, run }), parts.timeLeft),
+      parts.first?.({ workspaceId: r.workspace_id, run })
     )
   } catch (e) {
     if (parts.isOff(e)) return { check: 'off' }
@@ -345,17 +355,21 @@ export type DryResult =
       reason?: string
       // What the judge made of the listed ones before it decided, in its own words.
       basis?: string
+      // Jev's first read stood in for Haiku's.
+      jev?: boolean
     }
 
 export async function dryRun(
   dry: Dry,
-  parts: Pick<Parts, 'asker' | 'timeLeft' | 'isOff' | 'newId'>
+  parts: Pick<Parts, 'asker' | 'first' | 'timeLeft' | 'isOff' | 'newId'>
 ): Promise<DryResult> {
   try {
+    const run = parts.newId()
     const judged = await judge(
       dry.decision,
       dry.standing,
-      inTime(parts.asker({ workspaceId: dry.workspaceId, run: parts.newId() }), parts.timeLeft)
+      inTime(parts.asker({ workspaceId: dry.workspaceId, run }), parts.timeLeft),
+      parts.first?.({ workspaceId: dry.workspaceId, run })
     )
     const v = judged.verdict
     return {
@@ -367,7 +381,8 @@ export async function dryRun(
       }),
       ...(v.outcome === 'failed' && { reason: v.reason }),
       listed: judged.listed.map((c) => Number(c.id)),
-      ...(judged.basis && { basis: judged.basis })
+      ...(judged.basis && { basis: judged.basis }),
+      ...(judged.jev && { jev: true })
     }
   } catch (e) {
     if (parts.isOff(e)) return { check: 'off' }

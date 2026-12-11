@@ -291,3 +291,44 @@ test('what asking throws comes through, like AI being off', async () => {
     AiOff
   )
 })
+
+// Jev's first read (jev.ts) ------------------------------------------------------------------
+
+test('when Jev is sure there is nothing to judge, Claude is never asked', async () => {
+  const { ask, asked } = claude([])
+  const out = await judge(teal, standing, ask, async () => [])
+  assert.deepEqual(out, { verdict: { outcome: 'clear' }, read: 3, listed: [], jev: true })
+  assert.equal(asked.length, 0)
+})
+
+test('when Jev is sure of one, its list goes straight to the judge, without Haiku', async () => {
+  const { ask, asked } = claude([says(true, 1, 'Teal, but the brand color is blue.')])
+  const out = await judge(teal, standing, ask, async () => [2])
+  assert.deepEqual(out.verdict, {
+    outcome: 'clash',
+    against: standing[1],
+    why: 'Teal, but the brand color is blue.'
+  })
+  assert.equal(out.jev, true)
+  assert.deepEqual(out.listed, [standing[1]])
+  assert.equal(asked.length, 1)
+  assert.equal(asked[0].model, 'writer')
+  assert.match(asked[0].prompt, /1\. \[Brand\] Change the brand color from red to blue/)
+})
+
+test('when Jev is unsure, can’t answer or fails, Haiku reads as before', async () => {
+  for (const first of [async () => null, async () => Promise.reject(new Error('down'))]) {
+    const { ask, asked } = claude([lists()])
+    const out = await judge(teal, standing, ask, first)
+    assert.deepEqual(out.verdict, { outcome: 'clear' })
+    assert.equal(out.jev, undefined)
+    assert.equal(asked[0].model, 'reader')
+  }
+})
+
+test('Jev’s list keeps to the decisions it was given, without repeats', async () => {
+  const { ask, asked } = claude([says(false, 1, '')])
+  const out = await judge(teal, standing, ask, async () => [3, 9, 0, 3, 1.5])
+  assert.deepEqual(out.listed, [standing[2]])
+  assert.match(asked[0].prompt, /1\. \[Marketing\] Launch in Austin first/)
+})
