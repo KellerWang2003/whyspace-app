@@ -2,9 +2,10 @@
 // The job (index.ts) hands it a decision, the earlier decisions to read and a way to ask
 // Claude, and saves what comes back. Tests hand it a made-up Claude (judge.test.ts).
 //
-// 0. With Jev (jev.ts), a yes-or-no for each earlier decision comes first. When Jev is sure the
-//    new decision is about none of them, the check ends there; when it's sure of some, its list
-//    goes to the judge in step 2. When it isn't sure, step 1 runs as it always has.
+// 0. With Jev (jev.ts), a yes-or-no for each earlier decision comes first: does the new decision
+//    touch it (answer the same question, or go against it)? When Jev is sure it touches none, and
+//    it names no date, the check ends there; when it's sure of some, its list goes to the judge in
+//    step 2. When it isn't sure, step 1 runs as it always has. Jev never decides update or clash.
 // 1. Haiku reads every earlier decision it's given (decided ones that stand, and open questions),
 //    120 at a time, and lists the ones the new decision might be about.
 // 2. Sonnet judges the listed ones: it says what question the new decision answers and how it

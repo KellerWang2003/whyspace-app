@@ -19,7 +19,8 @@ import {
   type FirstRead,
   type Judged,
   type Standing,
-  type Subject
+  type Subject,
+  type Verdict
 } from './judge.ts'
 
 type DbError = { code?: string; message?: string }
@@ -39,6 +40,9 @@ export type Parts = {
   asker: (o: { workspaceId: string; run: string }) => TimedAsk
   // Jev's first read, logged the same way (jev.ts). Without it, Haiku reads first, as before.
   first?: (o: { workspaceId: string; run: string }) => FirstRead
+  // For Jev's first weeks (RECHECK_UNTIL in index.ts): a way to read a check Jev settled alone
+  // again, the way it was read before Jev. Null once that's over.
+  recheck?: (o: { workspaceId: string; run: string }) => Recheck | null
   // How long this request's reads have left, all of them together (CHECK_MS at the start).
   timeLeft: () => number
   // True for the error Claude's door throws when the workspace's owner switched AI off.
@@ -87,6 +91,13 @@ type Saved = {
   }
   // It became the earlier decision's next version.
   folded?: { id: string; title: string; version: number }
+}
+
+/** Reads a check Jev settled alone again, and logs what that found beside it. */
+export type Recheck = {
+  // Claude, logged apart from the check itself (job clash-recheck), under the same run.
+  ask: TimedAsk
+  found: (verdict: Verdict) => Promise<void>
 }
 
 export type Clash = {
@@ -278,6 +289,15 @@ async function judgeAndSave(first: Read, parts: Parts, started: number): Promise
   }
 
   const s = saved.data
+  // Jev settled it alone (it listed nothing for the judge), so for now it's read again as it was
+  // before Jev, beside the answer.
+  if (judged.jev && !judged.listed.length && v.outcome === 'clear' && s.state === 'clear') {
+    const again = parts.recheck?.({ workspaceId: r.workspace_id, run })
+    if (again) {
+      const was = r
+      parts.later(() => recheck(was, again, parts))
+    }
+  }
   if (v.outcome === 'update' && s.state === 'folded' && s.folded)
     return { check: 'folded', why: v.why, into: s.folded }
   if (
@@ -304,6 +324,27 @@ async function judgeAndSave(first: Read, parts: Parts, started: number): Promise
   if (s.state === 'clear' || s.state === 'answered') return { check: 'clear' }
   // It failed, or the decision changed while it was being read: the next save checks again.
   return { check: 'failed' }
+}
+
+/** What a recheck found, as its row in the usage log says it: clear, clash:<id>, update:<id> or failed. */
+export const foundOf = (v: Verdict): string =>
+  v.outcome === 'clash'
+    ? `clash:${v.against.id}`
+    : v.outcome === 'update'
+      ? `update:${v.of.id}`
+      : v.outcome
+
+// A check Jev settled alone, read again with Haiku and Sonnet in the time the request has left.
+// What that finds is only logged (Keller, Dec 11): nothing is recorded as a clash or a version and
+// nobody sees it, so the log shows how often Jev's clear missed something, before it's trusted alone.
+async function recheck(r: Read, again: Recheck, parts: Parts): Promise<void> {
+  let verdict: Verdict
+  try {
+    verdict = (await judge(r.decision, r.candidates, inTime(again.ask, parts.timeLeft))).verdict
+  } catch (e) {
+    verdict = { outcome: 'failed', reason: whyNot(e) }
+  }
+  await again.found(verdict)
 }
 
 const textOf = (d: { title: string; why?: string }): string =>

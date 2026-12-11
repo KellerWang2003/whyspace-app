@@ -1,12 +1,13 @@
 // Checks for Jev's first read in the clash check, with a made-up Jev. Run them with Node:
 //   node --test "supabase/functions/duet/clash/jev.test.ts"
-// They check what Jev is asked and when its answer stands: sure of none, sure of one, or neither.
+// They check what Jev is asked and when its answer stands: sure of none (never when the new decision
+// names a date), sure of one, or neither.
 // Whether Jev reads well is what the round 2 tests are for.
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { JevAnswers, JevQuestion } from '../../_shared/jev.ts'
-import { jevFirst, questionsOf, stateOf, type AskJev } from './jev.ts'
+import { jevFirst, namesADate, questionsOf, stateOf, type AskJev } from './jev.ts'
 import type { Standing } from './judge.ts'
 
 const teal = { title: 'Use teal for the end card', why: 'Teal pops.', thread: 'Marketing' }
@@ -36,7 +37,7 @@ function typesafe(chance: (n: number) => number): {
   }
 }
 
-test('Jev reads the new decision, every decided one numbered, and the rule', () => {
+test('Jev reads the new decision, every earlier one numbered, and the rule', () => {
   const state = stateOf({ ...teal, replaces: { title: 'Use red for the end card' } }, standing, 1)
   assert.deepEqual(state.new_decision, {
     title: 'Use teal for the end card',
@@ -44,7 +45,7 @@ test('Jev reads the new decision, every decided one numbered, and the rule', () 
     thread: 'Marketing',
     replaces_on_purpose: 'Use red for the end card'
   })
-  assert.deepEqual(state.decided, [
+  assert.deepEqual(state.earlier, [
     {
       number: 1,
       thread: 'Marketing',
@@ -54,16 +55,69 @@ test('Jev reads the new decision, every decided one numbered, and the rule', () 
     { number: 2, title: 'Change the brand color from red to blue', why: "Cats can't see red." },
     { number: 3, thread: 'Marketing', title: 'Launch in Austin first', why: '' }
   ])
-  assert.match(String(state.what_a_clash_is), /can’t follow both as written/)
+  assert.match(String(state.what_touching_means), /answers the same question/)
+  assert.match(String(state.what_touching_means), /can’t follow both as written/)
   const questions = questionsOf(standing, 1)
   assert.deepEqual(Object.keys(questions), ['d1', 'd2', 'd3'])
   assert.equal(questions.d2.type, 'noul')
-  assert.match(questions.d2.instructions, /decided decision 2, “Change the brand color/)
+  assert.match(questions.d2.instructions, /touch earlier decision 2, “Change the brand color/)
+})
+
+test('Jev asks whether it touches each one, not whether it clashes, so an update reaches Claude', () => {
+  const q = questionsOf(standing, 1).d1
+  assert.doesNotMatch(q.instructions, /go against/)
+  assert.equal(q.type, 'noul')
+  assert.match(q.type === 'noul' ? (q.criteria?.true ?? '') : '', /answers the same question/)
+})
+
+test('an open question says so, to Jev and in its question', () => {
+  const some: Standing[] = [{ id: 'q', title: 'Which print shop?', open: true }]
+  assert.deepEqual(stateOf(teal, some, 1).earlier, [
+    { number: 1, open_question: true, title: 'Which print shop?', why: '' }
+  ])
+  assert.match(
+    questionsOf(some, 1).d1.instructions,
+    /touch earlier open question 1, “Which print shop/
+  )
 })
 
 test('sure of none: the check ends with nothing to judge', async () => {
   const { ask } = typesafe(() => 0.05)
   assert.deepEqual(await jevFirst(ask)(teal, standing), [])
+})
+
+test('a new decision that names a date never ends at Jev, however sure it is', async () => {
+  const { ask } = typesafe(() => 0.01)
+  const venue = { title: 'Book the venue for August 25', thread: 'Events' }
+  assert.equal(await jevFirst(ask)(venue, standing), null)
+  assert.equal(
+    await jevFirst(ask)({ title: 'Launch the beta', why: 'Two weeks before the fair.' }, standing),
+    null
+  )
+  // Sure of one, it still goes on to the judge.
+  const sureOne = typesafe((n) => (n === 3 ? 0.95 : 0.01))
+  assert.deepEqual(await jevFirst(sureOne.ask)(venue, standing), [3])
+})
+
+test('what counts as naming a date', () => {
+  for (const title of [
+    'Launch on Sept. 8',
+    'Freeze copy 2026-03-10',
+    'Demo on Friday',
+    'Hire in Q3',
+    'Ship next week',
+    'Ship in 3 weeks',
+    'Publish on 25th of August'
+  ])
+    assert.ok(namesADate({ title }), title)
+  for (const title of [
+    'Use teal for the end card',
+    'Marketing posts twice a week',
+    'Print 500 posters',
+    'We may 3D print the badges',
+    '10 decisions a page'
+  ])
+    assert.ok(!namesADate({ title }), title)
 })
 
 test('a 12% chance is not sure enough to end a check (the venue date the tests caught)', async () => {
@@ -100,7 +154,7 @@ test('a big project is asked 120 at a time, each run keeping its own numbers', a
     [120, 120, 10]
   )
   assert.equal(Object.keys(asked[2].questions)[0], 'd241')
-  assert.equal((asked[1].state.decided as { number: number }[])[0].number, 121)
+  assert.equal((asked[1].state.earlier as { number: number }[])[0].number, 121)
 })
 
 test('if one run gets no answer, none of Jev’s read stands', async () => {

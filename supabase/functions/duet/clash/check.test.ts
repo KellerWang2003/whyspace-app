@@ -5,8 +5,18 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { check, CHECK_MS, dryOf, dryRun, READ_MS, readTime, type Parts } from './check.ts'
-import type { Ask } from './judge.ts'
+import {
+  check,
+  CHECK_MS,
+  dryOf,
+  dryRun,
+  foundOf,
+  READ_MS,
+  readTime,
+  type Parts,
+  type Recheck
+} from './check.ts'
+import type { Ask, Verdict } from './judge.ts'
 
 const WORKSPACE = '11111111-1111-4111-8111-111111111111'
 const blue = {
@@ -514,6 +524,99 @@ test('meanings it owes are saved after the answer, and not at all when none can 
     none.calls.some((c) => c.fn === 'clash_meanings'),
     false
   )
+})
+
+// Jev's first weeks: a check it settles alone is read again, the way it was read before Jev.
+function withJev(
+  w: ReturnType<typeof world>,
+  sure: number[] | null,
+  o: { answers?: unknown[]; over?: boolean; down?: boolean } = {}
+): { asked: Parameters<Ask>[0][]; found: Verdict[]; runs: string[] } {
+  const asked: Parameters<Ask>[0][] = []
+  const found: Verdict[] = []
+  const runs: string[] = []
+  const answers = [...(o.answers ?? [])]
+  w.parts.first = () => async () => sure
+  w.parts.recheck = ({ run }): Recheck | null => {
+    runs.push(run)
+    if (o.over) return null
+    return {
+      ask: async (q) => {
+        if (o.down) throw new Error('Claude is down')
+        asked.push(q)
+        return { data: answers.shift(), stop: 'end' }
+      },
+      found: async (v) => void found.push(v)
+    }
+  }
+  return { asked, found, runs }
+}
+
+test('a check Jev settles alone answers at once, then is read again as before Jev, and only logged', async () => {
+  const w = world({ reads: { teal: reading() } })
+  const again = withJev(w, [], {
+    answers: [
+      { might_clash: [2] },
+      { basis: 'b', relation: 'clash', with: 1, why: 'Teal is not blue.', question: 'Which color?' }
+    ]
+  })
+  // The answer is Jev's, whatever the recheck finds: it runs beside it, as work after the answer.
+  assert.deepEqual(await check('teal', w.parts), { check: 'clear' })
+  assert.equal(w.asked.length, 0)
+  assert.equal(w.later.length, 1)
+  await Promise.all(w.later)
+  assert.deepEqual(
+    again.asked.map((q) => q.model),
+    ['reader', 'writer']
+  )
+  // Under the check's own run, and what it found is logged, never saved.
+  const [saved] = savedCalls(w.calls)
+  assert.deepEqual(again.runs, [saved.args.p_check_id])
+  assert.equal(savedCalls(w.calls).length, 1)
+  assert.equal(saved.args.p_outcome, 'clear')
+  assert.equal(again.found.length, 1)
+  assert.equal(foundOf(again.found[0]), 'clash:blue')
+})
+
+test("a check Jev didn't settle alone isn't read again", async () => {
+  // Not sure: Haiku reads, as before.
+  const unsure = world({ reads: { teal: reading() }, claude: [{ might_clash: [] }] })
+  const a = withJev(unsure, null)
+  assert.deepEqual(await check('teal', unsure.parts), { check: 'clear' })
+  await Promise.all(unsure.later)
+  // Sure of one: the judge reads it.
+  const listed = world({
+    reads: { teal: reading() },
+    claude: [{ basis: 'b', relation: 'none', with: 0, why: '', question: '' }]
+  })
+  const b = withJev(listed, [2])
+  assert.deepEqual(await check('teal', listed.parts), { check: 'clear' })
+  await Promise.all(listed.later)
+  assert.deepEqual([a.runs, b.runs, a.found, b.found], [[], [], [], []])
+})
+
+test('once the recheck weeks are over, nothing more is read', async () => {
+  const w = world({ reads: { teal: reading() } })
+  const again = withJev(w, [], { over: true })
+  assert.deepEqual(await check('teal', w.parts), { check: 'clear' })
+  assert.equal(w.later.length, 0)
+  assert.deepEqual([again.asked, again.found], [[], []])
+})
+
+test('a recheck that fails is logged as failed', async () => {
+  const w = world({ reads: { teal: reading() } })
+  const again = withJev(w, [], { down: true })
+  await check('teal', w.parts)
+  await Promise.all(w.later)
+  assert.deepEqual(again.found.map(foundOf), ['failed'])
+})
+
+test('what a recheck found reads as clear, clash:<id>, update:<id> or failed', () => {
+  const blueRow = { id: 'blue', title: 'Change the brand color from red to blue' }
+  assert.equal(foundOf({ outcome: 'clear' }), 'clear')
+  assert.equal(foundOf({ outcome: 'clash', against: blueRow, why: 'x.' }), 'clash:blue')
+  assert.equal(foundOf({ outcome: 'update', of: blueRow, why: 'x.' }), 'update:blue')
+  assert.equal(foundOf({ outcome: 'failed', reason: 'cut' }), 'failed')
 })
 
 test('when a confirmed decision changes, the decisions that clashed with it are read again, once', async () => {
