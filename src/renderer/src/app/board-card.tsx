@@ -116,7 +116,7 @@ function needOf(
           <StatusIcon status={r.decision.status} />
         ),
         text: r.decision.title,
-        act: clash ? 'Settle' : r.ask === 'answer' ? 'Answer' : 'Look over',
+        act: clash ? 'Settle' : r.ask === 'answer' || r.ask === 'update' ? 'Answer' : 'Look over',
         open: () => open.decision(r.decision.id)
       }
     }

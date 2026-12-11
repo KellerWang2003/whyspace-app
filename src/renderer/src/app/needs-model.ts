@@ -18,7 +18,7 @@ import {
   type InboxItem,
   type Status
 } from '@/lib/workspace'
-import { addKnot, askClashQuestion, logDecision, seeClash } from '@/lib/data'
+import { addKnot, answerUpdate, askClashQuestion, logDecision, seeClash } from '@/lib/data'
 import { decideOpenQuestion } from '@/lib/decision-actions'
 import { sentence, toDay } from '@/lib/format'
 import { useStore } from '@/lib/store'
@@ -66,9 +66,10 @@ export type Source = { face: string; agent?: boolean; who: string; what: string;
 // Each card names its kind in a small label on top (Keller, Nov 13). Only a possible misalignment is in color.
 // What your AI tools logged is to review too: it's decided, and the card is for looking it over.
 export type CardKind =
-  'misalign' | 'open' | 'question' | 'review' | 'asked' | 'invite' | 'task' | 'meeting'
+  'misalign' | 'version' | 'open' | 'question' | 'review' | 'asked' | 'invite' | 'task' | 'meeting'
 export const CARD_KIND_LABEL: Record<CardKind, string> = {
   misalign: 'Possible misalignment',
+  version: 'New version',
   open: 'Open decision',
   question: 'Open question',
   review: 'To review',
@@ -83,6 +84,7 @@ export const kindOfRow = (r: Row): CardKind =>
         {
           clash: 'misalign',
           clashed: 'misalign',
+          update: 'version',
           answer: 'question',
           review: 'review'
         } as const
@@ -162,6 +164,37 @@ export const canTalkOver = (d: Decision, other: Decision) =>
   inProjectNow(d.project, d.owner) &&
   inProjectNow(d.project, other.owner)
 export const NOT_A_CLASH = 'Not a clash'
+
+// "Update Ana's decision?", the same wherever it shows (Needs you, the decision window, the overlay).
+export const NOT_RELATED = 'Not related'
+export const updateTitle = (other: Decision): string =>
+  other.owner === ME.id ? 'Update your decision?' : `Update ${first(other.owner)}’s decision?`
+export const answerTheUpdate = (
+  askId: string,
+  answer: 'update_it' | 'keep_both' | 'not_related',
+  other?: Decision
+): void => {
+  const name = other && other.owner !== ME.id ? first(other.owner) : undefined
+  void change(
+    () => answerUpdate(askId, answer),
+    answer === 'update_it'
+      ? name
+        ? `Updated. ${name} will see it.`
+        : 'Updated'
+      : answer === 'keep_both'
+        ? 'Kept both'
+        : 'Marked as not related'
+  )
+}
+export const updateAnswers = (askId: string, other: Decision): Answer[] => [
+  {
+    label: 'Update it',
+    primary: true,
+    icon: 'done',
+    run: () => answerTheUpdate(askId, 'update_it', other)
+  },
+  { label: 'Keep both', icon: 'no', run: () => answerTheUpdate(askId, 'keep_both', other) }
+]
 // A clash's card is on screen: Whyspace notes that you've seen it, once, so the overlay doesn't
 // show it to you again. It still waits in Needs you until you've answered it.
 const seenNow = new Set<string>()
@@ -317,6 +350,39 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
 
     if (r.kind === 'decide') {
       const d = r.decision
+
+      // A decision of yours may take the place of a teammate's: theirs as V1, yours as V2, and you
+      // say whether it does. Update it makes it their next version and tells them.
+      if (r.ask === 'update') {
+        const other = decisionById(d.updates)
+        const ask = d.updateId
+        if (!other || !ask) return []
+        return [
+          {
+            id: r.id,
+            row: r,
+            face: other.owner,
+            source: { ...duet(), what: d.tool ? 'noticed this in' : 'noticed this', tool: d.tool },
+            title: updateTitle(other),
+            sides: [
+              {
+                label: `V${other.version} · ${first(other.owner)}${other.when ? ` · ${other.when}` : ''}`,
+                text: other.title,
+                note: other.why,
+                decision: other
+              },
+              {
+                label: `V${other.version + 1} · You${d.when ? ` · ${d.when}` : ''}`,
+                text: d.title,
+                note: d.why,
+                decision: d
+              }
+            ],
+            answers: updateAnswers(ask, other),
+            quiet: { label: NOT_RELATED, run: () => answerTheUpdate(ask, 'not_related') }
+          }
+        ]
+      }
 
       if (r.ask === 'clash') {
         const other = decisionById(d.clashes)

@@ -120,12 +120,14 @@ begin
   values (whiskr, marketing, 'Which shelters get the posters first?', 'open', b_profile)
   returning id into d_open;
 
+  -- Decided ones that stand, and open questions (changed_decisions_are_versions: a new decision may
+  -- answer one).
   select count(*) into v_standing from public.decisions c
-  where c.project_id = whiskr and c.state = 'confirmed' and c.withdrawn_at is null
+  where c.project_id = whiskr and c.state in ('confirmed', 'open') and c.withdrawn_at is null
     and not exists (select 1 from public.decisions n2 where n2.replaces_id = c.id and n2.state = 'confirmed' and n2.withdrawn_at is null);
   select count(*) filter (where c.thread_id = marketing), count(*) filter (where c.thread_id = brand) into v_thread, v_brand
   from public.decisions c
-  where c.project_id = whiskr and c.state = 'confirmed' and c.withdrawn_at is null
+  where c.project_id = whiskr and c.state in ('confirmed', 'open') and c.withdrawn_at is null
     and not exists (select 1 from public.decisions n2 where n2.replaces_id = c.id and n2.state = 'confirmed' and n2.withdrawn_at is null);
 
   -- What the API serves -----------------------------------------------------------------
@@ -207,10 +209,15 @@ begin
   select count(*) into n from jsonb_array_elements(j -> 'candidates') c
   where c ->> 'near' = 'linked' and (c ->> 'id')::uuid = d_dot;
   r := r || format(E'\n%s read: the decision it builds on counts as linked', case when n = 1 then 'ok  ' else 'FAIL' end);
-  select count(*) into n from jsonb_array_elements(j -> 'candidates') c where (c ->> 'id')::uuid in (d_red, d_open, teal);
+  select count(*) into n from jsonb_array_elements(j -> 'candidates') c where (c ->> 'id')::uuid in (d_red, teal);
   select count(*) into m from jsonb_array_elements(j -> 'candidates') c where (c ->> 'id')::uuid = d_guess;
-  r := r || format(E'\n%s read: a replaced decision, an open question and the decision itself aren''t read, and what was a guess is (%s, %s)',
+  r := r || format(E'\n%s read: a replaced decision and the decision itself aren''t read, and what was a guess is (%s, %s)',
     case when n = 0 and m = 1 then 'ok  ' else 'FAIL' end, n, m);
+  select count(*) into n from jsonb_array_elements(j -> 'candidates') c
+  where (c ->> 'id')::uuid = d_open and (c ->> 'open')::boolean;
+  select count(*) into m from jsonb_array_elements(j -> 'candidates') c where c ? 'open';
+  r := r || format(E'\n%s read: an open question is read, and says it''s open (%s, %s marked)',
+    case when n = 1 and m = 1 then 'ok  ' else 'FAIL' end, n, m);
   r := r || format(E'\n%s read: no meanings are owed in a small project (%s)',
     case when jsonb_array_length(j -> 'owed') = 0 then 'ok  ' else 'FAIL' end, jsonb_array_length(j -> 'owed'));
 

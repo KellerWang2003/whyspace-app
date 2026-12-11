@@ -37,7 +37,7 @@ Open questions. Log one only when the person asks you to log something they have
 
 What logging does. The decision is saved as decided, "Decided by" the person, and everyone in the project sees it. Anyone in the project can edit or archive it in Whyspace, and every change is kept. Nothing here deletes a decision.
 
-When it goes against another decision. Whyspace checks every decision you log against the ones the team already made, and log_decision returns a clash when it goes against one. Whyspace is the judge: don't raise a clash yourself, and don't wave one away. When it returns one, tell the person what the team decided, who decided it and why, and how the two clash. Then ask what they want and call answer_clash: use_theirs (follow the earlier decision), use_mine (keep theirs, and both teammates see the clash in Whyspace), ask_why (ask the teammate first: Whyspace brings the two of them into a chat) or not_a_clash (the two don't really conflict). Don't pick for them.
+When it goes against another decision. Whyspace checks every decision you log against the ones the team already made, and log_decision returns a clash when it goes against one. Whyspace is the judge: don't raise a clash yourself, and don't wave one away. When it returns one, tell the person what the team decided, who decided it and why, and how the two clash. Then ask what they want and call answer_clash: use_theirs (follow the earlier decision), use_mine (keep theirs, and both teammates see the clash in Whyspace), ask_why (ask the teammate first: Whyspace brings the two of them into a chat) or not_a_clash (the two don't really conflict). Don't pick for them. A changed decision isn't a clash: when the new one answers the same question as an earlier one of the person's own, or answers an open question, Whyspace saves it as that decision's next version and log_decision says so. When it changes a teammate's decision, log_decision returns an update instead: ask the person whether it should update their teammate's decision, and call answer_clash with update_it, keep_both or not_a_clash.
 
 One chat, one summary. Keep the chat_id that log_decision returns and send it with every later log_decision, save_artifact and update_artifact in this conversation.
 
@@ -123,12 +123,12 @@ export const TOOLS = {
   log_decision: {
     title: 'Log a decision',
     description:
-      'Saves a decision the person made in this chat about one of their projects, as decided, "Decided by" them, where everyone in the project sees it. Use it when they decide something: they chose between options, settled a question or changed an earlier decision. Whyspace checks it against the decisions the team already made. When it goes against one, the answer has a clash: tell the person, and call answer_clash with what they choose. Call it again with decision_id to change the wording, add a why they gave or say what it builds on. With open, it saves a question they asked you to log before deciding it, and logging it again with its decision_id and the answer decides it. It never deletes.'
+      'Saves a decision the person made in this chat about one of their projects, as decided, "Decided by" them, where everyone in the project sees it. Use it when they decide something: they chose between options, settled a question or changed an earlier decision. Whyspace checks it against the decisions the team already made. When it goes against one, the answer has a clash: tell the person, and call answer_clash with what they choose. When it changes an earlier decision of theirs or answers an open question, Whyspace saves it as the next version of that decision (version). When it changes a decision a teammate made, the answer has an update: ask the person, and call answer_clash. Call it again with decision_id to change the wording, add a why they gave or say what it builds on. With open, it saves a question they asked you to log before deciding it, and logging it again with its decision_id and the answer decides it. It never deletes.'
   },
   answer_clash: {
     title: 'Answer a clash',
     description:
-      "Saves what the person chose after log_decision returned a clash. Ask them first, and never choose for them. use_theirs: they follow the earlier decision. Send new_title to reword their decision so it follows it, or leave it out to drop their decision, which they can bring back in Whyspace. Nothing shows as a clash. use_mine: they keep theirs. Send their reason. Both teammates see the clash in Whyspace until they settle it there. ask_why: they want to ask the teammate first. Whyspace brings the two of them into a chat with both decisions, and both see the clash. not_a_clash: the two decisions don't really conflict. Nothing shows as a clash."
+      "Saves what the person chose after log_decision returned a clash. Ask them first, and never choose for them. use_theirs: they follow the earlier decision. Send new_title to reword their decision so it follows it, or leave it out to drop their decision, which they can bring back in Whyspace. Nothing shows as a clash. use_mine: they keep theirs. Send their reason. Both teammates see the clash in Whyspace until they settle it there. ask_why: they want to ask the teammate first. Whyspace brings the two of them into a chat with both decisions, and both see the clash. not_a_clash: the two decisions don't really conflict. Nothing shows as a clash. After an update (it may change a teammate's decision): update_it makes theirs the next version of the teammate's decision, and the teammate gets a notice. keep_both keeps both, and they show as a clash. not_a_clash: they aren't about the same thing."
   },
   find_artifacts: {
     title: 'Find artifacts',
@@ -230,7 +230,8 @@ export const FIELDS = {
   },
   answer: {
     decision_id: 'The decision log_decision returned the clash for.',
-    answer: 'What the person chose: use_theirs, use_mine, ask_why or not_a_clash.',
+    answer:
+      'What the person chose: use_theirs, use_mine, ask_why or not_a_clash after a clash, and update_it, keep_both or not_a_clash after an update.',
     reason:
       "With use_mine: the person's own reason for keeping theirs, in a sentence. Never make one up.",
     new_title:
@@ -307,7 +308,8 @@ export const PROBLEMS = {
   open: 'Send open as true or false.',
   quote: 'Keep the quote under 500 characters: only the sentence where they decided.',
   chatTitle: 'Keep the name under 120 characters.',
-  answer: 'Answer use_theirs, use_mine, ask_why or not_a_clash.',
+  answer:
+    'Answer use_theirs, use_mine, ask_why or not_a_clash, or after an update update_it, keep_both or not_a_clash.',
   reason: 'Keep the reason under 500 characters.',
   buildsOn: 'A decision builds on five earlier ones at most.',
   noProject: 'Say which project it belongs to. Call list_projects, then send that project_id.',
@@ -368,6 +370,32 @@ function clashSteps(clash: ClashSaid): string[] {
   ]
 }
 
+/** The question whether a decision takes a teammate's decision's place (Keller, Dec 8). */
+export type UpdateSaid = {
+  /** True while Whyspace waits for the person's answer. */
+  waiting: boolean
+  of: Record<string, unknown>
+}
+
+/** The earlier decision a logged one is now the next version of. */
+export type VersionSaid = { number: number; of: Record<string, unknown> }
+
+const firstOf = (name: unknown): string | undefined =>
+  typeof name === 'string' && name.trim() ? name.trim().split(' ')[0] : undefined
+
+function updateSteps(update: UpdateSaid): string[] {
+  const them = firstOf(update.of.decided_by) ?? 'their teammate'
+  if (!update.waiting)
+    return ['It shows in Whyspace, where the person answers it. There is nothing more to ask.']
+  return [
+    `Whyspace found that this changes a decision ${them} made (update.of): the same question, a new answer (update.why). Tell the person now.`,
+    `Then ask whether it should update ${them}'s decision, and call answer_clash with this decision_id: update_it to make theirs the next version of ${them}'s (${them} gets a notice), keep_both to keep both (they show as a clash), or not_a_clash when they aren't about the same thing. Don't pick for them.`
+  ]
+}
+
+const versionStep = (version: VersionSaid): string =>
+  `Tell the person in one short line that Whyspace saved it as version ${version.number} of "${String(version.of.title ?? '')}", since it answers the same question. Its History in Whyspace keeps the earlier wording.`
+
 /** What to do next, sent back with every logged decision. Nothing asks for a why. */
 export function nextSteps(logged: {
   /** new, updated, or decided: an open question got its answer. */
@@ -375,10 +403,14 @@ export function nextSteps(logged: {
   /** It's an open question. */
   open?: boolean
   clash?: ClashSaid
+  update?: UpdateSaid
+  version?: VersionSaid
 }): string[] {
   const steps: string[] = []
   if (logged.clash) steps.push(...clashSteps(logged.clash))
-  if (logged.open)
+  if (logged.update) steps.push(...updateSteps(logged.update))
+  if (logged.version) steps.push(versionStep(logged.version))
+  else if (logged.open)
     steps.push(
       logged.saved === 'new'
         ? 'Tell the person in one short line that you logged it as an open question. When they decide it, call log_decision again with this decision_id and the answer as the title.'
@@ -398,7 +430,15 @@ export function nextSteps(logged: {
 }
 
 /** What happened to a clash once the person answered it (connector_answer_clash). */
-export type Answered = 'changed' | 'withdrawn' | 'kept' | 'replaced' | 'asked' | 'dismissed'
+export type Answered =
+  | 'changed'
+  | 'withdrawn'
+  | 'kept'
+  | 'replaced'
+  | 'asked'
+  | 'dismissed'
+  /** update_it: it's now the next version of the teammate's decision. */
+  | 'updated'
 
 /** What to do next, sent back with every answered clash. */
 export function answerSteps(answered: {
@@ -407,6 +447,8 @@ export function answerSteps(answered: {
   teammate?: string
   /** The reworded decision goes against another one. */
   clash?: ClashSaid
+  update?: UpdateSaid
+  version?: VersionSaid
 }): string[] {
   const them = answered.teammate || 'their teammate'
   const steps: string[] = []
@@ -436,6 +478,11 @@ export function answerSteps(answered: {
         `Tell the person in one short line that Whyspace opened a chat with ${them} about it, with its chat_url, and that the clash shows to both of them until they settle it. Don't write to ${them} for them.`
       )
       break
+    case 'updated':
+      steps.push(
+        `Tell the person in one short line that their decision is now the next version of ${them}'s, and that ${them} gets a notice in Whyspace.`
+      )
+      break
     case 'dismissed':
       steps.push(
         "Tell the person in one short line that nothing shows as a clash. Whyspace won't raise these two again unless one of them changes."
@@ -443,6 +490,8 @@ export function answerSteps(answered: {
       break
   }
   if (answered.clash) steps.push(...clashSteps(answered.clash))
+  if (answered.update) steps.push(...updateSteps(answered.update))
+  if (answered.version) steps.push(versionStep(answered.version))
   return steps
 }
 

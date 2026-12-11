@@ -31,12 +31,13 @@ import { useMeetingCards, type MeetingCard } from './granola-model'
 
 export type Row =
   // clash: a decision of yours that goes against an earlier one. clashed: a teammate's decision that goes against one of yours (`decision` is theirs).
+  // update: a decision of yours that may take the place of a teammate's ("Update Ana's decision?").
   | {
       kind: 'decide'
       id: string
       project: string
       decision: Decision
-      ask: 'review' | 'answer' | 'clash' | 'clashed'
+      ask: 'review' | 'answer' | 'clash' | 'clashed' | 'update'
       item?: InboxItem
     }
   | { kind: 'asked'; id: string; project: string; line: DuetLine }

@@ -30,7 +30,15 @@ import {
   type ThreadSaid,
   type WorkingOn
 } from './words.js'
-import { Refusal, call, checkClash, forget, workedIn, type ClashFound } from './whyspace.js'
+import {
+  Refusal,
+  call,
+  checkClash,
+  forget,
+  workedIn,
+  type Checked,
+  type ClashFound
+} from './whyspace.js'
 import { MAX_PICTURES, needsStoring, storePictures, type Pictured } from './pictures.js'
 import { INLINE_ICON } from './icon.js'
 
@@ -203,6 +211,31 @@ const clashFor = (
   same_person: found.same_person,
   waiting: found.held
 })
+
+// What Whyspace's check adds to an answer: a clash, the question whether it updates a teammate's
+// decision, or the earlier decision it's now the next version of (Keller, Dec 8).
+const checkedFor = (
+  projectId: string,
+  checked: Checked | null
+): {
+  clash?: ReturnType<typeof clashFor>
+  update?: { why: string; of: Decision & { url: string }; waiting: boolean }
+  version?: { number: number; of: Decision & { url: string }; why: string }
+} => {
+  if (!checked) return {}
+  if (checked.found === 'clash') return { clash: clashFor(projectId, checked) }
+  if (checked.found === 'update') {
+    const { why, with: of, waiting } = clashFor(projectId, checked)
+    return { update: { why, of, waiting } }
+  }
+  return {
+    version: {
+      number: checked.into.version,
+      of: withLink({ id: checked.into.id, project_id: projectId, title: checked.into.title }),
+      why: checked.why
+    }
+  }
+}
 
 const DOC_CHANGES = {
   readOnlyHint: false,
@@ -587,13 +620,18 @@ export const mcp = createMcpHandler(
               wrote: true
             })
           ])
-          const clash = found ? clashFor(logged.decision.project_id, found) : undefined
+          const checked = checkedFor(logged.decision.project_id, found)
+          // It's the next version of an earlier decision now, so that's the one to hand back:
+          // the decision logged is archived into it.
+          const decision = checked.version
+            ? { ...checked.version.of, version: checked.version.number }
+            : withLink(logged.decision)
           return {
-            saved: logged.saved,
-            decision: withLink(logged.decision),
+            saved: checked.version ? 'version' : logged.saved,
+            decision,
             chat_id: logged.chat_id,
-            ...(clash && { clash }),
-            next: nextSteps({ saved: logged.saved, open, clash })
+            ...checked,
+            next: nextSteps({ saved: logged.saved, open, ...checked })
           }
         })
     )
@@ -605,7 +643,10 @@ export const mcp = createMcpHandler(
         inputSchema: z.object({
           decision_id: id.describe(FIELDS.answer.decision_id),
           answer: z
-            .enum(['use_theirs', 'use_mine', 'ask_why', 'not_a_clash'], PROBLEMS.answer)
+            .enum(
+              ['use_theirs', 'use_mine', 'ask_why', 'not_a_clash', 'update_it', 'keep_both'],
+              PROBLEMS.answer
+            )
             .describe(FIELDS.answer.answer),
           reason: z.string().max(500, PROBLEMS.reason).nullish().describe(FIELDS.answer.reason),
           new_title: z
@@ -650,18 +691,18 @@ export const mcp = createMcpHandler(
               wrote: true
             })
           ])
-          const clash = found ? clashFor(answered.decision.project_id, found) : undefined
+          const checked = checkedFor(answered.decision.project_id, found)
           const teammate = answered.same_person ? undefined : answered.with.decided_by
           return {
             did: answered.did,
             decision: withLink(answered.decision),
             with: withLink(answered.with),
             ...(answered.chat_id && { chat_url: `${APP_URL}/#/chats/${answered.chat_id}` }),
-            ...(clash && { clash }),
+            ...checked,
             next: answerSteps({
               did: answered.did,
               teammate: typeof teammate === 'string' ? teammate.split(' ')[0] : undefined,
-              clash
+              ...checked
             })
           }
         })

@@ -1,7 +1,7 @@
 import { NeedsList } from '@/app/needs-focus'
-import { NOT_A_CLASH, useNeedsQueue, type NeedsItem } from '@/app/needs-model'
+import { NOT_A_CLASH, NOT_RELATED, useNeedsQueue, type NeedsItem } from '@/app/needs-model'
 import { OverlayStack, type OverlayItem } from '@/components/app/overlay-stack'
-import { ClashBlock } from '@/components/decisions/decision-sheet'
+import { ClashBlock, UpdateBlock } from '@/components/decisions/decision-sheet'
 import { DECISIONS, ME, PEOPLE, type Clash, type Decision, type Project } from '@/lib/workspace'
 import { Group, NoData, Row, Specimen } from './kit'
 import { pilotProject } from './pilot'
@@ -21,6 +21,10 @@ const EARLIER = {
   why: 'Research found that cats can’t see red. Blue is the color they see best.'
 }
 const WHY = 'The end card would be teal, but the brand color changed from red to blue.'
+// A decision that takes the place of a teammate's (Dec 8): theirs is V1, yours would be V2.
+const EARLIER_LENGTH = { title: 'Make the launch video 30 seconds', why: undefined }
+const NEW_LENGTH = { title: 'Make the launch video 45 seconds', why: undefined }
+const CHANGES = 'The launch video runs 45 seconds instead of 30.'
 const KEPT = 'Teal is only for the end card, so the brand stays blue everywhere else.'
 
 type Pair = { d: Decision; other: Decision; clash: Clash }
@@ -90,7 +94,27 @@ function Cases({
   const name = first(yours.other.owner)
   const them = first(against.d.owner)
 
-  const card = (id: string, pair: Pair, ask: 'clash' | 'clashed', more: Partial<NeedsItem>) => ({
+  const theirsV1 = { ...yours.other, ...EARLIER_LENGTH, snippet: undefined }
+  const mineV2 = {
+    ...yours.d,
+    ...NEW_LENGTH,
+    snippet: undefined,
+    clashes: undefined,
+    clashId: undefined,
+    updates: theirsV1.id,
+    updateId: 'specimen-update'
+  }
+  const updateAnswers: NeedsItem['answers'] = [
+    { label: 'Update it', primary: true, icon: 'done', run: nothing },
+    { label: 'Keep both', icon: 'no', run: nothing }
+  ]
+
+  const card = (
+    id: string,
+    pair: Pair,
+    ask: 'clash' | 'clashed' | 'update',
+    more: Partial<NeedsItem>
+  ) => ({
     id,
     row: { kind: 'decide' as const, id, project: project.id, decision: pair.d, ask },
     face: ME.id,
@@ -137,6 +161,20 @@ function Cases({
           { label: 'Use the new one', primary: true, icon: 'done', run: nothing },
           { label: 'Keep the earlier one', icon: 'no', run: nothing }
         ]
+      })
+    },
+    {
+      name: 'Yours may update a teammate’s: theirs V1, yours V2',
+      item: card('specimen-update', { ...yours, d: mineV2, other: theirsV1 }, 'update', {
+        face: theirsV1.owner,
+        source: { face: ME.id, agent: true, who: 'Your Bobbin', what: 'noticed this' },
+        title: `Update ${name}’s decision?`,
+        sides: [
+          { label: `V1 · ${name}`, text: theirsV1.title, decision: theirsV1 },
+          { label: 'V2 · You · Today', text: mineV2.title, decision: mineV2 }
+        ],
+        answers: updateAnswers,
+        quiet: { label: NOT_RELATED, run: nothing }
       })
     },
     {
@@ -204,6 +242,20 @@ function Cases({
           { label: 'Keep the earlier one', icon: 'no', run: nothing }
         ],
         quiet
+      }
+    },
+    {
+      name: 'Yours may update a teammate’s',
+      item: {
+        id: 'specimen-update',
+        level: 'alert',
+        title: `Update ${name}’s decision?`,
+        sides: [
+          { label: `V1 · ${name}`, text: theirsV1.title },
+          { label: 'V2 · You · today', text: mineV2.title }
+        ],
+        answers: updateAnswers,
+        quiet: { label: NOT_RELATED, run: nothing }
       }
     },
     {
@@ -293,6 +345,20 @@ function Cases({
               </div>
             </Specimen>
           ))}
+          <Specimen
+            name="UpdateBlock"
+            note="Yours may update a teammate’s: Update it, Keep both or Not related"
+            className="w-full"
+          >
+            <div className="w-full">
+              <UpdateBlock
+                askId="specimen-update"
+                other={theirsV1}
+                note={CHANGES}
+                onOther={nothing}
+              />
+            </div>
+          </Specimen>
         </div>
       </Group>
     </>

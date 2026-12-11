@@ -37,6 +37,7 @@ import {
   MY_PROJECTS,
   PEOPLE,
   PROJECTS,
+  UPDATE_ASKS,
   WORKSPACE,
   answeredBy,
   decisionById,
@@ -62,7 +63,15 @@ import { useStore } from '@/lib/store'
 import { useGoesAgainst, useReach } from '@/lib/work'
 import { cn } from '@/lib/utils'
 import { talkOver } from '@/app/chats-model'
-import { NOT_A_CLASH, NOT_A_CLASH_DONE, canTalkOver, clashOf } from '@/app/needs-model'
+import {
+  NOT_A_CLASH,
+  NOT_A_CLASH_DONE,
+  NOT_RELATED,
+  answerTheUpdate,
+  canTalkOver,
+  clashOf,
+  updateTitle
+} from '@/app/needs-model'
 import { ThreadTag } from '@/app/thread-ui'
 import { ArtifactRow } from '@/components/app/artifact-card'
 import { itemOf } from '@/app/work'
@@ -400,6 +409,8 @@ function DecisionBody({
   const { replies: added, addReply } = useStore()
   const goesAgainst = useGoesAgainst()
   const clashWith = goesAgainst(d)
+  // "Update Ana's decision?" waits on you, the one who made this decision.
+  const updateOf = d.updateId && d.owner === ME.id ? decisionById(d.updates) : undefined
   const reach = useReach(d.id)
   const archived = !!d.archivedAt
   const open = d.status === 'open'
@@ -521,6 +532,10 @@ function DecisionBody({
             <WhyField decision={d} placeholder="Add a reason" />
           )}
         </Block>
+      )}
+
+      {updateOf && d.updateId && !archived && (
+        <UpdateBlock askId={d.updateId} other={updateOf} onOther={onOther} />
       )}
 
       {clashWith && <ClashBlock decision={d} other={clashWith} onOther={onOther} />}
@@ -825,6 +840,53 @@ function DecideForm({ decision: d, onDone }: { decision: Decision; onDone: () =>
         </Button>
       </div>
     </form>
+  )
+}
+
+// This decision may take the place of a teammate's: theirs is the version it would follow. Update it
+// makes this their next version and tells them; Keep both leaves two decisions that go against each
+// other; Not related says the two aren't about the same thing.
+export function UpdateBlock({
+  askId,
+  other,
+  onOther,
+  note = UPDATE_ASKS.find((a) => a.id === askId)?.note
+}: {
+  askId: string
+  other: Decision
+  onOther: (d: Decision) => void
+  // What changes, in one sentence. The Components screen sends its own.
+  note?: string
+}) {
+  return (
+    <Block title={updateTitle(other)}>
+      <Mentions>
+        <DecisionMention decision={other} onOpen={() => onOther(other)} />
+      </Mentions>
+      {note && <p className="text-sm leading-relaxed select-text">{note}</p>}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" size="sm" onClick={() => answerTheUpdate(askId, 'update_it', other)}>
+          Update it
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => answerTheUpdate(askId, 'keep_both', other)}
+        >
+          Keep both
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="text-muted-foreground"
+          onClick={() => answerTheUpdate(askId, 'not_related', other)}
+        >
+          {NOT_RELATED}
+        </Button>
+      </div>
+    </Block>
   )
 }
 

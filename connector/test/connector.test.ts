@@ -1411,6 +1411,73 @@ describe('the tools', () => {
     assert.equal(next[1].includes('ask_why'), false)
   })
 
+  it("saves a changed decision as the next version of the person's own, and says so", async () => {
+    const token = supabase.token()
+    supabase.check = () => ({
+      body: {
+        check: 'folded',
+        why: 'It moves the launch to April 7.',
+        into: { id: CONFIRMED, title: 'Launch the beta on April 7', version: 2 }
+      }
+    })
+    const logged = await callTool(connector, token, 'log_decision', {
+      project_id: PROJECT,
+      title: 'Launch the beta on April 7'
+    })
+    supabase.check = clear
+    assert.equal(logged.failed, false)
+    assert.equal(logged.value.saved, 'version')
+    // The decision it hands back is the earlier one, now at version 2.
+    assert.deepEqual(logged.value.decision, {
+      id: CONFIRMED,
+      project_id: PROJECT,
+      title: 'Launch the beta on April 7',
+      url: `https://app.whyspace.app/#/p/${PROJECT}/decisions/${CONFIRMED}`,
+      version: 2
+    })
+    assert.equal(logged.value.version.number, 2)
+    assert.equal('clash' in logged.value, false)
+    assert.equal('update' in logged.value, false)
+    const next: string[] = logged.value.next
+    assert.equal(next.length, 2)
+    assert.match(next[0], /version 2 of "Launch the beta on April 7"/)
+    assert.match(next[1], /chat_id/)
+  })
+
+  it("asks whether a changed decision updates a teammate's, with its three answers", async () => {
+    const token = supabase.token()
+    supabase.check = () => ({
+      body: {
+        check: 'update',
+        fresh: true,
+        ask: {
+          id: randomUUID(),
+          why: 'It makes the brand color teal instead of blue.',
+          held: true,
+          with: BLUE,
+          same_person: false
+        }
+      }
+    })
+    const logged = await callTool(connector, token, 'log_decision', {
+      project_id: PROJECT,
+      title: 'Make teal the brand color'
+    })
+    supabase.check = clear
+    assert.equal(logged.value.saved, 'new')
+    assert.equal('clash' in logged.value, false)
+    assert.equal(logged.value.update.why, 'It makes the brand color teal instead of blue.')
+    assert.equal(logged.value.update.of.decided_by, 'Trevor Lee')
+    assert.equal(logged.value.update.waiting, true)
+    const next: string[] = logged.value.next
+    assert.match(next[0], /changes a decision Trevor made/)
+    for (const answer of ['update_it', 'keep_both', 'not_a_clash'])
+      assert.ok(next[1].includes(answer), answer)
+    assert.equal(next[1].includes('ask_why'), false)
+    assert.match(next[1], /Don't pick for them\.$/)
+    assert.equal(next.length, 4)
+  })
+
   it("doesn't ask again about a clash that already shows in Whyspace", async () => {
     const token = supabase.token()
     supabase.check = () => clashes({ held: false, answer: 'kept_mine' })
@@ -1615,6 +1682,52 @@ describe('the tools', () => {
     assert.doesNotMatch(tool.description, /ask (once )?for/i)
     assert.match(tool.inputSchema.properties.why.description, /Never ask for one/)
     assert.match(tool.inputSchema.properties.open.description, /only when the person asks/)
+  })
+
+  it("updates a teammate's decision when the person says so", async () => {
+    supabase.answer('connector_answer_clash', (args) =>
+      args.p_answer === 'update_it'
+        ? {
+            did: 'updated',
+            decision: decision(CONFIRMED, {
+              title: 'Make teal the brand color',
+              mark: 'Confirmed'
+            }),
+            with: decision(CONFIRMED, {
+              title: 'Make teal the brand color',
+              mark: 'Confirmed',
+              decided_by: 'Trevor Lee'
+            }),
+            same_person: false
+          }
+        : {
+            did: 'kept',
+            decision: decision(DECISION, { title: 'Make teal the brand color' }),
+            with: decision(CONFIRMED, {
+              title: 'Change the brand color',
+              decided_by: 'Trevor Lee'
+            }),
+            same_person: false
+          }
+    )
+    const token = supabase.token()
+    const updated = await callTool(connector, token, 'answer_clash', {
+      decision_id: DECISION,
+      answer: 'update_it'
+    })
+    assert.equal(updated.failed, false)
+    assert.equal(supabase.callsTo('connector_answer_clash', token)[0].args.p_answer, 'update_it')
+    assert.equal(updated.value.did, 'updated')
+    assert.equal(updated.value.decision.id, CONFIRMED)
+    assert.deepEqual(updated.value.next, [
+      "Tell the person in one short line that their decision is now the next version of Trevor's, and that Trevor gets a notice in Whyspace."
+    ])
+    const both = await callTool(connector, token, 'answer_clash', {
+      decision_id: DECISION,
+      answer: 'keep_both'
+    })
+    assert.equal(both.value.did, 'kept')
+    assert.equal(supabase.callsTo('connector_answer_clash', token)[1].args.p_answer, 'keep_both')
   })
 
   it("saves each of the person's four answers to a clash, and says what to tell them", async () => {

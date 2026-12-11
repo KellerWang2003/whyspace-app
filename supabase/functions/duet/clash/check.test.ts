@@ -204,7 +204,7 @@ test('a new clash is saved under the check that found it, and comes back with bo
     claude: [
       { might_clash: [2] },
       {
-        clash: true,
+        relation: 'clash',
         with: 1,
         why: 'The end card would be teal, but the brand color changed to blue.'
       }
@@ -242,11 +242,94 @@ test('a new clash is saved under the check that found it, and comes back with bo
   assert.equal(saved.args.p_listed, 1)
 })
 
+test('an update of your own decision comes back folded into it, as its next version', async () => {
+  const mine = { ...blue, author_id: 'keller' }
+  const { parts, calls } = world({
+    reads: { teal: reading({ candidates: [mine] }) },
+    claude: [
+      { might_clash: [1] },
+      { relation: 'update', with: 1, why: 'The end card is teal instead of blue.' }
+    ],
+    saved: (args) => ({
+      check_id: args.p_check_id,
+      outcome: 'update',
+      state: 'folded',
+      folded: { id: 'blue', title: 'Use teal for the end card', version: 2 }
+    })
+  })
+  assert.deepEqual(await check('teal', parts), {
+    check: 'folded',
+    why: 'The end card is teal instead of blue.',
+    into: { id: 'blue', title: 'Use teal for the end card', version: 2 }
+  })
+  const [saved] = savedCalls(calls)
+  assert.equal(saved.args.p_outcome, 'update')
+  assert.equal(saved.args.p_against_id, 'blue')
+  assert.equal(saved.args.p_note, 'The end card is teal instead of blue.')
+})
+
+test("an update of a teammate's decision comes back as the question to whoever made it", async () => {
+  const { parts } = world({
+    reads: { teal: reading() },
+    claude: [
+      { might_clash: [2] },
+      { relation: 'update', with: 1, why: 'The end card is teal instead of blue.' }
+    ],
+    saved: (args) => ({
+      check_id: args.p_check_id,
+      outcome: 'update',
+      state: 'new',
+      clash: { id: 'u1', with: 'blue', note: args.p_note, held: true, kind: 'update' }
+    })
+  })
+  const out = await check('teal', parts)
+  assert.equal(out.check, 'update')
+  assert.equal(out.check === 'update' && out.fresh, true)
+  assert.equal(out.check === 'update' && out.ask.with.by, 'Trevor Lee')
+  assert.equal(out.check === 'update' && out.ask.held, true)
+  assert.equal(out.check === 'update' && out.ask.same_person, false)
+})
+
+test('a question already asked, on the same words, is asked again without Claude', async () => {
+  const { parts, asked } = world({
+    reads: {
+      teal: reading({
+        open: {
+          id: 'u1',
+          against: blue,
+          note: 'The end card is teal instead of blue.',
+          held: true,
+          same_words: true,
+          kind: 'update'
+        }
+      })
+    }
+  })
+  const out = await check('teal', parts)
+  assert.equal(out.check === 'update' && out.fresh, false)
+  assert.equal(asked.length, 0)
+})
+
+test('an update the database records as a clash comes back as one', async () => {
+  const { parts } = world({
+    reads: { teal: reading() },
+    claude: [{ might_clash: [2] }, { relation: 'update', with: 1, why: 'Teal, not blue.' }],
+    saved: (args) => ({
+      check_id: args.p_check_id,
+      outcome: 'update',
+      state: 'new',
+      clash: { id: 'x2', with: 'blue', note: args.p_note, held: false, kind: 'clash' }
+    })
+  })
+  const out = await check('teal', parts)
+  assert.equal(out.check === 'clash' && out.clash.with.id, 'blue')
+})
+
 test('a clash against your own confirmed decision says so', async () => {
   const mine = { ...blue, author_id: 'keller' }
   const { parts } = world({
     reads: { teal: reading({ candidates: [mine] }) },
-    claude: [{ might_clash: [1] }, { clash: true, with: 1, why: 'It goes against it.' }],
+    claude: [{ might_clash: [1] }, { relation: 'clash', with: 1, why: 'It goes against it.' }],
     saved: (args) => ({
       check_id: args.p_check_id,
       outcome: 'clash',
@@ -259,7 +342,7 @@ test('a clash against your own confirmed decision says so', async () => {
 })
 
 test('a clash the database already knew is not fresh, and an answered pair reads as clear', async () => {
-  const clash = [{ might_clash: [2] }, { clash: true, with: 1, why: 'It goes against it.' }]
+  const clash = [{ might_clash: [2] }, { relation: 'clash', with: 1, why: 'It goes against it.' }]
   const known = world({
     reads: { teal: reading() },
     claude: [...clash],
@@ -288,7 +371,7 @@ test('a clash the database already knew is not fresh, and an answered pair reads
 })
 
 test('a decision that changed while it was read, or a check that would not save, comes back failed', async () => {
-  const clash = [{ might_clash: [2] }, { clash: true, with: 1, why: 'It goes against it.' }]
+  const clash = [{ might_clash: [2] }, { relation: 'clash', with: 1, why: 'It goes against it.' }]
   const stale = world({
     reads: { teal: reading() },
     claude: [...clash],
@@ -319,7 +402,7 @@ test('a read gets 20 seconds, or what is left of the request, and none with unde
 })
 
 test('both reads are handed their time, and the second only what is left', async () => {
-  const clash = [{ might_clash: [2] }, { clash: true, with: 1, why: 'It goes against it.' }]
+  const clash = [{ might_clash: [2] }, { relation: 'clash', with: 1, why: 'It goes against it.' }]
   const whole = world({ reads: { teal: reading() }, claude: [...clash] })
   await check('teal', whole.parts)
   assert.deepEqual(whole.times, [READ_MS, READ_MS])
@@ -338,7 +421,7 @@ test('a check that runs out of time is saved as failed, and Claude is not asked 
   // It ran out between the two reads: the judge isn't asked, and no clash is made up.
   const between = world({
     reads: { teal: reading() },
-    claude: [{ might_clash: [2] }, { clash: true, with: 1, why: 'It goes against it.' }],
+    claude: [{ might_clash: [2] }, { relation: 'clash', with: 1, why: 'It goes against it.' }],
     left: [CHECK_MS, 1_200]
   })
   assert.deepEqual(await check('teal', between.parts), { check: 'failed' })
@@ -481,9 +564,32 @@ test('a dry run needs a workspace, a decision and the confirmed ones to read', (
     workspaceId: WORKSPACE,
     decision: { title: 'Use teal for the end card', why: 'Teal pops.', thread: 'Marketing' },
     standing: [
-      { id: '1', title: 'Change the brand color from red to blue', why: undefined, thread: 'Brand' }
+      {
+        id: '1',
+        title: 'Change the brand color from red to blue',
+        why: undefined,
+        thread: 'Brand',
+        on: undefined
+      }
     ]
   })
+  // An open question says so, and when each was made rides along.
+  assert.deepEqual(
+    dryOf(
+      { ...body, standing: [{ title: 'Which bakery first?', on: '2026-11-02', open: true }] },
+      isUuid
+    )?.standing,
+    [
+      {
+        id: '1',
+        title: 'Which bakery first?',
+        why: undefined,
+        thread: undefined,
+        on: '2026-11-02',
+        open: true
+      }
+    ]
+  )
   // The decision it replaces on purpose rides along, for the reads to know.
   assert.deepEqual(
     dryOf(
@@ -521,7 +627,7 @@ test('a dry run answers with which one it goes against, counted from 1, and save
   )!
   const clash = world({
     reads: {},
-    claude: [{ might_clash: [2, 1] }, { clash: true, with: 1, why: 'Teal is not blue.' }]
+    claude: [{ might_clash: [2, 1] }, { relation: 'clash', with: 1, why: 'Teal is not blue.' }]
   })
   assert.deepEqual(await dryRun(dry, clash.parts), {
     check: 'clash',
@@ -532,12 +638,22 @@ test('a dry run answers with which one it goes against, counted from 1, and save
   assert.equal(clash.calls.length, 0)
   const clear = world({ reads: {}, claude: [{ might_clash: [] }] })
   assert.deepEqual(await dryRun(dry, clear.parts), { check: 'clear', listed: [] })
+  const update = world({
+    reads: {},
+    claude: [{ might_clash: [2] }, { relation: 'update', with: 1, why: 'Teal, not blue.' }]
+  })
+  assert.deepEqual(await dryRun(dry, update.parts), {
+    check: 'update',
+    with: 2,
+    why: 'Teal, not blue.',
+    listed: [2]
+  })
   // What the judge made of it comes back too, so the testing page can show why it said no.
   const no = world({
     reads: {},
     claude: [
       { might_clash: [2] },
-      { basis: 'One card can be teal.', clash: false, with: 0, why: '' }
+      { basis: 'One card can be teal.', relation: 'none', with: 0, why: '' }
     ]
   })
   assert.deepEqual(await dryRun(dry, no.parts), {

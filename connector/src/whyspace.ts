@@ -146,15 +146,41 @@ export type ClashFound = {
   same_person: boolean
 }
 
+/**
+ * What Whyspace made of a decision a tool logged, when it wasn't clear (Keller, Dec 8). A changed
+ * decision isn't a clash: the same question with a new answer becomes the earlier decision's next
+ * version at once when that one is the member's own or an open question, and asks the member
+ * first when it's a teammate's ("Update Ana's decision?"). Only a different question that goes
+ * against a decision is a clash.
+ */
+export type Checked =
+  | ({ found: 'clash' } & ClashFound)
+  /** Whyspace asks whether it takes a teammate's decision's place. */
+  | ({ found: 'update' } & ClashFound)
+  /** It's now `into`'s next version, and the decision logged is archived into it. */
+  | { found: 'version'; why: string; into: { id: string; title: string; version: number } }
+
 // A check reads every confirmed decision in the project, so it takes a few seconds. It gets what
 // is left of the tool's turn (Vercel stops a request at 30 seconds), and at least this much.
 const TURN_MS = 26_000
 const LEAST_MS = 3_000
 
+const clashIn = (clash: Partial<ClashFound> | null | undefined): ClashFound | null => {
+  if (!clash || typeof clash.why !== 'string' || !clash.why) return null
+  const other = clash.with
+  if (!other || typeof other.id !== 'string' || typeof other.title !== 'string') return null
+  return {
+    why: clash.why,
+    held: clash.held === true,
+    with: other,
+    same_person: !!clash.same_person
+  }
+}
+
 /**
- * Asks Whyspace whether a decision this tool just logged goes against a confirmed one. Whyspace
- * is the one judge of clashes: the check runs in its own duet function, with the tool's token, so
- * the database's access rules decide what it reads.
+ * Asks Whyspace what a decision this tool just logged means for the ones already made. Whyspace
+ * is the one judge: the check runs in its own duet function, with the tool's token, so the
+ * database's access rules decide what it reads.
  *
  * Null when it goes against nothing, and also when the check couldn't run (the workspace's owner
  * switched AI off, or the function didn't answer in time). The decision is logged either way, and
@@ -164,7 +190,7 @@ export async function checkClash(
   token: string,
   decisionId: string,
   startedAt: number
-): Promise<ClashFound | null> {
+): Promise<Checked | null> {
   const left = TURN_MS - (Date.now() - startedAt)
   if (left < LEAST_MS) return null
   try {
@@ -182,17 +208,38 @@ export async function checkClash(
       console.error('whyspace: the clash check answered', response.status)
       return null
     }
-    const said = (await response.json()) as { check?: unknown; clash?: Partial<ClashFound> | null }
-    const clash = said.check === 'clash' ? said.clash : null
-    if (!clash || typeof clash.why !== 'string' || !clash.why) return null
-    const other = clash.with
-    if (!other || typeof other.id !== 'string' || typeof other.title !== 'string') return null
-    return {
-      why: clash.why,
-      held: clash.held === true,
-      with: other,
-      same_person: !!clash.same_person
+    const said = (await response.json()) as {
+      check?: unknown
+      clash?: Partial<ClashFound> | null
+      ask?: Partial<ClashFound> | null
+      why?: unknown
+      into?: { id?: unknown; title?: unknown; version?: unknown } | null
     }
+    if (said.check === 'clash') {
+      const clash = clashIn(said.clash)
+      return clash && { found: 'clash', ...clash }
+    }
+    if (said.check === 'update') {
+      const ask = clashIn(said.ask)
+      return ask && { found: 'update', ...ask }
+    }
+    if (said.check === 'folded') {
+      const into = said.into
+      if (
+        typeof said.why !== 'string' ||
+        !into ||
+        typeof into.id !== 'string' ||
+        typeof into.title !== 'string' ||
+        typeof into.version !== 'number'
+      )
+        return null
+      return {
+        found: 'version',
+        why: said.why,
+        into: { id: into.id, title: into.title, version: into.version }
+      }
+    }
+    return null
   } catch (e) {
     console.error('whyspace: the clash check could not be asked', e)
     return null

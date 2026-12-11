@@ -170,6 +170,12 @@ export type Decision = {
   replaces?: string
   clashes?: string
   clashId?: string
+  // It may take the place of a teammate's decision (that one's id): "Update Ana's decision?" waits on
+  // whoever made it (UPDATE_ASKS), and only they see it.
+  updates?: string
+  updateId?: string
+  // It became the next version of this decision. It's archived, and its link opens that one.
+  foldedInto?: string
   visual?: { before: string; after: string }
   replies?: Reply[]
   // Who decided it and when: whoever logged it, or whoever answered it as an open question.
@@ -194,6 +200,8 @@ export type DecisionVersion = {
   // brought back an earlier version (restoredFrom).
   kind: 'logged' | 'edited' | 'decided' | 'restored'
   restoredFrom?: number
+  // The new decision this version came from, when Whyspace saw it took this decision's place.
+  foldedFrom?: string
   // V1 of a decision that was still a guess when every logged decision became decided (Nov 25).
   wasGuess: boolean
   // Who saved it, or whose AI tool did, and the tool. Nobody for someone whose account is gone.
@@ -574,6 +582,19 @@ export let DECISIONS: Decision[] = []
 // Every version of each decision, newest first, by decision.
 export let DECISION_VERSIONS: Record<string, DecisionVersion[]> = {}
 export let CLASHES: Clash[] = []
+// "Update Ana's decision?": a decision of yours that may take the place of a teammate's, still to answer.
+// Only whoever made the new decision loads these (the database holds them for them).
+export type UpdateAsk = {
+  id: string
+  project: string
+  // Your new decision, and the teammate's it may take the place of.
+  decision: string
+  of: string
+  // What changes, in one sentence.
+  note: string
+  at: string
+}
+export let UPDATE_ASKS: UpdateAsk[] = []
 // "Builds on" links: [followed, follower].
 export let LINKS: [string, string][] = []
 export let TASKS: Task[] = []
@@ -1151,12 +1172,20 @@ function shape({ rows: all, userId, email, newEmail, photos }: Loaded): void {
   const repliesOf = group(rows.replies, (r) => r.decision_id)
   const decidersOf = group(rows.deciders, (d) => d.decision_id)
   const openClash = new Map(
-    rows.clashes.filter((c) => c.state === 'open').map((c) => [c.decision_id, c])
+    rows.clashes
+      .filter((c) => c.state === 'open' && c.kind !== 'update')
+      .map((c) => [c.decision_id, c])
+  )
+  const openUpdate = new Map(
+    rows.clashes
+      .filter((c) => c.state === 'open' && c.kind === 'update')
+      .map((c) => [c.decision_id, c])
   )
   const titleOf = new Map(rows.decisions.map((d) => [d.id, d.title]))
   ALL_DECISIONS = rows.decisions.map((d) => {
     const sources = sourcesOf[d.id] ?? []
     const clash = openClash.get(d.id)
+    const update = openUpdate.get(d.id)
     const deciders = (decidersOf[d.id] ?? []).map((x) => x.profile_id)
     const status: Status = d.state === 'open' ? 'open' : 'decided'
     return {
@@ -1189,6 +1218,9 @@ function shape({ rows: all, userId, email, newEmail, photos }: Loaded): void {
       replaces: d.replaces_id ?? undefined,
       clashes: clash?.clashes_with_id,
       clashId: clash?.id,
+      updates: update?.clashes_with_id,
+      updateId: update?.id,
+      foldedInto: d.folded_into ?? undefined,
       replies: (repliesOf[d.id] ?? []).map((r) => ({
         who: r.author_id,
         text: r.body,
@@ -1213,6 +1245,7 @@ function shape({ rows: all, userId, email, newEmail, photos }: Loaded): void {
       open: v.state === 'open',
       kind: v.kind as DecisionVersion['kind'],
       restoredFrom: v.restored_from ?? undefined,
+      foldedFrom: v.folded_from ?? undefined,
       wasGuess: v.was_guess,
       by: v.saved_by ?? undefined,
       tool: v.tool ?? undefined,
@@ -1220,24 +1253,35 @@ function shape({ rows: all, userId, email, newEmail, photos }: Loaded): void {
     })
   }
   const viewOf = new Map(rows.clashViews.map((v) => [v.clash_id, v]))
-  CLASHES = rows.clashes.map((c) => ({
+  UPDATE_ASKS = [...openUpdate.values()].map((c) => ({
     id: c.id,
     project: c.project_id,
     decision: c.decision_id,
-    clashesWith: c.clashes_with_id,
+    of: c.clashes_with_id,
     note: c.note,
-    question: c.question ?? undefined,
-    open: c.state === 'open',
-    answer: c.answer ?? undefined,
-    answerNote: c.answer_note ?? undefined,
-    at: c.created_at,
-    byWhyspace: c.by_whyspace,
-    raisedBy: c.raised_by ?? undefined,
-    held: c.held,
-    asked: !!c.asked_at,
-    seen: viewOf.has(c.id),
-    done: !!viewOf.get(c.id)?.done_at
+    at: c.created_at
   }))
+  // A clash is two decisions that disagree. The question whether one takes another's place isn't one.
+  CLASHES = rows.clashes
+    .filter((c) => c.kind !== 'update')
+    .map((c) => ({
+      id: c.id,
+      project: c.project_id,
+      decision: c.decision_id,
+      clashesWith: c.clashes_with_id,
+      note: c.note,
+      question: c.question ?? undefined,
+      open: c.state === 'open',
+      answer: c.answer ?? undefined,
+      answerNote: c.answer_note ?? undefined,
+      at: c.created_at,
+      byWhyspace: c.by_whyspace,
+      raisedBy: c.raised_by ?? undefined,
+      held: c.held,
+      asked: !!c.asked_at,
+      seen: viewOf.has(c.id),
+      done: !!viewOf.get(c.id)?.done_at
+    }))
   LINKS = rows.links.map((l) => [l.follows_id, l.decision_id])
 
   // Knots
@@ -1701,9 +1745,10 @@ export const answeredBy = (d: Decision): string | undefined =>
     : undefined
 
 // A project's archived decisions, newest archived first, for the Archived view.
+// One that became another decision's next version isn't archived work: it lives on in that one's History.
 export const archivedDecisions = (projectId: string): Decision[] =>
-  ALL_DECISIONS.filter((d) => d.project === projectId && d.archivedAt).sort((a, b) =>
-    (b.archivedAt ?? '').localeCompare(a.archivedAt ?? '')
+  ALL_DECISIONS.filter((d) => d.project === projectId && d.archivedAt && !d.foldedInto).sort(
+    (a, b) => (b.archivedAt ?? '').localeCompare(a.archivedAt ?? '')
   )
 
 // A project's archived artifacts, newest archived first, for the Archived view.
@@ -1717,8 +1762,12 @@ export const artifactById = (id?: string): Artifact | undefined =>
   id ? ALL_ARTIFACTS.find((a) => a.id === id) : undefined
 
 // A decision, or one a current decision replaced (for "What it replaced").
-export const decisionById = (id?: string): Decision | undefined =>
-  id ? (DECISIONS.find((d) => d.id === id) ?? ALL_DECISIONS.find((d) => d.id === id)) : undefined
+// A decision that became another one's next version opens as that one.
+export const decisionById = (id?: string): Decision | undefined => {
+  if (!id) return undefined
+  const d = DECISIONS.find((x) => x.id === id) ?? ALL_DECISIONS.find((x) => x.id === id)
+  return d?.foldedInto && d.foldedInto !== id ? (decisionById(d.foldedInto) ?? d) : d
+}
 
 export const threadsOf = (projectId: string): Thread[] => THREADS[projectId] ?? []
 export const threadById = (id: string): Thread | undefined =>
@@ -1757,7 +1806,8 @@ export type NeedsYou =
       kind: 'decide'
       id: string
       decision: Decision
-      ask: 'review' | 'answer' | 'clash' | 'clashed'
+      // update: "Update Ana's decision?" on a decision of yours.
+      ask: 'review' | 'answer' | 'clash' | 'clashed' | 'update'
     }
   | { kind: 'do'; id: string; task: Task }
 
@@ -1781,7 +1831,13 @@ export function needsYou(projectId: string, tasks: Task[] = TASKS): NeedsYou[] {
   const decide = DECISIONS.filter(
     (d) =>
       d.project === projectId &&
-      (d.clashId ? clashWaits(d) : d.status === 'open' ? d.owner === ME.id : asked.includes(d.id))
+      (d.updateId
+        ? d.owner === ME.id
+        : d.clashId
+          ? clashWaits(d)
+          : d.status === 'open'
+            ? d.owner === ME.id
+            : asked.includes(d.id))
   )
   const mine = tasks
     .filter(
@@ -1796,13 +1852,15 @@ export function needsYou(projectId: string, tasks: Task[] = TASKS): NeedsYou[] {
       kind: 'decide' as const,
       id: decision.id,
       decision,
-      ask: decision.clashId
-        ? decision.owner === ME.id
-          ? ('clash' as const)
-          : ('clashed' as const)
-        : decision.status === 'open'
-          ? ('answer' as const)
-          : ('review' as const)
+      ask: decision.updateId
+        ? ('update' as const)
+        : decision.clashId
+          ? decision.owner === ME.id
+            ? ('clash' as const)
+            : ('clashed' as const)
+          : decision.status === 'open'
+            ? ('answer' as const)
+            : ('review' as const)
     })),
     ...mine.map((task) => ({ kind: 'do' as const, id: task.id, task }))
   ]

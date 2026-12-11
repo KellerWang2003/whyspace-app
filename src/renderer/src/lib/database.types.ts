@@ -797,6 +797,7 @@ export type Database = {
           dismissed_words: string | null
           held: boolean
           id: string
+          kind: string
           note: string
           project_id: string
           question: string | null
@@ -822,6 +823,7 @@ export type Database = {
           dismissed_words?: string | null
           held?: boolean
           id?: string
+          kind?: string
           note: string
           project_id: string
           question?: string | null
@@ -847,6 +849,7 @@ export type Database = {
           dismissed_words?: string | null
           held?: boolean
           id?: string
+          kind?: string
           note?: string
           project_id?: string
           question?: string | null
@@ -1381,6 +1384,7 @@ export type Database = {
       decision_versions: {
         Row: {
           decision_id: string
+          folded_from: string | null
           id: string
           kind: string
           number: number
@@ -1396,6 +1400,7 @@ export type Database = {
         }
         Insert: {
           decision_id: string
+          folded_from?: string | null
           id?: string
           kind: string
           number: number
@@ -1411,6 +1416,7 @@ export type Database = {
         }
         Update: {
           decision_id?: string
+          folded_from?: string | null
           id?: string
           kind?: string
           number?: number
@@ -1449,6 +1455,7 @@ export type Database = {
           created_at: string
           decide_by: string | null
           decided_at: string
+          folded_into: string | null
           id: string
           logged_by_tool: string | null
           project_id: string
@@ -1471,6 +1478,7 @@ export type Database = {
           created_at?: string
           decide_by?: string | null
           decided_at?: string
+          folded_into?: string | null
           id?: string
           logged_by_tool?: string | null
           project_id: string
@@ -1493,6 +1501,7 @@ export type Database = {
           created_at?: string
           decide_by?: string | null
           decided_at?: string
+          folded_into?: string | null
           id?: string
           logged_by_tool?: string | null
           project_id?: string
@@ -3726,6 +3735,10 @@ export type Database = {
         Args: { p_artifact_id: string; p_number: number }
         Returns: number
       }
+      answer_update: {
+        Args: { p_answer: string; p_clash_id: string }
+        Returns: Json
+      }
       disconnect_granola: { Args: never; Returns: undefined }
       duet_meetings_saved: {
         Args: {
@@ -4204,6 +4217,7 @@ export type Database = {
         Args: { p_profile_id: string; p_workspace_id: string }
         Returns: undefined
       }
+      unfold_decision: { Args: { p_decision_id: string }; Returns: string }
       workspace_files: {
         Args: { p_workspace_id: string }
         Returns: {
