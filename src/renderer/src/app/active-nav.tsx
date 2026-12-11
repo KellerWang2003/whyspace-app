@@ -30,7 +30,9 @@ import {
   Minimize2,
   MoreHorizontal,
   Plus,
-  Search
+  Search,
+  Shapes,
+  Split
 } from 'lucide-react'
 import { WhyspaceMark } from '@/components/brand/logo'
 import { ProjectMark } from '@/components/app/project-mark'
@@ -60,7 +62,16 @@ import { inPinOrder, orderPinned, setPinned } from './pins'
 import { moveThread, useThreads } from './threads'
 import { useAllTasks } from './work'
 import { BoardNeeds, BoardPeople, BoardSince, BoardToday } from './board-card'
-import { hasSeen, markSeen, RANK, tourStep, useOnboarding, useSeen, useTipTurn } from './onboarding'
+import {
+  hasSeen,
+  markSeen,
+  RANK,
+  TOUR,
+  tourStep,
+  useOnboarding,
+  useSeen,
+  useTipTurn
+} from './onboarding'
 import { Hint } from './onboarding-hint'
 import { Appear, useLoop } from './tour-loops'
 import { OverviewExamples } from './overview-examples'
@@ -1835,12 +1846,13 @@ function ProjectColumn({
 }) {
   const [creating, setCreating] = useState(false)
   const here = route[0] === 'p' && route[1] === project.id
-  const onTasks = here && route[2] === 'tasks'
+  // Tasks, Artifacts and Decisions are the project's pages under Home (Keller, Dec 4 and Dec 10).
+  const page = here && PAGES.some((p) => p.tab === route[2]) ? route[2] : null
   // Your first project's walkthrough (app/project-tour.tsx) takes Home's selected look away while it shows, so what
   // it lights stands out, and shows example threads while it's on them (Keller, Dec 9).
   useOnboarding()
   const tour = tourStep(project.id)
-  const onHome = here && !onTasks && route[2] !== 't' && route[2] !== 'settings' && tour === null
+  const onHome = here && !page && route[2] !== 't' && route[2] !== 'settings' && tour === null
   return (
     // Inset like the tray's rows, so every icon and every label in the nav starts at the same place (Keller, Dec 5).
     // The project's section is a card like the tray above it, that fades away as it goes down (Keller, Dec 6).
@@ -1880,19 +1892,16 @@ function ProjectColumn({
         </span>
         <span className="min-w-0 flex-1 truncate">Home</span>
       </a>
-      {/* The project's tasks are a page of their own, under Home (Keller, Dec 4); Home no longer lists them. */}
-      <a
-        href={`#/p/${project.id}/tasks`}
-        aria-current={onTasks ? 'page' : undefined}
-        data-tour={`tasks:${project.id}`}
-        className={pageRow()}
-      >
-        <span className="flex size-5 shrink-0 items-center justify-center text-muted-foreground">
-          <ListTodo className="size-4" />
-        </span>
-        <span className="min-w-0 flex-1 truncate">Tasks</span>
-      </a>
-      {/* Home and Tasks are a group of their own; the threads sit under a small header (Keller, Dec 4), with the +
+      {/* The project's tasks are a page of their own, under Home (Keller, Dec 4); Home no longer lists them. Its
+          artifacts and decisions are pages under them (Keller, Dec 10), where the Decisions and artifacts panel used to
+          open from the project's top bar. The walkthrough's first card lights those two. */}
+      <PageRow project={project.id} page={PAGES[0]} current={page} />
+      <div data-tour={`library:${project.id}`} className="flex flex-col gap-0.5">
+        {PAGES.slice(1).map((p) => (
+          <PageRow key={p.tab} project={project.id} page={p} current={page} />
+        ))}
+      </div>
+      {/* Home and the pages are a group of their own; the threads sit under a small header (Keller, Dec 4), with the +
           that adds one at its right (Keller, Dec 6). */}
       {/* The walkthrough's threads card lights all of this, down to the bottom of the nav, and points at its header. */}
       <div data-tour={`threads:${project.id}`} className="mt-5 flex flex-1 flex-col gap-0.5">
@@ -1910,7 +1919,7 @@ function ProjectColumn({
             <Plus className="size-3.5" />
           </button>
         </div>
-        {tour === 1 ? (
+        {tour !== null && TOUR[tour] === 'threads' ? (
           <ExampleThreads />
         ) : (
           <ThreadRows all project={project} route={route} showMore={showMore} onMore={onMore} />
@@ -1918,6 +1927,39 @@ function ProjectColumn({
       </div>
       <NewThreadDialog projectId={project.id} open={creating} onOpenChange={setCreating} />
     </div>
+  )
+}
+
+// The project's pages under Home, in the nav's order: Tasks, then Artifacts before Decisions, as in the old panel
+// (Keller, Dec 7).
+const PAGES = [
+  { tab: 'tasks', label: 'Tasks', icon: ListTodo },
+  { tab: 'artifacts', label: 'Artifacts', icon: Shapes },
+  { tab: 'decisions', label: 'Decisions', icon: Split }
+] as const
+
+function PageRow({
+  project,
+  page,
+  current
+}: {
+  project: string
+  page: (typeof PAGES)[number]
+  current: string | null
+}) {
+  const Icon = page.icon
+  return (
+    <a
+      href={`#/p/${project}/${page.tab}`}
+      aria-current={current === page.tab ? 'page' : undefined}
+      data-tour={`${page.tab}:${project}`}
+      className={pageRow()}
+    >
+      <span className="flex size-5 shrink-0 items-center justify-center text-muted-foreground">
+        <Icon className="size-4" />
+      </span>
+      <span className="min-w-0 flex-1 truncate">{page.label}</span>
+    </a>
   )
 }
 
@@ -2768,7 +2810,7 @@ function SwipeTips({
         </Button>
       }
     >
-      Swipe left or right here to switch projects.
+      Swipe here to switch projects.
     </Hint>
   ) : (
     <Hint
@@ -2788,7 +2830,7 @@ function SwipeTips({
         </Button>
       }
     >
-      Swipe all the way left here to see all your projects at once.
+      Swipe all the way left to see every project at once.
     </Hint>
   )
 }
@@ -2838,7 +2880,7 @@ function OverviewIntro({
         </Button>
       }
     >
-      See what’s happening across the projects you’re actively working on.
+      See what’s happening in every project you’re working on.
     </Hint>
   )
 }

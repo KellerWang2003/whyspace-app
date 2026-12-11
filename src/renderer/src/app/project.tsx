@@ -29,7 +29,7 @@ export function ProjectPage() {
           { label: 'Project settings' }
         ]}
       >
-        <ProjectFrame project={project} crumb="Project settings" library={false}>
+        <ProjectFrame project={project} crumb="Project settings">
           <ProjectSettings key={project.id} project={project} tab={a} />
         </ProjectFrame>
       </AppShell>
@@ -70,10 +70,7 @@ export function ProjectPage() {
         }
       ]}
     >
-      <ProjectFrame
-        project={project}
-        crumb={tab === 'home' ? undefined : PAGE_NAME[tab]}
-      >
+      <ProjectFrame project={project} crumb={tab === 'home' ? undefined : PAGE_NAME[tab]}>
         <ProjectHome key={project.id} project={project} tab={tab} />
       </ProjectFrame>
     </AppShell>
