@@ -61,6 +61,9 @@
   --color-paper: #fdfdfc;
   --color-forest: #40542e;
   --color-leaf: #6a854c;
+  /* The words your Bobbin suggests adding to a Google Drive file (Keller, Dec 11, app/drive-change.tsx): a pale green,
+     with a Forest edge on its left. */
+  --color-added: #eef4e8;
   --color-rose-ink: #a8486a;
   /* The rail and other layers behind the paper sheet. src/main/index.ts paints the window with it too. */
   --color-layer: #eef0eb;
@@ -251,9 +254,6 @@
   --status-done: var(--color-forest);
   --status-wash: 9%;
   --status-wash-over: 16%;
-  /* The words your Bobbin suggests adding to a Google Drive file (Keller, Dec 11, app/drive-change.tsx): a pale Forest
-     wash with a Forest edge on its left. */
-  --added-wash: 9%;
   --tray-fill: color-mix(in oklab, var(--foreground) 4%, var(--background));
   /* An artifact's drawer (components/app/artifact-drawer.tsx): its preview, and its top row, which lines up with the
      drawer's corner buttons (the overlay switch and the X, ui/sheet.tsx) and keeps their room free. */
@@ -487,11 +487,6 @@
    `--thread-wash-share`, set on it), or the plain tray when it's in no thread. */
 @utility bg-thread-tray {
   background-color: color-mix(in oklch, var(--thread-wash, var(--tray-fill)) var(--thread-wash-share, 100%), var(--color-paper));
-}
-
-/* The words your Bobbin suggests adding to a Google Drive file (`--added-wash`). */
-@utility bg-added {
-  background-color: color-mix(in oklab, var(--color-forest) var(--added-wash), var(--color-paper));
 }
 
 /* A Tasks board column on its status's color (`--status-ink`, set on it): a pale wash, a little deeper at its top left

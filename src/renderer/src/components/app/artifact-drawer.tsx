@@ -978,27 +978,32 @@ function DriveBody({ artifact: a, onArchive }: { artifact: Item; onArchive?: () 
           </div>
         </div>
       )}
-      <div className="flex flex-col gap-2">
-        <span className="text-xs text-muted-foreground">
-          {d.readAt ? readWords(d.readAt) : gone ? 'Whyspace never read it.' : 'Reading…'}
-        </span>
-        {a.text ? (
-          <>
-            <Markdown text={a.text} />
-            {d.cut && (
-              <p className="text-xs text-muted-foreground">
-                Whyspace keeps the first 100,000 characters. Open it in {app} for the rest.
+      {/* Deleted in Drive with no words kept: the banner says it all. */}
+      {(a.text || !gone) && (
+        <div className="flex flex-col gap-2">
+          <span className="text-xs text-muted-foreground">
+            {d.readAt ? readWords(d.readAt) : 'Reading…'}
+          </span>
+          {a.text ? (
+            <>
+              <Markdown text={a.text} />
+              {d.cut && (
+                <p className="text-xs text-muted-foreground">
+                  {gone
+                    ? 'Whyspace kept the first 100,000 characters.'
+                    : `Whyspace keeps the first 100,000 characters. Open it in ${app} for the rest.`}
+                </p>
+              )}
+            </>
+          ) : (
+            d.readAt && (
+              <p className="text-sm text-muted-foreground">
+                Whyspace can’t read the words in this kind of file. Open it in {app} to see it.
               </p>
-            )}
-          </>
-        ) : (
-          d.readAt && (
-            <p className="text-sm text-muted-foreground">
-              Whyspace can’t read the words in this kind of file. Open it in {app} to see it.
-            </p>
-          )
-        )}
-      </div>
+            )
+          )}
+        </div>
+      )}
     </SheetColumn>
   )
 }
