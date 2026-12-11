@@ -16,12 +16,13 @@ import { threadOf, useThreads, type Thread } from './threads'
 import { cn } from '@/lib/utils'
 import { useAllTasks, useArtifacts } from './work'
 import { HomeLead } from './where-it-stands'
+import { ContextCard } from './context-card'
 
 // Home: the project's landing page (Keller, Nov 21, IA refresh): what changed since your last visit (Latest updates),
 // and Events and Who's on what in the side column at the far right, as on Today. Its tasks are a page of their own,
-// Tasks under Home in the nav (Keller, Dec 4); a thread's page still lists the thread's tasks. Decisions and artifacts
-// live in the Library. The full lists (Knots, Decisions, Artifacts) are still pages, reached from the Library's "See
-// all".
+// Tasks under Home in the nav (Keller, Dec 4); a thread's page still lists the thread's tasks. Artifacts and Decisions
+// are pages under Tasks in the nav too (Keller, Dec 10), where a panel from the top bar used to hold them, so a
+// thread's page opens with the thread's context doc, which sat on top of that panel.
 // A thread is Home with its Thread filter on (Keller, Nov 29): `thread` keeps Latest updates, the knots and Who's on
 // what to it, and picking another thread in the knots' filter goes there. Events stay on Home: a thread's page has
 // none (Keller, Dec 5). The page has no title: its bar says where
@@ -93,8 +94,11 @@ export function ProjectHome({
         <ArchivedProjectNote project={project} />
         {thread && <ArchivedThreadNote projectId={project.id} thread={thread} />}
         {firstThread && <FirstThread project={project} />}
+        {thread && (
+          <ContextCard key={`context-${thread.id}`} project={project} thread={thread} compact />
+        )}
         {/* What changed since you were last here, first (Keller, Nov 23), or where the project stands when it's new to
-            you or nothing is new (Keller, Dec 8, app/where-it-stands.tsx). */}
+            you (Keller, Dec 8, app/where-it-stands.tsx). Marking it as seen keeps the same card (Keller, Dec 11). */}
         {!quiet && <HomeLead project={project} part={thread?.part} />}
         {thread && (
           <section aria-labelledby="knots" className="flex flex-col gap-3">
@@ -123,7 +127,7 @@ export function ProjectHome({
     <>
       <div className="@container min-h-0 flex-1 overflow-y-auto">
         <div className="flex w-full flex-col gap-6 p-6 sm:p-8">
-          {/* The full lists, one click from the Library's "See all". */}
+          {/* The full lists, from the nav's Tasks, Artifacts and Decisions. */}
           <header className="flex items-center gap-3">
             <h1 className="flex min-w-0 items-baseline gap-2 type-title">
               {PAGE_TITLE[tab]}

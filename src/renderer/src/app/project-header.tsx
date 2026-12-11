@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { ChevronRight, MoreHorizontal, UserPlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ProjectIconButton } from '@/components/app/project-icon-picker'
@@ -6,7 +5,6 @@ import { ProjectMark } from '@/components/app/project-mark'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import type { Project } from '@/lib/workspace'
-import { LibraryButton } from './content-bar'
 import { DecisionsHint } from './onboarding-tips'
 import { ProjectTour } from './project-tour'
 import { pigmentOf } from './hifi-model'
@@ -19,16 +17,14 @@ import type { Thread } from './threads'
 // you are, so the page under it has no title. A thread is Home with its Thread filter on, so only the bar changes:
 // "Whiskr" on Home and "Whiskr › Marketing" in a thread. The nav already switches threads, so the thread's step is
 // only a breadcrumb, not a menu (Keller, Dec 6), and the project's step always goes to its Home. On the right: the ⋯
-// with the options of what you're looking at (the project's on Home, the thread's in a thread), then Invite, then
-// Decisions and artifacts. Invite sits here so people find it (Keller, Dec 10, option A with the ⋯ on its left and no
+// with the options of what you're looking at (the project's on Home, the thread's in a thread), then Invite. Artifacts
+// and decisions are pages in the nav since Dec 10 (Keller), so their button left this bar. Invite sits here so people find it (Keller, Dec 10, option A with the ⋯ on its left and no
 // faces); with limited access there is none, since only members invite.
 // Like every page's top bar it moves the desktop window and leaves room for the window's buttons while the nav is
 // hidden.
 export function ProjectBar({ project, thread }: { project: Project; thread?: Thread }) {
   const roomForButtons = useRoomForTitleBarButtons()
   const roomForTrigger = useRoomForFloatingTrigger()
-  // Decisions and artifacts, for the hint that points at it once Start here is over (Keller, Dec 6).
-  const [library, setLibrary] = useState<HTMLSpanElement | null>(null)
   return (
     <div
       data-title-bar
@@ -58,11 +54,9 @@ export function ProjectBar({ project, thread }: { project: Project; thread?: Thr
       <div className="my-auto ml-auto flex shrink-0 items-center gap-1 pl-2">
         <Options project={project} thread={thread} />
         <InviteButton />
-        <span ref={setLibrary} className="flex">
-          <LibraryButton />
-        </span>
-        <DecisionsHint project={project} anchor={library} />
-        {!thread && <ProjectTour project={project.id} library={library} />}
+        {/* The tips that point at the nav's Artifacts and Decisions, Threads and Tasks. */}
+        <DecisionsHint project={project} />
+        {!thread && <ProjectTour project={project.id} />}
       </div>
     </div>
   )

@@ -35,6 +35,9 @@ export function setupUpdates(): void {
 
   autoUpdater.autoDownload = true
   autoUpdater.autoInstallOnAppQuit = true
+  // The step back to 0.x (Keller, Dec 10: still a preview). An app only takes a higher number, so 1.0.3 is a bridge:
+  // it alone takes the lower 0.1.0, and every other version keeps refusing to go down.
+  autoUpdater.allowDowngrade = app.getVersion() === '1.0.3'
   // Main has nowhere to show these: a failed check just tries again next time.
   autoUpdater.logger = null
 

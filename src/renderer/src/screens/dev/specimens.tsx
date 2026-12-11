@@ -15,7 +15,6 @@ import {
   PanelRight,
   Pencil,
   Plus,
-  Search as SearchIcon,
   Settings as SettingsIcon,
   ListTodo,
   Shapes,
@@ -124,7 +123,6 @@ import {
   type ChatMsg
 } from '@/app/chats-model'
 import { DecisionCount, ThreadCount } from '@/app/decision-count'
-import { ThreadFilter } from '@/app/thread-filter'
 import { DuetAvatar, DuetFaceMaker } from '@/app/duet-avatar'
 import { PIGMENTS, SHAPES, startFace } from '@/app/duet-face'
 import {
@@ -157,7 +155,7 @@ import { AddRow, LookField, MemberRow } from '@/app/project-settings'
 import { Bubble, DuetNote } from '@/app/reply-dialog'
 import { TaskList } from '@/app/task-list'
 import { ThreadIcon, ThreadLookPicker, ThreadTag } from '@/app/thread-ui'
-import { ContentBar, LibraryButton } from '@/app/content-bar'
+import { ContentBar } from '@/app/content-bar'
 import { AiOff, DuetBar, OutOfCredits, WRITTEN_BY } from '@/app/duet-page'
 import { DonePanel, DoneSortButton, DoubtFlag, DuetSaid } from '@/app/done-for-you'
 import { ArchivedSlip, LoggedSlip, WhichProjectSlip } from '@/app/told-slip'
@@ -690,15 +688,9 @@ function Tabbed({ project }: { project: Project }) {
       </Group>
       <Group
         title="Panel header"
-        note="A side panel's tabs are its top row, extra buttons and the X beside them: Chat's Context, Decisions and artifacts"
+        note="A side panel's tabs are its top row, extra buttons and the X beside them: Chat's Context"
       >
         <PanelHeaderSpecimen />
-      </Group>
-      <Group
-        title="Thread filter"
-        note="Under the context doc in Decisions and artifacts: which thread the lists show. Picking one opens that thread"
-      >
-        <ThreadFilterSpecimen project={project} />
       </Group>
       <Group
         title="Panel toggle"
@@ -711,10 +703,9 @@ function Tabbed({ project }: { project: Project }) {
 }
 export const TabsSection = () => <WithPilot body={Tabbed} />
 
-// Chat's Context and the project's Decisions and artifacts share this header. Only the project's has search.
+// Chat's Context panel's header.
 function PanelHeaderSpecimen() {
   const [tab, setTab] = useState<'decisions' | 'artifacts'>('decisions')
-  const [searching, setSearching] = useState(false)
   const tabs = [
     { value: 'decisions' as const, label: 'Decisions' },
     { value: 'artifacts' as const, label: 'Artifacts' }
@@ -725,52 +716,6 @@ function PanelHeaderSpecimen() {
         <div className="w-sm rounded-xl border bg-background">
           <PanelTabsHeader tabs={tabs} value={tab} onValue={setTab} onClose={() => {}} />
         </div>
-      </Specimen>
-      <Specimen name="Decisions and artifacts" note="Search opens a field in the row below">
-        <div className="w-sm rounded-xl border bg-background">
-          <PanelTabsHeader
-            tabs={tabs}
-            value={tab}
-            onValue={setTab}
-            onClose={() => {}}
-            closeLabel="Close decisions and artifacts"
-            actions={
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className={searching ? 'text-foreground' : 'text-muted-foreground'}
-                aria-label="Search decisions and artifacts"
-                aria-pressed={searching}
-                onClick={() => setSearching(!searching)}
-              >
-                <SearchIcon />
-              </Button>
-            }
-          />
-          {searching && (
-            <div className="px-4 py-3">
-              <Input autoFocus placeholder="Search decisions" aria-label="Search decisions" />
-            </div>
-          )}
-        </div>
-      </Specimen>
-    </Row>
-  )
-}
-
-// The Thread filter on all of the project and in a thread. Here a pick stays on the page.
-function ThreadFilterSpecimen({ project }: { project: Project }) {
-  const threads = useThreads(project.id)
-  const [picked, setPicked] = useState<Thread | undefined>(
-    () => threads.find((t) => t.name === 'Marketing') ?? threads[0]
-  )
-  return (
-    <Row>
-      <Specimen name="All threads">
-        <ThreadFilter project={project} onPick={setPicked} />
-      </Specimen>
-      <Specimen name="In a thread" note="The × shows all threads">
-        <ThreadFilter project={project} thread={picked} onPick={setPicked} />
       </Specimen>
     </Row>
   )
@@ -792,7 +737,6 @@ function PanelToggleSpecimen() {
     <Row>
       <Specimen name="Closed" note="The panel's name">
         <div className="flex items-center gap-2">
-          {one('library', <PanelRight />, 'Decisions and artifacts')}
           {one('done', <MessageCircleCheck />, 'Done for you')}
           {one('context', <PanelRight />, 'Context', 'outline')}
         </div>
@@ -807,7 +751,7 @@ function PanelToggleSpecimen() {
         />
       </Specimen>
       <Specimen name="Open" note="The panel says its name, so the button is an icon">
-        {one('open', <PanelRight />, 'Decisions and artifacts')}
+        {one('open', <PanelRight />, 'Context', 'outline')}
       </Specimen>
     </Row>
   )
@@ -1039,7 +983,7 @@ function Overlays({ project }: { project: Project }) {
           </Specimen>
           <Specimen
             name="Page bar"
-            note="Settings and the full lists: breadcrumb, hairline, Decisions and artifacts"
+            note="Settings, Tasks, Artifacts and Decisions: breadcrumb and hairline"
           >
             <SidebarProvider className="min-h-0 w-xl">
               <div className="w-full rounded-xl border bg-background">
@@ -1053,9 +997,9 @@ function Overlays({ project }: { project: Project }) {
                     ...threads.slice(0, 1).map((t) => ({
                       label: t.name,
                       icon: <ThreadIcon thread={t} />
-                    }))
+                    })),
+                    { label: 'Decisions' }
                   ]}
-                  actions={<LibraryButton />}
                 />
               </div>
             </SidebarProvider>
@@ -1072,7 +1016,7 @@ function Overlays({ project }: { project: Project }) {
           </Specimen>
           <Specimen
             name="Done for you"
-            note="Docked beside your Bobbin chats, like the Decisions and artifacts panel. A tab per place it answers; each group is a tray of rows under its name and count, like While you were away. The expand button fills the page, the trail icon opens Because"
+            note="Docked beside your Bobbin chats. A tab per place it answers; each group is a tray of rows under its name and count, like While you were away. The expand button fills the page, the trail icon opens Because"
           >
             <div className="flex h-96 overflow-hidden rounded-xl border bg-background">
               <DonePanel />
@@ -1196,7 +1140,7 @@ function Overlays({ project }: { project: Project }) {
       </Group>
       <Group
         title="Project bar"
-        note="Home and each thread: the project, then the thread, with the ⋯ and Decisions and artifacts at the right"
+        note="Home and each thread: the project, then the thread, with the ⋯ and Invite at the right"
       >
         <ProjectBarSpecimens project={project} threads={threads} />
       </Group>
@@ -1696,12 +1640,12 @@ function LatestUpdatesStates({ projectId }: { projectId: string }) {
       updates: week,
       said: { state: 'plain', text: plainSummary(week) }
     },
+    { name: 'After Mark as seen', updates: nothing, said: { state: 'plain', text: CAUGHT_UP } },
     {
-      name: 'Nothing new, or after Mark as seen',
+      name: 'Nothing new, never marked as seen',
       updates: nothing,
       said: { state: 'plain', text: NOTHING_NEW }
-    },
-    { name: 'Caught up, after the X', updates: nothing, said: { state: 'plain', text: CAUGHT_UP } }
+    }
   ]
   if (!week.artifacts.length && !week.changes.length) return <NoData />
   return (
@@ -1756,24 +1700,17 @@ function Rows({ project }: { project: Project }) {
     <>
       <Group
         title="Latest updates"
-        note="The top of a project's Home: your Bobbin's sentence on what changed since your last visit, the artifacts that changed, and one line that counts the decisions and opens them. There's always a sentence: with nothing new, or after the X, it says so."
+        note="The top of a project's Home: your Bobbin's sentence on what changed since your last visit, the artifacts that changed, and one line that counts the decisions and opens them. There's always a sentence: with nothing new, it says so, and after Mark as seen it stays and says you're all caught up."
       >
         <LatestUpdatesStates projectId={project.id} />
       </Group>
       <Group
         title="Where it stands"
-        note="Latest updates' place on a project's Home when the project is new to you, or when nothing is new since you marked it as seen: the context doc in full, then the five newest decisions with their why. The X puts it away until the doc is written again."
+        note="Latest updates' place on a project's Home when the project is new to you: the context doc in full. The X puts it away until the doc is written again."
       >
         <div className="flex max-w-3xl flex-col gap-8 @container [&_figure]:items-stretch">
           <Specimen name="A project new to you" className="block w-full">
-            <div className="flex flex-col gap-8">
-              <WhereItStands project={project} quiet={false} onDismiss={() => undefined} />
-            </div>
-          </Specimen>
-          <Specimen name="Nothing new since you were last here" className="block w-full">
-            <div className="flex flex-col gap-8">
-              <WhereItStands project={project} quiet onDismiss={() => undefined} />
-            </div>
+            <WhereItStands project={project} onDismiss={() => undefined} />
           </Specimen>
         </div>
       </Group>
@@ -2780,7 +2717,7 @@ function HintSpecimen() {
   return (
     <>
       <Button ref={setAnchor} variant="outline" size="sm" onClick={() => setOpen(true)}>
-        Decisions and artifacts
+        Artifacts and Decisions
       </Button>
       {open && (
         <Hint
@@ -2793,15 +2730,15 @@ function HintSpecimen() {
             </Button>
           }
         >
-          This project’s decisions and artifacts live here.
+          Your artifacts and decisions land here as you work in your AI tools.
         </Hint>
       )}
     </>
   )
 }
 
-// A card of your first project's walkthrough (Keller, Dec 9, app/project-tour.tsx): a loop above the words, a step and
-// only Next.
+// A card of your first project's walkthrough (Keller, Dec 9, app/project-tour.tsx): a loop above the words, a step,
+// Skip, Back from the second card on, and Next (Keller, Dec 10).
 function HintTourSpecimen({ tasks }: { tasks?: boolean }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const [open, setOpen] = useState(false)
@@ -2815,18 +2752,28 @@ function HintTourSpecimen({ tasks }: { tasks?: boolean }) {
           anchor={anchor}
           align="start"
           className="w-72"
-          step={tasks ? '3 of 3' : '1 of 3'}
+          step={tasks ? '1 of 3' : '2 of 3'}
           media={tasks ? <TasksLoop /> : <LibraryLoop />}
           onDismiss={() => setOpen(false)}
           actions={
-            <Button size="sm" variant="secondary" onClick={() => setOpen(false)}>
-              Next
-            </Button>
+            <>
+              <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>
+                Skip
+              </Button>
+              {!tasks && (
+                <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>
+                  Back
+                </Button>
+              )}
+              <Button size="sm" variant="secondary" onClick={() => setOpen(false)}>
+                Next
+              </Button>
+            </>
           }
         >
           {tasks
-            ? 'Create tasks here and assign them to your team. Their AI tools keep them up to date.'
-            : 'Everything your team decides and makes is saved here. Work in your AI tools and it shows up.'}
+            ? 'Keep track of your team’s tasks here.'
+            : 'Your team’s artifacts and decisions land here, straight from your AI tools.'}
         </Hint>
       )}
     </>
@@ -2863,7 +2810,7 @@ function HintWholeSpecimen() {
             </Button>
           }
         >
-          Swipe left or right here to switch projects.
+          Swipe here to switch projects.
         </Hint>
       )}
     </div>
@@ -2943,11 +2890,15 @@ export function EmptySection() {
             <TasksLoop />
           </div>
         </Specimen>
-        <Specimen name="Hint" note="A walkthrough card, with its loop" className="pb-80">
-          <HintTourSpecimen />
-        </Specimen>
-        <Specimen name="Hint" note="The walkthrough's last card" className="pb-80">
+        <Specimen name="Hint" note="The walkthrough's first card" className="pb-80">
           <HintTourSpecimen tasks />
+        </Specimen>
+        <Specimen
+          name="Hint"
+          note="A walkthrough card after the first, with Back"
+          className="pb-80"
+        >
+          <HintTourSpecimen />
         </Specimen>
       </Row>
       <Specimen

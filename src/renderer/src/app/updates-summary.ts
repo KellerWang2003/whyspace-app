@@ -10,7 +10,8 @@ import type { Updates } from './latest-updates'
 // sentence of its own.
 
 export const NOTHING_NEW = 'Nothing new since you were last here.'
-export const CAUGHT_UP = 'You’re all caught up.'
+// What it says once you've marked the project as seen and nothing came in since (Keller, Dec 11).
+export const CAUGHT_UP = 'You’re all caught up. Nothing new since you marked it as seen.'
 
 export type Said =
   // Your Duet is writing it.

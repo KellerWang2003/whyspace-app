@@ -4,8 +4,6 @@ import { PersonAvatar } from '@/components/app/person'
 import { Teammate } from '@/app/overview-examples'
 import { StatusIcon } from '@/components/app/status-badge'
 import { ToolLogo } from '@/components/app/tool-logo'
-import { pigmentOf } from '@/app/hifi-model'
-import { SUGGESTED_THREADS, ThreadIcon } from '@/app/thread-ui'
 import { ME } from '@/lib/workspace'
 import { cn } from '@/lib/utils'
 
@@ -77,7 +75,7 @@ function Stage({ className, children }: { className?: string; children: ReactNod
 
 const ROW = 'flex h-7 items-center gap-2 rounded-md px-2 text-xs'
 
-/** Artifacts and decisions: your AI tool saves a doc and logs two decisions, and they land in the panel. */
+/** Artifacts and decisions: your AI tool saves a doc and logs two decisions, and they land in Whyspace. */
 export function LibraryLoop() {
   const t = useLoop()
   const row = (at: number, icon: ReactNode, label: string) => (
@@ -146,60 +144,6 @@ export function TasksLoop() {
           <span>Pick the launch date</span>
           {who(<PersonAvatar id={ME.id} className="size-5" />, 0.5)}
         </div>
-      </div>
-    </Stage>
-  )
-}
-
-/** Threads: one opens, and its own task, decision and artifact come in. */
-export function ThreadsLoop() {
-  const t = useLoop()
-  const open = t >= 0.12 && t < OUT
-  const item = (at: number, icon: ReactNode, label: string) => (
-    <Appear t={t} at={at} className="flex h-6 items-center gap-1.5 px-1 text-xs">
-      {icon}
-      <span className="truncate">{label}</span>
-    </Appear>
-  )
-  return (
-    <Stage className="flex items-center gap-2 px-3">
-      <div className="flex w-24 shrink-0 flex-col gap-0.5">
-        {SUGGESTED_THREADS.map((x, i) => (
-          <div
-            key={x.name}
-            className={cn(
-              'flex h-7 items-center gap-1.5 rounded-md px-1.5 text-xs transition-colors',
-              i === 0 && open && 'bg-background'
-            )}
-          >
-            <ThreadIcon
-              thread={{ icon: x.icon, part: x.name }}
-              className="size-3.5 shrink-0"
-              style={{ color: pigmentOf(x) }}
-            />
-            <span className="truncate">{x.name}</span>
-          </div>
-        ))}
-      </div>
-      <div className="flex h-26 min-w-0 flex-1 flex-col gap-0.5 rounded-lg bg-background p-2">
-        <div className="mb-0.5 border-b px-1 pb-1 text-xs text-muted-foreground">
-          {SUGGESTED_THREADS[0].name}
-        </div>
-        {item(
-          0.3,
-          <Circle className="size-3 shrink-0 text-muted-foreground" />,
-          'Interview 5 users'
-        )}
-        {item(
-          0.5,
-          <StatusIcon status="decided" className="size-3 shrink-0" />,
-          'Talk to teachers first'
-        )}
-        {item(
-          0.7,
-          <FileText className="size-3 shrink-0 text-muted-foreground" />,
-          'Interview notes'
-        )}
       </div>
     </Stage>
   )
