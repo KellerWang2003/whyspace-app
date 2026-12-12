@@ -1,6 +1,7 @@
 // Telling your Bobbin what you decided (Keller, Dec 8, UX audit fix 3: "Bobbin logs a decision right
 // away, no tap to confirm"). On the Bobbin page a message that isn't plainly a question is read first,
-// with the log job's reads (log/think.ts, mode told). One that tells your Bobbin something you decided
+// with the log job's reads (log/think.ts, mode told): Jev's first (log/jev.ts), standing in for
+// Haiku's when it's sure, as in the log job. One that tells your Bobbin something you decided
 // is logged right away, in your name, and your Bobbin's reply is its slip; one that asks it to keep a
 // question open logs the open question. When it can't tell the project, the reply asks which one, and
 // you pick (log_told). Anything else goes on to be answered, as before. What it reads and saves goes
@@ -8,7 +9,9 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0'
 import { ClaudeFailed, type Ledger, claude } from '../../_shared/claude.ts'
-import { type Ask, type Thinking, think } from '../log/think.ts'
+import { jev } from '../../_shared/jev.ts'
+import { JEV_LOG_VERSION, jevLogFirst } from '../log/jev.ts'
+import { type Ask, type FirstRead, type Thinking, think } from '../log/think.ts'
 import { type Said, type ToldRead, type ToldSaved, situationOf } from './told.ts'
 
 export { mayTell } from './told.ts'
@@ -69,9 +72,18 @@ export async function tell(input: {
     if (q.model === 'reader') readBack = true
     return { data: answer.data, stop: answer.stop, usageId: answer.usageId }
   }
+  // Jev reads first, under the same id; a read it's sure of counts as read back.
+  const jevRead = jevLogFirst((state, questions) =>
+    jev({ job: 'log', promptVersion: JEV_LOG_VERSION, state, questions, run }, input.ledger)
+  )
+  const jevFirst: FirstRead = async (s) => {
+    const sure = await jevRead(s)
+    if (sure) readBack = true
+    return sure
+  }
   let thinking: Thinking
   try {
-    thinking = await think(situationOf(r, message, input.history), ask)
+    thinking = await think(situationOf(r, message, input.history), ask, jevFirst)
   } catch (e) {
     if (!(e instanceof ClaudeFailed)) throw e
     // The first read didn't come back, so nobody knows it's a decision: your Bobbin answers it.

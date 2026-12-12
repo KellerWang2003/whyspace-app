@@ -131,7 +131,7 @@ export async function loadWorkspaceRows() {
       supabase
         .from('decisions')
         .select(
-          'id, project_id, thread_id, title, why, state, author_id, replaces_id, decided_at, created_at, updated_at, confirmed_by, confirmed_at, logged_by_tool, tool_chat_id, decide_by, withdrawn_at, withdrawn_by, version'
+          'id, project_id, thread_id, title, why, state, author_id, replaces_id, decided_at, created_at, updated_at, confirmed_by, confirmed_at, logged_by_tool, tool_chat_id, decide_by, withdrawn_at, withdrawn_by, version, folded_into'
         )
         .order('decided_at')
     ),
@@ -140,7 +140,7 @@ export async function loadWorkspaceRows() {
       supabase
         .from('decision_versions')
         .select(
-          'decision_id, number, title, why, state, kind, restored_from, was_guess, saved_by, tool, saved_at'
+          'decision_id, number, title, why, state, kind, restored_from, was_guess, saved_by, tool, saved_at, folded_from'
         )
         .order('number', { ascending: false })
     ),
@@ -749,6 +749,50 @@ export async function answerClash(
   fail(error)
 }
 
+// "Update Ana's decision?": whoever made the new decision answers. update_it makes it the next
+// version of hers (she's told), keep_both records the two as a clash, not_related closes it.
+export async function answerUpdate(
+  clashId: string,
+  answer: 'update_it' | 'keep_both' | 'not_related'
+): Promise<void> {
+  const { data, error } = await supabase.rpc('answer_update', {
+    p_clash_id: clashId,
+    p_answer: answer
+  })
+  fail(error)
+  // Their decision reads differently now, so it's read against the rest.
+  const into = (data as { into?: { id?: string } } | null)?.into?.id
+  if (into) decisionSaved(into)
+}
+
+// "Add this exception to your rule?": whoever made the exception answers. add_it makes the rule's
+// next version read with the exception in it, and archives the exception into it (Undo is
+// unfoldDecision); keep_both leaves the two as they are. Turned away (PT409) when the rule changed since.
+export async function answerException(
+  clashId: string,
+  answer: 'add_it' | 'keep_both'
+): Promise<{ into?: string }> {
+  const { data, error } = await supabase.rpc('answer_exception', {
+    p_clash_id: clashId,
+    p_answer: answer
+  })
+  fail(error)
+  // The rule reads differently now, so it's read against the rest.
+  const into = (data as { into?: { id?: string } } | null)?.into?.id
+  if (into) decisionSaved(into)
+  return { into }
+}
+
+// Undo after Whyspace made a new decision the next version of an earlier one: both are decisions
+// of their own again. Turned away (PT409) once someone changed the earlier one since.
+export async function unfoldDecision(decisionId: string): Promise<void> {
+  const { data, error } = await supabase.rpc('unfold_decision', { p_decision_id: decisionId })
+  fail(error)
+  // The earlier one is back to what it said, and this one stands on its own: both are read again.
+  if (data) decisionSaved(data)
+  decisionSaved(decisionId)
+}
+
 // "Not a clash": either of the two people closes it for both. Whyspace counts it as a wrong
 // alarm, and doesn't raise the pair again unless one of the two decisions changes.
 export async function dismissClash(clashId: string): Promise<void> {
@@ -774,19 +818,24 @@ export async function talkAboutClash(clashId: string): Promise<string> {
 // What Whyspace's clash check says about one decision (supabase/functions/duet/clash).
 // clear: it goes against nothing. off: the workspace's owner switched AI off. failed: it
 // couldn't finish, and the next save tries again.
+type FoundClash = {
+  id: string
+  why: string
+  with: { id: string; title: string; by?: string }
+  same_person: boolean
+}
 export type ClashCheck =
   | { check: 'clear' | 'off' | 'failed' }
-  | {
-      check: 'clash'
-      // True the first time Whyspace finds it.
-      fresh: boolean
-      clash: {
-        id: string
-        why: string
-        with: { id: string; title: string; by?: string }
-        same_person: boolean
-      }
-    }
+  // It goes against a decided one. True the first time Whyspace finds it.
+  | { check: 'clash'; fresh: boolean; clash: FoundClash }
+  // It took the place of an earlier decision of yours (or answered an open question): it's now that
+  // decision's next version, and this one is archived into it.
+  | { check: 'folded'; why: string; into: { id: string; title: string; version: number } }
+  // It may take a teammate's decision's place: "Update Ana's decision?", only for you.
+  | { check: 'update'; fresh: boolean; ask: FoundClash & { together?: string } }
+  // It makes an exception to a rule of your own: "Add this exception to your rule?", only for you.
+  // `together` is the rule with the exception written in, what Add it saves.
+  | { check: 'exception'; fresh: boolean; ask: FoundClash & { together?: string } }
 
 // Asks Whyspace to check a decision against every decided one in its project. It never
 // throws: a check that can't run blocks nothing.
@@ -1332,11 +1381,14 @@ export type DryClash =
   // The workspace's owner switched AI off.
   | { check: 'off' }
   | {
-      check: 'clear' | 'clash' | 'failed'
-      // The number of the decided one it goes against, counted from 1.
+      check: 'clear' | 'clash' | 'update' | 'failed'
+      // The number of the earlier one it goes against or updates, counted from 1.
       with?: number
       question?: string
       why?: string
+      // The one decision the two make together: the earlier one with the change made, or a rule
+      // with the exception written in.
+      together?: string
       // The ones the first read passed on.
       listed: number[]
       reason?: string
@@ -1352,7 +1404,8 @@ export async function dryClash(input: {
     thread?: string
     replaces?: { title: string; why?: string }
   }
-  standing: { title: string; why?: string; thread?: string }[]
+  // `open`: still an open question. `on`: when it was made, like 2026-10-20.
+  standing: { title: string; why?: string; thread?: string; on?: string; open?: boolean }[]
 }): Promise<DryClash> {
   try {
     return await callFunction<DryClash>('duet', {
@@ -3382,8 +3435,10 @@ export class AccountExists extends Error {
   }
 }
 
-// Creates your account. Supabase emails a link to confirm the address, which opens the web app
-// signed in. These throw Supabase's own error, whose code says what went wrong.
+// Creates your account. Supabase emails a code to confirm the address (Keller, Dec 12), which
+// confirmSignUp checks in the app that asked. emailRedirectTo is only for a link: the confirm
+// email had one until Dec 12, and still has while its template in Supabase is the old one. These
+// throw Supabase's own error, whose code says what went wrong.
 export async function signUp(input: {
   name: string
   email: string
@@ -3403,6 +3458,18 @@ export async function signUp(input: {
   if (data.user && data.user.identities?.length === 0) throw new AccountExists()
 }
 
+// The code from the sign-up email. It confirms the address and signs you in, right here, on the
+// desktop app or the web (a code isn't tied to the browser that asked, the way a link's key is).
+export async function confirmSignUp(email: string, code: string): Promise<void> {
+  const { error } = await supabase.auth.verifyOtp({
+    email: email.trim(),
+    token: code.replace(/\D/g, ''),
+    type: 'email'
+  })
+  if (error) throw error
+}
+
+// Sends the sign-up email again, with a new code.
 export async function resendConfirmation(email: string): Promise<void> {
   const { error } = await supabase.auth.resend({
     type: 'signup',

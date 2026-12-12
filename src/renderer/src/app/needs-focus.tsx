@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { PersonAvatar } from '@/components/app/person'
+import { Rewording } from '@/components/app/rewording'
 import { useStore } from '@/lib/store'
 import { ProjectMark } from '@/components/app/project-mark'
 import { AI_TOOLS, ToolLogo } from '@/components/app/tool-logo'
@@ -259,7 +260,9 @@ function Box({ it, pick }: { it: NeedsItem; pick: (i: number) => void }) {
           <div
             key={i}
             className={cn(
-              'relative flex min-h-40 min-w-0 flex-col rounded-2xl bg-needs-side px-4 pt-4 pb-4.5 text-left transition-colors',
+              // One that shows a change in one line is as tall as its words (Keller, Dec 12).
+              'relative flex min-w-0 flex-col rounded-2xl bg-needs-side px-4 pt-4 pb-4.5 text-left transition-colors',
+              !s.was && 'min-h-40',
               press && 'hover:bg-needs-side-hover has-focus-visible:bg-needs-side-hover'
             )}
           >
@@ -281,7 +284,7 @@ function Box({ it, pick }: { it: NeedsItem; pick: (i: number) => void }) {
               )}
             </span>
             <span className="pointer-events-none relative mt-1.5 block text-sm font-medium">
-              {s.text}
+              {s.was ? <Rewording was={s.was} now={s.text} highlight /> : s.text}
             </span>
             {s.under && (
               <span className="pointer-events-none relative mt-1.5 block text-sm text-muted-foreground">

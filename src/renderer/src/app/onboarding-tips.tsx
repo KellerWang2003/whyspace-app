@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useDataVersion, type Project } from '@/lib/workspace'
-import { useLibrary } from './library-state'
+import { useRoute } from '@/lib/router'
 import {
   firstDecisionLanded,
   markSeen,
@@ -12,26 +12,23 @@ import {
   useTipTurn
 } from './onboarding'
 import { Hint } from './onboarding-hint'
+import { useNav } from './project-tour'
 
 // The one-time tips that sit beside the page (Keller, Dec 6, app/onboarding.ts). The nav's swipe tips and the
 // overview's first visit are in app/active-nav.tsx.
 
-/** Under Decisions and artifacts, right after Start here is over: where a project's decisions and artifacts live,
- * and that working in your AI tools fills it. It goes on Got it, or once the panel opens. */
-export function DecisionsHint({
-  project,
-  anchor
-}: {
-  project: Project
-  anchor: HTMLElement | null
-}) {
-  const { open } = useLibrary()
+/** Beside the nav's Artifacts and Decisions, right after Start here is over: where a project's artifacts and decisions
+ * live, and that working in your AI tools fills them. It goes on Got it, or once you open either page. */
+export function DecisionsHint({ project }: { project: Project }) {
+  const route = useRoute()
+  const open = route[0] === 'p' && (route[2] === 'artifacts' || route[2] === 'decisions')
   const show = useTipTurn(
     'decisions',
     !project.archived && startHereOver() && !open,
     RANK.decisions
   )
-  // Opening the panel is what the hint is about, so it's done, shown or not.
+  const anchor = useNav(show ? `library:${project.id}` : null)
+  // Opening them is what the hint is about, so it's done, shown or not.
   useEffect(() => {
     if (open) markSeen('decisions')
   }, [open])
@@ -39,7 +36,7 @@ export function DecisionsHint({
   return (
     <Hint
       anchor={anchor}
-      align="end"
+      side="right"
       className="w-72"
       onDismiss={() => markSeen('decisions')}
       actions={
@@ -48,8 +45,7 @@ export function DecisionsHint({
         </Button>
       }
     >
-      This project’s decisions and artifacts live here. Just work on your project in your AI tools,
-      and they’ll show up.
+      Your artifacts and decisions land here as you work in your AI tools.
     </Hint>
   )
 }
@@ -70,7 +66,7 @@ export function PinTip({ anchor }: { anchor: HTMLElement | null }) {
         </Button>
       }
     >
-      Pin a project so it shows up in your nav.
+      Pin a project to keep it in your nav.
     </Hint>
   )
 }
@@ -81,8 +77,7 @@ export function OnboardingListener() {
   const version = useDataVersion()
   useEffect(() => {
     startOnboarding()
-    if (firstDecisionLanded())
-      toast('Your first decision is in. Your team and their AI tools can see it.')
+    if (firstDecisionLanded()) toast('Your first decision is in. Your team can see it now.')
   }, [version])
   return null
 }

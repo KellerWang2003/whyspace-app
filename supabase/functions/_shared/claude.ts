@@ -14,7 +14,10 @@
 
 import Anthropic from 'npm:@anthropic-ai/sdk@1.12.0'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0'
+import { spends, type Room } from './credits.ts'
 import { HOUSE_RULES, HOUSE_VERSION } from './house-rules.ts'
+
+export type { Room }
 
 // The models -------------------------------------------------------------------------
 
@@ -168,15 +171,6 @@ export interface UsageRow extends Usage {
 }
 
 /**
- * How much of this month's AI credits the workspace has left (the migration ai_credits). fine: under
- * 90% used. low: 90% or more. out: all of it, so answers pause. stopped: 25% over, so the record
- * keeping pauses too. busy: nothing to do with the month's credits. Free workspaces have used the
- * day's credits between them, or this person has made too many calls this hour (the migration
- * free_ai_credits_per_owner), so the call waits like one Claude couldn't take.
- */
-export type Room = 'fine' | 'low' | 'out' | 'stopped' | 'busy'
-
-/**
  * Where a call checks the workspace's AI switch and its credits, and logs what it used. `log`
  * answers the row's id, or null when it couldn't log, and never throws: the answer is kept either way.
  */
@@ -270,10 +264,6 @@ export class NoCredits extends AiOff {
   }
 }
 
-// The jobs that keep the team's record whole: they go on past the month's credits, up to 25% over.
-// Every other job answers someone, and pauses once the credits are used.
-const RECORD_JOBS = new Set(['clash', 'log', 'context', 'meetings', 'docs'])
-
 /** The request to Claude didn't go through, after the SDK's own retries. */
 export class ClaudeFailed extends Error {
   /** Claude's status, when it answered at all. 429 and 529 mean it's busy. */
@@ -347,11 +337,10 @@ export async function claude<T = unknown>(
   ledger: Ledger
 ): Promise<ClaudeAnswer<T>> {
   if (!(await ledger.aiOn())) throw new AiOff()
-  const room = await ledger.room()
-  if (room === 'stopped' || (room === 'out' && !RECORD_JOBS.has(request.job))) {
-    throw new NoCredits()
-  }
-  if (room === 'busy') throw new ClaudeFailed('Whyspace has made too many AI calls for now.', 429)
+  // Which jobs go on past the month's credits is in credits.ts, shared with Jev's calls.
+  const may = spends(await ledger.room(), request.job)
+  if (may === 'no-credits') throw new NoCredits()
+  if (may === 'busy') throw new ClaudeFailed('Whyspace has made too many AI calls for now.', 429)
 
   const model = MODELS[request.model]
   const effort = request.effort ?? (request.model === 'writer' ? 'low' : undefined)

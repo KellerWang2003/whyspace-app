@@ -165,8 +165,10 @@ export const RANK: Record<Tip, number> = {
 // The last Next, or putting a card away, ends it and opens Connect your AI tools; Start here waits until it's over.
 // It replaces the decisions hint for whoever sees it. The practice account (Debug › Reset onboarding) shows it again.
 
-/** How many cards the walkthrough has. */
-export const TOUR_STEPS = 3
+/** The walkthrough's cards, in order (Keller, Dec 10): Tasks, then Artifacts and Decisions, then Threads. */
+export const TOUR = ['tasks', 'library', 'threads'] as const
+export type TourCard = (typeof TOUR)[number]
+export const TOUR_STEPS = TOUR.length
 
 /** Whether creating a project now starts the walkthrough: it's your first, and you haven't seen it. */
 export const tourDue = (first: boolean): boolean => first && !hasSeen('tour')
@@ -197,6 +199,13 @@ export function nextTourStep(): void {
   if (!s?.tour) return
   if (s.tour.step + 1 >= TOUR_STEPS) return endTour()
   write({ ...s, tour: { ...s.tour, step: s.tour.step + 1 } })
+}
+
+/** Back to the card before. */
+export function prevTourStep(): void {
+  const s = stateOf()
+  if (!s?.tour || s.tour.step === 0) return
+  write({ ...s, tour: { ...s.tour, step: s.tour.step - 1 } })
 }
 
 /** Ends the walkthrough for good. Connect your AI tools comes next, so it counts as seen too. */

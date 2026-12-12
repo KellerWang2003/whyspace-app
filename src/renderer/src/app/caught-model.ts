@@ -30,6 +30,8 @@ export function sinceOf(projectId: string): string {
   return lastSeenOf(projectId) ?? new Date(Date.now() - WEEK_MS).toISOString()
 }
 export const sinceLabel = (projectId: string) => formatWhen(sinceOf(projectId))
+/** Whether you've ever marked the project as seen. */
+export const markedSeen = (projectId: string): boolean => !!lastSeenOf(projectId)
 
 /**
  * Whether the project is new to you (Keller, Dec 8): you've never marked it as seen and didn't start it, like a project

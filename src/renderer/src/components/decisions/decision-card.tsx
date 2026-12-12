@@ -259,24 +259,37 @@ export function DecisionCard({
   )
 }
 
-// A decision named in a sentence: its mark and title, and under them where, who and when.
+// A decision named in a sentence: its mark and title, and under them where, who and when. `words` show in
+// place of the title, in full, like a change to it written in (components/app/rewording.tsx).
 export function DecisionMention({
   decision: d,
   status,
   onOpen,
+  words,
   className
 }: {
   decision: Decision
   status?: Status
   onOpen?: () => void
+  words?: ReactNode
   className?: string
 }) {
   const shown = status ?? d.status
   const body = (
     <span className="flex min-w-0 flex-col">
-      <span className="flex min-w-0 items-center gap-1.5 text-sm leading-tight font-medium">
-        <StatusIcon status={shown} className="size-3.5 shrink-0" />
-        <span className="truncate">{d.title}</span>
+      <span
+        className={cn(
+          'flex min-w-0 gap-1.5 text-sm leading-tight font-medium',
+          words ? 'items-start' : 'items-center'
+        )}
+      >
+        {/* Beside the first line when the words run onto more. */}
+        <StatusIcon status={shown} className={cn('size-3.5 shrink-0', words && 'mt-0.5')} />
+        {words ? (
+          <span className="min-w-0">{words}</span>
+        ) : (
+          <span className="truncate">{d.title}</span>
+        )}
       </span>
       <span className="mt-0.5 truncate text-xs text-muted-foreground">
         {[stateLabel(shown), whereText(d), decidedBy(d), d.when].filter(Boolean).join(' · ')}

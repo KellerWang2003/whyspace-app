@@ -91,10 +91,13 @@ export function HomeArtifacts({ projectId, search = '' }: { projectId: string; s
       ) : (
         <>
           <div className="flex items-center justify-end">{add.button()}</div>
+          {/* Tiles wrap at full width, as the Decisions and artifacts panel's full view did. */}
           <ArtifactShelves
             projectId={projectId}
             query={query}
+            wrap
             bringing={add.bringing}
+            addTile={(t) => add.button(<AddTile />, t.part)}
             empty={<p className="py-12 text-center text-sm text-muted-foreground">No matches.</p>}
             onOpenArtifact={(a) => openArtifact(a.id)}
             onOpenRepo={repo.open}
@@ -104,6 +107,7 @@ export function HomeArtifacts({ projectId, search = '' }: { projectId: string; s
       <ArchivedFold
         projectId={projectId}
         query={query}
+        wrap
         onOpenArtifact={(a) => openArtifact(a.id)}
       />
       {repo.overlay}

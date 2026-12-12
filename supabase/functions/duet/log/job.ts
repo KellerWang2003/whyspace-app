@@ -29,10 +29,12 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0'
 import { AiOff, ClaudeFailed, claude, memberLedger } from '../../_shared/claude.ts'
 import { isUuid, refusal, reply } from '../../_shared/http.ts'
+import { jev } from '../../_shared/jev.ts'
 import type { Call, Job } from '../job.ts'
+import { JEV_LOG_VERSION, jevLogFirst } from './jev.ts'
 import { ASKED_VERSION, NOTICED_VERSION, TOLD_VERSION, WRITE_VERSION } from './prompt.ts'
 import { situationOf, testOf, type ReadBack } from './situation.ts'
-import { think, type Ask, type Situation } from './think.ts'
+import { think, type Ask, type FirstRead, type Situation } from './think.ts'
 
 const JOB = 'log'
 
@@ -62,6 +64,15 @@ const askerOf =
     return { data: answer.data, stop: answer.stop, usageId: answer.usageId }
   }
 
+/** Jev's first read (jev.ts), logged under the same id. Without Jev's key it answers nothing. */
+export const jevOf = (db: SupabaseClient, workspaceId: string, run: string): FirstRead =>
+  jevLogFirst((state, questions) =>
+    jev(
+      { job: JOB, promptVersion: JEV_LOG_VERSION, state, questions, run },
+      memberLedger(db, workspaceId)
+    )
+  )
+
 // A dry run -----------------------------------------------------------------------------------
 // The same reads on a chat the caller makes up. It reads and writes nothing in the database but
 // what it cost, so the test chats can run on the real models (the testing page, #/test).
@@ -76,7 +87,12 @@ async function dryRun(
     write: WRITE_VERSION
   }
   try {
-    const { thought, read, where } = await think(s, askerOf(db, workspaceId, crypto.randomUUID()))
+    const run = crypto.randomUUID()
+    const { thought, read, where } = await think(
+      s,
+      askerOf(db, workspaceId, run),
+      jevOf(db, workspaceId, run)
+    )
     // What the writer said about where it goes, in the function's logs too: a test chat is made up.
     if (where) console.log('duet log dry run:', JSON.stringify({ message: s.message, where }))
     return {
@@ -125,9 +141,11 @@ export const logJob: Job = {
     if (!r?.act) return reply(200, { log: 'skip', why: r?.why ?? 'done' })
 
     // AI off and Claude out of reach go to the door, which answers 403 and 502.
+    const run = crypto.randomUUID()
     const { thought } = await think(
       situationOf(r),
-      askerOf(db, r.chat.workspace_id, crypto.randomUUID())
+      askerOf(db, r.chat.workspace_id, run),
+      jevOf(db, r.chat.workspace_id, run)
     )
     if (thought.outcome === 'quiet' || thought.outcome === 'nothing')
       return reply(200, { log: thought.outcome })
