@@ -1,17 +1,24 @@
 // Jev's first read for the clash check (_shared/jev.ts), with nothing in it but the questions and how
 // their answers are read: no database, no network. The job (index.ts) hands it a way to ask Jev.
 //
-// One yes-or-no for each earlier decision: does the new decision touch it? Touching is what the
-// judge then sorts out: the new decision answers the same question (it changes it, adds to it or
-// answers an open question, so it may be its next version) or goes against what it settled (a
-// clash). Jev only says whether there's anything to sort out, never which (Keller, Dec 11: on the
-// Dec 8 tests Jev called 4 of 45 pairs updates wrongly, so it never makes a version alone). Then:
-// - Jev is sure the new decision touches none: the check ends there, clear, without Claude.
-//   Not when the new decision names a date: dates are what Jev reads worst (below).
-// - Jev is sure it touches one: Sonnet judges the ones Jev listed, as it judges Haiku's list.
-// - Anything in between: Haiku's first read runs as before (judge.ts).
-// On the round 2 tests (Dec 11), checked against today's two reads on 70 made-up checks, including
-// dates, design rules, new versions, prompt injection, other languages and a 109-decision board.
+// Two kinds of yes-or-no, one for each earlier decision:
+// - a decided one: does the new decision go against it, so the team can't follow both as written?
+//   A changed decision goes against the one it changes (the sync on Wednesdays, not Tuesdays), so a
+//   new version reaches the judge this way too. One that only adds detail may not, and then it
+//   stays a decision of its own instead of becoming the next version, which misleads nobody.
+// - an open question: does the new decision answer it?
+// Jev only says whether there's anything for the judge to read, never whether it's an update or a
+// clash (Keller, Dec 11: on the Dec 8 tests Jev called 4 of 45 pairs updates wrongly, so it never
+// makes a version alone). Then:
+// - Jev is sure every answer is no: the check ends there, clear, without Claude. Not when the new
+//   decision names a date: dates are what Jev reads worst (below).
+// - Jev is sure of one yes: Sonnet judges the ones Jev listed, as it judges Haiku's list.
+// - Anything in between, or a question it left unanswered: Haiku's first read runs as before.
+// The go-against question is the one the round 2 tests (Dec 11) checked against today's two reads
+// on 70 made-up checks, including dates, design rules, new versions, prompt injection, other
+// languages and a 109-decision board. Asking instead whether the new decision touched each one
+// (answered the same question or went against it, jev-clash-4) left Jev unsure of nearly every
+// check with nothing to find: it gave some of them 99%, so it ended 1 of 45 alone.
 // Sure means past 90% here, not the 70% logging uses: at 70% Jev ended one real clash alone (a venue
 // booked for August 25 against a launch on September 8, which it gave a 12-16% chance), and at 90%
 // that check goes on to Claude, which catches it.
@@ -21,13 +28,17 @@ import type { JevAnswers, JevQuestion } from '../../_shared/jev.ts'
 import { yesOf } from '../../_shared/jev.ts'
 import type { FirstRead, Standing, Subject } from './judge.ts'
 
-export const JEV_CLASH_VERSION = 'jev-clash-4'
+export const JEV_CLASH_VERSION = 'jev-clash-5'
 
-// The same idea as the first read's and the judge's prompts (prompt.ts), in fewer words.
+// The same idea as the first read's and the judge's prompts (prompt.ts), in fewer words. These are
+// round 2's words, as tested.
 const RULE =
-  'A new decision touches an earlier one when it answers the same question, or when it goes against what the earlier one settled. Answering the same question means it reverses it, changes a date, number, name or choice in it, adds detail to it, or answers it when it is still an open question. Going against it means the team can’t follow both as written, and that often happens with no words in common and in different threads, because a decided one covers more than it names: a rule about the brand covers every screen, video and email; a date covers what depends on it; who the product is for covers every feature. A new decision doesn’t touch an earlier one that is about something else, or one it replaces on purpose.'
+  'Two decisions clash when the team can’t follow both as written: doing what the new decision says would break, undo or contradict what a decided one settled. They often share no words and sit in different threads, because a decided one covers more than it names: a rule about the brand covers every screen, video and email; a date covers what depends on it; who the product is for covers every feature. It is not a clash when the new decision builds on the decided one, repeats it, narrows it or adds detail, is about something the decided one doesn’t cover, or replaces it on purpose.'
 
-// Jev's answer stands only past these: no earlier decision at NONE or above, or one above ONE.
+const ANSWERING =
+  'An open question is something the team hasn’t decided yet. A new decision answers it when it settles what the question asks, whichever answer it picks and in whatever words.'
+
+// Jev's answer stands only past these: every earlier decision under NONE, or one above ONE.
 const NONE = 0.1
 const ONE = 0.9
 // What goes on to the judge: the likeliest ones Jev gives at least this chance, at most MOST.
@@ -43,8 +54,16 @@ export type AskJev = (
   questions: Record<string, JevQuestion>
 ) => Promise<JevAnswers | null>
 
-/** What Jev reads: the new decision, the earlier ones numbered from `from`, and the rule. */
+/** The name of the question about earlier decision n: d<n> for a decided one, q<n> for an open one. */
+const keyOf = (s: Standing, n: number): string => `${s.open ? 'q' : 'd'}${n}`
+
+/**
+ * What Jev reads: the new decision, the decided ones and the open questions, all numbered from
+ * `from` in the order they came, and what each question means.
+ */
 export function stateOf(subject: Subject, some: Standing[], from: number): Record<string, unknown> {
+  const numbered = some.map((s, i) => ({ s, number: from + i }))
+  const open = numbered.filter(({ s }) => s.open)
   return {
     new_decision: {
       title: subject.title,
@@ -53,31 +72,53 @@ export function stateOf(subject: Subject, some: Standing[], from: number): Recor
       // Only what the tests asked it with: what it builds on goes to the judge, not to Jev.
       ...(subject.replaces && { replaces_on_purpose: subject.replaces.title })
     },
-    earlier: some.map((s, i) => ({
-      number: from + i,
-      ...(s.thread && { thread: s.thread }),
-      ...(s.open && { open_question: true }),
-      title: s.title,
-      why: s.why ?? ''
-    })),
-    what_touching_means: RULE
+    decided: numbered
+      .filter(({ s }) => !s.open)
+      .map(({ s, number }) => ({
+        number,
+        ...(s.thread && { thread: s.thread }),
+        title: s.title,
+        why: s.why ?? ''
+      })),
+    ...(open.length > 0 && {
+      open_questions: open.map(({ s, number }) => ({
+        number,
+        ...(s.thread && { thread: s.thread }),
+        question: s.title
+      }))
+    }),
+    what_a_clash_is: RULE,
+    ...(open.length > 0 && { what_answering_means: ANSWERING })
   }
 }
 
-/** One yes-or-no for each earlier decision, named d<number>. */
+/** One yes-or-no for each earlier decision: d<number> for a decided one, q<number> for an open one. */
 export function questionsOf(some: Standing[], from: number): Record<string, JevQuestion> {
   return Object.fromEntries(
-    some.map((s, i) => [
-      `d${from + i}`,
-      {
-        type: 'noul' as const,
-        instructions: `Going by \`what_touching_means\`, does \`new_decision\` touch earlier ${s.open ? 'open question' : 'decision'} ${from + i}, “${s.title}”?`,
-        criteria: {
-          true: 'It answers the same question, or goes against what that one settled.',
-          false: 'It is about something that one doesn’t cover, or replaces it on purpose.'
-        }
-      }
-    ])
+    some.map((s, i): [string, JevQuestion] => {
+      const n = from + i
+      return [
+        keyOf(s, n),
+        s.open
+          ? {
+              type: 'noul',
+              instructions: `Going by \`what_answering_means\`, does \`new_decision\` answer open question ${n}, “${s.title}”?`,
+              criteria: {
+                true: 'It settles what that question asks.',
+                false: 'It leaves that question open, or is about something else.'
+              }
+            }
+          : {
+              type: 'noul',
+              instructions: `Going by \`what_a_clash_is\`, does \`new_decision\` go against decided decision ${n}, “${s.title}”?`,
+              criteria: {
+                true: 'The team can’t follow both as written.',
+                false:
+                  'It keeps to it, builds on it, is about something else, or replaces it on purpose.'
+              }
+            }
+      ]
+    })
   )
 }
 
@@ -127,7 +168,12 @@ export function jevFirst(askJev: AskJev): FirstRead {
         // Any run Jev didn't answer, and Haiku reads them all.
         if (!a) return null
         const { from, some } = runs[i + k]
-        some.forEach((_, j) => chances.push({ n: from + j, p: yesOf(a.answers[`d${from + j}`]) }))
+        for (const [j, s] of some.entries()) {
+          const answer = a.answers[keyOf(s, from + j)]
+          // A question left unanswered isn't a no: Haiku reads.
+          if (answer?.type !== 'noul' || !Number.isFinite(answer.noul)) return null
+          chances.push({ n: from + j, p: yesOf(answer) })
+        }
       }
     }
     const ranked = chances.sort((a, b) => b.p - a.p || a.n - b.n)

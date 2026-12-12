@@ -37,7 +37,7 @@ function typesafe(chance: (n: number) => number): {
   }
 }
 
-test('Jev reads the new decision, every earlier one numbered, and the rule', () => {
+test('Jev reads the new decision, every decided one numbered, and the rule', () => {
   const state = stateOf({ ...teal, replaces: { title: 'Use red for the end card' } }, standing, 1)
   assert.deepEqual(state.new_decision, {
     title: 'Use teal for the end card',
@@ -45,7 +45,7 @@ test('Jev reads the new decision, every earlier one numbered, and the rule', () 
     thread: 'Marketing',
     replaces_on_purpose: 'Use red for the end card'
   })
-  assert.deepEqual(state.earlier, [
+  assert.deepEqual(state.decided, [
     {
       number: 1,
       thread: 'Marketing',
@@ -55,30 +55,71 @@ test('Jev reads the new decision, every earlier one numbered, and the rule', () 
     { number: 2, title: 'Change the brand color from red to blue', why: "Cats can't see red." },
     { number: 3, thread: 'Marketing', title: 'Launch in Austin first', why: '' }
   ])
-  assert.match(String(state.what_touching_means), /answers the same question/)
-  assert.match(String(state.what_touching_means), /can’t follow both as written/)
+  // With no open questions there's nothing about answering them.
+  assert.equal(state.open_questions, undefined)
+  assert.equal(state.what_answering_means, undefined)
+  assert.match(String(state.what_a_clash_is), /can’t follow both as written/)
   const questions = questionsOf(standing, 1)
   assert.deepEqual(Object.keys(questions), ['d1', 'd2', 'd3'])
   assert.equal(questions.d2.type, 'noul')
-  assert.match(questions.d2.instructions, /touch earlier decision 2, “Change the brand color/)
+  assert.match(questions.d2.instructions, /go against decided decision 2, “Change the brand color/)
 })
 
-test('Jev asks whether it touches each one, not whether it clashes, so an update reaches Claude', () => {
+test('Jev asks whether it goes against each decided one, which a change does, so a new version reaches Claude', () => {
   const q = questionsOf(standing, 1).d1
-  assert.doesNotMatch(q.instructions, /go against/)
   assert.equal(q.type, 'noul')
-  assert.match(q.type === 'noul' ? (q.criteria?.true ?? '') : '', /answers the same question/)
+  assert.match(q.instructions, /go against/)
+  assert.doesNotMatch(q.instructions, /clash with|touch/)
+  // Changing a decision means the team can't follow both, so Jev's yes sends it to the judge.
+  assert.match(q.type === 'noul' ? (q.criteria?.true ?? '') : '', /can’t follow both as written/)
+  assert.match(String(stateOf(teal, standing, 1).what_a_clash_is), /undo or contradict/)
 })
 
-test('an open question says so, to Jev and in its question', () => {
-  const some: Standing[] = [{ id: 'q', title: 'Which print shop?', open: true }]
-  assert.deepEqual(stateOf(teal, some, 1).earlier, [
-    { number: 1, open_question: true, title: 'Which print shop?', why: '' }
-  ])
-  assert.match(
-    questionsOf(some, 1).d1.instructions,
-    /touch earlier open question 1, “Which print shop/
+test('an open question is asked whether the new decision answers it, in its place in the order', () => {
+  const some: Standing[] = [
+    standing[0],
+    { id: 'q', title: 'Which print shop?', open: true, thread: 'Print' },
+    standing[2]
+  ]
+  const state = stateOf(teal, some, 1)
+  assert.deepEqual(
+    (state.decided as { number: number }[]).map((d) => d.number),
+    [1, 3]
   )
+  assert.deepEqual(state.open_questions, [
+    { number: 2, thread: 'Print', question: 'Which print shop?' }
+  ])
+  assert.match(String(state.what_answering_means), /settles what the question asks/)
+  const questions = questionsOf(some, 1)
+  assert.deepEqual(Object.keys(questions), ['d1', 'q2', 'd3'])
+  assert.match(questions.q2.instructions, /answer open question 2, “Which print shop/)
+  assert.doesNotMatch(questions.q2.instructions, /go against/)
+})
+
+test('sure the new decision answers an open question: it goes on to the judge', async () => {
+  const some: Standing[] = [standing[0], { id: 'q', title: 'Which print shop?', open: true }]
+  const { ask, asked } = typesafe((n) => (n === 2 ? 0.97 : 0.02))
+  assert.deepEqual(await jevFirst(ask)(teal, some), [2])
+  assert.deepEqual(Object.keys(asked[0].questions), ['d1', 'q2'])
+})
+
+test('a question Jev leaves unanswered isn’t a no: Haiku reads', async () => {
+  const ask: AskJev = async (_state, questions) => ({
+    usageId: null,
+    answers: Object.fromEntries(
+      Object.keys(questions)
+        .filter((k) => k !== 'd2')
+        .map((k) => [k, { type: 'noul', noul: 0.01 }])
+    )
+  })
+  assert.equal(await jevFirst(ask)(teal, standing), null)
+  const odd: AskJev = async (_state, questions) => ({
+    usageId: null,
+    answers: Object.fromEntries(
+      Object.keys(questions).map((k) => [k, { type: 'noul', noul: k === 'd3' ? NaN : 0.01 }])
+    )
+  })
+  assert.equal(await jevFirst(odd)(teal, standing), null)
 })
 
 test('sure of none: the check ends with nothing to judge', async () => {
@@ -154,7 +195,7 @@ test('a big project is asked 120 at a time, each run keeping its own numbers', a
     [120, 120, 10]
   )
   assert.equal(Object.keys(asked[2].questions)[0], 'd241')
-  assert.equal((asked[1].state.earlier as { number: number }[])[0].number, 121)
+  assert.equal((asked[1].state.decided as { number: number }[])[0].number, 121)
 })
 
 test('if one run gets no answer, none of Jev’s read stands', async () => {

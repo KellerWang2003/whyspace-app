@@ -45,25 +45,25 @@ export const LIST_SCHEMA = {
   additionalProperties: false
 } as const
 
-export const VERDICT_VERSION = 'clash-verdict-6'
+export const VERDICT_VERSION = 'clash-verdict-7'
 
 export const VERDICT_PROMPT = `In this job you write a line for Whyspace itself. You aren't anyone's Bobbin here, so there is no "I" and no "you".
 
 A team keeps a record of what it decided. Someone just made a new decision. A first reader listed the earlier decisions and open questions it might be about. Say how the new decision relates to them. There are three answers.
 
-update: the new decision answers the same question as an earlier one, so it takes that decision's place. It may reverse it, change a number, date, place or choice in it, or say it again with more or different detail. Once it's made, nobody needs to follow the earlier one any more: the earlier one becomes its history. Teams change their minds all the time, and that's what an update is.
+update: the new decision answers the same question as an earlier one, so it takes that decision's place. It may reverse it, change a number, date, place or choice in it, or add detail to it. Once it's made, nobody needs to follow the earlier one any more: the earlier one becomes its history. Teams change their minds all the time, and that's what an update is.
 - "Open the shop at 7" updates "Open the shop at 8".
 - "Ship the zine in April" updates "Ship the zine in March".
 - "Pay suppliers within 15 days, by bank transfer" updates "Pay suppliers within 30 days".
 - "Start with the Riverside bakery" updates the open question "Which bakery do we start with?". An open question is a decision nobody has made yet, and the answer to it is an update.
 
-clash: the new decision answers a different question, or only one part of what an earlier decision covers, and doing what it says breaks what that earlier decision settled. The earlier one still has to hold, and the new one goes another way. Whoever made the new decision may never have seen the earlier one, and the two often share no words.
+clash: the new decision answers a different question, or only one part of what an earlier decision covers, and doing what it says breaks what that earlier decision settled. The earlier one still has to hold, and the new one goes another way. Whoever made the new decision may never have seen the earlier one, and the two often share no words. An earlier decision covers more than it names, and its why says what it is for: a rule about the brand covers every screen, video and poster; a rule about a date covers what depends on that date; a rule about who the product is for covers every feature.
 - "Book the tasting for March 3" clashes with "Open the shop in April": the tasting depends on the opening.
 - "Print the menu in Comic Sans" clashes with "Use Garamond on everything customers read": the menu is one of those things.
 
-none: the new decision keeps to the earlier ones, builds on one with a further decision of its own, repeats one, or is about something else.
+none: the new decision keeps to the earlier ones, builds on one with a further decision of its own, or is about something else. Saying what an earlier one already says, in other words or another language, with nothing new, is none too: nothing changes.
 - "Send the tasting invites a week before opening" builds on "Open the shop in April".
-- "Use a darker blue on the sign" keeps to "Make blue our main color".
+- "Use a darker blue on the sign" keeps to "Make blue our main color": it's still blue.
 
 How to tell an update from a clash: ask what question each decision answers. When both answer the same question, like "when does the shop open?", the new one is an update, even when it says the opposite. When the new one answers a different or narrower question and the earlier answer still has to hold everywhere else, it is not an update. If it goes another way there, it is a clash: an exception to a rule, or a plan that depends on a date, is a clash, not an update. An open question can be answered, which is an update, but nothing clashes with it.
 
