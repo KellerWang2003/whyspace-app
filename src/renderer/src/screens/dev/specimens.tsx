@@ -175,6 +175,7 @@ import { useSavedViews, type SavedView } from '@/lib/saved-views'
 import { useStore } from '@/lib/store'
 import { useGoesAgainst, useTasks } from '@/lib/work'
 import { VersionRow } from '@/components/app/account-menu'
+import { UpdateRow } from '@/app/main-nav'
 import { ComingSoon, Notifications, PhotoField } from '@/screens/account'
 import { PlanSettings } from '@/screens/plan-settings'
 import { InviteRow, LimitDialog, RoleSelect, WorkspaceAi } from '@/screens/settings'
@@ -914,6 +915,12 @@ function Overlays({ project }: { project: Project }) {
                 update={{ version: '1.0.0', status: 'ready', next: '1.1.0' }}
                 onRestart={() => {}}
               />
+            </div>
+          </Specimen>
+          {/* Above you at the bottom of the nav, once a new version has downloaded (app/main-nav.tsx). */}
+          <Specimen name="UpdateRow · update ready">
+            <div className="w-64 rounded-md bg-sidebar p-2">
+              <UpdateRow next="1.1.0" onRestart={() => {}} />
             </div>
           </Specimen>
           <Specimen name="Popover">

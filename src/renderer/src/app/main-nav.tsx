@@ -18,10 +18,11 @@ import {
   PinOff,
   Plus,
   Search,
-  Settings
+  Settings,
+  RefreshCw
 } from 'lucide-react'
 import { WhyspaceMark } from '@/components/brand/logo'
-import { useUpdateReady } from '@/lib/use-updates'
+import { useUpdateReady, useUpdates } from '@/lib/use-updates'
 import { AccountMenuContent } from '@/components/app/account-menu'
 import { ProjectMark } from '@/components/app/project-mark'
 import { PersonAvatar } from '@/components/app/person'
@@ -224,10 +225,15 @@ function ClassicNav() {
 // You, under a hairline inset like the rows: your name, and the workspace you're in under it.
 export function AccountFooter() {
   const { current } = useStore()
-  // A new version is downloaded and waits for a restart: a Forest dot on your face, and Restart in the menu.
+  // A new version is downloaded and waits for a restart: a row above you that restarts into it (Keller, Dec 12,
+  // look A), a Forest dot on your face, and Restart in the menu. Nothing shows while it checks or downloads.
   const updateReady = useUpdateReady()
+  const next = useUpdates().next
   return (
     <>
+      {updateReady && next && (
+        <UpdateRow next={next} onRestart={() => platform.updates.install()} />
+      )}
       <div className="mx-2.5 mt-2 h-px shrink-0 bg-border" />
       <div className="pt-2">
         <DropdownMenu>
@@ -264,6 +270,17 @@ export function AccountFooter() {
         </DropdownMenu>
       </div>
     </>
+  )
+}
+
+// Restart to update, as a nav row with the new version at its end. Also on the Components screen (#/dev).
+export function UpdateRow({ next, onRestart }: { next: string; onRestart: () => void }) {
+  return (
+    <button type="button" onClick={onRestart} className={cn(NAV_ROW, 'mt-1')}>
+      <RefreshCw className="size-4 text-forest" />
+      <span className="min-w-0 flex-1 truncate">Restart to update</span>
+      <span className="shrink-0 type-caption text-muted-foreground">{next}</span>
+    </button>
   )
 }
 
