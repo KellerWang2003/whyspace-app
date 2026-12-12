@@ -76,7 +76,9 @@ export function Wordmark({
   )
 }
 
-export const FORM = 'flex w-full max-w-[340px] flex-col gap-8'
+// 400px keeps every form's title on one line ("Choose a new password" is the longest, at 387px);
+// at 340 "Create your workspace" broke in two (Keller, Dec 12).
+export const FORM = 'flex w-full max-w-100 flex-col gap-8'
 export const LINK = 'text-foreground underline underline-offset-4'
 
 // "Invalid login credentials" is Supabase's word for a wrong email or password. An email that
@@ -546,7 +548,8 @@ function Notice({
   return (
     <div className={FORM}>
       <div className="space-y-2">
-        <h1 className="type-display">{title}</h1>
+        {/* These titles are whole sentences, too long for one line: balanced, they break evenly. */}
+        <h1 className="type-display text-balance">{title}</h1>
         {children && <p className="text-sm text-muted-foreground">{children}</p>}
       </div>
       {actions && <div className="flex flex-col gap-3">{actions}</div>}
