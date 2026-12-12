@@ -7,12 +7,11 @@
 // The same check sees when a decision takes the place of an earlier one (it answers the same
 // question). One of your own, or an open question, it becomes that decision's next version at once,
 // and a toast says so with Undo. A teammate's waits on you: "Update Ana's decision?". And when it
-// makes an exception to a rule of your own, it asks "Add this exception to your rule?".
+// makes an exception to a rule of your own, "Add this exception to your rule?" waits in Needs you
+// and on the decision, with no toast, since nothing disagrees until it's answered.
 //
 // A decision an AI tool logs is checked by the connector instead, inside log_decision.
-import { createElement } from 'react'
 import { toast } from 'sonner'
-import { Rewording } from '@/components/app/rewording'
 import { toastUndo } from '@/app/undo'
 import { checkClash, onDecisionSaved, unfoldDecision } from './data'
 import { navigate } from './router'
@@ -97,18 +96,8 @@ async function check(id: string): Promise<void> {
     if (!fresh && EXCEPTION_ASKS.some((a) => a.id === ask.id)) return
     announceChange()
     await loadWorkspace().catch(() => undefined)
-    if (!fresh) return
-    const d = DECISIONS.find((x) => x.id === id)
-    toast('Add this exception to your rule?', {
-      // Your rule with the exception highlighted in it (Keller, Dec 12).
-      description: ask.together
-        ? createElement(Rewording, { was: ask.with.title, now: ask.together, highlight: true })
-        : ask.with.title,
-      action: d && {
-        label: 'Open',
-        onClick: () => navigate(`/p/${d.project}/decisions/${d.id}`)
-      }
-    })
+    // No toast (Keller, Dec 12): your rule and the exception both stand until you answer, so the
+    // question waits in Needs you and on the decision.
     return
   }
   if (found.check === 'clear') {
