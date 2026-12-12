@@ -5,6 +5,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Bloom, useArrived } from '@/components/brand/bloom'
 import { PersonAvatar } from '@/components/app/person'
+import { Rewording } from '@/components/app/rewording'
 import { StatusIcon } from '@/components/app/status-badge'
 import { TaskSheet } from '@/components/app/tasks'
 import { useStore } from '@/lib/store'
@@ -421,61 +422,4 @@ function ChangeRow({
       <span className="w-12 shrink-0 text-right">{shortAgo(c.at, now)}</span>
     </button>
   )
-}
-
-// An edited decision's words with the old ones struck through where they changed (Keller, Dec 8): "Charge $12 $15 a
-// month", with $12 struck.
-export function Rewording({ was, now }: { was: string; now: string }) {
-  return (
-    <>
-      {rewording(was, now).map((p, i) =>
-        p.gone ? (
-          // The space after the old words stays out of the line through them.
-          <span key={i}>
-            <s className="text-muted-foreground">{p.text.trimEnd()}</s>
-            {p.text.endsWith(' ') && ' '}
-          </span>
-        ) : (
-          <span key={i}>{p.text}</span>
-        )
-      )}
-    </>
-  )
-}
-
-/** The words of `was` and `now` in order, each part kept, gone (only in `was`) or new (only in `now`), with the spaces
- * between them; a word that changed reads as the old one, then the new one. */
-export function rewording(was: string, now: string): { text: string; gone?: boolean }[] {
-  const a = was.split(/\s+/).filter(Boolean)
-  const b = now.split(/\s+/).filter(Boolean)
-  // The longest run of words they share, from the end, so walking from the start picks it up.
-  const same: number[][] = Array.from({ length: a.length + 1 }, () => Array(b.length + 1).fill(0))
-  for (let i = a.length - 1; i >= 0; i--)
-    for (let j = b.length - 1; j >= 0; j--)
-      same[i][j] = a[i] === b[j] ? same[i + 1][j + 1] + 1 : Math.max(same[i + 1][j], same[i][j + 1])
-  const words: { text: string; gone?: boolean }[] = []
-  let i = 0
-  let j = 0
-  while (i < a.length || j < b.length) {
-    if (i < a.length && j < b.length && a[i] === b[j]) {
-      words.push({ text: a[i] })
-      i++
-      j++
-    } else if (i < a.length && (j >= b.length || same[i + 1][j] >= same[i][j + 1])) {
-      words.push({ text: a[i], gone: true })
-      i++
-    } else {
-      words.push({ text: b[j] })
-      j++
-    }
-  }
-  // One part per run, with the space after each word but the last.
-  const parts: { text: string; gone?: boolean }[] = []
-  words.forEach((w, k) => {
-    const text = k < words.length - 1 ? `${w.text} ` : w.text
-    const last = parts[parts.length - 1]
-    if (last && !!last.gone === !!w.gone) last.text += text
-    else parts.push(w.gone ? { text, gone: true } : { text })
-  })
-  return parts
 }

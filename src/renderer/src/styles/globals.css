@@ -55,8 +55,8 @@
 }
 
 /* The brand colors, by their design system names. Forest only on primary actions, checked controls and
-   the ● mark; rose ink only on deleting, menu items like Archive, and a possible misalignment's label; leaf marks focus. Everything
-   else is gray. */
+   the ● mark; rose ink only on deleting, menu items like Archive, and a possible misalignment's label; leaf marks focus,
+   and as a pale wash the words a change adds (Keller, Dec 12). Everything else is gray. */
 @theme {
   --color-paper: #fdfdfc;
   --color-forest: #40542e;
@@ -202,6 +202,10 @@
      artifacts each is linked to as chips at their bottom. */
   --needs-side-fill: color-mix(in oklab, var(--foreground) 3.5%, var(--card));
   --needs-side-hover: color-mix(in oklab, var(--foreground) 7%, var(--card));
+  /* The words a change adds to a decision, highlighted in its line (Keller, Dec 12): an exception written into its
+     rule. A pale wash of leaf, like loading's gray-green, under ink that stays as it is. */
+  --added-mark-fill: color-mix(in oklab, var(--color-leaf) 24%, var(--color-paper));
+  --added-mark-radius: 0.25rem;
   /* The edit button on a project card's cover in All projects: in from the card's corner, its corner concentric. */
   --cover-edit-gap: 0.5rem;
   --cover-edit-radius: calc(var(--artifact-preview-radius) - var(--cover-edit-gap));
@@ -389,6 +393,8 @@
   --color-tray: var(--tray-fill);
   --color-needs-side: var(--needs-side-fill);
   --color-needs-side-hover: var(--needs-side-hover);
+  --color-added-mark: var(--added-mark-fill);
+  --radius-added-mark: var(--added-mark-radius);
   --radius-overlay: var(--overlay-radius);
   --radius-overlay-card: var(--overlay-card-radius);
   --radius-composer: var(--composer-radius);

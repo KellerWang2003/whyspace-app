@@ -54,6 +54,9 @@ export type Side = {
   under?: string
   // The newer of a clash's two decisions shows "New" (Keller, Dec 9).
   isNew?: boolean
+  // The words it had before, when it shows a change in one line: the old words struck through and the new ones
+  // highlighted (Keller, Dec 12, components/app/rewording.tsx).
+  was?: string
   // Pressing this side settles the item with that answer (its index in `answers`), so a clash is
   // settled by pressing the decision you want (Keller, Dec 9). `pickLabel` shows under it on hover.
   pick?: number
@@ -429,8 +432,8 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
         ]
       }
 
-      // A decision of yours makes an exception to a rule of yours: the rule as V1, and as V2 the rule
-      // with the exception written in, which is what Add it saves.
+      // A decision of yours makes an exception to a rule of yours: the rule in one line with the
+      // exception highlighted in it (Keller, Dec 12), which is what Add it saves as its next version.
       if (r.ask === 'exception') {
         const rule = decisionById(d.exceptionTo)
         const ask = EXCEPTION_ASKS.find((a) => a.id === d.exceptionId)
@@ -444,15 +447,11 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
             title: EXCEPTION_TITLE,
             sides: [
               {
-                label: `V${rule.version} · Your rule${rule.when ? ` · ${rule.when}` : ''}`,
-                text: rule.title,
+                label: `Your rule${rule.when ? ` · ${rule.when}` : ''}`,
+                text: ask.together,
+                was: rule.title,
                 note: rule.why,
                 decision: rule
-              },
-              {
-                label: `V${rule.version + 1} · With your exception`,
-                text: ask.together,
-                decision: d
               }
             ],
             answers: exceptionAnswers(ask.id, d)

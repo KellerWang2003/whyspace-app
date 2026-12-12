@@ -198,20 +198,16 @@ function Cases({
       })
     },
     {
-      name: 'Yours makes an exception to a rule of yours: the rule V1, with it written in V2',
+      name: 'Yours makes an exception to a rule of yours: the rule with it highlighted in its words',
       item: card('specimen-exception', { ...both, d: exception, other: ruleV1 }, 'exception', {
         source: { face: ME.id, agent: true, who: 'Your Bobbin', what: 'noticed this' },
         title: EXCEPTION_TITLE,
         sides: [
           {
-            label: `V${ruleV1.version} · Your rule`,
-            text: ruleV1.title,
-            decision: ruleV1
-          },
-          {
-            label: `V${ruleV1.version + 1} · With your exception`,
+            label: 'Your rule',
             text: RULE_WITH,
-            decision: exception
+            was: ruleV1.title,
+            decision: ruleV1
           }
         ],
         answers: [

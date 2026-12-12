@@ -10,7 +10,9 @@
 // makes an exception to a rule of your own, it asks "Add this exception to your rule?".
 //
 // A decision an AI tool logs is checked by the connector instead, inside log_decision.
+import { createElement } from 'react'
 import { toast } from 'sonner'
+import { Rewording } from '@/components/app/rewording'
 import { toastUndo } from '@/app/undo'
 import { checkClash, onDecisionSaved, unfoldDecision } from './data'
 import { navigate } from './router'
@@ -98,7 +100,10 @@ async function check(id: string): Promise<void> {
     if (!fresh) return
     const d = DECISIONS.find((x) => x.id === id)
     toast('Add this exception to your rule?', {
-      description: ask.together ?? ask.with.title,
+      // Your rule with the exception highlighted in it (Keller, Dec 12).
+      description: ask.together
+        ? createElement(Rewording, { was: ask.with.title, now: ask.together, highlight: true })
+        : ask.with.title,
       action: d && {
         label: 'Open',
         onClick: () => navigate(`/p/${d.project}/decisions/${d.id}`)

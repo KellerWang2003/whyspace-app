@@ -29,6 +29,7 @@ import {
 import { PersonAvatar } from '@/components/app/person'
 import { StatusIcon } from '@/components/app/status-badge'
 import { DecisionMention } from '@/components/decisions/decision-card'
+import { Rewording } from '@/components/app/rewording'
 import { archivedLine } from '@/app/card-model'
 import {
   DECISION_VERSIONS,
@@ -918,15 +919,14 @@ export function ExceptionBlock({
 }) {
   return (
     <Block title={EXCEPTION_TITLE}>
+      {/* Your rule with the exception highlighted in it (Keller, Dec 12), as Add it saves it. */}
       <Mentions>
-        <DecisionMention decision={rule} onOpen={() => onOther(rule)} />
+        <DecisionMention
+          decision={rule}
+          onOpen={() => onOther(rule)}
+          words={together ? <Rewording was={rule.title} now={together} highlight /> : undefined}
+        />
       </Mentions>
-      {together && (
-        <p className="text-sm leading-relaxed select-text">
-          <span className="text-muted-foreground">With it, your rule reads: </span>
-          {together}
-        </p>
-      )}
       <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
