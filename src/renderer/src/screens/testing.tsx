@@ -37,6 +37,7 @@ import { DuetQuestions } from '@/screens/test-duet'
 import { JevChecks } from '@/screens/test-jev'
 import { LogChats } from '@/screens/test-log'
 import { MeetingTests } from '@/screens/test-meetings'
+import { VersionCases } from '@/screens/test-versions'
 import { ReplyChats } from '@/screens/test-replies'
 import {
   CLASHES,
@@ -71,6 +72,7 @@ const PARTS = [
   { id: 'log', label: 'Bobbin logs decisions' },
   { id: 'meetings', label: 'Bobbin reads meetings' },
   { id: 'clashes', label: 'Clash check' },
+  { id: 'versions', label: 'New versions' },
   { id: 'jev', label: 'Jev' },
   { id: 'context', label: 'Context docs' },
   { id: 'docs', label: 'Docs follow decisions' }
@@ -192,6 +194,7 @@ export default function Testing() {
           {part('log', <LogChats />)}
           {part('meetings', <MeetingTests />)}
           {part('clashes', <ClashPairs />)}
+          {part('versions', <VersionCases />)}
           {part('jev', <JevChecks />)}
           {part('context', <ContextChecks />)}
           {part('docs', <DocChecks />)}

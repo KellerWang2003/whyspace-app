@@ -161,12 +161,10 @@ export function Today() {
           <Calendar today={todayNumber()} title={null} tall />
         </div>
       ) : (
-      <div className="flex min-h-0 flex-1 flex-col @5xl/page:flex-row">
-        <div className="min-w-0 flex-1 @5xl/page:overflow-y-auto">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto @5xl/page:flex-row @5xl/page:items-start">
+        <div className="min-w-0 @5xl/page:flex-1">
           <div className={cn('relative gap-12', MAIN_COLUMN)}>
             <TodayHeader now={now} view={MOCK_B ? 'today' : undefined} />
-
-            <YourProjects projects={toCatchUp} />
 
             <YourProjects projects={toCatchUp} />
 

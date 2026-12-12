@@ -48,6 +48,11 @@ export type Email = {
   lines: string[]
   /** Who is already there: up to four faces and a line about them. */
   people?: { names: string[]; line: string }
+  /**
+   * A one-time code to type into Whyspace, shown big in a gray box under the lines, in place of a
+   * button (the sign-up email, Keller, Dec 12).
+   */
+  code?: string
   /** The one thing to do. A notice, like "Your password changed", has no button. */
   button?: { label: string; url: string }
   /**
@@ -127,7 +132,16 @@ function initial(name: string): string {
 export function renderEmail(
   email: Pick<
     Email,
-    'subject' | 'art' | 'title' | 'lines' | 'people' | 'button' | 'link' | 'footnote' | 'why'
+    | 'subject'
+    | 'art'
+    | 'title'
+    | 'lines'
+    | 'people'
+    | 'code'
+    | 'button'
+    | 'link'
+    | 'footnote'
+    | 'why'
   >
 ): {
   html: string
@@ -172,9 +186,15 @@ export function renderEmail(
     ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:24px;"><tr><td style="border-radius:10px;background:${FOREST};"><a href="${escapeHtml(email.button.url)}" style="display:inline-block;padding:12px 22px;font-family:${SANS};font-size:15px;line-height:20px;font-weight:500;color:${PAPER};text-decoration:none;border-radius:10px;">${escapeHtml(email.button.label)}</a></td></tr></table>`
     : ''
 
+  // Wide spacing between the digits so they read one at a time, and a box that fills the sheet's
+  // width, so it's easy to find and to select on a phone.
+  const code = email.code
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:24px;"><tr><td align="center" style="border-radius:14px;background:${LAYER};padding:18px 12px;font-family:${SANS};font-size:32px;line-height:40px;font-weight:500;letter-spacing:0.24em;color:${INK};">${escapeHtml(email.code)}</td></tr></table>`
+    : ''
+
   const footnote = email.footnote
     ? p(
-        `padding-top:${email.button ? 12 : 16}px;font-family:${SANS};font-size:13px;line-height:20px;color:${GRAY};`,
+        `padding-top:${email.button || email.code ? 12 : 16}px;font-family:${SANS};font-size:13px;line-height:20px;color:${GRAY};`,
         withLink(email.footnote)
       )
     : ''
@@ -214,7 +234,7 @@ export function renderEmail(
 <td valign="top" align="right" width="28" style="width:28px;padding:0;"><img src="${APP_URL}/email/logo.png" width="28" height="28" alt="Whyspace" class="ws-logo" style="display:block;border:0;width:28px;height:28px;"></td>
 </tr></table>
 <h1 class="ws-title" style="margin:0;padding-top:36px;font-family:${SERIF};font-size:28px;line-height:34px;font-weight:400;letter-spacing:-0.01em;color:${INK};">${escapeHtml(email.title)}</h1>
-${lines}${faces}${button}${footnote}
+${lines}${faces}${code}${button}${footnote}
 </td></tr>
 </table>
 </td></tr>
@@ -229,6 +249,7 @@ ${lines}${faces}${button}${footnote}
     email.title,
     ...(email.lines.length ? ['', ...email.lines] : []),
     ...(email.people?.names.length ? ['', email.people.line] : []),
+    ...(email.code ? ['', email.code] : []),
     ...(email.button ? ['', `${email.button.label}: ${email.button.url}`] : []),
     ...(email.footnote ? ['', email.footnote] : []),
     ...(email.link ? ['', `${email.link.label}: ${email.link.url}`] : []),

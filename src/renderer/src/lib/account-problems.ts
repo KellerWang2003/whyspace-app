@@ -4,8 +4,8 @@ import { AccountExists, errorText } from './data'
 // field it's about. Supabase's error codes first, with its English messages as a fallback.
 export type Problem = {
   text: string
-  field?: 'name' | 'email' | 'password' | 'confirm'
-  // The email is right but not confirmed yet: the screen offers to send the link again.
+  field?: 'name' | 'email' | 'password' | 'confirm' | 'code'
+  // The email is right but not confirmed yet: the screen offers a code to confirm it.
   unconfirmed?: boolean
 }
 
@@ -18,6 +18,9 @@ export function accountProblem(e: unknown): Problem {
     return { text: 'Creating an account is coming soon. Ask a teammate to invite you.' }
   if (code === 'email_not_confirmed' || /email not confirmed/i.test(message))
     return { text: 'Confirm your email first.', unconfirmed: true }
+  // A wrong code and a used-up one look the same to Supabase.
+  if (code === 'otp_expired' || /token has expired or is invalid/i.test(message))
+    return { text: 'That code doesn’t work. Check it, or send a new one.', field: 'code' }
   if (code === 'email_exists' || /already been registered/i.test(message))
     return { text: 'Someone else already uses that email.', field: 'email' }
   if (code === 'same_password' || /different from the old password/i.test(message))

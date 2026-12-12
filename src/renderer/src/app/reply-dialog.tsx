@@ -129,7 +129,7 @@ function Conversation({ ask }: { ask: DuetLine }) {
                     openDecision(offer.id)
                   }}
                 >
-                  Decide
+                  Answer
                 </Button>
               }
             />
@@ -281,8 +281,8 @@ function SaveAsDecision({
         <Input
           value={why}
           onChange={(e) => setWhy(e.target.value)}
-          placeholder="Why"
-          aria-label="Why"
+          placeholder="Add a reason"
+          aria-label="Reason"
           className="h-8 flex-1 bg-background text-sm"
         />
         <Button

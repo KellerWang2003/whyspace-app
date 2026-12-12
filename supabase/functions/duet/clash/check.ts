@@ -1,5 +1,13 @@
 // One clash check, start to finish: read the project, ask Claude, save what it found.
 //
+// The check also finds a decision that takes an earlier one's place (it answers the same
+// question). The database decides what that becomes (clash_judged): the earlier one's next
+// version at once when both are the same person's or the earlier one was an open question, and
+// otherwise a question to whoever made the new one, "Update Ana's decision?". The next version
+// reads as the judge wrote the two together, so a change to one part keeps the rest (Keller,
+// Dec 12). An exception someone makes to their own rule is a question to them too, "Add this
+// exception to your rule?", and Add it makes the rule's next version say it.
+//
 // It runs as whoever asked, with their token, so the database's access rules decide what it
 // reads. The app asks for a decision made, confirmed or changed in Whyspace, and its clash is
 // recorded at once. The connector asks for a decision an AI tool just logged, and its clash is
@@ -8,7 +16,14 @@
 // Everything outside the two reads comes in from the job (index.ts), so the checks in
 // check.test.ts can run it against a made-up database and a made-up Claude.
 
-import { judge, type Ask, type Judged, type Standing, type Subject } from './judge.ts'
+import {
+  judge,
+  type Ask,
+  type FirstRead,
+  type Judged,
+  type Standing,
+  type Subject
+} from './judge.ts'
 
 type DbError = { code?: string; message?: string }
 /** One question to Claude, which gives up after `ms` whether it has an answer or not. */
@@ -25,6 +40,9 @@ export type Parts = {
   tool: boolean
   // A way to ask Claude that logs what it cost to this workspace, under this check's id.
   asker: (o: { workspaceId: string; run: string }) => TimedAsk
+  // A cheaper first read that can stand in for Haiku's, logged the same way. The live check has
+  // none (Keller, Dec 12: Claude alone); the test kit passes Jev's (jev.ts) to compare.
+  first?: (o: { workspaceId: string; run: string }) => FirstRead
   // How long this request's reads have left, all of them together (CHECK_MS at the start).
   timeLeft: () => number
   // True for the error Claude's door throws when the workspace's owner switched AI off.
@@ -53,15 +71,29 @@ type Read = {
     held: boolean
     answer?: string
     same_words: boolean
+    // 'update' when it's the question whether this decision takes the other one's place, and
+    // 'exception' when it's the question whether to write it into its person's own rule.
+    kind?: 'clash' | 'update' | 'exception'
   } | null
   owed: { id: string; words: string; text: string }[]
   again: string[]
 }
 type Saved = {
   check_id: string
-  outcome: 'clear' | 'clash' | 'failed'
-  state: 'clear' | 'failed' | 'stale' | 'new' | 'known' | 'answered'
-  clash?: { id: string; with: string; note: string; held: boolean; answer?: string }
+  outcome: 'clear' | 'clash' | 'update' | 'failed'
+  state: 'clear' | 'failed' | 'stale' | 'new' | 'known' | 'answered' | 'folded'
+  clash?: {
+    id: string
+    with: string
+    note: string
+    held: boolean
+    answer?: string
+    kind?: 'clash' | 'update' | 'exception'
+    // The two as one decision, as the judge wrote them.
+    together?: string
+  }
+  // It became the earlier decision's next version.
+  folded?: { id: string; title: string; version: number }
 }
 
 export type Clash = {
@@ -83,6 +115,15 @@ export type Result =
   | { check: 'clear' }
   // It goes against a confirmed decision. `fresh` is true the first time this is found.
   | { check: 'clash'; fresh: boolean; clash: Clash }
+  // It took an earlier decision's place: it's now that decision's next version, and the decision
+  // checked is archived into it. `into` is the earlier decision as it reads now.
+  | { check: 'folded'; why: string; into: { id: string; title: string; version: number } }
+  // It may take a teammate's decision's place: whoever made it is asked first, "Update Ana's
+  // decision?". The ask is held, so only they see it, until they answer.
+  | { check: 'update'; fresh: boolean; ask: Clash & { together?: string } }
+  // It makes an exception to a rule of its person's own: they're asked first, "Add this exception
+  // to your rule?", with the rule as it would read (`together`), held until they answer.
+  | { check: 'exception'; fresh: boolean; ask: Clash & { together?: string } }
   // The workspace's owner switched AI off, so nothing was read.
   | { check: 'off' }
   // The check couldn't finish. Nothing is recorded as a clash, and the next save tries again.
@@ -176,20 +217,20 @@ async function judgeAndSave(first: Read, parts: Parts, started: number): Promise
   const id = r.decision.id
   // An open question isn't a decision yet. It's checked once it's decided.
   if (r.decision.state === 'open') return { check: 'clear' }
-  // The clash it already has still stands: both decisions say what they said.
-  if (r.open?.same_words)
-    return {
-      check: 'clash',
-      fresh: false,
-      clash: {
-        id: r.open.id,
-        why: r.open.note,
-        held: r.open.held,
-        ...(r.open.answer && { answer: r.open.answer }),
-        with: withOf(r.open.against),
-        same_person: !!r.decision.author_id && r.open.against.author_id === r.decision.author_id
-      }
+  // The clash (or the ask) it already has still stands: both decisions say what they said.
+  if (r.open?.same_words) {
+    const known: Clash = {
+      id: r.open.id,
+      why: r.open.note,
+      held: r.open.held,
+      ...(r.open.answer && { answer: r.open.answer }),
+      with: withOf(r.open.against),
+      same_person: !!r.decision.author_id && r.open.against.author_id === r.decision.author_id
     }
+    return r.open.kind === 'update' || r.open.kind === 'exception'
+      ? { check: r.open.kind, fresh: false, ask: known }
+      : { check: 'clash', fresh: false, clash: known }
+  }
 
   // Too many confirmed decisions to read whole: pick the closest by meaning. When no meaning
   // can be made, read them all rather than fall back on shared words.
@@ -211,7 +252,8 @@ async function judgeAndSave(first: Read, parts: Parts, started: number): Promise
     judged = await judge(
       r.decision,
       r.candidates,
-      inTime(parts.asker({ workspaceId: r.workspace_id, run }), parts.timeLeft)
+      inTime(parts.asker({ workspaceId: r.workspace_id, run }), parts.timeLeft),
+      parts.first?.({ workspaceId: r.workspace_id, run })
     )
   } catch (e) {
     if (parts.isOff(e)) return { check: 'off' }
@@ -230,9 +272,10 @@ async function judgeAndSave(first: Read, parts: Parts, started: number): Promise
     p_decision_id: id,
     p_words: r.words,
     p_outcome: v.outcome,
-    p_against_id: v.outcome === 'clash' ? v.against.id : null,
-    p_note: v.outcome === 'clash' ? v.why : null,
+    p_against_id: v.outcome === 'clash' ? v.against.id : v.outcome === 'update' ? v.of.id : null,
+    p_note: v.outcome === 'clash' || v.outcome === 'update' ? v.why : null,
     p_question: v.outcome === 'clash' ? (v.question ?? null) : null,
+    p_together: v.outcome === 'clash' || v.outcome === 'update' ? (v.together ?? null) : null,
     p_standing: r.standing,
     p_read: judged.read,
     p_listed: judged.listed.length,
@@ -246,19 +289,33 @@ async function judgeAndSave(first: Read, parts: Parts, started: number): Promise
   }
 
   const s = saved.data
-  if (v.outcome === 'clash' && s.clash && (s.state === 'new' || s.state === 'known'))
-    return {
-      check: 'clash',
-      fresh: s.state === 'new',
-      clash: {
-        id: s.clash.id,
-        why: s.clash.note,
-        held: s.clash.held,
-        ...(s.clash.answer && { answer: s.clash.answer }),
-        with: withOf(v.against),
-        same_person: !!r.decision.author_id && v.against.author_id === r.decision.author_id
-      }
+  if (v.outcome === 'update' && s.state === 'folded' && s.folded)
+    return { check: 'folded', why: v.why, into: s.folded }
+  if (
+    (v.outcome === 'clash' || v.outcome === 'update') &&
+    s.clash &&
+    (s.state === 'new' || s.state === 'known')
+  ) {
+    const other = v.outcome === 'clash' ? v.against : v.of
+    const found: Clash = {
+      id: s.clash.id,
+      why: s.clash.note,
+      held: s.clash.held,
+      ...(s.clash.answer && { answer: s.clash.answer }),
+      with: withOf(other),
+      same_person: !!r.decision.author_id && other.author_id === r.decision.author_id
     }
+    // An update the database couldn't fold or ask about (the decision was edited since it was
+    // logged) is recorded as a clash, and so is an exception it couldn't ask about.
+    const kind = s.clash.kind
+    return kind === 'update' || kind === 'exception'
+      ? {
+          check: kind,
+          fresh: s.state === 'new',
+          ask: { ...found, ...(s.clash.together && { together: s.clash.together }) }
+        }
+      : { check: 'clash', fresh: s.state === 'new', clash: found }
+  }
   // Clear, or a pair its person already answered on these words.
   if (s.state === 'clear' || s.state === 'answered') return { check: 'clear' }
   // It failed, or the decision changed while it was being read: the next save checks again.
@@ -312,7 +369,9 @@ export function dryOf(body: Record<string, unknown>, isUuid: (v: unknown) => boo
       id: String(i + 1),
       title: t,
       why: text(c?.why, 2000),
-      thread: text(c?.thread, 80)
+      thread: text(c?.thread, 80),
+      on: text(c?.on, 20),
+      ...(c?.open === true && { open: true })
     })
   }
   // The decision it replaces on purpose. The caller leaves that one out of the list, as a real
@@ -334,28 +393,35 @@ export function dryOf(body: Record<string, unknown>, isUuid: (v: unknown) => boo
 export type DryResult =
   | { check: 'off' }
   | {
-      check: 'clear' | 'clash' | 'failed'
-      // Which of the standing decisions it goes against, counted from 1, and why.
+      check: 'clear' | 'clash' | 'update' | 'failed'
+      // Which of the standing decisions it goes against or updates, counted from 1, and why.
       with?: number
       why?: string
       // The short question the card asks over the two decisions (Keller, Dec 9).
       question?: string
+      // The two as one decision (Keller, Dec 12): an update's earlier decision with the change
+      // made, or a rule with its exception written in.
+      together?: string
       // The ones the first read listed, counted from 1.
       listed: number[]
       reason?: string
       // What the judge made of the listed ones before it decided, in its own words.
       basis?: string
+      // Jev's first read stood in for Haiku's.
+      jev?: boolean
     }
 
 export async function dryRun(
   dry: Dry,
-  parts: Pick<Parts, 'asker' | 'timeLeft' | 'isOff' | 'newId'>
+  parts: Pick<Parts, 'asker' | 'first' | 'timeLeft' | 'isOff' | 'newId'>
 ): Promise<DryResult> {
   try {
+    const run = parts.newId()
     const judged = await judge(
       dry.decision,
       dry.standing,
-      inTime(parts.asker({ workspaceId: dry.workspaceId, run: parts.newId() }), parts.timeLeft)
+      inTime(parts.asker({ workspaceId: dry.workspaceId, run }), parts.timeLeft),
+      parts.first?.({ workspaceId: dry.workspaceId, run })
     )
     const v = judged.verdict
     return {
@@ -363,11 +429,18 @@ export async function dryRun(
       ...(v.outcome === 'clash' && {
         with: Number(v.against.id),
         why: v.why,
-        ...(v.question && { question: v.question })
+        ...(v.question && { question: v.question }),
+        ...(v.together && { together: v.together })
+      }),
+      ...(v.outcome === 'update' && {
+        with: Number(v.of.id),
+        why: v.why,
+        ...(v.together && { together: v.together })
       }),
       ...(v.outcome === 'failed' && { reason: v.reason }),
       listed: judged.listed.map((c) => Number(c.id)),
-      ...(judged.basis && { basis: judged.basis })
+      ...(judged.basis && { basis: judged.basis }),
+      ...(judged.jev && { jev: true })
     }
   } catch (e) {
     if (parts.isOff(e)) return { check: 'off' }

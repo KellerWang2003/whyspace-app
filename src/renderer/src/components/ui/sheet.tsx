@@ -147,13 +147,19 @@ function prefersReducedMotion() {
 
 // The buttons in a drawer's top corner, the same size and inset as Settings' close button.
 const CORNER_BUTTON =
-  'flex size-8 items-center justify-center rounded-settings-close text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-ring [&_svg]:size-4'
+  'flex size-8 items-center justify-center rounded-settings-close text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-ring data-popup-open:bg-muted data-popup-open:text-foreground [&_svg]:size-4'
+
+/** A button for `corner`, in the same style as the drawer's own. */
+function SheetCornerButton({ className, ...props }: React.ComponentProps<'button'>) {
+  return <button type="button" className={cn(CORNER_BUTTON, className)} {...props} />
+}
 
 function SheetContent({
   className,
   children,
   side = 'right',
   showCloseButton = true,
+  corner,
   remember,
   defaultLook = 'drawer',
   canOverlay = side === 'right',
@@ -165,6 +171,8 @@ function SheetContent({
 }: SheetPrimitive.Popup.Props & {
   side?: 'top' | 'right' | 'bottom' | 'left'
   showCloseButton?: boolean
+  /** The drawer's own controls in its top corner, before the look switch and the X (SheetCornerButton). */
+  corner?: React.ReactNode
   /** Remembers, under this name, the width the drawer was dragged to and whether it last opened as an overlay. */
   remember?: string
   /** How it opens until someone switches it. */
@@ -293,6 +301,7 @@ function SheetContent({
             data-slot="sheet-corner"
             className="absolute top-(--settings-close-inset) right-(--settings-close-inset) z-10 flex items-center gap-1"
           >
+            {corner}
             {switchable && (
               <Tooltip>
                 <TooltipTrigger
@@ -379,6 +388,7 @@ export {
   SheetClose,
   SheetContent,
   SheetColumn,
+  SheetCornerButton,
   SheetHeader,
   SheetFooter,
   SheetTitle,

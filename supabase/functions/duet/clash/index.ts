@@ -14,13 +14,16 @@
 // what the caller sends and saves nothing but what it cost. The test pairs on the testing page
 // (#/test) run this way.
 //
-// The steps are in check.ts, the two reads in judge.ts and their prompts in prompt.ts.
+// The steps are in check.ts, the two reads in judge.ts and their prompts in prompt.ts. Claude
+// reads alone here (Keller, Dec 12): on the update tests Jev's first read ended 12 checks without
+// Claude and 7 of them were wrong (a changed value or a narrower decision read as fitting), so Jev
+// stays in logging only. jev.ts keeps its clash questions for the test kit, unused here.
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0'
 import { AiOff, claude, memberLedger, roomFrom, type Ledger } from '../../_shared/claude.ts'
 import { isUuid, refusal, reply } from '../../_shared/http.ts'
 import type { Call, Job } from '../job.ts'
-import { check, CHECK_MS, dryOf, dryRun, type Parts, type Rpc } from './check.ts'
+import { check, CHECK_MS, dryOf, dryRun, type Parts, type Rpc, type TimedAsk } from './check.ts'
 import { meaningOf } from './meaning.ts'
 import { writeQuestion, type QuestionRead } from './question.ts'
 
@@ -66,35 +69,39 @@ const toolLedger = (db: SupabaseClient, workspaceId: string): Ledger => ({
   }
 })
 
+// Claude for one of the check's reads, under `job`, logged with the check's run.
+const askerOf =
+  (job: string, ledger: Ledger, run: string): TimedAsk =>
+  async (q, ms) => {
+    const answer = await claude(
+      {
+        job,
+        promptVersion: q.promptVersion,
+        model: q.model,
+        system: q.system,
+        prompt: q.prompt,
+        schema: q.schema,
+        effort: q.effort,
+        maxTokens: q.maxTokens,
+        run,
+        deadlineMs: ms
+      },
+      ledger
+    )
+    return { data: answer.data, stop: answer.stop }
+  }
+
 function partsOf(call: Call): Parts {
   const tool = !!call.clientId
   // The request's time starts here, and every read in it shares it.
   const endsAt = Date.now() + CHECK_MS
+  const ledgerOf = (workspaceId: string): Ledger =>
+    tool ? toolLedger(call.db, workspaceId) : memberLedger(call.db, workspaceId)
   return {
     rpc: rpcOf(call.db, tool),
     tool,
     timeLeft: () => endsAt - Date.now(),
-    asker: ({ workspaceId, run }) => {
-      const ledger = tool ? toolLedger(call.db, workspaceId) : memberLedger(call.db, workspaceId)
-      return async (q, ms) => {
-        const answer = await claude(
-          {
-            job: JOB,
-            promptVersion: q.promptVersion,
-            model: q.model,
-            system: q.system,
-            prompt: q.prompt,
-            schema: q.schema,
-            effort: q.effort,
-            maxTokens: q.maxTokens,
-            run,
-            deadlineMs: ms
-          },
-          ledger
-        )
-        return { data: answer.data, stop: answer.stop }
-      }
-    },
+    asker: ({ workspaceId, run }) => askerOf(JOB, ledgerOf(workspaceId), run),
     isOff: (e) => e instanceof AiOff,
     meaningOf,
     later: (work) => {

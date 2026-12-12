@@ -12,9 +12,7 @@ import {
 import { Bloom } from '@/components/brand/bloom'
 import { WhyspaceMark } from '@/components/brand/logo'
 import { TitleBarControls } from '@/components/app/title-bar'
-import { DockedPanel } from '@/components/app/docked-panel'
 import { MAIN_COLUMN, PageWithSide, SIDE_CARD, SideColumn } from '@/app/project-side'
-import { useLibrary } from '@/app/library-state'
 import { usePanelWidth } from '@/lib/use-panel-width'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { platform } from '@/lib/platform'
@@ -52,7 +50,7 @@ export function OpeningSkeleton({
   const page =
     first === 'p' ? (
       third === undefined || third === 'home' || third === 't' ? (
-        <ProjectFrame library>
+        <ProjectFrame>
           <HomePage thread={third === 't'} />
         </ProjectFrame>
       ) : (
@@ -165,60 +163,16 @@ function Nav({ active }: { active: string }) {
 
 /* ---------- a project ---------- */
 
-// The project's bar (app/project-header.tsx) and, while it's open, the Decisions and artifacts panel.
-function ProjectFrame({ library, children }: { library?: boolean; children: ReactNode }) {
-  const { open, full } = useLibrary()
-  const docked = library && open
+// The project's bar (app/project-header.tsx).
+function ProjectFrame({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-0 flex-1">
-      {!(docked && full) && (
-        <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex h-(--content-bar-h) shrink-0 items-center gap-2.5 border-b border-border pr-4 pl-5">
-            <span className="size-5 shrink-0" />
-            <Line className="w-16" />
-          </div>
-          <div className="@container/page flex min-h-0 flex-1 flex-col">{children}</div>
-        </div>
-      )}
-      {docked && (
-        <DockedPanel
-          id="library"
-          label="Decisions and artifacts"
-          className={full ? 'flex-1' : 'w-(--panel-w)'}
-        >
-          <LibraryPanel />
-        </DockedPanel>
-      )}
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="flex h-(--content-bar-h) shrink-0 items-center gap-2.5 border-b border-border pr-4 pl-5">
+        <span className="size-5 shrink-0" />
+        <Line className="w-16" />
+      </div>
+      <div className="@container/page flex min-h-0 flex-1 flex-col">{children}</div>
     </div>
-  )
-}
-
-function LibraryPanel() {
-  return (
-    <>
-      <div className="flex h-(--content-bar-h) shrink-0 items-center gap-4 border-b border-border px-4">
-        <Line className="w-16" />
-        <Line className="w-16" />
-        <Line className="w-14" />
-      </div>
-      <div className="flex flex-col gap-6 p-4">
-        <div className="flex flex-col gap-3 rounded-card bg-tray p-4">
-          <Line className="h-3 w-28" />
-          <Line className="w-full" />
-          <Line className="w-full" />
-          <Line className="w-4/5" />
-          <Line className="w-2/5" />
-        </div>
-        <div className="flex flex-col gap-1">
-          {['w-3/4', 'w-1/2', 'w-2/3', 'w-3/5'].map((w, i) => (
-            <div key={i} className="flex items-center gap-3 px-2 py-2.5">
-              <Skeleton className="size-2.5 shrink-0 rounded-full" />
-              <Line className={w} />
-            </div>
-          ))}
-        </div>
-      </div>
-    </>
   )
 }
 

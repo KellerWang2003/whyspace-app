@@ -1535,8 +1535,8 @@ export function AskToLog({
               maxLength={2000}
               onChange={(e) => setWhy(e.target.value)}
               onKeyDown={(e) => keys(e, false)}
-              aria-label="Why"
-              placeholder="Why was it decided?"
+              aria-label="Reason"
+              placeholder="Add a reason"
               className="min-h-0 resize-none px-2.5 py-1.5 text-xs leading-relaxed md:text-xs"
             />
           </div>
@@ -1731,7 +1731,7 @@ function Offers({
                 openDecision(open.id)
               }}
             >
-              Decide
+              Answer
             </Button>
           }
         />

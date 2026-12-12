@@ -15,8 +15,8 @@ import { useArtifacts } from './work'
 
 // A thread's page. Its Knots tab is Home with the Thread filter on (Keller, Nov 29: "threads dont need sub navs. it
 // should behave the same as in home. but with filters pre-selected"), and the project's bar says which thread is on
-// (app/project-header.tsx). Its decisions and artifacts sit in the Library; their full lists are still pages here,
-// under "See all".
+// (app/project-header.tsx). Its decisions and artifacts are the project's Artifacts and Decisions pages with the thread
+// picked; their lists for one thread are still pages here, for links that land on them.
 
 export type ThreadTab = 'tasks' | 'decisions' | 'artifacts'
 
@@ -56,7 +56,6 @@ export function ThreadPage({
   const decisions = DECISIONS.filter((d) => d.project === project.id && d.part === thread.part)
   const mine = artifacts.filter((a) => a.part === thread.part)
 
-  // The full lists, one click from the Library's "See all".
   return (
     <>
       <div className="@container min-h-0 flex-1 overflow-y-auto">
