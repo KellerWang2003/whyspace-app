@@ -300,6 +300,80 @@ test("an update of a teammate's decision comes back as the question to whoever m
   assert.equal(out.check === 'update' && out.ask.same_person, false)
 })
 
+test('the decision the two make together is saved with an update or a clash, and nothing else', async () => {
+  const together = 'Use teal for the end card and blue everywhere else'
+  const update = world({
+    reads: { teal: reading() },
+    claude: [
+      { might_clash: [2] },
+      { relation: 'update', with: 1, why: 'Teal, not blue.', together }
+    ]
+  })
+  await check('teal', update.parts)
+  assert.equal(savedCalls(update.calls)[0].args.p_together, together)
+  const clash = world({
+    reads: { teal: reading() },
+    claude: [{ might_clash: [2] }, { relation: 'clash', with: 1, why: 'Not blue.', together }]
+  })
+  await check('teal', clash.parts)
+  assert.equal(savedCalls(clash.calls)[0].args.p_together, together)
+  const none = world({
+    reads: { teal: reading() },
+    claude: [{ might_clash: [2] }, { relation: 'none', with: 0, why: '', together }]
+  })
+  await check('teal', none.parts)
+  assert.equal(savedCalls(none.calls)[0].args.p_together, null)
+})
+
+test('an exception to your own rule comes back as the question to you, with the rule as it would read', async () => {
+  const mine = { ...blue, author_id: 'keller' }
+  const together = 'Use blue everywhere, except the end card, which is teal'
+  const { parts } = world({
+    reads: { teal: reading({ candidates: [mine] }) },
+    claude: [{ might_clash: [1] }, { relation: 'clash', with: 1, why: 'Not blue.', together }],
+    saved: (args) => ({
+      check_id: args.p_check_id,
+      outcome: 'clash',
+      state: 'new',
+      clash: {
+        id: 'e1',
+        with: 'blue',
+        note: args.p_note,
+        held: true,
+        kind: 'exception',
+        together: args.p_together
+      }
+    })
+  })
+  const out = await check('teal', parts)
+  assert.equal(out.check, 'exception')
+  assert.equal(out.check === 'exception' && out.fresh, true)
+  assert.equal(out.check === 'exception' && out.ask.together, together)
+  assert.equal(out.check === 'exception' && out.ask.same_person, true)
+  assert.equal(out.check === 'exception' && out.ask.held, true)
+})
+
+test('an exception already asked about, on the same words, is asked again without Claude', async () => {
+  const { parts, asked } = world({
+    reads: {
+      teal: reading({
+        open: {
+          id: 'e1',
+          against: { ...blue, author_id: 'keller' },
+          note: 'Not blue.',
+          held: true,
+          same_words: true,
+          kind: 'exception'
+        }
+      })
+    }
+  })
+  const out = await check('teal', parts)
+  assert.equal(out.check === 'exception' && out.fresh, false)
+  assert.equal(out.check === 'exception' && out.ask.same_person, true)
+  assert.equal(asked.length, 0)
+})
+
 test('a question already asked, on the same words, is asked again without Claude', async () => {
   const { parts, asked } = world({
     reads: {
@@ -749,6 +823,21 @@ test('a dry run answers with which one it goes against, counted from 1, and save
     check: 'update',
     with: 2,
     why: 'Teal, not blue.',
+    listed: [2]
+  })
+  // The two as one decision comes back too, so the testing page can show what a version reads.
+  const together = world({
+    reads: {},
+    claude: [
+      { might_clash: [2] },
+      { relation: 'update', with: 1, why: 'Teal, not blue.', together: 'Use teal' }
+    ]
+  })
+  assert.deepEqual(await dryRun(dry, together.parts), {
+    check: 'update',
+    with: 2,
+    why: 'Teal, not blue.',
+    together: 'Use teal',
     listed: [2]
   })
   // What the judge made of it comes back too, so the testing page can show why it said no.

@@ -213,13 +213,20 @@ const clashFor = (
 })
 
 // What Whyspace's check adds to an answer: a clash, the question whether it updates a teammate's
-// decision, or the earlier decision it's now the next version of (Keller, Dec 8).
+// decision, the question whether to write an exception into the person's own rule (Keller, Dec 12),
+// or the earlier decision it's now the next version of (Keller, Dec 8).
 const checkedFor = (
   projectId: string,
   checked: Checked | null
 ): {
   clash?: ReturnType<typeof clashFor>
   update?: { why: string; of: Decision & { url: string }; waiting: boolean }
+  exception?: {
+    why: string
+    of: Decision & { url: string }
+    would_read?: string
+    waiting: boolean
+  }
   version?: { number: number; of: Decision & { url: string }; why: string }
 } => {
   if (!checked) return {}
@@ -227,6 +234,12 @@ const checkedFor = (
   if (checked.found === 'update') {
     const { why, with: of, waiting } = clashFor(projectId, checked)
     return { update: { why, of, waiting } }
+  }
+  if (checked.found === 'exception') {
+    const { why, with: of, waiting } = clashFor(projectId, checked)
+    return {
+      exception: { why, of, ...(checked.together && { would_read: checked.together }), waiting }
+    }
   }
   return {
     version: {
@@ -644,7 +657,15 @@ export const mcp = createMcpHandler(
           decision_id: id.describe(FIELDS.answer.decision_id),
           answer: z
             .enum(
-              ['use_theirs', 'use_mine', 'ask_why', 'not_a_clash', 'update_it', 'keep_both'],
+              [
+                'use_theirs',
+                'use_mine',
+                'ask_why',
+                'not_a_clash',
+                'update_it',
+                'keep_both',
+                'add_it'
+              ],
               PROBLEMS.answer
             )
             .describe(FIELDS.answer.answer),

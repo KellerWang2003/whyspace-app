@@ -675,6 +675,7 @@ export type Database = {
           project_id: string
           read: number
           standing: number
+          together: string | null
           tool: string | null
           words: string
         }
@@ -692,6 +693,7 @@ export type Database = {
           project_id: string
           read?: number
           standing?: number
+          together?: string | null
           tool?: string | null
           words: string
         }
@@ -709,6 +711,7 @@ export type Database = {
           project_id?: string
           read?: number
           standing?: number
+          together?: string | null
           tool?: string | null
           words?: string
         }
@@ -805,6 +808,7 @@ export type Database = {
           resolved_at: string | null
           resolved_by: string | null
           state: Database["public"]["Enums"]["clash_state"]
+          together: string | null
         }
         Insert: {
           answer?: Database["public"]["Enums"]["clash_answer"] | null
@@ -831,6 +835,7 @@ export type Database = {
           resolved_at?: string | null
           resolved_by?: string | null
           state?: Database["public"]["Enums"]["clash_state"]
+          together?: string | null
         }
         Update: {
           answer?: Database["public"]["Enums"]["clash_answer"] | null
@@ -857,6 +862,7 @@ export type Database = {
           resolved_at?: string | null
           resolved_by?: string | null
           state?: Database["public"]["Enums"]["clash_state"]
+          together?: string | null
         }
         Relationships: [
           {
@@ -3735,6 +3741,10 @@ export type Database = {
         Args: { p_artifact_id: string; p_number: number }
         Returns: number
       }
+      answer_exception: {
+        Args: { p_answer: string; p_clash_id: string }
+        Returns: Json
+      }
       answer_update: {
         Args: { p_answer: string; p_clash_id: string }
         Returns: Json
@@ -3845,6 +3855,7 @@ export type Database = {
           p_question?: string
           p_read?: number
           p_standing?: number
+          p_together?: string
           p_words: string
         }
         Returns: Json
@@ -3877,6 +3888,7 @@ export type Database = {
           p_question?: string
           p_read?: number
           p_standing?: number
+          p_together?: string
           p_words: string
         }
         Returns: Json

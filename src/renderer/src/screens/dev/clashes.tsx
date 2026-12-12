@@ -1,7 +1,13 @@
 import { NeedsList } from '@/app/needs-focus'
-import { NOT_A_CLASH, NOT_RELATED, useNeedsQueue, type NeedsItem } from '@/app/needs-model'
+import {
+  EXCEPTION_TITLE,
+  NOT_A_CLASH,
+  NOT_RELATED,
+  useNeedsQueue,
+  type NeedsItem
+} from '@/app/needs-model'
 import { OverlayStack, type OverlayItem } from '@/components/app/overlay-stack'
-import { ClashBlock, UpdateBlock } from '@/components/decisions/decision-sheet'
+import { ClashBlock, ExceptionBlock, UpdateBlock } from '@/components/decisions/decision-sheet'
 import { DECISIONS, ME, PEOPLE, type Clash, type Decision, type Project } from '@/lib/workspace'
 import { Group, NoData, Row, Specimen } from './kit'
 import { pilotProject } from './pilot'
@@ -26,6 +32,9 @@ const EARLIER_LENGTH = { title: 'Make the launch video 30 seconds', why: undefin
 const NEW_LENGTH = { title: 'Make the launch video 45 seconds', why: undefined }
 const CHANGES = 'The launch video runs 45 seconds instead of 30.'
 const KEPT = 'Teal is only for the end card, so the brand stays blue everywhere else.'
+// An exception to a rule of your own (Dec 12): Add it writes it into the rule, as the rule's next version.
+const RULE = { title: 'Use the brand blue on every screen', why: undefined }
+const RULE_WITH = 'Use the brand blue on every screen, except the end card, which is teal'
 
 type Pair = { d: Decision; other: Decision; clash: Clash }
 // A clash between two decisions: `d` clashes, `other` is the earlier one it goes against.
@@ -109,10 +118,21 @@ function Cases({
     { label: 'Keep both', icon: 'no', run: nothing }
   ]
 
+  const ruleV1 = { ...both.other, ...RULE, snippet: undefined }
+  const exception = {
+    ...both.d,
+    ...NEW,
+    snippet: undefined,
+    clashes: undefined,
+    clashId: undefined,
+    exceptionTo: ruleV1.id,
+    exceptionId: 'specimen-exception'
+  }
+
   const card = (
     id: string,
     pair: Pair,
-    ask: 'clash' | 'clashed' | 'update',
+    ask: 'clash' | 'clashed' | 'update' | 'exception',
     more: Partial<NeedsItem>
   ) => ({
     id,
@@ -175,6 +195,30 @@ function Cases({
         ],
         answers: updateAnswers,
         quiet: { label: NOT_RELATED, run: nothing }
+      })
+    },
+    {
+      name: 'Yours makes an exception to a rule of yours: the rule V1, with it written in V2',
+      item: card('specimen-exception', { ...both, d: exception, other: ruleV1 }, 'exception', {
+        source: { face: ME.id, agent: true, who: 'Your Bobbin', what: 'noticed this' },
+        title: EXCEPTION_TITLE,
+        sides: [
+          {
+            label: `V${ruleV1.version} · Your rule`,
+            text: ruleV1.title,
+            decision: ruleV1
+          },
+          {
+            label: `V${ruleV1.version + 1} · With your exception`,
+            text: RULE_WITH,
+            decision: exception
+          }
+        ],
+        answers: [
+          { label: 'Add it', primary: true, icon: 'done', run: nothing },
+          { label: 'Keep both', icon: 'no', run: nothing }
+        ],
+        quiet: undefined
       })
     },
     {
@@ -355,6 +399,21 @@ function Cases({
                 askId="specimen-update"
                 other={theirsV1}
                 note={CHANGES}
+                onOther={nothing}
+              />
+            </div>
+          </Specimen>
+          <Specimen
+            name="ExceptionBlock"
+            note="Yours makes an exception to a rule of yours: Add it or Keep both"
+            className="w-full"
+          >
+            <div className="w-full">
+              <ExceptionBlock
+                askId="specimen-exception"
+                decision={exception}
+                rule={ruleV1}
+                together={RULE_WITH}
                 onOther={nothing}
               />
             </div>

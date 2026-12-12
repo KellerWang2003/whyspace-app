@@ -32,6 +32,7 @@ import { DecisionMention } from '@/components/decisions/decision-card'
 import { archivedLine } from '@/app/card-model'
 import {
   DECISION_VERSIONS,
+  EXCEPTION_ASKS,
   LINKS,
   ME,
   MY_PROJECTS,
@@ -64,9 +65,11 @@ import { useGoesAgainst, useReach } from '@/lib/work'
 import { cn } from '@/lib/utils'
 import { talkOver } from '@/app/chats-model'
 import {
+  EXCEPTION_TITLE,
   NOT_A_CLASH,
   NOT_A_CLASH_DONE,
   NOT_RELATED,
+  answerTheException,
   answerTheUpdate,
   canTalkOver,
   clashOf,
@@ -411,6 +414,9 @@ function DecisionBody({
   const clashWith = goesAgainst(d)
   // "Update Ana's decision?" waits on you, the one who made this decision.
   const updateOf = d.updateId && d.owner === ME.id ? decisionById(d.updates) : undefined
+  // "Add this exception to your rule?" waits on you too, when this is yours and makes an exception to
+  // a rule of yours.
+  const ruleOf = d.exceptionId && d.owner === ME.id ? decisionById(d.exceptionTo) : undefined
   const reach = useReach(d.id)
   const archived = !!d.archivedAt
   const open = d.status === 'open'
@@ -536,6 +542,10 @@ function DecisionBody({
 
       {updateOf && d.updateId && !archived && (
         <UpdateBlock askId={d.updateId} other={updateOf} onOther={onOther} />
+      )}
+
+      {ruleOf && d.exceptionId && !archived && (
+        <ExceptionBlock askId={d.exceptionId} decision={d} rule={ruleOf} onOther={onOther} />
       )}
 
       {clashWith && <ClashBlock decision={d} other={clashWith} onOther={onOther} />}
@@ -884,6 +894,54 @@ export function UpdateBlock({
           onClick={() => answerTheUpdate(askId, 'not_related', other)}
         >
           {NOT_RELATED}
+        </Button>
+      </div>
+    </Block>
+  )
+}
+
+// This decision makes an exception to a rule of yours. Add it writes the exception into the rule, as
+// the rule's next version, so the rest of the rule still stands; Keep both leaves the two as they are.
+export function ExceptionBlock({
+  askId,
+  decision,
+  rule,
+  onOther,
+  together = EXCEPTION_ASKS.find((a) => a.id === askId)?.together
+}: {
+  askId: string
+  decision: Decision
+  rule: Decision
+  onOther: (d: Decision) => void
+  // The rule with the exception written in. The Components screen sends its own.
+  together?: string
+}) {
+  return (
+    <Block title={EXCEPTION_TITLE}>
+      <Mentions>
+        <DecisionMention decision={rule} onOpen={() => onOther(rule)} />
+      </Mentions>
+      {together && (
+        <p className="text-sm leading-relaxed select-text">
+          <span className="text-muted-foreground">With it, your rule reads: </span>
+          {together}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          size="sm"
+          onClick={() => answerTheException(askId, 'add_it', decision)}
+        >
+          Add it
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => answerTheException(askId, 'keep_both')}
+        >
+          Keep both
         </Button>
       </div>
     </Block>

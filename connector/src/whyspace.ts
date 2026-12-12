@@ -150,13 +150,19 @@ export type ClashFound = {
  * What Whyspace made of a decision a tool logged, when it wasn't clear (Keller, Dec 8). A changed
  * decision isn't a clash: the same question with a new answer becomes the earlier decision's next
  * version at once when that one is the member's own or an open question, and asks the member
- * first when it's a teammate's ("Update Ana's decision?"). Only a different question that goes
- * against a decision is a clash.
+ * first when it's a teammate's ("Update Ana's decision?"). An exception to a rule of the member's
+ * own asks whether to write it into the rule. Only a different question that goes against a
+ * decision is a clash.
  */
 export type Checked =
   | ({ found: 'clash' } & ClashFound)
   /** Whyspace asks whether it takes a teammate's decision's place. */
   | ({ found: 'update' } & ClashFound)
+  /**
+   * It makes an exception to a rule of the member's own (Keller, Dec 12): Whyspace asks whether to
+   * write it into the rule, which would then read `together`.
+   */
+  | ({ found: 'exception'; together?: string } & ClashFound)
   /** It's now `into`'s next version, and the decision logged is archived into it. */
   | { found: 'version'; why: string; into: { id: string; title: string; version: number } }
 
@@ -211,7 +217,7 @@ export async function checkClash(
     const said = (await response.json()) as {
       check?: unknown
       clash?: Partial<ClashFound> | null
-      ask?: Partial<ClashFound> | null
+      ask?: (Partial<ClashFound> & { together?: unknown }) | null
       why?: unknown
       into?: { id?: unknown; title?: unknown; version?: unknown } | null
     }
@@ -222,6 +228,17 @@ export async function checkClash(
     if (said.check === 'update') {
       const ask = clashIn(said.ask)
       return ask && { found: 'update', ...ask }
+    }
+    if (said.check === 'exception') {
+      const ask = clashIn(said.ask)
+      const together = said.ask?.together
+      return (
+        ask && {
+          found: 'exception',
+          ...ask,
+          ...(typeof together === 'string' && together && { together })
+        }
+      )
     }
     if (said.check === 'folded') {
       const into = said.into

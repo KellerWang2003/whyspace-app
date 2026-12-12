@@ -1478,6 +1478,80 @@ describe('the tools', () => {
     assert.equal(next.length, 4)
   })
 
+  it("asks whether to write an exception into the person's own rule, with the rule as it would read", async () => {
+    const token = supabase.token()
+    const rule = { ...BLUE, by: 'Pat Doe', title: 'Every card uses the brand blue' }
+    supabase.check = () => ({
+      body: {
+        check: 'exception',
+        fresh: true,
+        ask: {
+          id: randomUUID(),
+          why: 'The end card would be teal, but every card uses the brand blue.',
+          held: true,
+          with: rule,
+          same_person: true,
+          together: 'Every card uses the brand blue, except the end card, which is teal'
+        }
+      }
+    })
+    const logged = await callTool(connector, token, 'log_decision', {
+      project_id: PROJECT,
+      title: 'Use teal for the end card'
+    })
+    supabase.check = clear
+    assert.equal(logged.value.saved, 'new')
+    assert.equal('clash' in logged.value, false)
+    assert.equal('update' in logged.value, false)
+    assert.equal(logged.value.exception.of.title, 'Every card uses the brand blue')
+    assert.equal(
+      logged.value.exception.would_read,
+      'Every card uses the brand blue, except the end card, which is teal'
+    )
+    assert.equal(logged.value.exception.waiting, true)
+    const next: string[] = logged.value.next
+    assert.match(next[0], /exception to a rule of the person's own/)
+    assert.match(next[1], /so it reads "Every card uses the brand blue, except the end card/)
+    for (const answer of ['add_it', 'keep_both', 'use_theirs'])
+      assert.ok(next[1].includes(answer), answer)
+    assert.equal(next[1].includes('ask_why'), false)
+    assert.match(next[1], /Don't pick for them\.$/)
+    assert.equal(next.length, 4)
+  })
+
+  it('writes an exception into the rule, or keeps the two apart, when the person says so', async () => {
+    supabase.answer('connector_answer_clash', (args) => ({
+      did: args.p_answer === 'add_it' ? 'added' : 'apart',
+      decision:
+        args.p_answer === 'add_it'
+          ? decision(CONFIRMED, {
+              title: 'Every card uses the brand blue, except the end card, which is teal',
+              mark: 'Confirmed'
+            })
+          : decision(DECISION, { title: 'Use teal for the end card' }),
+      with: decision(CONFIRMED, { title: 'Every card uses the brand blue', mark: 'Confirmed' }),
+      same_person: true
+    }))
+    const token = supabase.token()
+    const added = await callTool(connector, token, 'answer_clash', {
+      decision_id: DECISION,
+      answer: 'add_it'
+    })
+    assert.equal(added.failed, false)
+    assert.equal(supabase.callsTo('connector_answer_clash', token)[0].args.p_answer, 'add_it')
+    assert.equal(added.value.did, 'added')
+    assert.equal(added.value.decision.id, CONFIRMED)
+    assert.deepEqual(added.value.next, [
+      "Tell the person in one short line that their rule now says the exception, as the rule's next version. Its History in Whyspace keeps the earlier wording."
+    ])
+    const apart = await callTool(connector, token, 'answer_clash', {
+      decision_id: DECISION,
+      answer: 'keep_both'
+    })
+    assert.equal(apart.value.did, 'apart')
+    assert.match(apart.value.next[0], /both decisions stand as they are/)
+  })
+
   it("doesn't ask again about a clash that already shows in Whyspace", async () => {
     const token = supabase.token()
     supabase.check = () => clashes({ held: false, answer: 'kept_mine' })

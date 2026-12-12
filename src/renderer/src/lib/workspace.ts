@@ -174,6 +174,10 @@ export type Decision = {
   // whoever made it (UPDATE_ASKS), and only they see it.
   updates?: string
   updateId?: string
+  // It makes an exception to a rule of yours (that one's id): "Add this exception to your rule?" waits
+  // on you (EXCEPTION_ASKS), and only you see it.
+  exceptionTo?: string
+  exceptionId?: string
   // It became the next version of this decision. It's archived, and its link opens that one.
   foldedInto?: string
   visual?: { before: string; after: string }
@@ -595,6 +599,21 @@ export type UpdateAsk = {
   at: string
 }
 export let UPDATE_ASKS: UpdateAsk[] = []
+// "Add this exception to your rule?": a decision of yours that makes an exception to a rule of yours,
+// still to answer. Only whoever made the exception loads these.
+export type ExceptionAsk = {
+  id: string
+  project: string
+  // Your exception, and the rule it makes one to.
+  decision: string
+  rule: string
+  // The rule with the exception written in: what Add it saves as the rule's next version.
+  together: string
+  // How the two meet, in one sentence.
+  note: string
+  at: string
+}
+export let EXCEPTION_ASKS: ExceptionAsk[] = []
 // "Builds on" links: [followed, follower].
 export let LINKS: [string, string][] = []
 export let TASKS: Task[] = []
@@ -1171,21 +1190,24 @@ function shape({ rows: all, userId, email, newEmail, photos }: Loaded): void {
   const optionsOf = group(rows.options, (o) => o.decision_id)
   const repliesOf = group(rows.replies, (r) => r.decision_id)
   const decidersOf = group(rows.deciders, (d) => d.decision_id)
-  const openClash = new Map(
-    rows.clashes
-      .filter((c) => c.state === 'open' && c.kind !== 'update')
-      .map((c) => [c.decision_id, c])
-  )
-  const openUpdate = new Map(
-    rows.clashes
-      .filter((c) => c.state === 'open' && c.kind === 'update')
-      .map((c) => [c.decision_id, c])
-  )
+  // A row in clashes is a clash, or a question Whyspace asks about two decisions: whether one takes
+  // a teammate's place (update), or adds an exception to a rule of the same person's (exception).
+  const openOf = (kind: string) =>
+    new Map(
+      rows.clashes
+        .filter((c) => c.state === 'open' && (c.kind ?? 'clash') === kind)
+        .map((c) => [c.decision_id, c])
+    )
+  const openClash = openOf('clash')
+  const openUpdate = openOf('update')
+  // One without the rule written with the exception in can't be added, so it isn't asked.
+  const openException = new Map([...openOf('exception')].filter(([, c]) => !!c.together))
   const titleOf = new Map(rows.decisions.map((d) => [d.id, d.title]))
   ALL_DECISIONS = rows.decisions.map((d) => {
     const sources = sourcesOf[d.id] ?? []
     const clash = openClash.get(d.id)
     const update = openUpdate.get(d.id)
+    const exception = openException.get(d.id)
     const deciders = (decidersOf[d.id] ?? []).map((x) => x.profile_id)
     const status: Status = d.state === 'open' ? 'open' : 'decided'
     return {
@@ -1220,6 +1242,8 @@ function shape({ rows: all, userId, email, newEmail, photos }: Loaded): void {
       clashId: clash?.id,
       updates: update?.clashes_with_id,
       updateId: update?.id,
+      exceptionTo: exception?.clashes_with_id,
+      exceptionId: exception?.id,
       foldedInto: d.folded_into ?? undefined,
       replies: (repliesOf[d.id] ?? []).map((r) => ({
         who: r.author_id,
@@ -1261,9 +1285,19 @@ function shape({ rows: all, userId, email, newEmail, photos }: Loaded): void {
     note: c.note,
     at: c.created_at
   }))
-  // A clash is two decisions that disagree. The question whether one takes another's place isn't one.
+  EXCEPTION_ASKS = [...openException.values()].map((c) => ({
+    id: c.id,
+    project: c.project_id,
+    decision: c.decision_id,
+    rule: c.clashes_with_id,
+    together: c.together ?? '',
+    note: c.note,
+    at: c.created_at
+  }))
+  // A clash is two decisions that disagree. The questions whether one takes another's place, or adds
+  // an exception to a rule, aren't.
   CLASHES = rows.clashes
-    .filter((c) => c.kind !== 'update')
+    .filter((c) => (c.kind ?? 'clash') === 'clash')
     .map((c) => ({
       id: c.id,
       project: c.project_id,
@@ -1806,8 +1840,9 @@ export type NeedsYou =
       kind: 'decide'
       id: string
       decision: Decision
-      // update: "Update Ana's decision?" on a decision of yours.
-      ask: 'review' | 'answer' | 'clash' | 'clashed' | 'update'
+      // update: "Update Ana's decision?" on a decision of yours. exception: "Add this exception to
+      // your rule?" on one of yours.
+      ask: 'review' | 'answer' | 'clash' | 'clashed' | 'update' | 'exception'
     }
   | { kind: 'do'; id: string; task: Task }
 
@@ -1831,7 +1866,7 @@ export function needsYou(projectId: string, tasks: Task[] = TASKS): NeedsYou[] {
   const decide = DECISIONS.filter(
     (d) =>
       d.project === projectId &&
-      (d.updateId
+      (d.updateId || d.exceptionId
         ? d.owner === ME.id
         : d.clashId
           ? clashWaits(d)
@@ -1852,15 +1887,17 @@ export function needsYou(projectId: string, tasks: Task[] = TASKS): NeedsYou[] {
       kind: 'decide' as const,
       id: decision.id,
       decision,
-      ask: decision.updateId
-        ? ('update' as const)
-        : decision.clashId
-          ? decision.owner === ME.id
-            ? ('clash' as const)
-            : ('clashed' as const)
-          : decision.status === 'open'
-            ? ('answer' as const)
-            : ('review' as const)
+      ask: decision.exceptionId
+        ? ('exception' as const)
+        : decision.updateId
+          ? ('update' as const)
+          : decision.clashId
+            ? decision.owner === ME.id
+              ? ('clash' as const)
+              : ('clashed' as const)
+            : decision.status === 'open'
+              ? ('answer' as const)
+              : ('review' as const)
     })),
     ...mine.map((task) => ({ kind: 'do' as const, id: task.id, task }))
   ]

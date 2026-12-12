@@ -765,6 +765,24 @@ export async function answerUpdate(
   if (into) decisionSaved(into)
 }
 
+// "Add this exception to your rule?": whoever made the exception answers. add_it makes the rule's
+// next version read with the exception in it, and archives the exception into it (Undo is
+// unfoldDecision); keep_both leaves the two as they are. Turned away (PT409) when the rule changed since.
+export async function answerException(
+  clashId: string,
+  answer: 'add_it' | 'keep_both'
+): Promise<{ into?: string }> {
+  const { data, error } = await supabase.rpc('answer_exception', {
+    p_clash_id: clashId,
+    p_answer: answer
+  })
+  fail(error)
+  // The rule reads differently now, so it's read against the rest.
+  const into = (data as { into?: { id?: string } } | null)?.into?.id
+  if (into) decisionSaved(into)
+  return { into }
+}
+
 // Undo after Whyspace made a new decision the next version of an earlier one: both are decisions
 // of their own again. Turned away (PT409) once someone changed the earlier one since.
 export async function unfoldDecision(decisionId: string): Promise<void> {
@@ -814,7 +832,10 @@ export type ClashCheck =
   // decision's next version, and this one is archived into it.
   | { check: 'folded'; why: string; into: { id: string; title: string; version: number } }
   // It may take a teammate's decision's place: "Update Ana's decision?", only for you.
-  | { check: 'update'; fresh: boolean; ask: FoundClash }
+  | { check: 'update'; fresh: boolean; ask: FoundClash & { together?: string } }
+  // It makes an exception to a rule of your own: "Add this exception to your rule?", only for you.
+  // `together` is the rule with the exception written in, what Add it saves.
+  | { check: 'exception'; fresh: boolean; ask: FoundClash & { together?: string } }
 
 // Asks Whyspace to check a decision against every decided one in its project. It never
 // throws: a check that can't run blocks nothing.
@@ -1365,6 +1386,9 @@ export type DryClash =
       with?: number
       question?: string
       why?: string
+      // The one decision the two make together: the earlier one with the change made, or a rule
+      // with the exception written in.
+      together?: string
       // The ones the first read passed on.
       listed: number[]
       reason?: string

@@ -3,7 +3,10 @@
 // The check also finds a decision that takes an earlier one's place (it answers the same
 // question). The database decides what that becomes (clash_judged): the earlier one's next
 // version at once when both are the same person's or the earlier one was an open question, and
-// otherwise a question to whoever made the new one, "Update Ana's decision?".
+// otherwise a question to whoever made the new one, "Update Ana's decision?". The next version
+// reads as the judge wrote the two together, so a change to one part keeps the rest (Keller,
+// Dec 12). An exception someone makes to their own rule is a question to them too, "Add this
+// exception to your rule?", and Add it makes the rule's next version say it.
 //
 // It runs as whoever asked, with their token, so the database's access rules decide what it
 // reads. The app asks for a decision made, confirmed or changed in Whyspace, and its clash is
@@ -71,8 +74,9 @@ type Read = {
     held: boolean
     answer?: string
     same_words: boolean
-    // 'update' when it's the question whether this decision takes the other one's place.
-    kind?: 'clash' | 'update'
+    // 'update' when it's the question whether this decision takes the other one's place, and
+    // 'exception' when it's the question whether to write it into its person's own rule.
+    kind?: 'clash' | 'update' | 'exception'
   } | null
   owed: { id: string; words: string; text: string }[]
   again: string[]
@@ -87,7 +91,9 @@ type Saved = {
     note: string
     held: boolean
     answer?: string
-    kind?: 'clash' | 'update'
+    kind?: 'clash' | 'update' | 'exception'
+    // The two as one decision, as the judge wrote them.
+    together?: string
   }
   // It became the earlier decision's next version.
   folded?: { id: string; title: string; version: number }
@@ -124,7 +130,10 @@ export type Result =
   | { check: 'folded'; why: string; into: { id: string; title: string; version: number } }
   // It may take a teammate's decision's place: whoever made it is asked first, "Update Ana's
   // decision?". The ask is held, so only they see it, until they answer.
-  | { check: 'update'; fresh: boolean; ask: Clash }
+  | { check: 'update'; fresh: boolean; ask: Clash & { together?: string } }
+  // It makes an exception to a rule of its person's own: they're asked first, "Add this exception
+  // to your rule?", with the rule as it would read (`together`), held until they answer.
+  | { check: 'exception'; fresh: boolean; ask: Clash & { together?: string } }
   // The workspace's owner switched AI off, so nothing was read.
   | { check: 'off' }
   // The check couldn't finish. Nothing is recorded as a clash, and the next save tries again.
@@ -228,8 +237,8 @@ async function judgeAndSave(first: Read, parts: Parts, started: number): Promise
       with: withOf(r.open.against),
       same_person: !!r.decision.author_id && r.open.against.author_id === r.decision.author_id
     }
-    return r.open.kind === 'update'
-      ? { check: 'update', fresh: false, ask: known }
+    return r.open.kind === 'update' || r.open.kind === 'exception'
+      ? { check: r.open.kind, fresh: false, ask: known }
       : { check: 'clash', fresh: false, clash: known }
   }
 
@@ -276,6 +285,7 @@ async function judgeAndSave(first: Read, parts: Parts, started: number): Promise
     p_against_id: v.outcome === 'clash' ? v.against.id : v.outcome === 'update' ? v.of.id : null,
     p_note: v.outcome === 'clash' || v.outcome === 'update' ? v.why : null,
     p_question: v.outcome === 'clash' ? (v.question ?? null) : null,
+    p_together: v.outcome === 'clash' || v.outcome === 'update' ? (v.together ?? null) : null,
     p_standing: r.standing,
     p_read: judged.read,
     p_listed: judged.listed.length,
@@ -315,9 +325,14 @@ async function judgeAndSave(first: Read, parts: Parts, started: number): Promise
       same_person: !!r.decision.author_id && other.author_id === r.decision.author_id
     }
     // An update the database couldn't fold or ask about (the decision was edited since it was
-    // logged) is recorded as a clash.
-    return s.clash.kind === 'update'
-      ? { check: 'update', fresh: s.state === 'new', ask: found }
+    // logged) is recorded as a clash, and so is an exception it couldn't ask about.
+    const kind = s.clash.kind
+    return kind === 'update' || kind === 'exception'
+      ? {
+          check: kind,
+          fresh: s.state === 'new',
+          ask: { ...found, ...(s.clash.together && { together: s.clash.together }) }
+        }
       : { check: 'clash', fresh: s.state === 'new', clash: found }
   }
   // Clear, or a pair its person already answered on these words.
@@ -424,6 +439,9 @@ export type DryResult =
       why?: string
       // The short question the card asks over the two decisions (Keller, Dec 9).
       question?: string
+      // The two as one decision (Keller, Dec 12): an update's earlier decision with the change
+      // made, or a rule with its exception written in.
+      together?: string
       // The ones the first read listed, counted from 1.
       listed: number[]
       reason?: string
@@ -451,9 +469,14 @@ export async function dryRun(
       ...(v.outcome === 'clash' && {
         with: Number(v.against.id),
         why: v.why,
-        ...(v.question && { question: v.question })
+        ...(v.question && { question: v.question }),
+        ...(v.together && { together: v.together })
       }),
-      ...(v.outcome === 'update' && { with: Number(v.of.id), why: v.why }),
+      ...(v.outcome === 'update' && {
+        with: Number(v.of.id),
+        why: v.why,
+        ...(v.together && { together: v.together })
+      }),
       ...(v.outcome === 'failed' && { reason: v.reason }),
       listed: judged.listed.map((c) => Number(c.id)),
       ...(judged.basis && { basis: judged.basis }),

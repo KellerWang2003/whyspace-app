@@ -12,7 +12,10 @@
 // 2. Sonnet judges the listed ones: it says what question the new decision answers and how it
 //    stands with the closest one (its basis), then whether it updates one (answers the same
 //    question, so it takes that one's place), clashes with one (goes against what it settled) or
-//    neither, and writes why in one sentence, with the short question a clash's card asks.
+//    neither, and writes why in one sentence, with the short question a clash's card asks. When
+//    the two make one decision together it writes that too (Keller, Dec 12): an update's earlier
+//    decision with the change made, so a change to one part keeps the rest, or a rule with the
+//    exception the new one makes written in.
 // A decision with nothing earlier to read costs nothing, and one first read is all most checks need.
 
 import {
@@ -67,10 +70,12 @@ export type FirstRead = (subject: Subject, standing: Standing[]) => Promise<numb
 
 export type Verdict =
   | { outcome: 'clear' }
-  | { outcome: 'clash'; against: Standing; why: string; question?: string }
+  // `together`, when the two can both hold: the rule with the exception the new one makes written in.
+  | { outcome: 'clash'; against: Standing; why: string; question?: string; together?: string }
   // It answers the same question as an earlier one (or answers an open question), so it takes
   // that one's place. What that becomes is the database's call, from who made each one.
-  | { outcome: 'update'; of: Standing; why: string }
+  // `together`: the earlier decision with the change made, keeping what the new one leaves alone.
+  | { outcome: 'update'; of: Standing; why: string; together?: string }
   // The check couldn't finish: an answer was cut off, refused or made no sense.
   | { outcome: 'failed'; reason: string }
 
@@ -197,6 +202,21 @@ export function questionOf(question: unknown): string {
   return line
 }
 
+// The decision the two make together (Keller, Dec 12), tidied like a decision's title: one line,
+// no quotes around it and no full stop at the end. One longer than a title can be (200 characters)
+// is left out, so the database does what it did before and never cuts a title short.
+export function togetherOf(together: unknown): string {
+  if (typeof together !== 'string') return ''
+  const line = together
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^["“'‘]+|["”'’]+$/g, '')
+    .trim()
+    .replace(/(?<!\.)\.$/, '')
+    .trim()
+  return line.length > 200 ? '' : line
+}
+
 async function eachOf<T, R>(
   items: T[],
   atOnce: number,
@@ -307,6 +327,7 @@ async function verdictOf(
     relation?: unknown
     with?: unknown
     why?: unknown
+    together?: unknown
     question?: unknown
   } | null
   const relation = said?.relation
@@ -323,9 +344,17 @@ async function verdictOf(
       outcome: 'failed',
       reason: one ? 'the judge gave no reason' : "the judge named a decision it wasn't given"
     })
-  if (relation === 'update') return judged({ outcome: 'update', of: one, why })
+  const together = togetherOf(said?.together)
+  if (relation === 'update')
+    return judged({ outcome: 'update', of: one, why, ...(together && { together }) })
   // Nothing clashes with an open question: it hasn't settled anything yet.
   if (one.open) return judged({ outcome: 'clear' })
   const question = questionOf(said?.question)
-  return judged({ outcome: 'clash', against: one, why, ...(question && { question }) })
+  return judged({
+    outcome: 'clash',
+    against: one,
+    why,
+    ...(question && { question }),
+    ...(together && { together })
+  })
 }

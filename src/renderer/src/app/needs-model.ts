@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import {
   CLASHES,
+  EXCEPTION_ASKS,
   INBOX,
   ME,
   SESSIONS,
@@ -18,7 +19,15 @@ import {
   type InboxItem,
   type Status
 } from '@/lib/workspace'
-import { addKnot, answerUpdate, askClashQuestion, logDecision, seeClash } from '@/lib/data'
+import {
+  addKnot,
+  answerException,
+  answerUpdate,
+  askClashQuestion,
+  logDecision,
+  seeClash,
+  unfoldDecision
+} from '@/lib/data'
 import { decideOpenQuestion } from '@/lib/decision-actions'
 import { sentence, toDay } from '@/lib/format'
 import { useStore } from '@/lib/store'
@@ -85,6 +94,7 @@ export const kindOfRow = (r: Row): CardKind =>
           clash: 'misalign',
           clashed: 'misalign',
           update: 'version',
+          exception: 'version',
           answer: 'question',
           review: 'review'
         } as const
@@ -194,6 +204,41 @@ export const updateAnswers = (askId: string, other: Decision): Answer[] => [
     run: () => answerTheUpdate(askId, 'update_it', other)
   },
   { label: 'Keep both', icon: 'no', run: () => answerTheUpdate(askId, 'keep_both', other) }
+]
+// "Add this exception to your rule?", the same in Needs you and the decision window. Add it saves your
+// rule's next version with the exception written in, and Undo makes them two decisions again; Keep
+// both leaves the two as they are, and Whyspace doesn't ask about them again.
+export const EXCEPTION_TITLE = 'Add this exception to your rule?'
+export const answerTheException = (
+  askId: string,
+  answer: 'add_it' | 'keep_both',
+  exception?: Decision
+): void => {
+  if (answer === 'keep_both') {
+    void change(() => answerException(askId, 'keep_both'), 'Kept both')
+    return
+  }
+  void (async () => {
+    const added = await change(() => answerException(askId, 'add_it'))
+    if (added && exception)
+      toastUndo(
+        'Added to your rule',
+        () =>
+          void change(() => unfoldDecision(exception.id), 'Kept as a decision of its own', {
+            failed: 'Someone changed your rule since. Open it to change it back.'
+          })
+      )
+    else if (added) toast('Added to your rule')
+  })()
+}
+export const exceptionAnswers = (askId: string, exception: Decision): Answer[] => [
+  {
+    label: 'Add it',
+    primary: true,
+    icon: 'done',
+    run: () => answerTheException(askId, 'add_it', exception)
+  },
+  { label: 'Keep both', icon: 'no', run: () => answerTheException(askId, 'keep_both') }
 ]
 // A clash's card is on screen: Whyspace notes that you've seen it, once, so the overlay doesn't
 // show it to you again. It still waits in Needs you until you've answered it.
@@ -380,6 +425,37 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
             ],
             answers: updateAnswers(ask, other),
             quiet: { label: NOT_RELATED, run: () => answerTheUpdate(ask, 'not_related') }
+          }
+        ]
+      }
+
+      // A decision of yours makes an exception to a rule of yours: the rule as V1, and as V2 the rule
+      // with the exception written in, which is what Add it saves.
+      if (r.ask === 'exception') {
+        const rule = decisionById(d.exceptionTo)
+        const ask = EXCEPTION_ASKS.find((a) => a.id === d.exceptionId)
+        if (!rule || !ask) return []
+        return [
+          {
+            id: r.id,
+            row: r,
+            face: ME.id,
+            source: { ...duet(), what: d.tool ? 'noticed this in' : 'noticed this', tool: d.tool },
+            title: EXCEPTION_TITLE,
+            sides: [
+              {
+                label: `V${rule.version} · Your rule${rule.when ? ` · ${rule.when}` : ''}`,
+                text: rule.title,
+                note: rule.why,
+                decision: rule
+              },
+              {
+                label: `V${rule.version + 1} · With your exception`,
+                text: ask.together,
+                decision: d
+              }
+            ],
+            answers: exceptionAnswers(ask.id, d)
           }
         ]
       }

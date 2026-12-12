@@ -6,7 +6,14 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { judge, listQuestion, verdictQuestion, type Ask, type Standing } from './judge.ts'
+import {
+  judge,
+  listQuestion,
+  togetherOf,
+  verdictQuestion,
+  type Ask,
+  type Standing
+} from './judge.ts'
 import {
   LIST_PROMPT,
   LIST_VERSION,
@@ -132,9 +139,13 @@ test('the judge gives its basis before it says how they relate', () => {
     'relation',
     'with',
     'why',
+    'together',
     'question'
   ])
-  assert.deepEqual([...VERDICT_SCHEMA.required], ['basis', 'relation', 'with', 'why', 'question'])
+  assert.deepEqual(
+    [...VERDICT_SCHEMA.required],
+    ['basis', 'relation', 'with', 'why', 'together', 'question']
+  )
   assert.deepEqual([...VERDICT_SCHEMA.properties.relation.enum], ['update', 'clash', 'none'])
 })
 
@@ -160,6 +171,80 @@ test('an update names the earlier decision it takes the place of', async () => {
     of: launch[0],
     why: 'The beta launches on April 7 instead of March 10.'
   })
+})
+
+test('an update that changes one part comes back with the earlier decision as it reads with the change', async () => {
+  const home: Standing[] = [
+    {
+      id: 'h',
+      title:
+        'The menu board lists drinks first, with prices in large type and the specials under them',
+      on: '2026-11-04'
+    }
+  ]
+  const { ask } = claude([
+    lists(1),
+    () => ({
+      data: {
+        basis: 'Both say what the menu board lists first.',
+        relation: 'update',
+        with: 1,
+        why: 'The board lists pastries first instead of drinks.',
+        together:
+          '“The menu board lists pastries first, with prices in large type and the specials under them.”',
+        question: ''
+      }
+    })
+  ])
+  const out = await judge({ title: 'The menu board lists pastries first' }, home, ask)
+  assert.deepEqual(out.verdict, {
+    outcome: 'update',
+    of: home[0],
+    why: 'The board lists pastries first instead of drinks.',
+    together:
+      'The menu board lists pastries first, with prices in large type and the specials under them'
+  })
+})
+
+test('an exception comes back with the rule as it reads with the exception written in', async () => {
+  const rule: Standing[] = [
+    { id: 'r', title: 'Every page uses the Lato typeface', on: '2026-11-04' }
+  ]
+  const { ask } = claude([
+    lists(1),
+    () => ({
+      data: {
+        basis: 'The new one answers which typeface the receipts use, one case of every page.',
+        relation: 'clash',
+        with: 1,
+        why: 'Receipts would use Courier, but every page uses Lato.',
+        together: 'Every page uses the Lato typeface, except receipts, which use Courier.',
+        question: 'Which typeface do receipts use?'
+      }
+    })
+  ])
+  const out = await judge({ title: 'Print receipts in Courier' }, rule, ask)
+  assert.deepEqual(out.verdict, {
+    outcome: 'clash',
+    against: rule[0],
+    why: 'Receipts would use Courier, but every page uses Lato.',
+    question: 'Which typeface do receipts use?',
+    together: 'Every page uses the Lato typeface, except receipts, which use Courier'
+  })
+})
+
+test('the two together read like a title: one line, no quotes or full stop, never cut short', () => {
+  assert.equal(
+    togetherOf('  "Open at 7 on weekdays\n and 10 on Saturdays."  '),
+    'Open at 7 on weekdays and 10 on Saturdays'
+  )
+  assert.equal(togetherOf('Keep the tone warm, etc...'), 'Keep the tone warm, etc...')
+  assert.equal(togetherOf(''), '')
+  assert.equal(togetherOf(null), '')
+  assert.equal(togetherOf(7), '')
+  assert.equal(togetherOf('x'.repeat(200)), 'x'.repeat(200))
+  // Longer than a title can be: left out, so nothing is cut short.
+  assert.equal(togetherOf('x'.repeat(201)), '')
 })
 
 test('an open question can be answered, and nothing clashes with one', async () => {

@@ -6,7 +6,8 @@
 //
 // The same check sees when a decision takes the place of an earlier one (it answers the same
 // question). One of your own, or an open question, it becomes that decision's next version at once,
-// and a toast says so with Undo. A teammate's waits on you: "Update Ana's decision?".
+// and a toast says so with Undo. A teammate's waits on you: "Update Ana's decision?". And when it
+// makes an exception to a rule of your own, it asks "Add this exception to your rule?".
 //
 // A decision an AI tool logs is checked by the connector instead, inside log_decision.
 import { toast } from 'sonner'
@@ -17,6 +18,7 @@ import {
   CLASHES,
   DECISION_VERSIONS,
   DECISIONS,
+  EXCEPTION_ASKS,
   ME,
   UPDATE_ASKS,
   announceChange,
@@ -81,6 +83,22 @@ async function check(id: string): Promise<void> {
     const name = ask.with.by?.trim().split(' ')[0]
     toast(name ? `Update ${name}’s decision?` : 'Update an earlier decision?', {
       description: ask.with.title,
+      action: d && {
+        label: 'Open',
+        onClick: () => navigate(`/p/${d.project}/decisions/${d.id}`)
+      }
+    })
+    return
+  }
+  if (found.check === 'exception') {
+    const { ask, fresh } = found
+    if (!fresh && EXCEPTION_ASKS.some((a) => a.id === ask.id)) return
+    announceChange()
+    await loadWorkspace().catch(() => undefined)
+    if (!fresh) return
+    const d = DECISIONS.find((x) => x.id === id)
+    toast('Add this exception to your rule?', {
+      description: ask.together ?? ask.with.title,
       action: d && {
         label: 'Open',
         onClick: () => navigate(`/p/${d.project}/decisions/${d.id}`)
