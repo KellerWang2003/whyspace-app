@@ -14,40 +14,20 @@
 // what the caller sends and saves nothing but what it cost. The test pairs on the testing page
 // (#/test) run this way.
 //
-// The steps are in check.ts, the two reads in judge.ts and their prompts in prompt.ts. Jev's first
-// read, which can stand in for Haiku's, is in jev.ts.
-//
-// Until RECHECK_UNTIL, a check Jev settles alone is read again after the answer is sent, the way it
-// was read before Jev (check.ts, recheck), and only logged: its reads under the job clash-recheck,
-// then one row with what it found (model 'recheck', prompt_version 'clear', 'clash:<id>',
-// 'update:<id>' or 'failed', no cost), all under the check's own run_id. To see how often Jev's
-// clear missed something:
-//   select split_part(prompt_version, ':', 1) as found, count(*) from ai_usage
-//   where job = 'clash-recheck' and model = 'recheck' group by 1
+// The steps are in check.ts, the two reads in judge.ts and their prompts in prompt.ts. Claude
+// reads alone here (Keller, Dec 12): on the update tests Jev's first read ended 12 checks without
+// Claude and 7 of them were wrong (a changed value or a narrower decision read as fitting), so Jev
+// stays in logging only. jev.ts keeps its clash questions for the test kit, unused here.
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0'
 import { AiOff, claude, memberLedger, roomFrom, type Ledger } from '../../_shared/claude.ts'
 import { isUuid, refusal, reply } from '../../_shared/http.ts'
-import { jev } from '../../_shared/jev.ts'
 import type { Call, Job } from '../job.ts'
-import {
-  check,
-  CHECK_MS,
-  dryOf,
-  dryRun,
-  foundOf,
-  type Parts,
-  type Rpc,
-  type TimedAsk
-} from './check.ts'
-import { JEV_CLASH_VERSION, jevFirst } from './jev.ts'
+import { check, CHECK_MS, dryOf, dryRun, type Parts, type Rpc, type TimedAsk } from './check.ts'
 import { meaningOf } from './meaning.ts'
 import { writeQuestion, type QuestionRead } from './question.ts'
 
 const JOB = 'clash'
-const RECHECK_JOB = 'clash-recheck'
-// Two weeks after Jev goes live (Keller, Dec 11): set to the day it deploys, plus 14 days.
-const RECHECK_UNTIL = Date.parse('2026-12-31T00:00:00Z')
 
 declare const EdgeRuntime: { waitUntil(work: Promise<unknown>): void } | undefined
 
@@ -121,36 +101,7 @@ function partsOf(call: Call): Parts {
     rpc: rpcOf(call.db, tool),
     tool,
     timeLeft: () => endsAt - Date.now(),
-    // Jev reads first (jev.ts). Without its key it answers nothing, and Haiku reads as before.
-    first: ({ workspaceId, run }) => {
-      const ledger = ledgerOf(workspaceId)
-      return jevFirst((state, questions) =>
-        jev({ job: JOB, promptVersion: JEV_CLASH_VERSION, state, questions, run }, ledger)
-      )
-    },
     asker: ({ workspaceId, run }) => askerOf(JOB, ledgerOf(workspaceId), run),
-    recheck: ({ workspaceId, run }) => {
-      if (Date.now() >= RECHECK_UNTIL) return null
-      const ledger = ledgerOf(workspaceId)
-      return {
-        ask: askerOf(RECHECK_JOB, ledger, run),
-        found: async (v) => {
-          await ledger.log({
-            job: RECHECK_JOB,
-            model: 'recheck',
-            promptVersion: foundOf(v),
-            input: 0,
-            cacheWrite: 0,
-            cacheRead: 0,
-            output: 0,
-            requests: 0,
-            costUsd: 0,
-            outcome: 'end',
-            run
-          })
-        }
-      }
-    },
     isOff: (e) => e instanceof AiOff,
     meaningOf,
     later: (work) => {

@@ -1,5 +1,7 @@
 // Jev's first read for the clash check (_shared/jev.ts), with nothing in it but the questions and how
-// their answers are read: no database, no network. The job (index.ts) hands it a way to ask Jev.
+// their answers are read: no database, no network. The live check doesn't use it (Keller, Dec 12:
+// Claude alone, since on the update tests 7 of the 12 checks Jev ended alone were wrong); the test
+// kit hands it a way to ask Jev, to compare.
 //
 // Two kinds of yes-or-no, one for each earlier decision:
 // - a decided one: does the new decision go against it, so the team can't follow both as written?

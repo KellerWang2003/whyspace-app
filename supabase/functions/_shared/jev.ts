@@ -2,8 +2,8 @@
 //
 // Jev answers questions about what it's given, yes or no or one of a few kinds, with how sure it
 // is. It writes no text, answers in about a tenth of a second, and costs a small fraction of what
-// Claude does. Bobbin uses it as a first read where the answer is a choice: whether a new decision
-// might go against a decided one (clash/jev.ts), whether a message settles something (log/jev.ts).
+// Claude does. Bobbin uses it as a first read where the answer is a choice: whether a message
+// settles something (log/jev.ts). The clash check reads with Claude alone (Keller, Dec 12).
 // When Jev is sure, its answer stands in for Haiku's first read. When it isn't, Claude reads as
 // before. Claude still writes everything people read.
 //
