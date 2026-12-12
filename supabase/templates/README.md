@@ -6,7 +6,7 @@ Paste each file's whole contents into the template's body, and set its subject, 
 
 | Email | When | Template in the dashboard | Subject | File |
 | --- | --- | --- | --- | --- |
-| Confirm your email | Someone creates an account without an invite (closed for now) | Confirm sign up | Confirm your email | `confirm-signup.html` |
+| Your code | Someone creates an account without an invite | Confirm sign up | Your Whyspace code is {{ .Token }} | `confirm-signup.html` |
 | Reset your password | Forgot? on the sign-in page | Reset password | Reset your password | `reset-password.html` |
 | Confirm your new email | Changing your email in Settings › Profile | Change email address | Confirm your new email | `change-email.html` |
 | Your email changed | After the new address is confirmed, to the old address | Email address changed (a security notification: turn it on) | Your email changed | `email-changed.html` |
@@ -23,6 +23,8 @@ Under **Authentication › Sign In / Providers**:
 Under **Authentication › URL Configuration**, the Site URL is `https://app.whyspace.app`. Every link in these emails opens the web app.
 
 Under **Authentication › Emails › SMTP Settings**, the sender is `noreply@mail.whyspace.app`, named Whyspace, through Resend. The emails Whyspace sends itself come from the same address.
+
+The sign-up email has a code, `{{ .Token }}`, and no link (Keller, Dec 12). The person types it on Check your email in the app that asked, desktop or web, and is signed in there (`confirmSignUp` in `lib/data.ts`), with no trip through the browser. The boxes in the app count 6 numbers (`CODE_LENGTH` in `screens/auth.tsx`) and the email says it works for an hour, so under **Authentication › Sign In / Providers › Email**, **Email OTP Length** stays 6 and **Email OTP Expiration** 3600 seconds, or they change together. Paste this template only once the web app and the desktop app that take the code are out: until then, the apps people have only know the link.
 
 The reset email's link is `{{ .RedirectTo }}#token_hash={{ .TokenHash }}&type=recovery`, never `{{ .ConfirmationURL }}` and never a code (`{{ .Token }}`). It opens the web app's Choose a new password with the link's one-time key, and only Save password spends it (`redeemResetKey` in `lib/data.ts`). Supabase's own link is spent the moment anything opens it, and mail scanners, like a school's Outlook, open every link in an email before the person does, so their click found it used (Dec 9). Paste this template only once the web app that reads the key is live on app.whyspace.app.
 

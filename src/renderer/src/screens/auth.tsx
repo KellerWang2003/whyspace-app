@@ -11,6 +11,7 @@ import { accountProblem, type Problem } from '@/lib/account-problems'
 import {
   createInvitedAccount,
   errorText,
+  confirmSignUp,
   isTheirAnswer,
   previewInvite,
   redeemResetKey,
@@ -79,18 +80,170 @@ export const FORM = 'flex w-full max-w-[340px] flex-col gap-8'
 export const LINK = 'text-foreground underline underline-offset-4'
 
 // "Invalid login credentials" is Supabase's word for a wrong email or password. An email that
-// isn't confirmed yet gets the offer to send its link again.
-function signInProblem(e: unknown, email: string): Problem {
+// isn't confirmed yet gets the offer of a code to confirm it.
+function signInProblem(e: unknown): Problem {
   const code = e && typeof e === 'object' && 'code' in e ? e.code : undefined
   if (
     code === 'invalid_credentials' ||
     (e instanceof Error && /invalid login credentials/i.test(e.message))
   )
     return { text: 'That email and password don’t match.' }
-  const problem = accountProblem(e)
-  return problem.unconfirmed
-    ? { ...problem, text: `Confirm your email first. We sent a link to ${email.trim()}.` }
-    : problem
+  return accountProblem(e)
+}
+
+// How many numbers the sign-up email's code has. Supabase sets it (Authentication › Sign In /
+// Providers › Email › Email OTP Length), so the two change together.
+const CODE_LENGTH = 6
+
+/** The code from the email, one box per number. The boxes are drawn over one plain field, so
+ *  pasting, deleting and the phone's or Mac's offer to fill in a code from the email all work. */
+function CodeField({
+  id,
+  value,
+  onChange,
+  invalid,
+  disabled
+}: {
+  id: string
+  value: string
+  onChange: (code: string) => void
+  invalid?: boolean
+  disabled?: boolean
+}) {
+  const [focused, setFocused] = useState(false)
+  const at = Math.min(value.length, CODE_LENGTH - 1)
+  return (
+    <div className="relative">
+      <input
+        id={id}
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        autoFocus
+        maxLength={CODE_LENGTH}
+        value={value}
+        disabled={disabled}
+        aria-invalid={invalid || undefined}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, CODE_LENGTH))}
+        className="absolute inset-0 w-full cursor-text opacity-0 disabled:cursor-not-allowed"
+      />
+      <div aria-hidden className="flex gap-2">
+        {Array.from({ length: CODE_LENGTH }, (_, i) => (
+          <div
+            key={i}
+            className={cn(
+              'flex h-12 flex-1 items-center justify-center rounded-md border border-input bg-paper text-lg font-medium tabular-nums transition-[color,box-shadow]',
+              focused && i === at && 'border-ring ring-[3px] ring-ring/50',
+              invalid && 'border-destructive',
+              disabled && 'opacity-50'
+            )}
+          >
+            {value[i]}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Confirming your email with the code it was sent (Keller, Dec 12): type it here and you're
+ *  signed in, on the desktop app or the web, with no trip through the browser. Signing in moves
+ *  the app on to naming your workspace, so there's nothing else to do here. */
+function ConfirmCode({
+  email,
+  other,
+  className = FORM
+}: {
+  email: string
+  // The way out: a different email after creating an account, back to sign in from there.
+  other: { label: string; onClick: () => void }
+  className?: string
+}) {
+  const id = useId()
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState<'check' | 'again' | null>(null)
+  const [problem, setProblem] = useState<Problem | null>(null)
+  // Back in the boxes after a wrong code or a new one, so the next code can be typed at once.
+  const refocus = () => document.getElementById(`${id}-code`)?.focus()
+
+  async function check(typed = code) {
+    if (typed.length < CODE_LENGTH)
+      return setProblem({ text: `Enter the ${CODE_LENGTH} numbers from the email.`, field: 'code' })
+    setBusy('check')
+    setProblem(null)
+    try {
+      await confirmSignUp(email, typed)
+    } catch (err) {
+      setProblem(accountProblem(err))
+      setBusy(null)
+      refocus()
+    }
+  }
+
+  // The last number checks the code, so a pasted or filled-in code needs no press.
+  function type(typed: string) {
+    if (busy === 'check') return
+    setCode(typed)
+    if (problem) setProblem(null)
+    if (typed.length === CODE_LENGTH && typed !== code) void check(typed)
+  }
+
+  async function sendAgain() {
+    setBusy('again')
+    setProblem(null)
+    try {
+      await resendConfirmation(email)
+      setCode('')
+      toast('New code sent')
+      refocus()
+    } catch (err) {
+      setProblem(accountProblem(err))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <form
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault()
+        void check()
+      }}
+      className={className}
+    >
+      <div className="space-y-2">
+        <h1 className="type-display">Check your email</h1>
+        <p className="text-sm text-muted-foreground">
+          We sent a code to {email.trim()}. Type it here.
+        </p>
+      </div>
+      <FieldGroup className="gap-5">
+        <Field data-invalid={!!problem || undefined}>
+          <FieldLabel htmlFor={`${id}-code`} className="sr-only">
+            Code
+          </FieldLabel>
+          <CodeField id={`${id}-code`} value={code} onChange={type} invalid={!!problem} />
+        </Field>
+        <FieldError>{problem?.text}</FieldError>
+        <Button type="submit" className="h-10" disabled={!!busy}>
+          {busy === 'check' ? 'Checking…' : 'Continue'}
+        </Button>
+      </FieldGroup>
+      <p className="text-sm text-muted-foreground">
+        Didn’t get it? Look in spam or junk,{' '}
+        <button type="button" onClick={sendAgain} disabled={!!busy} className={LINK}>
+          {busy === 'again' ? 'Sending…' : 'send a new code'}
+        </button>
+        , or{' '}
+        <button type="button" onClick={other.onClick} disabled={!!busy} className={LINK}>
+          {other.label}
+        </button>
+        .
+      </p>
+    </form>
+  )
 }
 
 export function SignIn({
@@ -145,6 +298,8 @@ export function SignInForm({
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState<'in' | 'again' | null>(null)
   const [problem, setProblem] = useState<Problem | null>(null)
+  // An account whose email isn't confirmed yet confirms it here, with a code.
+  const [confirming, setConfirming] = useState(false)
   const invalid = (!!problem && !problem.unconfirmed) || undefined
 
   async function submit(e: FormEvent) {
@@ -157,22 +312,32 @@ export function SignInForm({
       // nothing else to do here.
       await signIn(email, password)
     } catch (err) {
-      setProblem(signInProblem(err, email))
+      setProblem(signInProblem(err))
       setBusy(null)
     }
   }
 
-  async function sendAgain() {
+  async function sendCode() {
     setBusy('again')
     try {
       await resendConfirmation(email)
-      toast('New link sent')
+      setProblem(null)
+      setConfirming(true)
     } catch (err) {
       setProblem(accountProblem(err))
     } finally {
       setBusy(null)
     }
   }
+
+  if (confirming)
+    return (
+      <ConfirmCode
+        email={email}
+        className={className}
+        other={{ label: 'go back to sign in', onClick: () => setConfirming(false) }}
+      />
+    )
 
   return (
     <form noValidate onSubmit={submit} className={className}>
@@ -214,8 +379,8 @@ export function SignInForm({
               {problem.unconfirmed && (
                 <>
                   {' '}
-                  <button type="button" onClick={sendAgain} disabled={!!busy} className={LINK}>
-                    {busy === 'again' ? 'Sending…' : 'Send it again'}
+                  <button type="button" onClick={sendCode} disabled={!!busy} className={LINK}>
+                    {busy === 'again' ? 'Sending…' : 'Send a code'}
                   </button>
                 </>
               )}
@@ -245,9 +410,10 @@ export function SignInForm({
   )
 }
 
-// Creating an account: your name, your email and a password. Supabase emails a link to confirm the
-// address, and "Check your email" shows until it's opened. The link opens the web app signed in,
-// on naming your workspace (screens/welcome.tsx).
+// Creating an account: your name, your email and a password. Supabase emails a code to confirm the
+// address (Keller, Dec 12), typed on "Check your email" right after, which signs you in there and
+// moves on to naming your workspace (screens/welcome.tsx). The address has to be proven because
+// invites go to whoever signs in with it.
 //
 // Closed for now (lib/invite-only.ts): the page is here and its form is disabled, with a line
 // that says creating an account is coming soon. Someone with an invite creates theirs on Join.
@@ -265,7 +431,7 @@ export function SignUp({
   const [email, setEmail] = useState(typed)
   const [password, setPassword] = useState('')
   const [sent, setSent] = useState(false)
-  const [busy, setBusy] = useState<'create' | 'again' | null>(null)
+  const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<Problem | null>(null)
 
   async function create(e: FormEvent) {
@@ -275,7 +441,7 @@ export function SignUp({
     if (!email.trim()) return setProblem({ text: 'Enter your email.', field: 'email' })
     if (password.length < 8)
       return setProblem({ text: 'Use at least 8 characters for your password.', field: 'password' })
-    setBusy('create')
+    setBusy(true)
     setProblem(null)
     try {
       await signUp({ name, email, password })
@@ -283,58 +449,17 @@ export function SignUp({
     } catch (err) {
       setProblem(accountProblem(err))
     } finally {
-      setBusy(null)
+      setBusy(false)
     }
-  }
-
-  async function sendAgain() {
-    setBusy('again')
-    setProblem(null)
-    try {
-      await resendConfirmation(email)
-      toast('New link sent')
-    } catch (err) {
-      setProblem(accountProblem(err))
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  function otherEmail() {
-    setSent(false)
-    setProblem(null)
   }
 
   return (
     <AuthSplit art={<WelcomeBadge name={name} />}>
       {sent ? (
-        <div className={FORM}>
-          <div className="space-y-2">
-            <h1 className="type-display">Check your email</h1>
-            <p className="text-sm text-muted-foreground">
-              We sent a link to {email.trim()}. Open it to confirm your email.
-              {platform.kind === 'desktop' &&
-                ' It opens in your browser. Then come back and sign in here.'}
-            </p>
-          </div>
-          <FieldGroup className="gap-5">
-            <FieldError>{problem?.text}</FieldError>
-            <Button type="button" className="h-10" onClick={() => onSignIn(email)}>
-              Back to sign in
-            </Button>
-          </FieldGroup>
-          <p className="text-sm text-muted-foreground">
-            Didn’t get it? Look in spam or junk,{' '}
-            <button type="button" onClick={sendAgain} disabled={!!busy} className={LINK}>
-              {busy === 'again' ? 'Sending…' : 'send it again'}
-            </button>
-            , or{' '}
-            <button type="button" onClick={otherEmail} disabled={!!busy} className={LINK}>
-              use a different email
-            </button>
-            .
-          </p>
-        </div>
+        <ConfirmCode
+          email={email}
+          other={{ label: 'use a different email', onClick: () => setSent(false) }}
+        />
       ) : (
         <form noValidate onSubmit={create} className={FORM}>
           <div className="space-y-2">
@@ -392,7 +517,7 @@ export function SignUp({
               {!closed && <FieldDescription>At least 8 characters.</FieldDescription>}
             </Field>
             <FieldError>{problem?.text}</FieldError>
-            <Button type="submit" className="h-10" disabled={closed || !!busy}>
+            <Button type="submit" className="h-10" disabled={closed || busy}>
               {busy ? 'Creating…' : 'Create account'}
             </Button>
           </FieldGroup>
@@ -501,7 +626,7 @@ export function Join({
       await signIn(invite.email, password)
     } catch (err) {
       if (invite.has_account) {
-        setProblem({ ...signInProblem(err, invite.email), field: 'password' })
+        setProblem({ ...signInProblem(err), field: 'password' })
         return setBusy(false)
       }
       toast('Your account is ready. Sign in to open Whyspace.')

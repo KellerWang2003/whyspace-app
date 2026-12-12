@@ -10,13 +10,19 @@
 import { appLink, renderEmail } from '../functions/_shared/email.ts'
 
 const templates: Record<string, Parameters<typeof renderEmail>[0]> = {
-  // Someone creates an account without an invite, which is closed for now. Goes to the new person.
+  // Someone creates an account without an invite. Goes to the new person. A code they type into
+  // the app that asked for it, never a link (Keller, Dec 12): they're signed in right there, on
+  // the desktop app or the web, with no trip through the browser and no second sign-in, and a mail
+  // scanner that opens every link (a school's Outlook) can't use it up. The address has to be
+  // proven because invites go to whoever signs in with it. The code's length and how long it
+  // works are set in Supabase (Authentication › Sign In / Providers › Email).
   'confirm-signup': {
-    subject: 'Confirm your email',
+    subject: 'Your Whyspace code is {{ .Token }}',
     art: 'confirm-email',
-    title: 'Confirm your email',
-    lines: ['One click and your account is ready.'],
-    button: { label: 'Confirm email', url: '{{ .ConfirmationURL }}' },
+    title: 'Here’s your code',
+    lines: ['Type it in Whyspace to finish creating your account.'],
+    code: '{{ .Token }}',
+    footnote: 'It works for an hour.',
     why: "Someone created a Whyspace account with {{ .Email }}. If it wasn't you, ignore this email."
   },
   // Forgot? on the sign-in page. The link opens the web app on Choose a new password, with the

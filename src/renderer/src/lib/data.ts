@@ -3382,8 +3382,10 @@ export class AccountExists extends Error {
   }
 }
 
-// Creates your account. Supabase emails a link to confirm the address, which opens the web app
-// signed in. These throw Supabase's own error, whose code says what went wrong.
+// Creates your account. Supabase emails a code to confirm the address (Keller, Dec 12), which
+// confirmSignUp checks in the app that asked. emailRedirectTo is only for a link: the confirm
+// email had one until Dec 12, and still has while its template in Supabase is the old one. These
+// throw Supabase's own error, whose code says what went wrong.
 export async function signUp(input: {
   name: string
   email: string
@@ -3403,6 +3405,18 @@ export async function signUp(input: {
   if (data.user && data.user.identities?.length === 0) throw new AccountExists()
 }
 
+// The code from the sign-up email. It confirms the address and signs you in, right here, on the
+// desktop app or the web (a code isn't tied to the browser that asked, the way a link's key is).
+export async function confirmSignUp(email: string, code: string): Promise<void> {
+  const { error } = await supabase.auth.verifyOtp({
+    email: email.trim(),
+    token: code.replace(/\D/g, ''),
+    type: 'email'
+  })
+  if (error) throw error
+}
+
+// Sends the sign-up email again, with a new code.
 export async function resendConfirmation(email: string): Promise<void> {
   const { error } = await supabase.auth.resend({
     type: 'signup',
