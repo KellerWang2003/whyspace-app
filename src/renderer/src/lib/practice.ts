@@ -444,6 +444,7 @@ export function practiceClient(client: SupabaseClient<never>): void {
           }),
         createSignedUrl: () => Promise.resolve({ data: null, error: notSaved }),
         upload: () => Promise.resolve({ data: null, error: notSaved }),
+        createSignedUploadUrl: () => Promise.resolve({ data: null, error: notSaved }),
         remove: () => Promise.resolve({ data: null, error: null }),
         download: () => Promise.resolve({ data: null, error: notSaved })
       })

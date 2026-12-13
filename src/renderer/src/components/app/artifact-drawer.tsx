@@ -55,7 +55,14 @@ import { PersonAvatar } from '@/components/app/person'
 import { ProjectMark } from '@/components/app/project-mark'
 import { SourceLogos } from '@/components/app/source-logo'
 import { ToolLogo } from '@/components/app/tool-logo'
-import { hostingOf, placeOfLink, sourceOfLink, withScheme } from '@/lib/artifact-sources'
+import { VideoPlayer } from '@/components/app/video-frame'
+import {
+  hostingOf,
+  isVideoFile,
+  placeOfLink,
+  sourceOfLink,
+  withScheme
+} from '@/lib/artifact-sources'
 import { NewerVersion, errorText, fileText, saveDocText, updateArtifact } from '@/lib/data'
 import { clockLabel, daysAgo, listWhen } from '@/lib/format'
 import { useTasks, useWithdrawn } from '@/lib/work'
@@ -839,9 +846,14 @@ function LinkBody({ artifact: a }: { artifact: Item }) {
   const open = openLabel(a)
   return (
     <SheetColumn className="flex flex-col gap-5 px-5 pt-1 pb-6">
-      <div data-artifact-drawer>
-        <ArtifactPreview artifact={a} interactive className="h-(--artifact-overlay-preview-h)" />
-      </div>
+      {isVideoFile(a.file) ? (
+        // A video gets the whole column at its own shape (Keller, Dec 13, picked B).
+        <VideoPlayer artifact={a} />
+      ) : (
+        <div data-artifact-drawer>
+          <ArtifactPreview artifact={a} interactive className="h-(--artifact-overlay-preview-h)" />
+        </div>
+      )}
       <div className="flex items-start gap-4">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <h2 className="type-title">{a.name}</h2>
@@ -849,9 +861,14 @@ function LinkBody({ artifact: a }: { artifact: Item }) {
           <BuiltFromLine artifact={a} className="mt-1" />
         </div>
         {open && (
-          <Button size="sm" className="mt-1 shrink-0" onClick={() => openInTool(a)}>
+          <Button
+            size="sm"
+            variant={open === 'Download' ? 'outline' : 'default'}
+            className="mt-1 shrink-0"
+            onClick={() => openInTool(a)}
+          >
             {open}
-            <ArrowUpRight />
+            {open === 'Download' ? <Download /> : <ArrowUpRight />}
           </Button>
         )}
       </div>

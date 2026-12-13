@@ -3,6 +3,7 @@ import {
   Archive,
   ArchiveRestore,
   ArrowUpRight,
+  Download,
   Link2,
   MoreHorizontal,
   RefreshCcw,
@@ -46,6 +47,7 @@ import { archiveArtifact, restoreArtifact, type Item } from '@/app/work'
 import { archivedLine } from '@/app/card-model'
 import { washOf } from '@/app/hifi-model'
 import { threadOf } from '@/app/threads'
+import { useUploadShare } from '@/app/uploads'
 
 // One card system (Keller, Dec 5, "Unify artifact cards and who's on what"): a tile, a row and a chip, the same
 // wherever an artifact shows.
@@ -315,7 +317,7 @@ function ArtifactMenu({
       <DropdownMenuContent align="end" className="w-60">
         {open && (
           <DropdownMenuItem onClick={() => (isDoc(a) ? onOpen() : openInTool(a))}>
-            <ArrowUpRight />
+            {open === 'Download' ? <Download /> : <ArrowUpRight />}
             {open}
           </DropdownMenuItem>
         )}
@@ -384,6 +386,8 @@ export function ArtifactTile({
   const logo = cardLogosOf(a)[0]
   const at = changedAtOf(a)
   const star = !!onStar && !archived
+  // A video on its way up says how far it is in its time's place (Keller, Dec 13).
+  const share = useUploadShare(a.id)
   return (
     <div
       draggable={draggable && !archived}
@@ -425,7 +429,11 @@ export function ArtifactTile({
       <div className="pointer-events-none flex h-8 min-w-0 items-center gap-1.5 px-1.5">
         {mark ?? (logo && <SourceLogo source={logo} className="size-3 shrink-0" />)}
         <span className="flex-1 truncate text-xs font-medium">{a.name}</span>
-        {on.length ? (
+        {share !== undefined ? (
+          <span className="shrink-0 pl-1 text-xs text-muted-foreground tabular-nums">
+            {Math.round(share * 100)}%
+          </span>
+        ) : on.length ? (
           <Faces people={on} />
         ) : (
           at &&

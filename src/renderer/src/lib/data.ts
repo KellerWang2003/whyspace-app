@@ -1,6 +1,7 @@
 // Everything the screens read and write. The database's access rules decide
 // what comes back, so these queries never filter by "is this person allowed".
 import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js'
+import { videoTypeOf } from './artifact-sources'
 import { every } from './every'
 import { sentence, toDay } from './format'
 import { platform } from './platform'
@@ -1746,33 +1747,79 @@ export async function saveDocText(
 
 // An upload is stored in the artifact-files store at <project>/<artifact>/<file>. The store only takes
 // files for an artifact that exists, so the artifact goes in first and comes out again if the upload fails.
+// A video (Keller, Dec 13) goes up through a one-time upload link, so `onProgress` can say how far it is; it keeps
+// the kind video, and the store takes it up to 50 MB (the rest stay at 10 MB, checked in Add artifact).
 export async function addArtifactFile(input: {
+  id?: string
   projectId: string
   threadId: string | null
   name: string
   file: File
+  onProgress?: (share: number) => void
 }): Promise<string> {
-  const id = crypto.randomUUID()
+  const id = input.id ?? crypto.randomUUID()
   const path = `${input.projectId}/${id}/${input.file.name.replace(/[^\w.-]+/g, '-')}`
+  const video = videoTypeOf(input.file.name)
   const { error } = await supabase.from('artifacts').insert({
     id,
     project_id: input.projectId,
     thread_id: input.threadId,
     name: input.name.trim().slice(0, 120),
-    kind: 'doc',
+    kind: video ? 'video' : 'doc',
     source: 'Whyspace',
     location: `Uploaded · ${input.file.name}`.slice(0, 120),
     file_path: path
   })
   fail(error)
-  const upload = await supabase.storage
-    .from('artifact-files')
-    .upload(path, input.file, { contentType: input.file.type })
-  if (upload.error) {
+  try {
+    if (video) await uploadWithProgress(path, input.file, video, input.onProgress)
+    else {
+      const upload = await supabase.storage
+        .from('artifact-files')
+        .upload(path, input.file, { contentType: input.file.type })
+      fail(upload.error)
+    }
+  } catch (e) {
     await supabase.from('artifacts').delete().eq('id', id)
-    fail(upload.error)
+    throw e
   }
   return id
+}
+
+// supabase-js can't say how far an upload is, so a video goes to a one-time upload link the store hands out (the access
+// rules decide who gets one, as for any upload) with the browser's own request, which can.
+async function uploadWithProgress(
+  path: string,
+  file: File,
+  type: string,
+  onProgress?: (share: number) => void
+): Promise<void> {
+  const { data, error } = await supabase.storage.from('artifact-files').createSignedUploadUrl(path)
+  fail(error)
+  if (!data) throw new Error('The upload didn’t start. Try again.')
+  await new Promise<void>((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('PUT', data.signedUrl)
+    xhr.setRequestHeader('content-type', file.type || type)
+    xhr.setRequestHeader('cache-control', 'max-age=3600')
+    xhr.setRequestHeader('x-upsert', 'false')
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress?.(e.loaded / e.total)
+    }
+    xhr.onload = () =>
+      xhr.status >= 200 && xhr.status < 300
+        ? resolve()
+        : reject(
+            new Error(
+              xhr.status === 413
+                ? 'That video is over 50 MB.'
+                : 'The video didn’t upload. Try again.'
+            )
+          )
+    xhr.onerror = () =>
+      reject(new Error('The video didn’t upload. Check your connection and try again.'))
+    xhr.send(file)
+  })
 }
 
 // Removes the artifact, and its stored file if it has one.
@@ -1796,6 +1843,19 @@ export async function restoreArtifact(id: string): Promise<void> {
     .select('id')
   fail(error)
   if (!data?.length) throw new Error(NOT_IN_YOUR_PROJECTS)
+}
+
+// A stored file saved to the computer under its artifact's name (a video's Download), through an hour-long link.
+export async function fileDownloadLink(filePath: string, name: string): Promise<string> {
+  const ext = /\.[a-z0-9]+$/i.exec(filePath)?.[0] ?? ''
+  const safe = name.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'Video'
+  const file = safe.toLowerCase().endsWith(ext.toLowerCase()) ? safe : `${safe}${ext}`
+  const { data, error } = await supabase.storage
+    .from('artifact-files')
+    .createSignedUrl(filePath, LINK_S, { download: file })
+  fail(error)
+  if (!data?.signedUrl) throw new Error('That file isn’t there anymore.')
+  return data.signedUrl
 }
 
 // A stored file opens through a link that works for an hour.

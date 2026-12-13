@@ -293,6 +293,10 @@
   --artifact-page-icon: 16px;
   --artifact-page-text: var(--text-sm);
   --artifact-page-number: 10px;
+  /* A video's length on its page's frame (components/app/video-frame.tsx), the same at both tile sizes. */
+  --artifact-page-length: 10px;
+  /* A video's player in its overlay is never taller than this, so its name and what changed stay in reach. */
+  --video-player-max-h: 70vh;
   /* A card's picture in Latest updates (md). */
   --drawer-bar-h: calc(2 * var(--settings-close-inset) + 2rem);
   --drawer-corner-w: calc(var(--settings-close-inset) + 4.5rem);

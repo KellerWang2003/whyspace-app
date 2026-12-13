@@ -4,6 +4,8 @@ import { cn } from '@/lib/utils'
 import { accentOf } from '@/app/artifact-model'
 import { categoryOf, slotOf, type ArtifactCategory } from '@/components/app/artifact-category'
 import type { Item } from '@/app/work'
+import { isVideoFile } from '@/lib/artifact-sources'
+import { VideoFrame } from '@/components/app/video-frame'
 
 // Every artifact's picture is one paper page (Keller, Dec 4, "Overhaul artifact cards"), like Figma's and Claude's file
 // thumbnails: set in from the tray's sides and top by the same space, and running off the tray's bottom edge. The tool's
@@ -220,6 +222,9 @@ export function ArtifactPage({
     >
       {locked ? (
         <Locked />
+      ) : isVideoFile(a.file) ? (
+        // A video kept here shows a frame of itself (Keller, Dec 13).
+        <VideoFrame artifact={a} small={size === 'sm'} />
       ) : (
         <Template
           c={c}

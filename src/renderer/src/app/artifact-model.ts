@@ -1,7 +1,7 @@
 import { toast } from 'sonner'
-import { errorText, fileLink } from '@/lib/data'
+import { errorText, fileDownloadLink, fileLink } from '@/lib/data'
 import { ageLabel, clockLabel, daysAgo, formatDate, listWhen, sentence } from '@/lib/format'
-import { hostingOf } from '@/lib/artifact-sources'
+import { hostingOf, isVideoFile } from '@/lib/artifact-sources'
 import { platform } from '@/lib/platform'
 import { linkTo } from '@/lib/router'
 import {
@@ -267,6 +267,8 @@ export function summaryOf(
 // "Open in Figma", "Open in GitHub", or "Open" for a file kept here, a doc (it opens to read in Whyspace) or a plain
 // site.
 export function openLabel(a: Item): string | undefined {
+  // A video plays in its overlay, so its button keeps a copy instead (Keller, Dec 13).
+  if (isVideoFile(a.file)) return 'Download'
   if (a.file || isDoc(a)) return 'Open'
   if (!a.url) return undefined
   if (['Link', 'Vercel', 'PDF', 'Markdown', 'Word', 'Whyspace'].includes(a.source)) return 'Open'
@@ -274,9 +276,25 @@ export function openLabel(a: Item): string | undefined {
 }
 
 export function openInTool(a: Item) {
+  if (a.file && isVideoFile(a.file)) return downloadFile(a.file, a.name)
   if (a.file) platform.openExternalSoon(fileLink(a.file)).catch((e) => toast.error(errorText(e)))
   else if (a.url) platform.openExternal(a.url)
   else toast('No link yet')
+}
+
+// Saves a stored file to the computer under its artifact's name. The link says to save it, so on the web it downloads
+// without leaving the page; the desktop app hands it to the browser, which saves it.
+function downloadFile(path: string, name: string) {
+  fileDownloadLink(path, name).then(
+    (url) => {
+      if (platform.kind === 'desktop') return platform.openExternal(url)
+      const link = document.createElement('a')
+      link.href = url
+      link.rel = 'noopener'
+      link.click()
+    },
+    (e) => toast.error(errorText(e))
+  )
 }
 
 // Copies the artifact's link: it opens the web app on the artifact's drawer, for anyone in the project. Where the
