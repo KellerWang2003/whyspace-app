@@ -228,11 +228,11 @@ export function AccountFooter() {
   // A new version is downloaded and waits for a restart: a row above you that restarts into it (Keller, Dec 12,
   // look A), a Forest dot on your face, and Restart in the menu. Nothing shows while it checks or downloads.
   const updateReady = useUpdateReady()
-  const next = useUpdates().next
+  const update = useUpdates()
   return (
     <>
-      {updateReady && next && (
-        <UpdateRow next={next} onRestart={() => platform.updates.install()} />
+      {updateReady && (update.small || update.next) && (
+        <UpdateRow next={update.next} onRestart={() => platform.updates.install()} />
       )}
       <div className="mx-2.5 mt-2 h-px shrink-0 bg-border" />
       <div className="pt-2">
@@ -273,13 +273,16 @@ export function AccountFooter() {
   )
 }
 
-// Restart to update, as a nav row with the new version at its end. Also on the Components screen (#/dev).
-export function UpdateRow({ next, onRestart }: { next: string; onRestart: () => void }) {
+// Restart to update, as a nav row with the new version at its end. A small update (src/main/screens/) has no version
+// of its own and only reloads the window, so it says Reload. Also on the Components screen (#/dev).
+export function UpdateRow({ next, onRestart }: { next?: string; onRestart: () => void }) {
   return (
     <button type="button" onClick={onRestart} className={cn(NAV_ROW, 'mt-1')}>
       <RefreshCw className="size-4 text-forest" />
-      <span className="min-w-0 flex-1 truncate">Restart to update</span>
-      <span className="shrink-0 type-caption text-muted-foreground">{next}</span>
+      <span className="min-w-0 flex-1 truncate">
+        {next ? 'Restart to update' : 'Reload to update'}
+      </span>
+      {next && <span className="shrink-0 type-caption text-muted-foreground">{next}</span>}
     </button>
   )
 }

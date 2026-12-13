@@ -48,5 +48,10 @@ export default defineConfig(
       'react-refresh/only-export-components': 'off'
     }
   },
+  // Scripts run by Node as they are, in plain JavaScript, can't say what a function returns.
+  {
+    files: ['scripts/**/*.mjs'],
+    rules: { '@typescript-eslint/explicit-function-return-type': 'off' }
+  },
   eslintConfigPrettier
 )

@@ -139,7 +139,8 @@ export function AccountMenuContent({
 
 // The bottom of the account menu in the desktop app (Keller, Dec 6, look A): the version running, quiet. Once a new
 // version has downloaded (src/main/updates.ts) it says which, with Restart to install it. Nothing shows while it
-// checks or downloads, and nothing at all on the web.
+// checks or downloads, and nothing at all on the web. A small update (src/main/screens/) has no version of its own:
+// it says An update is ready, with Reload.
 function AppVersion() {
   const update = useUpdates()
   if (!platform.hasUpdates || !update.version) return null
@@ -151,16 +152,16 @@ function AppVersion() {
   )
 }
 
-// Also on the Components screen (#/dev), in both states.
+// Also on the Components screen (#/dev), in every state.
 export function VersionRow({ update, onRestart }: { update: UpdateState; onRestart: () => void }) {
-  if (update.status === 'ready' && update.next)
+  if (update.status === 'ready' && (update.small || update.next))
     return (
       <div className="flex items-center gap-2 py-1 pr-1 pl-2">
         <span className="min-w-0 flex-1 truncate text-sm text-foreground">
-          Version {update.next} is ready
+          {update.small ? 'An update is ready' : `Version ${update.next} is ready`}
         </span>
         <Button size="sm" onClick={onRestart}>
-          Restart
+          {update.small ? 'Reload' : 'Restart'}
         </Button>
       </div>
     )

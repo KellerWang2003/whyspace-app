@@ -6,19 +6,21 @@ import icon from '../../resources/icon.png?asset'
 import macIcon from '../../resources/icon-mac.png?asset'
 import { setupOverlay } from './overlay'
 import { claimAppLinks, setupAppLinks, windowGone } from './app-links'
+import { screensPage, setupScreens } from './screens'
 import { setupUpdates } from './updates'
 
 // Whyspace's own window. The overlay over other apps has a window of its own (./overlay).
 let mainWindow: BrowserWindow | null = null
 
 // HMR for renderer base on electron-vite cli.
-// Load the remote URL for development or the local html file for production.
+// Load the remote URL for development or the local html file for production: the app's own screens, or a small
+// update's (./screens).
 // `path` is a page of the app (lib/router.ts), like /p/<project>/decisions/<decision>.
 function load(win: BrowserWindow, path?: string): void {
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
     win.loadURL(process.env['ELECTRON_RENDERER_URL'] + (path ? `#${path}` : ''))
   } else {
-    win.loadFile(join(__dirname, '../renderer/index.html'), path ? { hash: path } : undefined)
+    win.loadFile(screensPage(), path ? { hash: path } : undefined)
   }
 }
 
@@ -83,6 +85,16 @@ function createWindow(path?: string): void {
   load(win, path)
 }
 
+// Every window again, each on the page it's on: the screens changed under them (./screens).
+function reloadAll(): void {
+  // Whyspace's own window listens for whyspace:// links again once its new page is up.
+  windowGone()
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (win.isDestroyed()) continue
+    load(win, URL.parse(win.webContents.getURL())?.hash.slice(1) || undefined)
+  }
+}
+
 // Whether two addresses are the same page, apart from the part after #.
 function samePage(a: string, b: string): boolean {
   try {
@@ -145,6 +157,7 @@ app.whenReady().then(() => {
     contents.on('will-attach-webview', (event) => event.preventDefault())
   })
 
+  setupScreens({ mainWindow: () => mainWindow, reloadAll })
   createWindow()
   setupOverlay({ showApp, mainWindow: () => mainWindow, load })
   setupAppLinks({ showApp: () => showApp(), mainWindow: () => mainWindow })

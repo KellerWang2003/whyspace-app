@@ -32,7 +32,8 @@ const NO_OVERLAY: OverlayApi = {
 const NO_UPDATES: UpdatesApi = {
   state: async () => ({ version: '', status: 'none' }),
   onState: () => () => undefined,
-  install: () => undefined
+  install: () => undefined,
+  alive: () => undefined
 }
 
 export const platform = {

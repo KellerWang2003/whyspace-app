@@ -46,7 +46,8 @@ const links = {
 const updates: UpdatesApi = {
   state: () => ipcRenderer.invoke('updates:state'),
   onState: (listener) => hear<UpdateState>('updates:state', listener),
-  install: () => ipcRenderer.send('updates:install')
+  install: () => ipcRenderer.send('updates:install'),
+  alive: () => ipcRenderer.send('updates:alive')
 }
 
 // Everything the page can ask of the computer: these four, and which system it's on. Nothing general
