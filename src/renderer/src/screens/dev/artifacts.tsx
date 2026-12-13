@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
@@ -39,6 +39,8 @@ import { ArchivedFoldView } from '@/app/archived-artifacts'
 import { logosOf } from '@/app/artifact-doc'
 import { lastChangeOf, type ArtifactStatus } from '@/app/artifact-model'
 import { useArtifactsOf, type Item } from '@/app/work'
+import { endUpload, startUpload, uploadMoved } from '@/app/uploads'
+import { VideoPlayer } from '@/components/app/video-frame'
 import { Group, NoData, Row, Specimen } from './kit'
 import { pilotProject } from './pilot'
 
@@ -722,6 +724,12 @@ export function ArtifactsSection() {
         </Row>
       </Group>
       <Group
+        title="Video"
+        note="A video kept in Whyspace (mp4, mov or webm, up to 50 MB). Its tile shows a frame from half a second in, a play disc and its length; gray with the disc while it loads or when it can't. While it uploads it shows on its shelf at once from the file on this computer, with a bar across the frame and how far it is in the time's place. Its overlay gives it the whole column at its own shape, no taller than 70% of the window, with the browser's controls, and Download in place of Open. Pick one from your computer to see it with a real frame: it never leaves this page."
+      >
+        <VideoSpecimens make={make} onOpen={(a) => setOpen(a)} />
+      </Group>
+      <Group
         title="Overlay"
         note="An artifact always opens as an overlay, or full screen over the page beside the nav. The top row has its breadcrumbs, then ⋯ (Copy link, Download, Move to thread, Built from, Edit link, Archive), the versions panel, full screen and the X. A doc kept in Whyspace is typed in right there, and each sitting saves as one new version. The panel lists every version by day, with a dot on the ones since you looked, and the decisions behind it as its second tab. Anything else shows its picture, the way into its tool, who is on it and what changed, with its decisions folded at the foot."
       >
@@ -933,4 +941,85 @@ function StarSpecimen({
 }) {
   const [on, setOn] = useState(starred)
   return <ArtifactTile artifact={artifact} starred={on} onStar={() => setOn(!on)} onOpen={onOpen} />
+}
+
+// The video's states. Picking a file plays out an upload on this page only: nothing is stored.
+function VideoSpecimens({
+  make,
+  onOpen
+}: {
+  make: (source: ArtifactSource, over?: Partial<Item>) => Item
+  onOpen: (a: Item) => void
+}) {
+  const video = (id: string, name: string): Item =>
+    make('Whyspace', {
+      id,
+      kind: 'Video',
+      name,
+      url: undefined,
+      where: 'Uploaded · launch.mp4',
+      file: `dev/${id}/launch.mp4`
+    })
+  const loading = video('sample-video-file', 'Launch video')
+  const uploading = video('sample-video-uploading', 'Launch video')
+  const [picked, setPicked] = useState<Item>()
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    startUpload(uploading.id, new File([''], 'launch.mp4', { type: 'video/mp4' }))
+    uploadMoved(uploading.id, 0.62)
+    return () => endUpload(uploading.id, true)
+  }, [uploading.id])
+  const pick = (file?: File) => {
+    if (!file) return
+    const id = `sample-video-${Date.now()}`
+    startUpload(id, file)
+    setPicked(video(id, file.name.replace(/\.[a-z0-9]+$/i, '')))
+    let share = 0
+    const step = setInterval(() => {
+      share += 0.2
+      if (share < 1) return uploadMoved(id, share)
+      clearInterval(step)
+      endUpload(id)
+    }, 400)
+  }
+  return (
+    <div className="flex flex-col gap-8">
+      <Row className="items-start gap-x-4">
+        <Specimen name="Loading, or won't load">
+          <ArtifactTile artifact={loading} onOpen={() => onOpen(loading)} />
+        </Specimen>
+        <Specimen name="Uploading">
+          <ArtifactTile artifact={uploading} onOpen={() => onOpen(uploading)} />
+        </Specimen>
+        <Specimen name={picked ? 'Yours' : 'Pick a video to see a frame'}>
+          {picked ? (
+            <ArtifactTile artifact={picked} onOpen={() => onOpen(picked)} />
+          ) : (
+            <Button size="sm" variant="outline" onClick={() => input.current?.click()}>
+              Pick a video
+            </Button>
+          )}
+          <input
+            ref={input}
+            type="file"
+            accept="video/mp4,video/quicktime,video/webm,.mov,.mp4,.webm"
+            className="sr-only"
+            tabIndex={-1}
+            aria-hidden
+            onChange={(e) => pick(e.target.files?.[0])}
+          />
+        </Specimen>
+      </Row>
+      <Row className="items-start gap-x-4">
+        <Specimen name="Player: won't load" className="block w-96">
+          <VideoPlayer artifact={loading} />
+        </Specimen>
+        {picked && (
+          <Specimen name="Player: yours" className="block w-96">
+            <VideoPlayer artifact={picked} />
+          </Specimen>
+        )}
+      </Row>
+    </div>
+  )
 }

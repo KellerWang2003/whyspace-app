@@ -21,7 +21,7 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { GitHubMark } from '@/components/app/github'
-import { withScheme } from '@/lib/artifact-sources'
+import { VIDEO_TYPES, isVideoFile, withScheme } from '@/lib/artifact-sources'
 import { errorText, findRepos, type PickableRepo } from '@/lib/data'
 import { agoLabel } from '@/lib/format'
 import { navigate } from '@/lib/router'
@@ -238,7 +238,8 @@ function AddMenu({
 }
 
 // What the artifact-files store takes (its bucket in supabase/migrations): pictures, PDFs, plain text, Markdown and
-// CSV, up to 10 MB. A .md or .csv can come without a type, so its ending counts too.
+// CSV up to 10 MB, and videos (mp4, mov, webm) up to 50 MB (Keller, Dec 13). A .md, .csv or .mov can come without a
+// type, so its ending counts too.
 const TAKES = [
   'image/png',
   'image/jpeg',
@@ -247,11 +248,16 @@ const TAKES = [
   'application/pdf',
   'text/plain',
   'text/markdown',
-  'text/csv'
+  'text/csv',
+  ...Object.values(VIDEO_TYPES)
 ]
 const MAX_BYTES = 10 * 1024 * 1024
+const MAX_VIDEO_BYTES = 50 * 1024 * 1024
+const ACCEPT = [...TAKES, '.md', '.mov', '.mp4', '.webm'].join(',')
 const takes = (file: File): boolean =>
-  TAKES.includes(file.type) || (!file.type && /\.(md|markdown|txt|csv)$/i.test(file.name))
+  TAKES.includes(file.type) ||
+  (!file.type && /\.(md|markdown|txt|csv)$/i.test(file.name)) ||
+  isVideoFile(file.name)
 
 // Drop a file here, or browse: the box takes a dropped file or opens the computer's picker. A file the store can't
 // keep says so in a toast instead of failing on its way up.
@@ -262,9 +268,11 @@ export function DropFile({ onFile }: { onFile: (file: File) => void }) {
     if (!file) return
     if (!takes(file))
       return void toast.error(
-        'Whyspace keeps PDFs, pictures, text and CSV files. Paste a link to the rest.'
+        'Whyspace keeps videos, PDFs, pictures, text and CSV files. Paste a link to the rest.'
       )
-    if (file.size > MAX_BYTES) return void toast.error('That file is over 10 MB.')
+    if (isVideoFile(file.name)) {
+      if (file.size > MAX_VIDEO_BYTES) return void toast.error('That video is over 50 MB.')
+    } else if (file.size > MAX_BYTES) return void toast.error('That file is over 10 MB.')
     onFile(file)
   }
   return (
@@ -291,13 +299,13 @@ export function DropFile({ onFile }: { onFile: (file: File) => void }) {
         <Upload className="size-5 text-muted-foreground" />
         <span className="text-sm font-medium">Drop a file here, or browse</span>
         <span className="text-xs text-muted-foreground">
-          PDFs, pictures, text and CSV, up to 10 MB
+          Videos, PDFs, pictures, text and CSV. Videos up to 50 MB.
         </span>
       </button>
       <input
         ref={input}
         type="file"
-        accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,text/plain,text/markdown,.md,text/csv"
+        accept={ACCEPT}
         className="sr-only"
         tabIndex={-1}
         aria-hidden

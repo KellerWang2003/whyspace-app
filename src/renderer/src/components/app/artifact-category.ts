@@ -1,5 +1,6 @@
 import { hasText } from '@/app/artifact-doc'
 import type { Item } from '@/app/work'
+import { isVideoFile } from '@/lib/artifact-sources'
 
 // The seven categories an artifact's picture comes in (components/app/artifact-page.tsx, Keller, Dec 4), and the one
 // slot on its page that follows the artifact.
@@ -19,6 +20,7 @@ export function categoryOf(
   a: Pick<Item, 'source' | 'kind' | 'text' | 'file' | 'url'>
 ): ArtifactCategory {
   if (hasText(a)) return 'doc'
+  if (isVideoFile(a.file)) return 'video'
   switch (a.source) {
     case 'Figma':
     case 'Miro':

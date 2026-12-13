@@ -70,6 +70,17 @@ const decode = (s: string) => {
 }
 
 // A file's type by its name: "brief.md", "agreement.docx", "Uploaded · notes.pdf".
+// A video kept in Whyspace (Keller, Dec 13): an mp4, mov or webm upload. It shows a frame of itself on its tile and
+// plays in its overlay (components/app/video-frame.tsx).
+export const VIDEO_TYPES: Record<string, string> = {
+  mp4: 'video/mp4',
+  mov: 'video/quicktime',
+  webm: 'video/webm'
+}
+const extOf = (name: string) => /\.([a-z0-9]+)\s*$/i.exec(name.trim())?.[1]?.toLowerCase() ?? ''
+export const isVideoFile = (name?: string | null): boolean => !!name && extOf(name) in VIDEO_TYPES
+export const videoTypeOf = (name: string): string | undefined => VIDEO_TYPES[extOf(name)]
+
 export function sourceOfFile(name: string): ArtifactSource | undefined {
   const ext = /\.([a-z0-9]+)\s*$/i.exec(name.trim())?.[1]?.toLowerCase()
   if (ext === 'pdf') return 'PDF'
