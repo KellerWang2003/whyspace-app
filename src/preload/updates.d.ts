@@ -11,11 +11,17 @@ export type UpdateState = {
   status: UpdateStatus
   // The version that's coming, while it downloads and once it's ready.
   next?: string
+  // What's ready is a small update: new screens for the version running, with no number of its own. It only needs
+  // Reload (src/main/screens/).
+  small?: boolean
 }
 
 export type UpdatesApi = {
   state: () => Promise<UpdateState>
   onState: (listener: (state: UpdateState) => void) => () => void
-  // Quits and opens the new version. Only does something while `ready`.
+  // Quits and opens the new version, or loads the windows again for a small update. Only does something while
+  // `ready`.
   install: () => void
+  // This page is up, so a small update that's new here can stay.
+  alive: () => void
 }

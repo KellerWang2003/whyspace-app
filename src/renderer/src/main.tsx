@@ -1,6 +1,6 @@
 import './styles/globals.css'
 
-import { lazy, StrictMode, Suspense } from 'react'
+import { lazy, StrictMode, Suspense, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { coverUp, OpeningCover, savedSession } from './app/opening'
 import { platform } from './lib/platform'
@@ -11,6 +11,13 @@ const App = lazy(() => import('./App'))
 const WebAnalytics = lazy(() =>
   import('./components/app/web-analytics').then((m) => ({ default: m.WebAnalytics }))
 )
+
+// Once the app has drawn, the desktop app hears that these screens work. New ones that never say so are put away for
+// the ones the app came with (src/main/screens/).
+function Alive() {
+  useEffect(() => platform.updates.alive?.(), [])
+  return null
+}
 
 // The overlay's own window (screens/overlay-window.tsx) is see-through, with no title bar
 // (styles/globals.css, :root[data-overlay-window]).
@@ -41,6 +48,7 @@ if (!signingOut)
     <StrictMode>
       <Suspense fallback={null}>
         <App />
+        <Alive />
       </Suspense>
       {platform.kind === 'web' && import.meta.env.PROD && (
         <Suspense fallback={null}>

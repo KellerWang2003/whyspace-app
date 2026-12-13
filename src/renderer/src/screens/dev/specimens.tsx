@@ -861,10 +861,23 @@ function Overlays({ project }: { project: Project }) {
               />
             </div>
           </Specimen>
+          <Specimen name="VersionRow · small update ready">
+            <div className="w-72 rounded-md border bg-popover p-1 text-popover-foreground">
+              <VersionRow
+                update={{ version: '1.0.0', status: 'ready', small: true }}
+                onRestart={() => {}}
+              />
+            </div>
+          </Specimen>
           {/* Above you at the bottom of the nav, once a new version has downloaded (app/main-nav.tsx). */}
           <Specimen name="UpdateRow · update ready">
             <div className="w-64 rounded-md bg-sidebar p-2">
               <UpdateRow next="1.1.0" onRestart={() => {}} />
+            </div>
+          </Specimen>
+          <Specimen name="UpdateRow · small update ready">
+            <div className="w-64 rounded-md bg-sidebar p-2">
+              <UpdateRow onRestart={() => {}} />
             </div>
           </Specimen>
           <Specimen name="Popover">
