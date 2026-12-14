@@ -571,6 +571,8 @@ export let MEMBERS: string[] = []
 export let ME: Person = { id: '', name: '', email: '', role: '' }
 // The email you sign in with. A new account has it before it has a profile.
 export let ACCOUNT_EMAIL = ''
+// The name on your profile, which a new account has before it's in a workspace.
+export let ACCOUNT_NAME = ''
 // The address you asked to change it to, until you open the link we sent there.
 export let NEW_EMAIL = ''
 // The invites people in the workspace sent that are still waiting.
@@ -1049,6 +1051,7 @@ function shape({ rows: all, userId, email, newEmail, photos }: Loaded): void {
   const now = new Date()
   const me = all.profiles.find((p) => p.user_id === userId)
   ACCOUNT_EMAIL = email
+  ACCOUNT_NAME = me?.name ?? ''
   NEW_EMAIL = newEmail
 
   // Your workspaces, in the order you joined them.

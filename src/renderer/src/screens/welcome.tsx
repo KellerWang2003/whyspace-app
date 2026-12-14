@@ -37,6 +37,7 @@ import { askAgainAboutInvite, putOffInvite, putOffInvites } from '@/lib/invite-l
 import { useStore } from '@/lib/store'
 import {
   ACCOUNT_EMAIL,
+  ACCOUNT_NAME,
   MY_INVITES,
   WORKSPACES,
   change,
@@ -130,6 +131,13 @@ export function CreateWorkspaceSoon() {
   )
 }
 
+// A new workspace's name to start from, "Keller’s workspace", so most people can just press Create.
+// Empty when the account has no name yet.
+function suggestedName(): string {
+  const first = ACCOUNT_NAME.trim().split(/\s+/)[0]
+  return first ? `${first}’s workspace` : ''
+}
+
 // "Create your workspace", whenever you're in none. Same layout as signing in, with the tied cards
 // in the panel. Invites sent to your email wait until you've made yours, then open over Today
 // (InvitedDialog, below). While creating a workspace is closed, the invites are the way in, so
@@ -138,7 +146,9 @@ export function CreateWorkspaceStep({ closed = INVITE_ONLY }: { closed?: boolean
   const id = useId()
   useDataVersion()
   const invites = MY_INVITES
-  const [name, setName] = useState('')
+  // null until they type, so the suggested name fills in once the account has loaded.
+  const [typed, setName] = useState<string | null>(null)
+  const name = typed ?? suggestedName()
   // What's being saved: 'create', or the id of the invite being taken.
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -200,6 +210,7 @@ export function CreateWorkspaceStep({ closed = INVITE_ONLY }: { closed?: boolean
                   autoComplete="organization"
                   className="h-10"
                   value={name}
+                  onFocus={(e) => e.currentTarget.select()}
                   onChange={(e) => setName(e.target.value)}
                 />
                 {error && <FieldError>{error}</FieldError>}
@@ -417,7 +428,7 @@ export function WorkspaceDialog() {
 }
 
 function CreateWorkspace({ onClose }: { onClose: () => void }) {
-  const [name, setName] = useState('')
+  const [name, setName] = useState(suggestedName)
   const [busy, setBusy] = useState(false)
 
   async function create(e: FormEvent) {
@@ -449,6 +460,7 @@ function CreateWorkspace({ onClose }: { onClose: () => void }) {
               autoFocus
               autoComplete="organization"
               value={name}
+              onFocus={(e) => e.currentTarget.select()}
               onChange={(e) => setName(e.target.value)}
               placeholder="Your team or company"
             />
