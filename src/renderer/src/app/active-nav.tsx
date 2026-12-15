@@ -36,7 +36,6 @@ import {
 } from 'lucide-react'
 import { WhyspaceMark } from '@/components/brand/logo'
 import { ProjectMark } from '@/components/app/project-mark'
-import { PersonAvatar } from '@/components/app/person'
 import { Sidebar, SidebarContent } from '@/components/ui/sidebar'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -91,7 +90,6 @@ import {
   agentWorking,
   myThreads,
   pinnedProjects,
-  peopleIn,
   splitThreads,
   workState
 } from './active-model'
@@ -2051,11 +2049,8 @@ function ThreadRows({
           <span className="flex size-5 shrink-0 items-center justify-center">
             <ThreadIcon thread={t} className="size-4" style={{ color: pigmentOf(t) }} />
           </span>
+          {/* No faces here (Keller, Dec 15): the row is the thread's icon and name, with its ⋯ on hover. */}
           <span className="min-w-0 flex-1 truncate">{t.name}</span>
-          {/* Who's working here gives way to the ⋯ on hover. */}
-          <span className="flex shrink-0 group-focus-within/thread:opacity-0 group-hover/thread:opacity-0 group-has-data-popup-open/thread:opacity-0 in-data-dragging:opacity-100!">
-            <Faces ids={peopleIn(project.id, t.id, tasks)} />
-          </span>
         </a>
         <div className="absolute top-1/2 right-1 flex -translate-y-1/2 items-center opacity-0 group-focus-within/thread:opacity-100 group-hover/thread:opacity-100 has-data-popup-open:opacity-100 in-data-dragging:hidden">
           <ThreadMenu
@@ -2186,17 +2181,6 @@ function useThreadDrag(projectId: string, all: string[]) {
       moveThread(projectId, was.id, before)
     }
   }
-}
-
-function Faces({ ids, max = 3 }: { ids: string[]; max?: number }) {
-  if (!ids.length) return null
-  return (
-    <span className="flex shrink-0 -space-x-1.5">
-      {ids.slice(0, max).map((id) => (
-        <PersonAvatar key={id} id={id} className="size-5 border border-background" />
-      ))}
-    </span>
-  )
 }
 
 // Where you are among the pages (Keller, Dec 4): a dot for Active projects, then one per active project, centered

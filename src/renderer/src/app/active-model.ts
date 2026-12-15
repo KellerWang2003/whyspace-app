@@ -132,17 +132,6 @@ export function splitThreads(threads: Thread[], mine: Set<string>): [Thread[], T
   return [yours, threads.filter((t) => !mine.has(t.id))]
 }
 
-/** Teammates working in a thread now: live in a tool, or with a knot in progress there. Not you. */
-export function peopleIn(projectId: string, part: string, tasks: Task[]): string[] {
-  const live = ACTIVITY.filter(
-    (a) => a.state === 'active' && a.project === projectId && a.part === part
-  ).map((a) => a.who)
-  const busy = tasks
-    .filter((t) => t.status === 'prog' && t.part === part && projectIdOf(t.project) === projectId)
-    .flatMap((t) => [t.owner, ...(t.assignees ?? [])])
-  return [...new Set([...live, ...busy])].filter((id) => id && id !== ME.id && stillHere(id))
-}
-
 // `live`: working right now (an activity), not only a task in progress. `tool`: the AI tool they're in.
 export type Doing = { who: string; part: string; text: string; live?: boolean; tool?: string }
 
