@@ -25,7 +25,15 @@ import { practicing } from '@/lib/practice'
 /** The one-time tips. `connect` is the Connect your AI tools pop-up your first project opens
  * (components/app/connect-tools-dialog.tsx). */
 export type Tip =
-  'decisions' | 'first-decision' | 'pin' | 'swipe-1' | 'swipe-2' | 'overview' | 'connect' | 'tour'
+  | 'decisions'
+  | 'first-decision'
+  | 'pin'
+  | 'swipe-1'
+  | 'swipe-2'
+  | 'overview'
+  | 'connect'
+  | 'tour'
+  | 'connect-apps'
 
 /** What was already there when onboarding was reset. */
 type Since = {
@@ -122,6 +130,11 @@ export function markSeen(tip: Tip): void {
   update((s) => ({ ...s, seen: [...s.seen, tip] }))
 }
 
+/** Shows the tip again, for an Undo. */
+export function unmarkSeen(tip: Tip): void {
+  update((s) => ({ ...s, seen: s.seen.filter((t) => t !== tip) }))
+}
+
 // One tip at a time (the plan's first rule): every tip that's due asks for a turn, the one that matters most shows,
 // and the next shows once it's gone.
 const asking = new Map<Tip, number>()
@@ -154,7 +167,8 @@ export const RANK: Record<Tip, number> = {
   'swipe-1': 80,
   decisions: 60,
   pin: 50,
-  'first-decision': 0
+  'first-decision': 0,
+  'connect-apps': 0
 }
 
 // ---- Your first project's walkthrough ---------------------------------------------------------------------------------

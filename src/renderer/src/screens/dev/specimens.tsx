@@ -174,6 +174,7 @@ import { useStore } from '@/lib/store'
 import { useGoesAgainst, useTasks } from '@/lib/work'
 import { VersionRow } from '@/components/app/account-menu'
 import { UpdateRow } from '@/app/main-nav'
+import { ConnectAppsCard } from '@/app/connect-apps-card'
 import { ComingSoon, Notifications, PhotoField } from '@/screens/account'
 import { PlanSettings } from '@/screens/plan-settings'
 import { InviteRow, LimitDialog, RoleSelect, WorkspaceAi } from '@/screens/settings'
@@ -870,6 +871,12 @@ function Overlays({ project }: { project: Project }) {
             </div>
           </Specimen>
           {/* Above you at the bottom of the nav, once a new version has downloaded (app/main-nav.tsx). */}
+          {/* Above you at the bottom of the nav until it's put away; the X shows on hover (app/connect-apps-card.tsx). */}
+          <Specimen name="ConnectAppsCard">
+            <div className="w-64 rounded-md bg-sidebar p-2 pt-3">
+              <ConnectAppsCard onOpen={() => {}} onDismiss={() => {}} />
+            </div>
+          </Specimen>
           <Specimen name="UpdateRow · update ready">
             <div className="w-64 rounded-md bg-sidebar p-2">
               <UpdateRow next="1.1.0" onRestart={() => {}} />

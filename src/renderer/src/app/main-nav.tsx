@@ -24,6 +24,7 @@ import {
 import { WhyspaceMark } from '@/components/brand/logo'
 import { useUpdateReady, useUpdates } from '@/lib/use-updates'
 import { AccountMenuContent } from '@/components/app/account-menu'
+import { NavConnectApps } from './connect-apps-card'
 import { ProjectMark } from '@/components/app/project-mark'
 import { PersonAvatar } from '@/components/app/person'
 import { CountBadge } from '@/components/app/count-badge'
@@ -231,6 +232,8 @@ export function AccountFooter() {
   const update = useUpdates()
   return (
     <>
+      {/* Connect apps, until you put it away (Keller, Dec 15, app/connect-apps-card.tsx). */}
+      <NavConnectApps />
       {updateReady && (update.small || update.next) && (
         <UpdateRow next={update.next} onRestart={() => platform.updates.install()} />
       )}
