@@ -1,13 +1,12 @@
 import { X } from 'lucide-react'
 import { ToolLogo } from '@/components/app/tool-logo'
 import { navigate } from '@/lib/router'
-import { markSeen, unmarkSeen, useSeen } from './onboarding'
-import { toastUndo } from './undo'
+import { markSeen, useSeen } from './onboarding'
 
 // Connect apps (Keller, Dec 15, like Notion's): a card at the bottom of the nav, above you, that opens Settings ›
-// Connectors. Resting the pointer on it shows an X in its corner that puts it away for good, with Undo in the toast;
-// Connectors is still in the account menu. Kept per person on this computer, like onboarding's tips (app/onboarding.ts),
-// so the practice account (Debug › Reset onboarding) shows it again.
+// Connectors. Resting the pointer on it shows an X in its corner that puts it away for good, with no toast; Connectors
+// is still in the account menu. Kept per person on this computer, like onboarding's tips (app/onboarding.ts), so the
+// practice account (Debug › Reset onboarding) shows it again.
 
 /** The marks on the card: the AI tools people know best. */
 const MARKS = ['Claude', 'ChatGPT', 'Gemini']
@@ -56,14 +55,5 @@ export function ConnectAppsCard({
 export function NavConnectApps() {
   const hidden = useSeen('connect-apps')
   if (hidden) return null
-  return (
-    <ConnectAppsCard
-      onDismiss={() => {
-        markSeen('connect-apps')
-        toastUndo('Connect apps is hidden. Connectors is still in your account menu.', () =>
-          unmarkSeen('connect-apps')
-        )
-      }}
-    />
-  )
+  return <ConnectAppsCard onDismiss={() => markSeen('connect-apps')} />
 }

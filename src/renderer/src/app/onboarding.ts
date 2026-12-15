@@ -130,11 +130,6 @@ export function markSeen(tip: Tip): void {
   update((s) => ({ ...s, seen: [...s.seen, tip] }))
 }
 
-/** Shows the tip again, for an Undo. */
-export function unmarkSeen(tip: Tip): void {
-  update((s) => ({ ...s, seen: s.seen.filter((t) => t !== tip) }))
-}
-
 // One tip at a time (the plan's first rule): every tip that's due asks for a turn, the one that matters most shows,
 // and the next shows once it's gone.
 const asking = new Map<Tip, number>()
