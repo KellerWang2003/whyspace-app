@@ -1,7 +1,7 @@
 import { useContext, type ReactElement } from 'react'
 import { cn } from '@/lib/utils'
 import { FilterId, INK, Layer, Ribbon, Scene, Tile, ease, useClock, type End, type P } from './kit'
-import { PIGMENT, blobPath } from '../hand'
+import { PIGMENT } from '../hand'
 import { mixHex } from '../tint'
 
 /* The illustration set (Keller, Nov 11 2026). Two kinds of piece:
@@ -188,78 +188,38 @@ const CreateWorkspace = ({ motion = 'off' }: Props) => {
 }
 
 
-// ---- MOCK (scratch, round 2 of the Create your workspace art: abstract) ----
+// ---- MOCK (scratch, round 3: the table, no ribbon, lighter top) ----
 
-// D: a space drawn out. One ribbon goes round and leaves the loop open where it started.
-const WsLoop = ({ motion = 'off' }: Props) => {
-  const { c, out } = useMotion(motion, 5.4, 2.0)
-  return (
-    <g opacity={1 - out}>
-      <R
-        color={INK.leaf}
-        w={14}
-        start="cut"
-        end="notch"
-        pts={[
-          [150, 62],
-          [184, 96],
-          [186, 150],
-          [146, 188],
-          [92, 186],
-          [56, 150],
-          [56, 98],
-          [92, 62],
-          [132, 54],
-          [168, 40]
-        ]}
-        draw={span(c, 0.1, 1.8)}
-      />
-    </g>
-  )
-}
-
-// E: three washes bloom one after the other and meet; where they overlap the color deepens.
-const WASHES: [string, number, number, number, number][] = [
-  [INK.leaf, 64, 60, 96, 3],
-  [INK.apricot, 108, 74, 92, 8],
-  [INK.sky, 82, 112, 90, 14]
-]
-const WsWashes = ({ motion = 'off' }: Props) => {
-  const { c, out } = useMotion(motion, 5.4, 1.8)
-  return (
-    <g opacity={1 - out}>
-      {WASHES.map(([color, x, y, size, seed], i) => {
-        const k = span(c, i * 0.35, i * 0.35 + 0.7)
-        const m = size / 2
-        return k <= 0 ? null : (
-          <g key={i} transform={`translate(${x + m} ${y + m}) scale(${0.6 + 0.4 * k}) translate(${-m} ${-m})`} opacity={k}>
-            <Layer opacity={0.55}>
-              <path d={blobPath(size, seed)} fill={color} />
+// The tabletop settles, then three blank cards land on it, one after the other.
+const tableArt = (tone: number) =>
+  function WsTable({ motion = 'off' }: Props) {
+    const { c, out } = useMotion(motion, 5.4, 1.6)
+    const top = span(c, 0, 0.5)
+    const card = (a: number) => span(c, a, a + 0.4)
+    const cards: [number, number, number, string, number][] = [
+      [74, 98, -8, INK.peach, 0.4],
+      [112, 92, 4, INK.apricot, 0.55],
+      [150, 102, -3, INK.peach, 0.7]
+    ]
+    return (
+      <g opacity={1 - out}>
+        <g opacity={top}>
+          <Layer opacity={tone}>
+            <rect x={46} y={80} width={150} height={104} rx={16} fill={INK.wood} transform="rotate(-3 121 132)" />
+          </Layer>
+        </g>
+        {cards.map(([x, y, r, fill, at], i) => (
+          <g key={i} opacity={card(at)} transform={`translate(0 ${(1 - card(at)) * -8})`}>
+            <Layer opaque>
+              <rect x={x} y={y} width={32} height={44} rx={4} fill={i === 1 ? mixHex(fill, PIGMENT.paper, 0.55) : fill} transform={`rotate(${r} ${x + 16} ${y + 22})`} />
             </Layer>
           </g>
-        )
-      })}
-    </g>
-  )
-}
-
-// F: three threads come in from the edges and meet in a soft clearing.
-const WsMeet = ({ motion = 'off' }: Props) => {
-  const { c, out } = useMotion(motion, 5.4, 2.2)
-  const clearing = span(c, 0, 0.5)
-  return (
-    <g opacity={1 - out}>
-      <g opacity={clearing}>
-        <Layer opacity={0.7}>
-          <ellipse cx={122} cy={122} rx={44} ry={40} fill={INK.peach} />
-        </Layer>
+        ))}
       </g>
-      <R color={INK.leaf} w={11} start="cut" end="notch" pts={[[24, 92], [64, 80], [100, 98], [124, 116]]} draw={span(c, 0.4, 1.3)} />
-      <R color={INK.apricot} w={11} start="cut" end="notch" pts={[[222, 96], [186, 84], [152, 100], [126, 120]]} draw={span(c, 0.6, 1.5)} />
-      <R color={INK.sky} w={11} start="cut" end="notch" pts={[[124, 220], [104, 190], [112, 152], [124, 126]]} draw={span(c, 0.8, 1.7)} />
-    </g>
-  )
-}
+    )
+  }
+const WsTableLight = tableArt(0.5)
+const WsTableLighter = tableArt(0.3)
 
 // A ribbon end tossed in from off the edge, just reaching the open hands.
 const Join = () => (
@@ -694,9 +654,8 @@ export const ILLO = {
     view: '64 53 161 179',
     Art: CreateWorkspace
   },
-  'ws-d': { label: 'Create your workspace', kind: 'ribbon', where: 'mock', view: '40 30 160 172', Art: WsLoop },
-  'ws-e': { label: 'Create your workspace', kind: 'ribbon', where: 'mock', view: '62 58 134 146', Art: WsWashes },
-  'ws-f': { label: 'Create your workspace', kind: 'ribbon', where: 'mock', view: '20 40 210 180', Art: WsMeet },
+  'ws-g': { label: 'Create your workspace', kind: 'ribbon', where: 'mock', view: '40 72 164 120', Art: WsTableLight },
+  'ws-h': { label: 'Create your workspace', kind: 'ribbon', where: 'mock', view: '40 72 164 120', Art: WsTableLighter },
   join: {
     label: 'Join from an invite',
     kind: 'person',
