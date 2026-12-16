@@ -52,7 +52,7 @@ export function AuthSplit({ art, children }: { art?: ReactNode; children: ReactN
   )
 }
 
-/** The tied cards, in the middle of the panel. */
+/** The table with the work laid out on it, in the middle of the panel. */
 export const WorkspaceArt = () => (
   <Illo
     name="create-workspace"
