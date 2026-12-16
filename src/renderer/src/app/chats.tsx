@@ -96,6 +96,7 @@ import {
   switchWorkspace,
   useDataVersion,
   type Decision,
+  type DuetLine,
   type Status
 } from '@/lib/workspace'
 import { duetOf } from './duet'
@@ -1187,6 +1188,7 @@ export function Message({
           <p className="text-xs text-muted-foreground">{fromLine(m)}</p>
         )}
         <LogUnder m={m} onOpen={onOpen} />
+        <AnswerSaved m={m} quoted={quoted} onOpen={onOpen} />
         {reply && <DuetReply reply={reply} askedAt={m.at} onChange={onQuote} />}
         {waiting && (
           <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">
@@ -1335,6 +1337,34 @@ function DecisionCard({
   if (!d) return null
   return (
     <Slip decision={d} onOpen={() => onOpen(d.id)} action={action} className="w-full max-w-md" />
+  )
+}
+
+// Your answer to a teammate's question is saved as your decision the moment you send it (Keller, Dec 16): under
+// your answer, on a strand like a logged decision, "Saved as your decision" and its card, in the words the
+// question suggested. No message from your Bobbin.
+function AnswerSaved({
+  m,
+  quoted,
+  onOpen
+}: {
+  m: ChatMsg
+  quoted?: ChatMsg
+  onOpen: (to: string) => void
+}) {
+  useDataVersion()
+  if (m.who !== ME.id || m.duet || !quoted?.ask) return null
+  const l = duetOf(ME.id).find((x) => x.id === quoted.ask)
+  const d = standing(l?.saved)
+  if (!d) return null
+  return (
+    <Strand
+      color={pigmentOf(threadOf(d.project, d.part))}
+      className="flex flex-col items-start gap-1"
+    >
+      <span className="py-0.5 text-xs font-medium">Saved as your decision</span>
+      <Slip decision={d} onOpen={() => onOpen(d.id)} className="w-full max-w-md" />
+    </Strand>
   )
 }
 
@@ -1746,17 +1776,8 @@ function Offers({
     if (!l || !answer || l.saved || answer === l.draft) continue
     const mine = msgs.filter((x) => x.who === ME.id && !x.duet && x.quote === m.id).pop()
     if (!mine || daysAgo(mine.at) !== 0) continue
-    offers.push(
-      <Offer
-        key={`s-${l.id}`}
-        text="Save your answer as a decision, so I can answer this next time."
-      >
-        <SaveAsDecision
-          suggestion={answerSuggestion(l, answer)}
-          onSave={(title) => saveAnswer(l, title)}
-        />
-      </Offer>
-    )
+    // Saved the moment you answer (Keller, Dec 16), and shown under your answer (AnswerSaved).
+    offers.push(<SaveAtOnce key={`s-${l.id}`} line={l} title={answerSuggestion(l, answer)} />)
   }
   for (const m of msgs) {
     const s = m.clash ? settlingOf(chat, m) : undefined
@@ -1775,6 +1796,19 @@ function Offers({
     )
   }
   return <>{offers}</>
+}
+
+// Saves your answer as your decision once, as soon as it's there to save.
+const savingAnswers = new Set<string>()
+function SaveAtOnce({ line, title }: { line: DuetLine; title: string }) {
+  useEffect(() => {
+    if (savingAnswers.has(line.id)) return
+    savingAnswers.add(line.id)
+    void saveAnswer(line, title).then((ok) => {
+      if (!ok) savingAnswers.delete(line.id)
+    })
+  }, [line, title])
+  return null
 }
 
 export function Offer({ text, children }: { text: string; children: ReactNode }) {

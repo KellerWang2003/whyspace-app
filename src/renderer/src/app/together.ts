@@ -40,15 +40,9 @@ export function saveAnswer(line: DuetLine, title: string, why?: string): Promise
         chatMessageId: question?.id
       }
     })
+    // It shows under your answer in the chat (AnswerSaved in chats.tsx), never as a message from your Bobbin
+    // (Keller, Dec 16).
     await markAnswerSaved(line.id, id)
-    if (chat)
-      await sendChatMessage({
-        chatId: chat.id,
-        body: 'Saved as your decision. Next time I can answer this.',
-        byDuet: true,
-        onlyForAuthor: true,
-        cards: [id]
-      })
   }, 'Saved as your decision')
 }
 
