@@ -472,7 +472,7 @@ export function ClashBlock({
               </form>
               {/* The quieter ways out sit under the two answers, in line with them. */}
               <div className="-ml-3 flex flex-wrap items-center">
-                {talkIt(clash?.asked ? `Talk with ${name}` : `Ask ${name} why`)}
+                {talkIt(`Talk with ${name}`)}
                 {notAClash}
               </div>
             </div>

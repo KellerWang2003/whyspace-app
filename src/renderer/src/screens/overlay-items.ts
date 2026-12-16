@@ -196,7 +196,7 @@ export function useOverlay(where: Where | undefined): {
           })
         })
       },
-      ...(talk ? [{ label: `Ask ${name} why`, icon: 'talk' as const }] : [])
+      ...(talk ? [{ label: `Talk with ${name}`, icon: 'talk' as const }] : [])
     ]
     return [
       {

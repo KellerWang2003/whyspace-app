@@ -9,7 +9,7 @@ import {
   WORKSPACE,
   isLoaded
 } from '@/lib/workspace'
-import { demoRound } from '@/lib/demo'
+import { demoRound, demoStory } from '@/lib/demo'
 import { practicing } from '@/lib/practice'
 
 // What Whyspace teaches, and when (Keller, Dec 6, the plan: https://claude.ai/artifact/6DNSDn8xtk4TmkTvya2RYZ). One
@@ -114,8 +114,13 @@ export function startOnboarding(): void {
   write({ seen: mine().length ? ['first-decision'] : [] })
 }
 
+/** Whether the demo account is in its story's workspace, where no tip, walkthrough or Start here shows (Keller,
+ * Dec 16): it went through onboarding in the workspace it made first (lib/demo.ts). */
+const inDemoStory = (): boolean => !!WORKSPACE.id && WORKSPACE.id === demoStory()
+
 /** Whether you've seen the tip. Until Whyspace has loaded for you, every tip counts as seen, so none flashes up. */
-export const hasSeen = (tip: Tip): boolean => stateOf()?.seen.includes(tip) ?? true
+export const hasSeen = (tip: Tip): boolean =>
+  inDemoStory() || (stateOf()?.seen.includes(tip) ?? true)
 
 /** Whether you've seen the tip, for what changes with it. It draws again only when that does. */
 export const useSeen = (tip: Tip): boolean => useSyncExternalStore(subscribe, () => hasSeen(tip))
@@ -187,13 +192,14 @@ export function startTour(project: string): void {
 /** The card the walkthrough shows on this project, or null when it isn't on here. */
 export function tourStep(project: string): number | null {
   const s = stateOf()
+  if (inDemoStory()) return null
   return s?.tour?.project === project && !s.seen.includes('tour') ? s.tour.step : null
 }
 
 /** Whether the walkthrough is on, anywhere. */
 export const touring = (): boolean => {
   const s = stateOf()
-  return !!s?.tour && !s.seen.includes('tour')
+  return !inDemoStory() && !!s?.tour && !s.seen.includes('tour')
 }
 
 /** On to the next card. Past the last one it's over. */
@@ -227,10 +233,10 @@ export type Step = { id: StepId; label: string; done: boolean }
 /** Whether Start here still shows: it hasn't been closed or finished. */
 export const startHereOpen = (): boolean => {
   const s = stateOf()
-  return !!s && !s.start
+  return !inDemoStory() && !!s && !s.start
 }
 /** Whether Start here is over, closed or done, which is when the decisions hint comes. */
-export const startHereOver = (): boolean => !!stateOf()?.start
+export const startHereOver = (): boolean => inDemoStory() || !!stateOf()?.start
 
 /** Start here's steps, each ticked by what you've done (after a reset, only what you did since). Create a project
  * starts ticked. Invite your team only shows to members, who are the ones who invite. Someone who joined a workspace
@@ -302,7 +308,7 @@ export function pressedConnect(): void {
  * decision logged long before the reset, from another workspace you switched to, doesn't count. */
 export function firstDecisionLanded(): boolean {
   const s = stateOf()
-  if (!s || s.seen.includes('first-decision')) return false
+  if (!s || inDemoStory() || s.seen.includes('first-decision')) return false
   const since = s.since
   const landed = mine().some(
     (d) =>

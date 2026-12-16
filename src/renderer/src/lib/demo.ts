@@ -16,10 +16,14 @@ export const isDemo = (email: string | null | undefined): boolean =>
 let settling: Promise<void> = Promise.resolve()
 let round = 0
 let opened = false
+let storyWorkspace: string | null = null
 /** Waits while the demo account's sign-in is clearing what the last demo made (lib/workspace.ts loads after it). */
 export const demoSettled = (): Promise<void> => settling
 /** Goes up each time the demo starts over, so onboarding reads itself again (app/onboarding.ts). */
 export const demoRound = (): number => round
+/** The demo story's workspace, once the demo account has started over: no tips or walkthroughs show there (Keller,
+ * Dec 16), since the demo goes through onboarding in the workspace it makes first (app/onboarding.ts). */
+export const demoStory = (): string | null => storyWorkspace
 
 /** Starts the demo over once the demo account has signed in (`signedIn` settles when signing in is over). */
 export function startDemo(signedIn: Promise<void>): void {
@@ -60,6 +64,7 @@ async function clearLastDemo(): Promise<void> {
     .is('left_at', null)
     .order('joined_at')
   if (joinedError) throw joinedError
+  storyWorkspace = joined?.[0]?.workspace_id ?? null
   const later = (joined ?? []).slice(1).map((j) => j.workspace_id)
   if (later.length) {
     const { error: gone } = await supabase

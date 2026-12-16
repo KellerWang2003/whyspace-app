@@ -569,11 +569,12 @@ export function useNeedsItems(rows: Row[]): NeedsItem[] {
                 icon: 'task',
                 run: () => void change(() => clashKnot(d, other), 'Task created for today')
               },
-              // Your Duet brings you both into one conversation in Chats, with each decision and why.
+              // Your Duet brings you both into one conversation in Chats, with each decision and why. Talk with,
+              // like on the other person's card (Keller, Dec 16).
               ...(canTalkOver(d, other)
                 ? [
                     {
-                      label: `Ask ${name} why`,
+                      label: `Talk with ${name}`,
                       icon: 'talk' as const,
                       run: () => void talkOver(d, other)
                     }
