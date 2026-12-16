@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { ArtifactThumb, RowBody } from '@/components/app/artifact-card'
+import { ArtifactThumb, RowBody, threadTintOf } from '@/components/app/artifact-card'
 import { SourceLogo } from '@/components/app/source-logo'
 import { ToolLogo } from '@/components/app/tool-logo'
 import { projectWash, useProjectIcon } from '@/components/app/project-icon'
@@ -10,6 +10,7 @@ import { ACTIVITY, ME, PROJECTS, stillHere, type Activity } from '@/lib/workspac
 import { cn } from '@/lib/utils'
 import { SIDE_CARD } from './project-side'
 import { openArtifact } from './artifact-open'
+import { ThreadIcon } from './thread-ui'
 import { threadOf } from './threads'
 import { useArtifactsOf, type Item } from './work'
 
@@ -19,6 +20,7 @@ import { useArtifactsOf, type Item } from './work'
 // (Keller, Dec 4). A thread's page shows that thread's, a project's Home the project's, Today all of yours.
 // Projects first (Keller, Dec 10): one card per project on a light wash of its color, with its mark and name, and in
 // it a paper card for each person working there. The AI tools a person is in sit once as logos beside their name.
+// Work that isn't in an artifact still has a picture: its AI tool's logo on the thread's wash (WorkThumb).
 // Each row is one line: a sentence too long for it fades out at its end and slides into view on hover (SlideText).
 // The line under it says its thread and, when they're in more than one tool, which tool.
 
@@ -234,9 +236,8 @@ function OnItRow({
   const open = artifact ? () => openArtifact(artifact.id) : undefined
   return (
     <RowBody
-      pic={artifact && <ArtifactThumb artifact={artifact} />}
+      pic={artifact ? <ArtifactThumb artifact={artifact} /> : <WorkThumb activity={a} />}
       mark={logo && <SourceLogo source={logo} className="size-3.5" />}
-      keepMark={!!artifact}
       name={<SlideText text={artifact?.name ?? a.aiDoing ?? a.doing} />}
       meta={meta && <span className="text-xs text-muted-foreground">{meta}</span>}
       inset="pl-12"
@@ -247,6 +248,23 @@ function OnItRow({
         !open && 'hover:bg-transparent'
       )}
     />
+  )
+}
+
+// The picture for work that isn't in an artifact (Keller, Dec 16): the artifact picture's tile, on its thread's
+// wash, with the AI tool it's in at its middle, so every row has a picture. Work in Whyspace itself shows its thread.
+function WorkThumb({ activity: a }: { activity: Activity }) {
+  return (
+    <span
+      className="flex h-10 w-14 shrink-0 items-center justify-center rounded-picture border bg-thread-tray"
+      style={threadTintOf(a.project, a.part)}
+    >
+      {a.tool ? (
+        <ToolLogo tool={a.tool} className="size-4" />
+      ) : (
+        <ThreadIcon thread={threadOf(a.project, a.part)} className="size-4" />
+      )}
+    </span>
   )
 }
 

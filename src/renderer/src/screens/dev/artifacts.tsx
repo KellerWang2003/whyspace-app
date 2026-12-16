@@ -618,7 +618,7 @@ export function ArtifactsSection() {
       </Group>
       <Group
         title="Who’s on what"
-        note="Home, a thread and Today, on a side card like Events. Projects first (Keller, Dec 10): one card per project on a light wash of its color with its mark and name, and in it one paper card per person working there right now: their face, name and three dots (still when motion is reduced), then what they're on, one artifact row each under their name: its thumbnail, its tool's logo and name, each row with its thread and, when they're in more than one, the AI tool, with no time. The AI tools they're in sit once as logos at the right of their name, and every row is one line: a sentence too long for it fades out at its end and slides into view on hover. Three show, then Show N more. Nobody working: “No one is working on anything yet.”"
+        note="Home, a thread and Today, on a side card like Events. Projects first (Keller, Dec 10): one card per project on a light wash of its color with its mark and name, and in it one paper card per person working there right now: their face, name and three dots (still when motion is reduced), then what they're on, one artifact row each under their name: its thumbnail, its tool's logo (none for a doc kept in Whyspace, with no gap) and name, or for work that isn't in an artifact its AI tool's logo on the thread's wash and the sentence, each row with its thread and, when they're in more than one, the AI tool, with no time. The AI tools they're in sit once as logos at the right of their name, and every row is one line: a sentence too long for it fades out at its end and slides into view on hover. Three show, then Show N more. Nobody working: “No one is working on anything yet.”"
       >
         <div className="flex flex-wrap items-start gap-x-6 gap-y-8">
           <Specimen name="Two people" className="block w-80">
@@ -642,6 +642,21 @@ export function ArtifactsSection() {
                 doing={pictures
                   .slice(0, 5)
                   .map((a, i) => activity(another, a.id, i % 2 ? undefined : 'ChatGPT'))}
+                artifacts={pictures}
+              />
+            </div>
+          </Specimen>
+          <Specimen name="Not in an artifact" className="block w-80">
+            <div className={cn(SIDE_CARD, 'p-(--side-inner-pad)')}>
+              <PersonCard
+                id={teammate}
+                doing={[
+                  {
+                    ...activity(teammate, undefined, 'Claude Code'),
+                    aiDoing: 'Adding Sign in with Google'
+                  },
+                  activity(teammate, pictures[0].id, 'Claude Code')
+                ]}
                 artifacts={pictures}
               />
             </div>

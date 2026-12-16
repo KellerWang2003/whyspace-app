@@ -636,7 +636,6 @@ export function ArtifactRow({
       <RowBody
         pic={<ArtifactThumb artifact={a} />}
         mark={logo && <SourceLogo source={logo} className="size-3.5 shrink-0" />}
-        keepMark
         name={a.name}
         end={on.length ? <Faces people={on} /> : undefined}
         meta={meta}
