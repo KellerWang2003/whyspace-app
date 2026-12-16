@@ -130,8 +130,8 @@ export function CreateWorkspaceSoon() {
   )
 }
 
-// "Create your workspace", whenever you're in none. Same layout as signing in, with the tied cards
-// in the panel. Invites sent to your email wait until you've made yours, then open over Today
+// "Create your workspace", whenever you're in none. Same layout as signing in, with the table of
+// cards in the panel. Invites sent to your email wait until you've made yours, then open over Today
 // (InvitedDialog, below). While creating a workspace is closed, the invites are the way in, so
 // they list here, with a row that says "Coming soon" where the form goes.
 export function CreateWorkspaceStep({ closed = INVITE_ONLY }: { closed?: boolean }) {
