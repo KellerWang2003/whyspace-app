@@ -76,8 +76,9 @@ export function plainSummary(u: Updates): string {
 // starts from, and the count of changes and the updated artifacts under it keep coming in.
 export const FRESH_FOR_MS = 8 * 60 * 60 * 1000
 
-// Home and the Active projects board each keep their own: the board's is about today, Home's about your last visit.
-export type Scope = 'home' | 'board'
+// One sentence a project, shown on its Home and on the Projects overview alike (Keller, Dec 16). The board kept one
+// of its own about today before then, so a 'board' sentence still kept on a computer is simply never read.
+export type Scope = 'home'
 
 // Your Bobbin's sentences, by place and project: where they start, when they were written and what they say. Kept on
 // this computer, so opening the app again within 8 hours shows the same one without asking.

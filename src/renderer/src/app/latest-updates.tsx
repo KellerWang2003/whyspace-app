@@ -28,6 +28,7 @@ import { ThreadIcon } from './thread-ui'
 import { threadOf } from './threads'
 import {
   CAUGHT_UP,
+  NOTHING_NEW,
   plainSummary,
   useSummarySince,
   useUpdatesSentence,
@@ -180,10 +181,22 @@ function lastWeekOf(projectId: string, empty: Updates, artifacts: Item[], tasks:
   return updatesOf(projectId, since, artifacts, tasks)
 }
 
-// The section on Home. Reads your last visit, asks for the sentence, then draws LatestUpdatesCard. In a thread
-// (`part`, Home with its Thread filter on) it shows only that thread's news, in Whyspace's own words: your Duet's
-// sentences are about the whole project, so it isn't asked there.
-export function LatestUpdates({ project, part }: { project: Project; part?: string }) {
+/**
+ * A project's latest updates, as Home and the Projects overview both show them (Keller, Dec 16: the overview's card is
+ * the same thing, not a second one about today): what changed since you last marked it as seen, and your Bobbin's
+ * sentence on it, the one sentence for both places. `fresh` is the real news, without Whiskr's demo week. `ask` false
+ * leaves your Bobbin out, for Home in a thread.
+ */
+export function useLatestUpdates(
+  project: Project,
+  ask = true
+): {
+  updates: Updates
+  fresh: Updates
+  said: Said
+  refresh: (() => void) | null
+  marked: boolean
+} {
   useDataVersion()
   useSeen()
   const demo = project.name === DEMO_PROJECT
@@ -194,19 +207,33 @@ export function LatestUpdates({ project, part }: { project: Project; part?: stri
   const marked = markedSeen(project.id)
   const updates =
     demo && !marked && !hasUpdates(fresh) ? lastWeekOf(project.id, fresh, artifacts, tasks) : fresh
-  const shown = part ? onlyPart(updates, part) : updates
   const { said, refresh } = useUpdatesSentence(
     'home',
     project.id,
-    part ? { ...updates, artifacts: [], changes: [] } : updates
+    ask ? updates : { ...updates, artifacts: [], changes: [] }
   )
-  const shownSaid: Said = !hasUpdates(shown)
-    ? marked
-      ? { state: 'plain', text: CAUGHT_UP }
-      : said
-    : part
-      ? { state: 'plain', text: plainSummary(shown) }
-      : said
+  return {
+    updates,
+    fresh,
+    said: !hasUpdates(updates) && marked ? { state: 'plain', text: CAUGHT_UP } : said,
+    refresh,
+    marked
+  }
+}
+
+// The section on Home. Reads your last visit, asks for the sentence, then draws LatestUpdatesCard. In a thread
+// (`part`, Home with its Thread filter on) it shows only that thread's news, in Whyspace's own words: your Duet's
+// sentences are about the whole project, so it isn't asked there.
+export function LatestUpdates({ project, part }: { project: Project; part?: string }) {
+  const { updates, fresh, said, refresh, marked } = useLatestUpdates(project, !part)
+  const shown = part ? onlyPart(updates, part) : updates
+  const shownSaid: Said = !part
+    ? said
+    : !hasUpdates(shown)
+      ? marked
+        ? { state: 'plain', text: CAUGHT_UP }
+        : { state: 'plain', text: NOTHING_NEW }
+      : { state: 'plain', text: plainSummary(shown) }
   return (
     <LatestUpdatesCard
       projectId={project.id}

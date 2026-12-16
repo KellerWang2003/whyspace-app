@@ -192,8 +192,8 @@ function ExampleCard({ example: p, seed, now }: { example: Example; seed: number
         </span>
       </header>
       <h3 className="flex justify-between px-0.5 pt-1 pb-1.5 type-caption text-muted-foreground">
-        <span>Since you looked</span>
-        <span>Today</span>
+        <span>Latest updates</span>
+        <span>Since yesterday</span>
       </h3>
       <div className="flex gap-2.5 rounded-lg bg-background p-3">
         <PersonAvatar id={ME.id} agent className="size-6 shrink-0" />

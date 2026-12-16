@@ -119,7 +119,7 @@
   /* The column beside a project's knots (app/project-side.tsx), and the room an event's day and time take there. */
   --side-column-w: 300px;
   /* The active-projects nav's expanded cards (app/active-nav.tsx, a demo): a card's least width, and the fixed
-     heights of its Since you looked and Working now rows, so every card's rows line up. */
+     heights of its Latest updates and Working now rows, so every card's rows line up. */
   --active-card-w: 21rem;
   --active-since-h: 8.5rem;
   --active-now-h: 10.25rem;

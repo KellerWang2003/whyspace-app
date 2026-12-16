@@ -16,18 +16,16 @@ import { cn } from '@/lib/utils'
 import { ARTIFACTS, DECISIONS, ME, WORKED_TOOL, firstName, type Project } from '@/lib/workspace'
 import { workState, workingNow, type Doing } from './active-model'
 import { openArtifact } from './artifact-open'
-import { peekSinceOf, useSeen } from './caught-model'
 import { useGitHub, workOf } from './github-model'
-import { updatesOf } from './latest-updates'
+import { hasUpdates, sinceWords, updatesOf, useLatestUpdates } from './latest-updates'
 import { useNeedsRows, type Row } from './today-model'
 import { openToolsPanel, useCameIn } from './tools-model'
 import { threadOf, useThreads } from './threads'
 import { ThreadIcon } from './thread-ui'
-import { useSummarySince, useUpdatesSentence } from './updates-summary'
 import { useAllTasks, useArtifacts } from './work'
 
 // One project on Active projects (Keller, Dec 6): a glance across the projects you're working in while your AI tools
-// work in them. Your Bobbin's sentence on what changed since you looked today, the quick things that need you, who's
+// work in them. Its Latest updates, the same as on its Home, the quick things that need you, who's
 // on what as a row of small cards that scrolls sideways, and at the bottom today's changes, newest first.
 
 const startOfToday = (now = new Date()) =>
@@ -41,27 +39,18 @@ const clock = new Intl.DateTimeFormat('en-US', {
 })
 const timeOf = (at: string) => clock.format(new Date(at))
 
-// Your last visit, but never before today: the card is about today.
-function sinceToday(projectId: string): string {
-  const since = peekSinceOf(projectId)
-  const today = startOfToday()
-  return since > today ? since : today
-}
-
-/** "Since you looked" and your Bobbin's sentence on today's news since then. */
+/**
+ * The project's Latest updates, the same as on its Home (Keller, Dec 16): what changed since you last marked it as seen,
+ * in your Bobbin's same sentence. Mark as seen stays on Home.
+ */
 export function BoardSince({ project }: { project: Project }) {
-  useSeen()
-  const artifacts = useArtifacts(project.id)
-  const tasks = useAllTasks()
-  const since = useSummarySince('board', project.id, sinceToday(project.id))
-  const updates = updatesOf(project.id, since, artifacts, tasks)
-  const { said } = useUpdatesSentence('board', project.id, updates)
-  const quiet = !updates.changes.length && !updates.artifacts.length
+  const { updates, said } = useLatestUpdates(project)
+  const quiet = !hasUpdates(updates) && said.state === 'plain'
   return (
     <>
       <h3 className="flex justify-between px-0.5 pt-1 pb-1.5 type-caption text-muted-foreground">
-        <span>Since you looked</span>
-        <span>{since <= startOfToday() ? 'Today' : timeOf(since)}</span>
+        <span>Latest updates</span>
+        <span>{sinceWords(updates.since)}</span>
       </h3>
       <div className="flex gap-2.5 rounded-lg bg-background p-3">
         <PersonAvatar id={ME.id} agent className="size-6 shrink-0" />
