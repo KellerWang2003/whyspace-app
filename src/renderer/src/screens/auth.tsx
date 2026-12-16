@@ -55,7 +55,7 @@ export function AuthSplit({ art, children }: { art?: ReactNode; children: ReactN
 /** The tied cards, in the middle of the panel. */
 export const WorkspaceArt = () => (
   <Illo
-    name="create-workspace"
+    name={((typeof localStorage !== 'undefined' && localStorage.getItem('mock-illo')) || 'create-workspace') as 'create-workspace'}
     className="absolute top-1/2 left-1/2 h-[46%] -translate-x-1/2 -translate-y-1/2"
   />
 )
