@@ -36,6 +36,7 @@ import {
   meetingLabel,
   sinceLabel
 } from './format'
+import { demoSettled, isDemo } from './demo'
 import { OPENED } from './links'
 import { platform } from './platform'
 import { sourceOfRow } from './artifact-sources'
@@ -956,6 +957,7 @@ let last: Loaded | null = null
 // Loads (or reloads) everything for the signed-in person.
 export async function loadWorkspace(): Promise<void> {
   const turn = ++loads
+  await demoSettled()
   const [rows, { data: auth }] = await Promise.all([loadWorkspaceRows(), supabase.auth.getUser()])
 
   const photos = await signedLinks(
@@ -1073,6 +1075,8 @@ function shape({ rows: all, userId, email, newEmail, photos }: Loaded): void {
     .sort((a, b) =>
       (joined.get(a.id)?.joined_at ?? '').localeCompare(joined.get(b.id)?.joined_at ?? '')
     )
+  // The demo account's story waits until the demo has made a workspace of its own beside it (lib/demo.ts).
+  if (isDemo(email) && WORKSPACES.length === 1 && WORKSPACES[0].ownerId === me?.id) WORKSPACES = []
   // The one to show: the workspace an email's link is about, then the one just chosen or last
   // open on this device, then the first you joined.
   const isMine = (id: string | null): id is string => !!id && WORKSPACES.some((w) => w.id === id)

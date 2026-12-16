@@ -1,0 +1,67 @@
+import { supabase } from './supabase'
+
+// The demo account (Keller, Dec 16), for showing Whyspace to people. Every time it signs in it starts like someone
+// with no workspace: Create your workspace shows, and onboarding starts from the beginning. The workspace it makes
+// then works like any other until the next sign-in, which deletes it, with everything made in it. The first
+// workspace the account joined holds the demo story (Keller's workspace on live, set up by hand); it waits in the
+// workspace menu until there's another workspace beside it, so the account never opens on it alone.
+const DEMO_EMAILS = ['demo@whyspace.app']
+
+/** Whether this email is the demo account's. */
+export const isDemo = (email: string | null | undefined): boolean =>
+  !!email && DEMO_EMAILS.includes(email.trim().toLowerCase())
+
+let settling: Promise<void> = Promise.resolve()
+let round = 0
+/** Waits while the demo account's sign-in is clearing what the last demo made (lib/workspace.ts loads after it). */
+export const demoSettled = (): Promise<void> => settling
+/** Goes up each time the demo starts over, so onboarding reads itself again (app/onboarding.ts). */
+export const demoRound = (): number => round
+
+/** Starts the demo over once the demo account has signed in (`signedIn` settles when signing in is over). */
+export function startDemo(signedIn: Promise<void>): void {
+  settling = signedIn
+    .then(clearLastDemo)
+    .catch((error) => console.error('starting the demo over failed', error))
+}
+
+async function clearLastDemo(): Promise<void> {
+  const { data: auth } = await supabase.auth.getUser()
+  if (!auth.user || !isDemo(auth.user.email)) return
+  const { data: me, error } = await supabase
+    .from('profiles')
+    .select('id')
+    .eq('user_id', auth.user.id)
+    .single()
+  if (error || !me) throw error ?? new Error('No profile for the demo account.')
+
+  // Every workspace the account owns but the one it joined first goes, as the owner deletes one, without the
+  // emails Settings' Delete workspace sends.
+  const { data: joined, error: joinedError } = await supabase
+    .from('workspace_members')
+    .select('workspace_id, joined_at')
+    .eq('profile_id', me.id)
+    .is('left_at', null)
+    .order('joined_at')
+  if (joinedError) throw joinedError
+  const later = (joined ?? []).slice(1).map((j) => j.workspace_id)
+  if (later.length) {
+    const { error: gone } = await supabase
+      .from('workspaces')
+      .delete()
+      .in('id', later)
+      .eq('owner_id', me.id)
+    if (gone) throw gone
+  }
+
+  // Onboarding from the beginning, and the next load opens on no workspace.
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith('whyspace.onboarding') && key.endsWith(me.id)) localStorage.removeItem(key)
+    }
+    localStorage.removeItem('whyspace.workspace')
+  } catch {
+    // Storage blocked: onboarding stays as it was.
+  }
+  round += 1
+}

@@ -9,6 +9,7 @@ import {
   WORKSPACE,
   isLoaded
 } from '@/lib/workspace'
+import { demoRound } from '@/lib/demo'
 import { practicing } from '@/lib/practice'
 
 // What Whyspace teaches, and when (Keller, Dec 6, the plan: https://claude.ai/artifact/6DNSDn8xtk4TmkTvya2RYZ). One
@@ -49,7 +50,7 @@ type State = {
 }
 
 const KEY = 'whyspace.onboarding'
-let cache: { id: string; state: State | null } | null = null
+let cache: { id: string; round: number; state: State | null } | null = null
 let version = 0
 const watchers = new Set<() => void>()
 const bump = (): void => {
@@ -79,12 +80,14 @@ function read(id: string): State | null {
 }
 function stateOf(): State | null {
   if (!ME.id) return null
-  if (cache?.id !== ME.id) cache = { id: ME.id, state: read(ME.id) }
+  // The demo account forgets its onboarding each time it signs in (lib/demo.ts).
+  if (cache?.id !== ME.id || cache.round !== demoRound())
+    cache = { id: ME.id, round: demoRound(), state: read(ME.id) }
   return cache.state
 }
 function write(next: State): void {
   if (!ME.id) return
-  cache = { id: ME.id, state: next }
+  cache = { id: ME.id, round: demoRound(), state: next }
   try {
     kept().setItem(keyOf(ME.id), JSON.stringify(next))
   } catch {

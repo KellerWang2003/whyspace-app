@@ -2,6 +2,7 @@
 // what comes back, so these queries never filter by "is this person allowed".
 import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js'
 import { videoTypeOf } from './artifact-sources'
+import { isDemo, startDemo } from './demo'
 import { every } from './every'
 import { sentence, toDay } from './format'
 import { platform } from './platform'
@@ -3540,7 +3541,11 @@ export async function resendConfirmation(email: string): Promise<void> {
 }
 
 export async function signIn(email: string, password: string): Promise<void> {
+  // The demo account starts over each time it signs in (lib/demo.ts), and loading waits for it.
+  let signedIn = (): void => {}
+  if (isDemo(email)) startDemo(new Promise<void>((done) => (signedIn = done)))
   const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+  signedIn()
   if (error) throw error
 }
 
