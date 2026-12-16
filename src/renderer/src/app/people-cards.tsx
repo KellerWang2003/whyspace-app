@@ -5,7 +5,6 @@ import { ToolLogo } from '@/components/app/tool-logo'
 import { projectWash, useProjectIcon } from '@/components/app/project-icon'
 import { ProjectMark } from '@/components/app/project-mark'
 import { Face, TypingDots, personName } from '@/components/app/presence'
-import { hostingOf } from '@/lib/artifact-sources'
 import { ACTIVITY, ME, PROJECTS, stillHere, type Activity } from '@/lib/workspace'
 import { cn } from '@/lib/utils'
 import { SIDE_CARD } from './project-side'
@@ -227,7 +226,8 @@ function OnItRow({
   where?: string
   tool: boolean
 }) {
-  const logo = artifact && hostingOf(artifact) !== 'hosted' ? artifact.source : undefined
+  // Where it's from, in front of its name: the tool it lives in, or the AI tool that saved it here (Keller, Dec 16).
+  const logo = artifact?.source
   const meta =
     [where, tool ? a.tool : undefined].filter(Boolean).join(' · ') ||
     (artifact && !a.tool ? 'Editing' : undefined)
