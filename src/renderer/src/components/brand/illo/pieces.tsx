@@ -188,38 +188,122 @@ const CreateWorkspace = ({ motion = 'off' }: Props) => {
 }
 
 
-// ---- MOCK (scratch, round 3: the table, no ribbon, lighter top) ----
+// ---- MOCK (scratch, round 4: what's on the 50% table) ----
 
-// The tabletop settles, then three blank cards land on it, one after the other.
-const tableArt = (tone: number) =>
-  function WsTable({ motion = 'off' }: Props) {
-    const { c, out } = useMotion(motion, 5.4, 1.6)
-    const top = span(c, 0, 0.5)
-    const card = (a: number) => span(c, a, a + 0.4)
-    const cards: [number, number, number, string, number][] = [
-      [74, 98, -8, INK.peach, 0.4],
-      [112, 92, 4, INK.apricot, 0.55],
-      [150, 102, -3, INK.peach, 0.7]
-    ]
-    return (
-      <g opacity={1 - out}>
-        <g opacity={top}>
-          <Layer opacity={tone}>
-            <rect x={46} y={80} width={150} height={104} rx={16} fill={INK.wood} transform="rotate(-3 121 132)" />
-          </Layer>
+const WRITE = 'rgba(70,66,56,0.26)'
+const Top = ({ k }: { k: number }) => (
+  <g opacity={k}>
+    <Layer opacity={0.5}>
+      <rect x={46} y={80} width={150} height={104} rx={16} fill={INK.wood} transform="rotate(-3 121 132)" />
+    </Layer>
+  </g>
+)
+const Lines = ({ x, y, ws }: { x: number; y: number; ws: number[] }) => (
+  <Layer opaque>
+    {ws.map((w, i) => (
+      <rect key={i} x={x} y={y + i * 7} width={w} height={3.4} rx={1.7} fill={WRITE} />
+    ))}
+  </Layer>
+)
+const Drop = ({ k, x, y, r, children }: { k: number; x: number; y: number; r: number; children: ReactElement }) =>
+  k <= 0 ? null : (
+    <g opacity={k} transform={`translate(${x} ${y - (1 - k) * 8}) rotate(${r})`}>
+      {children}
+    </g>
+  )
+
+// G: the work laid out. A decision, a picture and a task land on the table, like the sign-in cards.
+const WsWork = ({ motion = 'off' }: Props) => {
+  const { c, out } = useMotion(motion, 5.4, 1.6)
+  const k = (a: number) => span(c, a, a + 0.4)
+  return (
+    <g opacity={1 - out}>
+      <Top k={span(c, 0, 0.5)} />
+      <Drop k={k(0.4)} x={70} y={98} r={-8}>
+        <g>
+          <Layer opaque><rect width={34} height={46} rx={4} fill={INK.peach} /></Layer>
+          <Layer opaque><circle cx={8} cy={9} r={3} fill={INK.forest} /><rect x={14} y={7.5} width={14} height={3.4} rx={1.7} fill={WRITE} /></Layer>
+          <Lines x={6} y={19} ws={[22, 16, 19]} />
         </g>
-        {cards.map(([x, y, r, fill, at], i) => (
-          <g key={i} opacity={card(at)} transform={`translate(0 ${(1 - card(at)) * -8})`}>
-            <Layer opaque>
-              <rect x={x} y={y} width={32} height={44} rx={4} fill={i === 1 ? mixHex(fill, PIGMENT.paper, 0.55) : fill} transform={`rotate(${r} ${x + 16} ${y + 22})`} />
+      </Drop>
+      <Drop k={k(0.55)} x={110} y={92} r={4}>
+        <g>
+          <Layer opaque><rect width={34} height={46} rx={4} fill={INK.card} /></Layer>
+          <Layer opaque>
+            <rect x={5} y={5} width={24} height={20} rx={2} fill="#9fc5e3" />
+            <path d="M5 25 L13 15 L19 21 L23 17 L29 25 Z" fill={INK.leaf} />
+            <circle cx={23} cy={10} r={2.6} fill={INK.apricot} />
+          </Layer>
+          <Lines x={6} y={31} ws={[18]} />
+        </g>
+      </Drop>
+      <Drop k={k(0.7)} x={150} y={104} r={-3}>
+        <g>
+          <Layer opaque><rect width={34} height={46} rx={4} fill={mixHex(INK.apricot, PIGMENT.paper, 0.55)} /></Layer>
+          <Layer opaque><circle cx={8} cy={9} r={2.6} fill="none" stroke={INK.forest} strokeWidth={1.4} /><rect x={14} y={7.5} width={14} height={3.4} rx={1.7} fill={WRITE} /></Layer>
+          <Lines x={6} y={19} ws={[20, 23, 12]} />
+        </g>
+      </Drop>
+    </g>
+  )
+}
+
+// H: seats around the table. Four seats in the team's colors pull up to one page in the middle.
+const SEATS: [number, number, string][] = [
+  [84, 70, INK.apricot],
+  [156, 66, INK.sky],
+  [206, 134, INK.rose],
+  [40, 138, INK.leaf]
+]
+const WsSeats = ({ motion = 'off' }: Props) => {
+  const { c, out } = useMotion(motion, 5.4, 1.8)
+  return (
+    <g opacity={1 - out}>
+      <Top k={span(c, 0, 0.5)} />
+      {SEATS.map(([x, y, color], i) => {
+        const k = span(c, 0.4 + i * 0.15, 0.8 + i * 0.15)
+        return k <= 0 ? null : (
+          <g key={i} opacity={k}>
+            <Layer opacity={0.75}>
+              <circle cx={x} cy={y} r={13 * (0.7 + 0.3 * k)} fill={color} />
             </Layer>
           </g>
-        ))}
-      </g>
-    )
-  }
-const WsTableLight = tableArt(0.5)
-const WsTableLighter = tableArt(0.3)
+        )
+      })}
+      <Drop k={span(c, 1.0, 1.4)} x={104} y={106} r={-4}>
+        <g>
+          <Layer opaque><rect width={36} height={48} rx={4} fill={INK.peach} /></Layer>
+          <Lines x={6} y={9} ws={[22, 18, 24, 14]} />
+        </g>
+      </Drop>
+    </g>
+  )
+}
+
+// I: a clean sheet and a pencil, ready to start.
+const WsSheet = ({ motion = 'off' }: Props) => {
+  const { c, out } = useMotion(motion, 5.4, 1.8)
+  return (
+    <g opacity={1 - out}>
+      <Top k={span(c, 0, 0.5)} />
+      <Drop k={span(c, 0.4, 0.8)} x={92} y={94} r={-5}>
+        <g>
+          <Layer opaque><rect width={52} height={68} rx={5} fill={INK.card} /></Layer>
+          <Lines x={9} y={12} ws={[30, 24]} />
+        </g>
+      </Drop>
+      <Drop k={span(c, 0.8, 1.2)} x={156} y={98} r={28}>
+        <g>
+          <Layer opaque>
+            <rect x={0} y={0} width={7} height={52} rx={2} fill={INK.apricot} />
+            <path d="M0 52 L7 52 L3.5 62 Z" fill={INK.wood} />
+            <rect x={0} y={-6} width={7} height={7} rx={2} fill={INK.rose} />
+          </Layer>
+        </g>
+      </Drop>
+    </g>
+  )
+}
 
 // A ribbon end tossed in from off the edge, just reaching the open hands.
 const Join = () => (
@@ -654,8 +738,9 @@ export const ILLO = {
     view: '64 53 161 179',
     Art: CreateWorkspace
   },
-  'ws-g': { label: 'Create your workspace', kind: 'ribbon', where: 'mock', view: '40 72 164 120', Art: WsTableLight },
-  'ws-h': { label: 'Create your workspace', kind: 'ribbon', where: 'mock', view: '40 72 164 120', Art: WsTableLighter },
+  'ws-i': { label: 'Create your workspace', kind: 'ribbon', where: 'mock', view: '40 72 164 120', Art: WsWork },
+  'ws-j': { label: 'Create your workspace', kind: 'ribbon', where: 'mock', view: '22 48 202 160', Art: WsSeats },
+  'ws-k': { label: 'Create your workspace', kind: 'ribbon', where: 'mock', view: '40 72 164 120', Art: WsSheet },
   join: {
     label: 'Join from an invite',
     kind: 'person',
