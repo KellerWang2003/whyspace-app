@@ -3749,6 +3749,7 @@ export type Database = {
         Args: { p_answer: string; p_clash_id: string }
         Returns: Json
       }
+      demo_starts_over: { Args: never; Returns: undefined }
       disconnect_granola: { Args: never; Returns: undefined }
       duet_meetings_saved: {
         Args: {

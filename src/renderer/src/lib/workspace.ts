@@ -36,7 +36,7 @@ import {
   meetingLabel,
   sinceLabel
 } from './format'
-import { demoSettled, isDemo } from './demo'
+import { demoSettled, isDemo, startDemoOnOpen } from './demo'
 import { OPENED } from './links'
 import { platform } from './platform'
 import { sourceOfRow } from './artifact-sources'
@@ -957,6 +957,7 @@ let last: Loaded | null = null
 // Loads (or reloads) everything for the signed-in person.
 export async function loadWorkspace(): Promise<void> {
   const turn = ++loads
+  startDemoOnOpen()
   await demoSettled()
   const [rows, { data: auth }] = await Promise.all([loadWorkspaceRows(), supabase.auth.getUser()])
 
