@@ -608,7 +608,9 @@ export function ArtifactRow({
   className?: string
 }) {
   const { on, status } = useCardState(a, given)
-  const logo = cardLogosOf(a)[0]
+  // A row says where it's from in front of its name, a doc kept here included: the AI tool that saved it, or the kind
+  // of file (Keller, Dec 16).
+  const logo = a.source
   const at = changedAtOf(a)
   const time = at ? savedWhen(at) : undefined
   const meta =
@@ -636,6 +638,7 @@ export function ArtifactRow({
       <RowBody
         pic={<ArtifactThumb artifact={a} />}
         mark={logo && <SourceLogo source={logo} className="size-3.5 shrink-0" />}
+        keepMark
         name={a.name}
         end={on.length ? <Faces people={on} /> : undefined}
         meta={meta}
