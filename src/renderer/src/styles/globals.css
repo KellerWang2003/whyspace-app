@@ -122,6 +122,11 @@
      heights of its Latest updates and Working now rows, so every card's rows line up. */
   --active-card-w: 21rem;
   --active-since-h: 8.5rem;
+  /* Its Latest updates sentence (three lines), Needs you (three rows) and a Who's on what card, at fixed heights, so
+     every card's rows start on the same line whatever is in them (Keller, Dec 16). */
+  --active-said-h: 5.25rem;
+  --active-needs-h: 7.25rem;
+  --active-person-h: 6.75rem;
   --active-now-h: 10.25rem;
   /* Its Today list at the bottom, which scrolls past this (Keller, Dec 6), and each card in its Who's on what row. */
   --active-today-h: 11rem;

@@ -195,32 +195,34 @@ function ExampleCard({ example: p, seed, now }: { example: Example; seed: number
         <span>Latest updates</span>
         <span>Since yesterday</span>
       </h3>
-      <div className="flex gap-2.5 rounded-lg bg-background p-3">
+      <div className="flex h-(--active-said-h) shrink-0 gap-2.5 rounded-lg bg-background p-3">
         <PersonAvatar id={ME.id} agent className="size-6 shrink-0" />
         <p className="line-clamp-3 min-w-0 flex-1 text-sm">{p.since}</p>
       </div>
-      {p.needs && (
-        <>
-          <h3 className={caption}>Needs you</h3>
-          <div className="flex flex-col rounded-lg bg-background p-1">
-            {p.needs.map((n) => (
-              <div key={n.text} className="flex h-9 items-center gap-2.5 rounded-md px-2 text-sm">
-                <span className="flex size-5 shrink-0 items-center justify-center">{n.icon}</span>
-                <span className="min-w-0 flex-1 truncate">{n.text}</span>
-                <span className="shrink-0 rounded-md bg-sidebar px-2 py-0.5 text-xs font-medium">
-                  {n.act}
-                </span>
-              </div>
-            ))}
-          </div>
-        </>
+      <h3 className={caption}>Needs you</h3>
+      {p.needs ? (
+        <div className="flex h-(--active-needs-h) shrink-0 flex-col rounded-lg bg-background p-1">
+          {p.needs.map((n) => (
+            <div key={n.text} className="flex h-9 items-center gap-2.5 rounded-md px-2 text-sm">
+              <span className="flex size-5 shrink-0 items-center justify-center">{n.icon}</span>
+              <span className="min-w-0 flex-1 truncate">{n.text}</span>
+              <span className="shrink-0 rounded-md bg-sidebar px-2 py-0.5 text-xs font-medium">
+                {n.act}
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="h-(--active-needs-h) shrink-0 flex items-center justify-center rounded-lg border border-dashed border-foreground/15 px-4 text-center text-sm text-muted-foreground">
+          Nothing needs you here.
+        </p>
       )}
       <h3 className={caption}>Who’s on what</h3>
       <div className="-mx-3 flex shrink-0 gap-2 overflow-hidden px-3">
         {p.people.map((d) => (
           <div
             key={d.who}
-            className="flex w-(--active-person-w) shrink-0 flex-col gap-1.5 rounded-lg bg-background p-2.5"
+            className="flex h-(--active-person-h) w-(--active-person-w) shrink-0 flex-col gap-1.5 rounded-lg bg-background p-2.5"
           >
             <div className="flex items-center gap-2">
               {d.who === 'you' ? (

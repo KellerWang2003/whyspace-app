@@ -52,7 +52,7 @@ export function BoardSince({ project }: { project: Project }) {
         <span>Latest updates</span>
         <span>{sinceWords(updates.since)}</span>
       </h3>
-      <div className="flex gap-2.5 rounded-lg bg-background p-3">
+      <div className="flex h-(--active-said-h) shrink-0 gap-2.5 rounded-lg bg-background p-3">
         <PersonAvatar id={ME.id} agent className="size-6 shrink-0" />
         <div aria-live="polite" className="min-w-0 flex-1">
           {said.state === 'writing' ? (
@@ -134,7 +134,7 @@ function needOf(
   }
 }
 
-/** The quick things in the project waiting on you; nothing when there are none. */
+/** The quick things in the project waiting on you, or that nothing is. */
 export function BoardNeeds({ project }: { project: Project }) {
   const { openDecision, patchTask } = useStore()
   const rows = useNeedsRows()
@@ -167,39 +167,46 @@ export function BoardNeeds({ project }: { project: Project }) {
       open: openToolsPanel
     }))
   )
-  if (!needs.length) return null
-  const shown = needs.slice(0, SHOWN_NEEDS)
+  // Three rows, or two and how many more, so the box keeps its height.
+  const shown = needs.length > SHOWN_NEEDS ? needs.slice(0, SHOWN_NEEDS - 1) : needs
   const rest = needs.length - shown.length
 
   return (
     <>
       <h3 className="px-0.5 pt-4 pb-1.5 type-caption text-muted-foreground">Needs you</h3>
-      <div className="flex flex-col rounded-lg bg-background p-1">
-        {shown.map((n) => (
-          <button
-            key={n.key}
-            type="button"
-            onClick={n.open}
-            className="group flex h-9 items-center gap-2.5 rounded-md px-2 text-left text-sm outline-none hover:bg-muted/60 focus-ring"
-          >
-            <span className="flex size-5 shrink-0 items-center justify-center">{n.icon}</span>
-            <span className="min-w-0 flex-1 truncate">{n.text}</span>
-            <ChevronRight
-              aria-label={n.act}
-              className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground"
-            />
-          </button>
-        ))}
-        {rest > 0 && (
-          <button
-            type="button"
-            onClick={() => navigate('/today')}
-            className="flex h-8 items-center rounded-md pl-9.5 text-left text-xs text-muted-foreground outline-none hover:text-foreground focus-ring"
-          >
-            {rest} more
-          </button>
-        )}
-      </div>
+      {/* Always there, at a fixed height, so every card's rows start on the same line (Keller, Dec 16). */}
+      {needs.length ? (
+        <div className="flex h-(--active-needs-h) shrink-0 flex-col rounded-lg bg-background p-1">
+          {shown.map((n) => (
+            <button
+              key={n.key}
+              type="button"
+              onClick={n.open}
+              className="group flex h-9 items-center gap-2.5 rounded-md px-2 text-left text-sm outline-none hover:bg-muted/60 focus-ring"
+            >
+              <span className="flex size-5 shrink-0 items-center justify-center">{n.icon}</span>
+              <span className="min-w-0 flex-1 truncate">{n.text}</span>
+              <ChevronRight
+                aria-label={n.act}
+                className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground"
+              />
+            </button>
+          ))}
+          {rest > 0 && (
+            <button
+              type="button"
+              onClick={() => navigate('/today')}
+              className="flex h-8 items-center rounded-md pl-9.5 text-left text-xs text-muted-foreground outline-none hover:text-foreground focus-ring"
+            >
+              {rest} more
+            </button>
+          )}
+        </div>
+      ) : (
+        <p className="h-(--active-needs-h) shrink-0 flex items-center justify-center rounded-lg border border-dashed border-foreground/15 px-4 text-center text-sm text-muted-foreground">
+          Nothing needs you here.
+        </p>
+      )}
       <TaskSheet
         task={openTask}
         onClose={() => setTaskId(null)}
@@ -251,7 +258,7 @@ export function BoardPeople({ project }: { project: Project }) {
             return (
               <div
                 key={d.who}
-                className="flex w-(--active-person-w) shrink-0 snap-start flex-col gap-1.5 rounded-lg bg-background p-2.5"
+                className="flex h-(--active-person-h) w-(--active-person-w) shrink-0 snap-start flex-col gap-1.5 rounded-lg bg-background p-2.5"
               >
                 <div className="flex items-center gap-2">
                   <Face id={d.who} size="sm" />
@@ -292,7 +299,9 @@ export function BoardPeople({ project }: { project: Project }) {
           })}
         </div>
       ) : (
-        <p className="px-0.5 text-sm text-muted-foreground">No one is working here right now.</p>
+        <p className="h-(--active-person-h) shrink-0 flex items-center justify-center rounded-lg border border-dashed border-foreground/15 px-4 text-center text-sm text-muted-foreground">
+          No one is working here right now.
+        </p>
       )}
     </>
   )
